@@ -23,5 +23,12 @@ cl /nologo /LD /O2 /W3 /utf-8 /DWC_STATIC ^
   /link /DEF:wc_pe_plugin.def user32.lib ^
   /OUT:WindowCommonPe.dp64
 if errorlevel 1 exit /b 1
-echo Built %cd%\WindowCommonPe.dp64
-echo Copy into ForgeLab plugin folder and enable in ForgeLab.
+copy /Y WindowCommonPe.dp64 WindowCommonPe.dll >nul
+set "FLBIN=%~dp0..\..\..\ForgeLab\ForgeLab\bin\plugins"
+if exist "%~dp0..\..\..\ForgeLab\ForgeLab\bin" (
+  if not exist "%FLBIN%" mkdir "%FLBIN%"
+  copy /Y WindowCommonPe.dll "%FLBIN%\WindowCommonPe.dll" >nul
+  echo Installed %FLBIN%\WindowCommonPe.dll
+)
+echo Built %cd%\WindowCommonPe.dll
+echo Enable in ForgeLab Settings - Plugins if not auto-registered.

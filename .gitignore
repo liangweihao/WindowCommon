@@ -17,3 +17,9 @@ out/
 !tools/
 CMakeCache.txt
 CMakeFiles/
+
+plugins/**/*.dll
+plugins/**/*.exp
+plugins/**/*.lib
+plugins/**/*.obj
+

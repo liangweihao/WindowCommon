@@ -1,7 +1,6 @@
 /*
- * ForgeLab (CE-compatible) thin plugin — WindowCommon PE summary.
- * Build: see plugins/forgelab/build.bat
- * Expects sibling checkout:  <code>/ForgeLab  and  <code>/WindowCommon
+ * ForgeLab thin plugin — WindowCommon PE summary.
+ * Tries hexview address, then page-walk back for MZ.
  */
 #include <windows.h>
 #include <stdio.h>
@@ -21,51 +20,77 @@ static BOOL read_target(UINT_PTR address, void *buf, size_t size) {
   if (!Exported.ReadProcessMemory || !Exported.OpenedProcessHandle) return FALSE;
   h = *Exported.OpenedProcessHandle;
   if (!h) return FALSE;
-  /* ReadProcessMemory field is pointer-to-function-pointer (CE SDK). */
   return (*Exported.ReadProcessMemory)(h, (LPCVOID)address, buf, size, &got) && got == size;
+}
+
+static BOOL try_parse_at(UINT_PTR base, char *msg, size_t msg_sz) {
+  unsigned char hdr[4096];
+  WC_PeInfo info;
+  WC_PeStatus st;
+  char summary[512];
+
+  memset(hdr, 0, sizeof(hdr));
+  if (!read_target(base, hdr, sizeof(hdr))) {
+    if (msg && msg_sz)
+      sprintf_s(msg, msg_sz, "WindowCommon: read failed at 0x%llX (open process/file first)",
+                (unsigned long long)base);
+    return FALSE;
+  }
+  if (!wc_pe_looks_like_mz(hdr, sizeof(hdr))) {
+    if (msg && msg_sz)
+      sprintf_s(msg, msg_sz, "WindowCommon: not MZ at 0x%llX (first=%02X %02X)",
+                (unsigned long long)base, hdr[0], hdr[1]);
+    return FALSE;
+  }
+
+  st = wc_pe_parse_memory(hdr, sizeof(hdr), &info);
+  if (st != WC_PE_OK) {
+    if (msg && msg_sz)
+      sprintf_s(msg, msg_sz, "WindowCommon: parse failed: %s", wc_pe_status_string(st));
+    return FALSE;
+  }
+
+  if (wc_pe_format_summary(&info, summary, sizeof(summary)) < 0) return FALSE;
+  sprintf_s(msg, msg_sz,
+            "%s\nMZ at: 0x%llX\nentry_va(mapped approx): 0x%llX\n", summary,
+            (unsigned long long)base,
+            (unsigned long long)(base + (UINT_PTR)info.entry_point_rva));
+  Exported.ShowMessage(msg);
+  return TRUE;
 }
 
 static BOOL __stdcall memorybrowser_wc_pe(UINT_PTR *disassembleraddress,
                                           UINT_PTR *selected_disassembler_address,
                                           UINT_PTR *hexviewaddress) {
   UINT_PTR base;
-  unsigned char hdr[4096];
-  WC_PeInfo info;
-  WC_PeStatus st;
-  char msg[768];
-  char summary[512];
+  UINT_PTR page;
+  char msg[800];
+  int i;
   (void)disassembleraddress;
   (void)selected_disassembler_address;
 
-  base = hexviewaddress ? *hexviewaddress : 0;
+  base = 0;
+  if (hexviewaddress) base = *hexviewaddress;
+  if (base == 0 && selected_disassembler_address) base = *selected_disassembler_address;
   if (base == 0) {
-    Exported.ShowMessage("WindowCommon: hex view address is 0. Go to MZ first.");
+    Exported.ShowMessage("WindowCommon: address is 0. Jump to module MZ / Image base first.");
     return FALSE;
   }
 
-  memset(hdr, 0, sizeof(hdr));
-  if (!read_target(base, hdr, sizeof(hdr))) {
-    Exported.ShowMessage("WindowCommon: failed to read 4KB at selection (Open process/file first).");
-    return FALSE;
+  if (try_parse_at(base, msg, sizeof(msg))) return FALSE;
+
+  /* Page-walk back for MZ (Open File / mid-module selection). */
+  page = base & ~(UINT_PTR)0xFFF;
+  for (i = 0; i < 256; i++) {
+    if (try_parse_at(page, msg, sizeof(msg))) return FALSE;
+    if (page < 0x1000) break;
+    page -= 0x1000;
   }
 
-  st = wc_pe_parse_memory(hdr, sizeof(hdr), &info);
-  if (st != WC_PE_OK) {
-    sprintf_s(msg, sizeof(msg), "WindowCommon: parse failed: %s", wc_pe_status_string(st));
-    Exported.ShowMessage(msg);
-    return FALSE;
-  }
-
-  if (wc_pe_format_summary(&info, summary, sizeof(summary)) < 0) {
-    Exported.ShowMessage("WindowCommon: format failed");
-    return FALSE;
-  }
-
-  sprintf_s(msg, sizeof(msg),
-            "%s\nMZ at: 0x%llX\nentry_va(mapped approx): 0x%llX\n",
-            summary, (unsigned long long)base,
-            (unsigned long long)(base + (UINT_PTR)info.entry_point_rva));
-  Exported.ShowMessage(msg);
+  Exported.ShowMessage(
+      "WindowCommon: no MZ near this address.\n"
+      "Go to PE mapping base (Open File start / module ImageBase), then retry.\n"
+      "JIT/heap code regions have no MZ.");
   return FALSE;
 }
 
@@ -103,6 +128,4 @@ BOOL __stdcall CEPlugin_InitializePlugin(PExportedFunctions ef, int pluginid) {
   return TRUE;
 }
 
-BOOL __stdcall CEPlugin_DisablePlugin(void) {
-  return TRUE;
-}
+BOOL __stdcall CEPlugin_DisablePlugin(void) { return TRUE; }

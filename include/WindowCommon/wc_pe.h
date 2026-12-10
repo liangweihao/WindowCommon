@@ -62,6 +62,9 @@ WC_API const char *wc_pe_status_string(WC_PeStatus st);
 /* Format a short multi-line summary into buf (UTF-8 / ASCII). Returns bytes written (excl NUL) or -1. */
 WC_API int wc_pe_format_summary(const WC_PeInfo *info, char *buf, size_t buf_size);
 
+/* Quick check: size>=2 and starts with MZ. */
+WC_API int wc_pe_looks_like_mz(const void *data, size_t size);
+
 #ifdef __cplusplus
 }
 #endif

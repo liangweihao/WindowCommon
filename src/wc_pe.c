@@ -219,6 +219,13 @@ WC_API WC_PeStatus wc_pe_parse_file(const char *path, WC_PeInfo *out) {
   return st;
 }
 
+WC_API int wc_pe_looks_like_mz(const void *data, size_t size) {
+  const uint8_t *p;
+  if (!data || size < 2) return 0;
+  p = (const uint8_t *)data;
+  return (p[0] == 'M' && p[1] == 'Z') ? 1 : 0;
+}
+
 WC_API int wc_pe_format_summary(const WC_PeInfo *info, char *buf, size_t buf_size) {
   int n;
   if (!info || !buf || buf_size < 8) return -1;

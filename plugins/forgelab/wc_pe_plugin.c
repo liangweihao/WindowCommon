@@ -124,7 +124,7 @@ BOOL __stdcall CEPlugin_InitializePlugin(PExportedFunctions ef, int pluginid) {
     return FALSE;
   }
 
-  Exported.ShowMessage("WindowCommon PE plugin enabled");
+  /* No startup popup — only show UI when the user invokes the menu. */
   return TRUE;
 }
 

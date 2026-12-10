@@ -1,0 +1,38 @@
+cmake_minimum_required(VERSION 3.16)
+project(WindowCommon VERSION 0.1.0 LANGUAGES C)
+
+option(WC_BUILD_TOOLS "Build wc_peinfo CLI" ON)
+option(WC_BUILD_SHARED "Build shared WindowCommon.dll" ON)
+
+set(WC_SOURCES src/wc_pe.c)
+set(WC_PUBLIC_INCLUDE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+
+add_library(WindowCommon_static STATIC ${WC_SOURCES})
+target_include_directories(WindowCommon_static PUBLIC ${WC_PUBLIC_INCLUDE})
+target_compile_definitions(WindowCommon_static PUBLIC WC_STATIC)
+if (MSVC)
+  target_compile_options(WindowCommon_static PRIVATE /W3)
+else()
+  target_compile_options(WindowCommon_static PRIVATE -Wall -Wextra)
+endif()
+
+if (WC_BUILD_SHARED)
+  add_library(WindowCommon SHARED ${WC_SOURCES})
+  target_include_directories(WindowCommon PUBLIC ${WC_PUBLIC_INCLUDE})
+  target_compile_definitions(WindowCommon PRIVATE WC_BUILD_DLL)
+  set_target_properties(WindowCommon PROPERTIES OUTPUT_NAME WindowCommon)
+endif()
+
+if (WC_BUILD_TOOLS)
+  add_executable(wc_peinfo tools/wc_peinfo.c)
+  target_link_libraries(wc_peinfo PRIVATE WindowCommon_static)
+endif()
+
+install(DIRECTORY include/WindowCommon DESTINATION include)
+install(TARGETS WindowCommon_static ARCHIVE DESTINATION lib)
+if (WC_BUILD_SHARED)
+  install(TARGETS WindowCommon RUNTIME DESTINATION bin ARCHIVE DESTINATION lib LIBRARY DESTINATION lib)
+endif()
+if (WC_BUILD_TOOLS)
+  install(TARGETS wc_peinfo RUNTIME DESTINATION bin)
+endif()

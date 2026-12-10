@@ -1,26 +1,42 @@
 cmake_minimum_required(VERSION 3.16)
-project(WindowCommon VERSION 0.1.0 LANGUAGES C)
+project(WindowCommon VERSION 0.2.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(WC_BUILD_TOOLS "Build wc_peinfo CLI" ON)
 option(WC_BUILD_SHARED "Build shared WindowCommon.dll" ON)
 
-set(WC_SOURCES src/wc_pe.c)
+# Vendored trailofbits/pe-parse (library only)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(BUILD_COMMAND_LINE_TOOLS OFF CACHE BOOL "" FORCE)
+set(PEPARSE_LIBRARY_WARNINGS OFF CACHE BOOL "" FORCE)
+add_subdirectory(third_party/pe-parse/pe-parser-library EXCLUDE_FROM_ALL)
+
+set(WC_SOURCES
+  src/wc_pe_backend.cpp
+)
 set(WC_PUBLIC_INCLUDE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 add_library(WindowCommon_static STATIC ${WC_SOURCES})
 target_include_directories(WindowCommon_static PUBLIC ${WC_PUBLIC_INCLUDE})
 target_compile_definitions(WindowCommon_static PUBLIC WC_STATIC)
+target_link_libraries(WindowCommon_static PUBLIC pe-parse)
 if (MSVC)
-  target_compile_options(WindowCommon_static PRIVATE /W3)
-else()
-  target_compile_options(WindowCommon_static PRIVATE -Wall -Wextra)
+  target_compile_options(WindowCommon_static PRIVATE /W3 /utf-8 /EHsc)
+  target_compile_definitions(WindowCommon_static PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 
 if (WC_BUILD_SHARED)
   add_library(WindowCommon SHARED ${WC_SOURCES})
   target_include_directories(WindowCommon PUBLIC ${WC_PUBLIC_INCLUDE})
   target_compile_definitions(WindowCommon PRIVATE WC_BUILD_DLL)
+  target_link_libraries(WindowCommon PUBLIC pe-parse)
   set_target_properties(WindowCommon PROPERTIES OUTPUT_NAME WindowCommon)
+  if (MSVC)
+    target_compile_options(WindowCommon PRIVATE /W3 /utf-8 /EHsc)
+    target_compile_definitions(WindowCommon PRIVATE _CRT_SECURE_NO_WARNINGS)
+  endif()
 endif()
 
 if (WC_BUILD_TOOLS)

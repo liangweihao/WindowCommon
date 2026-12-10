@@ -3,9 +3,15 @@
 Shared Windows reverse-engineering **core library** for:
 
 - [ForgeLab](https://github.com/liangweihao/ForgeLab) (CE-compatible)
-- [NovusDbg](https://github.com/liangweihao/NovusDbg) (x64dbg-compatible; adjust URL if different)
+- [NovusDbg](https://github.com/liangweihao/NovusDbg) (x64dbg-compatible)
 
 Host UIs stay in their own repos. Reusable parse/CLI/plugin shells live here.
+
+## PE engine
+
+PE parsing is **vendored [trailofbits/pe-parse](https://github.com/trailofbits/pe-parse)** under `third_party/pe-parse` (bounded buffers; does not AV on bad directories like ForgeLab’s built-in PE Info).
+
+PE-bear remains a good standalone GUI; this repo embeds the **library** class of tool into host plugins.
 
 ## Layout (relative paths)
 

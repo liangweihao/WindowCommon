@@ -15,6 +15,8 @@ int main(int argc, char **argv) {
   st = wc_pe_parse_file(argv[1], &info);
   if (st != WC_PE_OK) {
     fprintf(stderr, "wc_pe_parse_file failed: %s (%d)\n", wc_pe_status_string(st), (int)st);
+    if (wc_pe_last_error() && wc_pe_last_error()[0])
+      fprintf(stderr, "  detail: %s\n", wc_pe_last_error());
     return 1;
   }
 

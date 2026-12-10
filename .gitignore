@@ -1,5 +1,6 @@
 build/
 out/
+third_party/pe-parse/.git/
 .vs/
 *.user
 *.suo
@@ -23,3 +24,9 @@ plugins/**/*.exp
 plugins/**/*.lib
 plugins/**/*.obj
 
+third_party/pe-parse/.git/
+third_party/pe-parse/pepy/
+third_party/pe-parse/tests/
+third_party/pe-parse/examples/
+third_party/pe-parse/dump-pe/
+third_party/pe-parse/.github/

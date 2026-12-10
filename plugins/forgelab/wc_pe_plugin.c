@@ -71,11 +71,9 @@ static BOOL __stdcall memorybrowser_wc_pe(UINT_PTR *disassembleraddress,
 
   base = 0;
   if (hexviewaddress) base = *hexviewaddress;
-  if (base == 0 && selected_disassembler_address) base = *selected_disassembler_address;
-  if (base == 0) {
-    Exported.ShowMessage("WindowCommon: address is 0. Jump to module MZ / Image base first.");
-    return FALSE;
-  }
+  if ((base == 0) && selected_disassembler_address && (*selected_disassembler_address != 0))
+    base = *selected_disassembler_address;
+  /* Open File may map the PE at VA 0 — MZ at 00000000 is valid; do not reject base==0. */
 
   if (try_parse_at(base, msg, sizeof(msg))) return FALSE;
 

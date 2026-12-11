@@ -7,6 +7,8 @@ Shared Windows reverse-engineering **core library** for:
 
 Host UIs stay in their own repos. Reusable parse/CLI/plugin shells live here.
 
+**Product shell (WIP):** [`NovusLab/`](NovusLab/) — unified Qt+MSVC UI (debug A + scan B + inspect W). Decisions in [`docs/product-decision-ledger.md`](docs/product-decision-ledger.md).
+
 ## PE engine
 
 PE parsing is **vendored [trailofbits/pe-parse](https://github.com/trailofbits/pe-parse)** under `third_party/pe-parse` (bounded buffers; does not AV on bad directories like ForgeLab’s built-in PE Info).

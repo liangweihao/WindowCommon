@@ -1,6 +1,7 @@
 build/
 build32/
 out/
+.tooling/
 third_party/pe-parse/.git/
 .vs/
 *.user

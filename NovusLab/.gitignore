@@ -1,0 +1,7 @@
+build/
+build-*/
+cmake-build-*/
+.local/
+*.user
+*.autosave
+CMakeLists.txt.user

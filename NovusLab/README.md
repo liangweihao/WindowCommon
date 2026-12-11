@@ -5,6 +5,7 @@ WindowCommon 产品壳（临时代号）。统一 UI：调试 A（Novus 血统�
 ## 已拍板（摘要）
 
 见 `../docs/product-decision-ledger.md` · 线框 `../docs/product-shell-wireframe.md` · M0 `../docs/milestone-M0.md`  
+**引擎准备（核心优先复用）：** [`../docs/m0-engine-prep.md`](../docs/m0-engine-prep.md) · 协议 [`protocols/backend-v0.md`](protocols/backend-v0.md)  
 **换机必读：** [`../docs/cross-machine-novuslab.md`](../docs/cross-machine-novuslab.md)
 
 - 壳：**Qt Widgets + MSVC**
@@ -53,5 +54,5 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Run
 |----|------|
 | 主铬 / A·B·W / 空态 / 灰锚说明 | 骨架已起 |
 | init-env / build / 换机文档 | 已加 |
-| 真附加 / 调试后端 / 扫描 worker | 桩（下一步） |
-| 链 WindowCommon `wc_pe` | 待接 |
+| 真附加 / 调试后端 / 扫描 worker | 桩；对接序见 `docs/m0-engine-prep.md` §8 |
+| 链 WindowCommon `wc_pe` | 待接（W1） |

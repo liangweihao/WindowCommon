@@ -1,6 +1,7 @@
 # Integrating WindowCommon
 
 产品磨合账本（Novus×ForgeLab 统一壳）：见 [product-decision-ledger.md](product-decision-ledger.md)、[capability-ledger-A-novus.md](capability-ledger-A-novus.md)、[capability-ledger-B-forgelab.md](capability-ledger-B-forgelab.md)。**A/B 同级**；ForgeLab 不是后补仓。  
+引擎对接准备（复用核心、碰/不碰、展开序）：[m0-engine-prep.md](m0-engine-prep.md)。  
 换机编壳：[cross-machine-novuslab.md](cross-machine-novuslab.md) · `NovusLab/scripts/init-env.ps1` + `build.ps1`。
 
 ## Relative path

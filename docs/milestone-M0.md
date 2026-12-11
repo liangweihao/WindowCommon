@@ -29,6 +29,13 @@
 ## 明确不进 M0
 Graph / Source / SEH / Trace 全集 / Lua / AA / 驱动·FLVM / 精皮 / x32 对齐（可标债）
 
+## 引擎怎么接（准备）
+
+细案与复用序（**核心优先、迫不得已才自研**）：[m0-engine-prep.md](m0-engine-prep.md)  
+协议：[../NovusLab/protocols/backend-v0.md](../NovusLab/protocols/backend-v0.md) · 账本 D23–D26  
+
+**实现序 = 功能刀**（F1→F2→F3→F4，F5 并行）——见准备文档 §8；无头不单列。
+
 ## 下一里程暗示
 - M1：A 加厚（栈/Dump/模块/条件断点…按账本「近」）
 - M1/M2：指针扫、表存盘、Path/API 等

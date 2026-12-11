@@ -89,7 +89,7 @@ static void PeAtSelection() {
 extern "C" __declspec(dllexport) bool pluginit(PLUG_INITSTRUCT *initStruct) {
   initStruct->pluginVersion = 2;
   initStruct->sdkVersion = PLUG_SDKVERSION;
-  strncpy_s(initStruct->pluginName, "WindowCommonPe", _TRUNCATE);
+  strncpy_s(initStruct->pluginName, "PE摘要(WindowCommon)", _TRUNCATE);
   gPluginHandle = initStruct->pluginHandle;
   return true;
 }
@@ -97,7 +97,8 @@ extern "C" __declspec(dllexport) bool pluginit(PLUG_INITSTRUCT *initStruct) {
 extern "C" __declspec(dllexport) bool plugstop() { return true; }
 
 extern "C" __declspec(dllexport) void plugsetup(PLUG_SETUPSTRUCT *setupStruct) {
-  _plugin_menuaddentry(setupStruct->hMenu, MENU_PE_AT_SEL, "WindowCommon: PE summary at module");
+  _plugin_menuaddentry(setupStruct->hMenu, MENU_PE_AT_SEL, "看当前模块 PE 摘要");
+  _plugin_logputs("[WindowCommon] 已加载：插件菜单 →「PE摘要(WindowCommon)」→ 看当前模块 PE 摘要");
 }
 
 extern "C" __declspec(dllexport) void CBMENUENTRY(CBTYPE, PLUG_CB_MENUENTRY *info) {

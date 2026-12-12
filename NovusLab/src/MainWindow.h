@@ -10,6 +10,7 @@ class ScanModePage;
 class InspectModePage;
 class DebugBackendClient;
 class ScanWorkerClient;
+class AddressTableClient;
 class QLabel;
 class QStackedWidget;
 class QAction;
@@ -41,6 +42,7 @@ private:
   SessionState* session_ = nullptr;
   DebugBackendClient* debugBackend_ = nullptr;
   ScanWorkerClient* scanWorker_ = nullptr;
+  AddressTableClient* addressTable_ = nullptr;
 
   QLabel* sessionBar_ = nullptr;
   QStackedWidget* modes_ = nullptr;

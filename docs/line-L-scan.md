@@ -4,18 +4,18 @@
 > **方法**：按阶段加厚对齐参考（D37），禁止「最小假扫」冒充实齐；须含 **流程说明**。  
 > **本轮（55C）**：只展开**文档**；**不**写扫表产品码；**不**挡也不替代 L-调试接壳（D41 仍欠）。  
 > 父：[novuslab-capability-lines.md](novuslab-capability-lines.md) · G2 · 会话契约 · 能力账本 B  
-> **现况**：壳 B 已接 `novus_scan`（61A）；冒烟 D48 已过；见 [scan-stub-replace.md](scan-stub-replace.md)；无外进程 worker；NextScan/表改冻仍欠。
+> **现况**：壳 B 真扫手测 OK（D49）；冒烟 D48 已过；见 [scan-stub-replace.md](scan-stub-replace.md)；无外进程 worker；**NextScan / 表改冻仍欠**。
 
 ## 1. 现况
 
 | 项 | 事实 |
 |----|------|
-| NovusLab | `ScanModePage` 骨架；`ScanWorkerClient` 进程内桩；假异步结果 |
+| NovusLab | `ScanModePage` + `ScanWorkerClient` 工人线程调 `novus_scan`；首扫 dword 真 hits + cancel（D49 手测 OK） |
 | 会话 | 与 A 共用 D33 锚定 pid；未附加进 B → 横幅先附加（D18） |
 | 宿主仓 | `D:\code\ForgeLab` · `ForgeLab/memscan.pas` 等 |
 | 协议 | `backend-v0` 有 `scanExact` / `cancel` / `progress`/`hits`/`done` 草稿 |
-| 引擎 | **D46=E1**：C++ 扫核对齐 FL 语义；**不** vendor `.pas` 进 Qt（D42 只拷了 Titan/Zydis） |
-| 与 L-调试 | D16：扫中切 A → 扫继续 + 底栏任务态；反汇主场仍在 A（F-09） |
+| 引擎 | **D46=E1**：C++ 仅 `ExactDwordScanner::scan`（firstscan 语义）；**尚无** NextScan 核 API |
+| 与 L-调试 | D16：扫中切 A → 扫继续 + 底栏任务态；反汇主场仍在 A（F-09）；D50 调试手测已过 |
 
 ## 2. 参考地图（须写清结构 · D35）
 
@@ -135,9 +135,11 @@ L-会话已有 pid（仅锚定或已调试均可；D46=H1 自开柄）
 | 1 | P-B1 + 引擎落点 → **D46 已拍** |
 | 2 | 开扫第一刀范围 → **D47 已拍** |
 | 3 | D48 扫核+冒烟 → **已过**（[scan-core-smoke.md](scan-core-smoke.md)） |
-| 4 | D49 换假桩 → **61A 已接编过**（[scan-stub-replace.md](scan-stub-replace.md)）；待手测 |
-| 5 | 回 L-调试接壳 D41 仍欠；禁双轨抢码 |
-| — | 手测不急 |
+| 4 | D49 换假桩 → **手测 OK**（[scan-stub-replace.md](scan-stub-replace.md)） |
+| 5 | D50 调试接壳 → **手测 OK** |
+| 6 | D51 NextScan → **72B parked** |
+| 7 | D52 地址表（76A）→ **码已接 / smoke OK**；待手测 T1–T4 |
+| — | 禁与调试加厚双轨抢同一迭代实现带宽 |
 
 ### 校准
 
@@ -150,4 +152,14 @@ L-会话已有 pid（仅锚定或已调试均可；D46=H1 自开柄）
 | 2026-12-12 | 58A/D48：先扫核编通；不接 B UI |
 | 2026-12-12 | 60A/D49：换假桩接线契约 |
 | 2026-12-12 | 61A：ScanWorkerClient 真扫 + 取消同钮；编过 |
-| 2026-12-12 | 61A：ScanWorkerClient 真扫 + 取消同钮；编过 |
+| 2026-12-12 | D49 手测 OK（能扫到）；下一刀磨 NextScan |
+| 2026-12-12 | 66A/D51：NextScan 范围已拍；磨开搞分刀 |
+| 2026-12-12 | 68B：核+壳同刀；磨开搞细则 ★69A |
+| 2026-12-12 | 69A 已拍；磨会话清 hits + 开搞闸 |
+| 2026-12-12 | 70A 边界已拍；磨执行序/手测勾选 |
+| 2026-12-12 | 71A 收口；待明示开搞写码 |
+| 2026-12-12 | 72B：D51 执行挂起；磨表 vs 调试分叉 |
+| 2026-12-12 | 73A/D52：磨地址表；待 ★74A 范围 |
+| 2026-12-12 | 74B：加入+改值+冻结同刀；磨 ★75A |
+| 2026-12-12 | 75A+75B 合成；磨 ★76A 先核后壳序 |
+| 2026-12-12 | 76A 执行：write/freeze + AddressTable 壳；smoke OK |

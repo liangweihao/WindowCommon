@@ -56,8 +56,10 @@
 | D46 | 扫句柄+引擎落点（**56A-1**）：**H1** 扫 worker 自开读柄（会话只供 pid，与 Titan 调试柄分离）；**E1** WC 内 **C++** 扫核语义对齐 `firstscan`/`NextScan`/`TerminateScan`，**不**把 ForgeLab `.pas` 链进 Qt；隔离 FL 主树 | open | 56A-1 · line-L-scan §5 |
 | D47 | 开扫第一刀（**57A**）：精确值 **vtDword** + 同进程**工人线程** + 真 hits **替换假桩** + cancel（Terminate 语义）；**不做** NextScan / 地址表改冻 / 外进程（加厚/仍可见） | open | 57A · line-L-scan §4 |
 | D48 | 开扫开搞分刀（**58A**）：**先只 C++ 扫核 + 编通/冒烟**（自开柄 H1、精确值 dword）；**不**接 `ScanModePage` / 换假桩；通过后再接 D47 壳侧 | open | 58A · **编通已过** · 镜像 D44 |
-| D49 | 接假桩（**60A→61A**）：`ScanWorkerClient` 工人线程调 `novus_scan`；真 hits + cancel；会话 pid（H1）；**不做** NextScan/表改冻/调试接壳 | open | 61A · **码已接** · [scan-stub-replace.md](scan-stub-replace.md) · 待手测 |
-| D50 | 调试接壳（**63A→64A**）：`DebugRunning` + 进入调试 + 工人 Titan attach + 首停 Zydis/寄存器 + continue + D39 两出口；**不做**断点 UI/Init | open | 64A · **码已接编过** · [debug-shell-wire.md](debug-shell-wire.md) · 待手测 |
+| D49 | 接假桩（**60A→61A**）：`ScanWorkerClient` 工人线程调 `novus_scan`；真 hits + cancel；会话 pid（H1）；**不做** NextScan/表改冻/调试接壳 | done | 61A · **手测 OK**（能扫到 · 2026-12-12）· [scan-stub-replace.md](scan-stub-replace.md) |
+| D50 | 调试接壳（**63A→64A**）：`DebugRunning` + 进入调试 + 工人 Titan attach + 首停 Zydis/寄存器 + continue + D39 两出口；**不做**断点 UI/Init | done | 64A · **手测 OK**（进入→反汇→脱离/停止 · 2026-12-12）· [debug-shell-wire.md](debug-shell-wire.md) |
+| D51 | 再过滤（**66A–71A**）：NextScan 细则已拍；核+壳+smoke 同刀；**码未写** | parked | **72B**：执行挂起 · [next-scan-core.md](next-scan-core.md) · 放行后再开搞 |
+| D52 | 地址表（**73A–76A**）：加入+改值+冻结；壳 `AddressTableClient` + 核 `writeDword`/`DwordFreezeService`；smoke OK；**D51 parked**；待手测 | open | 76A · [address-table-wire.md](address-table-wire.md) · **码已接编过** |
 
 闸 2 排版：[product-shell-wireframe.md](product-shell-wireframe.md)  
 M0：[milestone-M0.md](milestone-M0.md)  
@@ -68,10 +70,12 @@ G1/G2/G3：[core-tech-novus-debug.md](core-tech-novus-debug.md) · [core-tech-fo
 会话契约/坑：[novuslab-session-contract.md](novuslab-session-contract.md)  
 能力线总图：[novuslab-capability-lines.md](novuslab-capability-lines.md)（D38）  
 L-调试：[line-L-debug.md](line-L-debug.md)（D39–D41）  
-L-扫描表：[line-L-scan.md](line-L-scan.md)（D45–D49）  
+L-扫描表：[line-L-scan.md](line-L-scan.md)（D45–D51）  
 扫核冒烟：[scan-core-smoke.md](scan-core-smoke.md)（D48）  
 换假桩接线：[scan-stub-replace.md](scan-stub-replace.md)（D49）  
 调试接壳：[debug-shell-wire.md](debug-shell-wire.md)（D50）  
+NextScan 核刀：[next-scan-core.md](next-scan-core.md)（D51 · parked）  
+地址表：[address-table-wire.md](address-table-wire.md)（D52）  
 引擎拷贝：[engine-vendor-copy.md](engine-vendor-copy.md)（D42）  
 协议草稿：[../NovusLab/protocols/backend-v0.md](../NovusLab/protocols/backend-v0.md)
 
@@ -116,8 +120,17 @@ L-扫描表：[line-L-scan.md](line-L-scan.md)（D45–D49）
 | D46 / 56A-1 | H1 自开读柄 + E1 C++ 对齐 FL 语义；不链 .pas | **D45** · P-B1 · P-B5 · D42 精神 | `ProcessHandlerUnit`；`TMemScan`；Pascal≠MSVC CMake | 仅锚定可扫；隔离 FL；与 Titan 柄分离 | **否** | open · **文档已落**；待开扫分刀 |
 | D47 / 57A | 第一刀=精确值 dword + 工人线程 + 真 hits 换假桩 + cancel | **D46** · F-03 · G2 · backend-v0 | `firstscan(soExactValue,vtDword)`；D40 镜像过渡 | 阶段对齐；NextScan/表改冻仍可见 | **否** | open · **文档已落**；待开搞分刀 |
 | D48 / 58A | 先扫核+编通/冒烟；不接 B UI | **D47** · D44 镜像 · D46 | E1 C++；H1 自开柄；G2 firstscan 语义 | 降风险：核可编再换桩 | **否** | open · **编通已过**（`novus_scan`/`nl_scan_smoke`）；壳未接 |
-| D49 / 60A→61A | ScanWorkerClient 接 novus_scan；换假桩 | **D47** · D48 · D46 | ExactDwordScanner；[scan-stub-replace.md](scan-stub-replace.md) | 壳侧闭环第一刀 | **否** | open · **码已接编过**；待手测 |
-| D50 / 63A | 调试接壳契约细接 | **D41** · D43 · D40 · D44 | [debug-shell-wire.md](debug-shell-wire.md)；AttachDebugger；Zydis | 解锁执行分刀 | **否** | open · **契约已细**；待执行 64A |
+| D49 / 60A→61A | ScanWorkerClient 接 novus_scan；换假桩 | **D47** · D48 · D46 | ExactDwordScanner；[scan-stub-replace.md](scan-stub-replace.md) | 壳侧闭环第一刀 | **否** | done · **手测 OK**（能扫到） |
+| D50 / 63A→64A | 调试接壳 | **D41** · D43 · D40 · D44 | [debug-shell-wire.md](debug-shell-wire.md)；AttachDebugger；Zydis | 壳侧调试第一刀 | **否** | done · **手测 OK**（进入→反汇→脱离/停止） |
+| D51 / 66A | NextScan：上次 hits 上精确值 dword 再过滤 + cancel | **D47** · D49 · F-04 · G2 | FL `TMemScan.NextScan`（`memscan.pas` ≈751/8424）；对照 firstscan 已落地的 `ExactDwordScanner`；本刀**不**做 foundlist 文件态，内存持上次地址向量即可 | M0「结果→再过滤」；表改冻仍可见未做 | **否** | open · 范围已拍 |
+| D51 / 68B | 开搞分刀：核+壳+smoke 同刀 | **D51/66A** | 用户「68B」；否决 ★67A | 尽快手测闭环 | **否** | open · **已拍** |
+| D51 / 69A | Worker 持 uint64 hits；独立「再次扫描」；开始=first 清空；禁列表抠地址 | **68B** | D49 Worker；FL NextScan 输入=上次 found | 地址真理不在 QList 文案 | **否** | open · **已拍** |
+| D51 / 70A | 脱离/reset/换 pid → clearHits；切 A/B 保留；调试进出本刀不清扫 hits | **69A** · D16 · H1 | next-scan-core §3；会话契约单一 pid | 防跨 pid 误 next | **否** | open · **已拍** |
+| D51 / 71A | 执行序核→Worker→壳→MainWindow→smoke；手测 H1–H5 | **70A** | next-scan-core §8 | 同刀防半残 | **否** | parked · 细则保留；**72B 挂起执行** |
+| D52 / 73A | 磨地址表主题 | **D19** · D45 · F-05/06 | FL `addresslist.pas`；address-table-wire | M0 结果→表 | **否** | open · **已拍** |
+| D52 / 74B | 第一刀=加入+改值+冻结同刀 | **73A** | `SetValue` / `ActivateSelected` / `ApplyFreeze` | 用户改口含冻；.CT 仍后 | **否** | open · **已拍** |
+| D52 / 75A∪75B | 壳表模型/UX + novus_scan 写/冻；禁双真理 | **74B** | 用户「75A+75B」；D38 合成 | 冻循环非 UI 线程 | **否** | open · **已拍** |
+| D52 / 76A | 先核 write/freeze+smoke 再接壳；同刀交付 | **75A∪75B** | D48 纪律；address-table-wire | 防半残 UI | **否** | open · **编通+smoke OK**；待手测 |
 
 ## 阶段对齐（D37 · 方法）
 

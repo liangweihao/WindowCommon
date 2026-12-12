@@ -3,6 +3,7 @@
 #include "SessionState.h"
 #include "backend/DebugBackendClient.h"
 #include "backend/ScanWorkerClient.h"
+#include "backend/AddressTableClient.h"
 #include "pages/AttachEmptyPage.h"
 #include "pages/DebugModePage.h"
 #include "pages/InspectModePage.h"
@@ -33,6 +34,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   session_ = new SessionState(this);
   debugBackend_ = new DebugBackendClient(this);
   scanWorker_ = new ScanWorkerClient(this);
+  addressTable_ = new AddressTableClient(this);
 
   setWindowTitle(QStringLiteral("NovusLab"));
   resize(1280, 800);
@@ -58,6 +60,20 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     scanPage_->setScanRunning(false);
     bottom_->setProblem(reason);
     bottom_->setTaskStatus(QStringLiteral("无后台任务"));
+  });
+  connect(addressTable_, &AddressTableClient::log, bottom_, &BottomStatusPanel::appendLog);
+  connect(addressTable_, &AddressTableClient::failed, bottom_, &BottomStatusPanel::setProblem);
+  connect(addressTable_, &AddressTableClient::rowsChanged, this, [this]() {
+    scanPage_->setAddressTableRows(addressTable_->displayRows());
+    const bool anyFrozen = [&]() {
+      for (const auto& r : addressTable_->rows()) {
+        if (r.frozen) return true;
+      }
+      return false;
+    }();
+    if (anyFrozen) {
+      bottom_->setTaskStatus(QStringLiteral("地址表冻结中"));
+    }
   });
 
   connect(debugBackend_, &DebugBackendClient::debugStarted, this, [this]() {
@@ -181,6 +197,14 @@ void MainWindow::buildUi() {
   connect(scanPage_, &ScanModePage::cancelScanRequested, this, [this]() {
     scanWorker_->cancel();
   });
+  connect(scanPage_, &ScanModePage::addResultToTableRequested, this,
+          [this](quint64 address, quint32 value) { addressTable_->addRow(address, value); });
+  connect(scanPage_, &ScanModePage::tableSetValueRequested, this,
+          [this](int index, quint32 value) { addressTable_->setValueAt(index, value); });
+  connect(scanPage_, &ScanModePage::tableFreezeRequested, this,
+          [this](int index, bool frozen) { addressTable_->setFrozenAt(index, frozen); });
+  connect(scanPage_, &ScanModePage::tableRemoveRequested, this,
+          [this](int index) { addressTable_->removeAt(index); });
   connect(debugPage_, &DebugModePage::enterDebugRequested, this, &MainWindow::onEnterDebug);
   connect(debugPage_, &DebugModePage::greyCapabilityClicked, this, &MainWindow::onGreyCapability);
   connect(scanPage_, &ScanModePage::greyCapabilityClicked, this, &MainWindow::onGreyCapability);
@@ -207,6 +231,12 @@ void MainWindow::refreshSessionChrome() {
   const bool disconnected = session_->phase() == SessionPhase::Disconnected;
   const bool anchoredOnly = session_->phase() == SessionPhase::Running;
   const bool paused = session_->phase() == SessionPhase::Paused;
+
+  if (attached) {
+    addressTable_->setPid(session_->pid());
+  } else {
+    addressTable_->clear();
+  }
 
   debugPage_->setAttached(attached || disconnected);
   scanPage_->setAttached(attached || disconnected);

@@ -5,8 +5,8 @@
 > **真化顺序（D23 · 42A）**：**锚定/真附加 → A 调试阶段（对齐 Novus）→ B 扫描阶段（对齐 FL）**；**wc_pe/W 可并行或后插**（权重≠主链）。  
 > **方法（D37）**：**按阶段**，不按「最小」；阶段可重；未做项留在账本可见（D11）；终态对齐参考。  
 > 传输（D25/D28）：parked。  
-> **现况**：G1/G2/G3 + 会话契约/坑 + 出处规则已齐；D33 锚定码已编；手测不急。  
-> **待办**：D48 扫核冒烟**已过**；D49 换假桩 **61A 已接编过**（待手测）；D41 接壳仍欠；D28 parked。  
+> **现况**：分刀手测——**D49 扫真接**与 **D50 调试接壳**均手测 OK；M0 全链路未收口（缺 NextScan→表、调试加厚）。  
+> **待办**：D51 NextScan **执行 parked**；D52 地址表改冻 **码已接待手测**；调试加厚（StepOver/断点）；D28 parked。  
 > 契约：[novuslab-session-contract.md](novuslab-session-contract.md) · 账本：[product-decision-ledger.md](product-decision-ledger.md)
 
 ## 完成定义（可手测）

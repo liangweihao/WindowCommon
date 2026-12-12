@@ -9,6 +9,7 @@ endif()
 
 add_library(novus_scan STATIC
   src/ExactDwordScanner.cpp
+  src/MemoryDword.cpp
 )
 target_include_directories(novus_scan PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/include"

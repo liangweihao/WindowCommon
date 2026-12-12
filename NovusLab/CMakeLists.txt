@@ -39,6 +39,8 @@ set(NL_SOURCES
   src/backend/DebugBackendClient.h
   src/backend/ScanWorkerClient.cpp
   src/backend/ScanWorkerClient.h
+  src/backend/AddressTableClient.cpp
+  src/backend/AddressTableClient.h
 )
 
 add_executable(NovusLab WIN32 ${NL_SOURCES})

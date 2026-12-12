@@ -8,7 +8,8 @@
 1. **禁止**只写死本机 `C:\Qt\...` 当唯一真相；用 `scripts/init-env.ps1` 探测或安装，并生成 **gitignore 的** `.local/env.ps1`。  
 2. **Qt 可装在仓外工具目录**：默认 `WindowCommon/.tooling/Qt`（gitignore），换机重跑 init 即可。  
 3. 编完用 **windeployqt** 把 Qt DLL 放到 exe 旁，换机解压/拷贝 `build/Release` 才可能直接跑。  
-4. 引擎后端（调试/扫描外进程）以后同样要进便携清单；M0 桩阶段先保证 **壳可编可跑**。
+4. 引擎后端（调试/扫描外进程）以后同样要进便携清单；M0 桩阶段先保证 **壳可编可跑**。  
+5. **D42**：Titan/Zydis 走仓内 **vendor 拷贝**（见 [engine-vendor-copy.md](engine-vendor-copy.md)），换机**不**依赖本机 `D:\code\NovusDbg` 路径；拷贝树须进仓或发布清单。
 
 ## 换机最小步骤
 

@@ -1,0 +1,17 @@
+NovusLab engine vendor pin (D42 / D44)
+
+source_repo: D:\code\NovusDbg
+source_commit: a2120993556478781b16f4fd223c0a69b43c99d4
+source_commit_short: a212099
+source_commit_date: 2026-12-11 19:35:54 +0800
+copied_at: 2026-12-12
+
+paths:
+  TitanEngine     <- NovusDbg/src/third_party/TitanEngine  (entire tree)
+  zydis_wrapper   <- NovusDbg/src/zydis_wrapper
+  include/TitanEngine.h <- NovusDbg/src/dbg/TitanEngine/TitanEngine.h  (public API header)
+
+policy:
+  - Do not edit NovusDbg for NovusLab experiments; edit this tree.
+  - Engine/Zydis true bugs: prefer minimal patch back to NovusDbg.
+  - D44 knife: build libraries (+ optional smoke) only; no NovusLab UI wiring.

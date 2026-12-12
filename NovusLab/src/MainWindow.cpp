@@ -8,6 +8,9 @@
 #include "pages/InspectModePage.h"
 #include "pages/ScanModePage.h"
 #include "widgets/BottomStatusPanel.h"
+#include "widgets/ProcessPickerDialog.h"
+
+#include <QFileInfo>
 
 #include <QAction>
 #include <QDialog>
@@ -123,13 +126,28 @@ void MainWindow::buildUi() {
   connect(modeBar, &QTabBar::currentChanged, this, &MainWindow::onModeChanged);
   connect(emptyPage_, &AttachEmptyPage::attachRequested, this, &MainWindow::onAttach);
   connect(emptyPage_, &AttachEmptyPage::openFileRequested, this, [this]() {
+    // 36A：对照 Novus InitDebugW；本刀只记路径，不进 Running
     const QString path = QFileDialog::getOpenFileName(
-        this, QStringLiteral("打开文件调试"), QString(),
+        this, QStringLiteral("打开文件调试（仅记录路径）"), QString(),
         QStringLiteral("Executable (*.exe *.dll);;All (*.*)"));
     if (path.isEmpty()) return;
-    debugBackend_->connectStub();
-    session_->beginAttachStub(path);
+    if (!QFileInfo::exists(path)) {
+      session_->markAttachFailed(QStringLiteral("文件不存在：%1").arg(path));
+      return;
+    }
+    session_->setPendingDebugPath(path);
   });
+  connect(debugBackend_, &DebugBackendClient::anchored, this,
+          [this](const ProcessAnchorInfo& info) {
+            QString path = info.path;
+            if (path.isEmpty()) path = info.name;
+            session_->completeAnchor(info.pid, path, info.arch);
+            if (!info.pathNote.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("锚定成功，但%1").arg(info.pathNote));
+            }
+          });
+  connect(debugBackend_, &DebugBackendClient::anchorFailed, this,
+          [this](const QString& reason) { session_->markAttachFailed(reason); });
   connect(scanPage_, &ScanModePage::attachRequested, this, &MainWindow::onAttach);
   connect(scanPage_, &ScanModePage::startScanRequested, this, &MainWindow::onStartScan);
   connect(debugPage_, &DebugModePage::greyCapabilityClicked, this, &MainWindow::onGreyCapability);
@@ -174,12 +192,18 @@ void MainWindow::refreshSessionChrome() {
 }
 
 void MainWindow::onAttach() {
-  debugBackend_->connectStub();
-  session_->beginAttachStub(QStringLiteral("stub-target.exe"));
+  session_->beginAnchoring();
+  ProcessPickerDialog dlg(this);
+  if (dlg.exec() != QDialog::Accepted || !dlg.hasSelection()) {
+    session_->resetToEmpty();
+    bottom_->appendLog(QStringLiteral("附加已取消"));
+    return;
+  }
+  debugBackend_->anchorProcess(dlg.selected().pid);
 }
 
 void MainWindow::onDetach() {
-  debugBackend_->detachStub();
+  debugBackend_->clearAnchor();
   if (isAttached()) {
     session_->markDetachedPreserveFrame();
   } else {

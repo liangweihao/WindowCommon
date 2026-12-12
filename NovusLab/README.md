@@ -53,5 +53,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Run
 |----|------|
 | 主铬 / A·B·W / 空态 / 灰锚说明 | 骨架已起 |
 | init-env / build / 换机文档 | 已加 |
-| 真附加 / 调试后端 / 扫描 worker | 桩（下一步） |
-| 链 WindowCommon `wc_pe` | 待接 |
+| G1/G2/G3 核心技术文档 | 已落盘（含加厚 + `docs/core-tech-reuse-boundary.md`） |
+| D34/D35 出处规则 | ledger：父·取自·依据；宿主结构须写清 |
+| 进程锚定（D33/35A+36A） | **已实现编过**：进程列表锚定真 pid/路径/arch；打开文件只记路径；**非** Titan |
+| Titan 调试会话 / 外进程 / 扫描 worker | 未做（传输 D28 parked） |
+| 链 WindowCommon `wc_pe` | 待接（D23 第二步） |

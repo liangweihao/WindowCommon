@@ -9,7 +9,7 @@ QString SessionState::phaseLabel() const {
     case SessionPhase::Attaching:
       return QStringLiteral("附加中");
     case SessionPhase::Running:
-      return QStringLiteral("运行");
+      return QStringLiteral("运行（已锚定）");
     case SessionPhase::Paused:
       return QStringLiteral("暂停");
     case SessionPhase::Disconnected:
@@ -20,7 +20,11 @@ QString SessionState::phaseLabel() const {
 
 QString SessionState::summaryLine() const {
   if (phase_ == SessionPhase::Detached) {
-    return QStringLiteral("目标：未附加");
+    QString line = QStringLiteral("目标：未附加");
+    if (!pendingDebugPath_.isEmpty()) {
+      line += QStringLiteral(" · 待调试文件：%1").arg(pendingDebugPath_);
+    }
+    return line;
   }
   const QString pidPart =
       pid_ ? QStringLiteral("pid %1").arg(pid_) : QStringLiteral("pid —");
@@ -34,20 +38,33 @@ QString SessionState::summaryLine() const {
   return line;
 }
 
-void SessionState::beginAttachStub(const QString& displayName) {
+void SessionState::beginAnchoring() {
   phase_ = SessionPhase::Attaching;
-  path_ = displayName;
   emit taskStatus(QStringLiteral("附加中…"));
-  emit logLine(QStringLiteral("附加请求（桩）：%1").arg(displayName));
+  emit logLine(QStringLiteral("进程锚定：选择目标…"));
   emit changed();
+}
 
-  // M0 桩：假装附加成功，真后端见 DebugBackendClient。
-  phase_ = SessionPhase::Paused;
-  pid_ = 1000;
-  arch_ = QStringLiteral("x64");
+void SessionState::completeAnchor(quint32 pid, const QString& path, const QString& arch) {
+  phase_ = SessionPhase::Running;
+  pid_ = pid;
+  path_ = path;
+  arch_ = arch;
   lastFrameNote_.clear();
+  pendingDebugPath_.clear();
   emit taskStatus(QStringLiteral("无后台任务"));
-  emit logLine(QStringLiteral("附加成功（桩）pid=%1").arg(pid_));
+  emit logLine(QStringLiteral("进程锚定（非 Titan 调试会话）pid=%1 arch=%2 path=%3")
+                   .arg(pid)
+                   .arg(arch, path));
+  emit problem(QStringLiteral("—"));
+  emit changed();
+}
+
+void SessionState::setPendingDebugPath(const QString& path) {
+  pendingDebugPath_ = path;
+  emit logLine(
+      QStringLiteral("已记录待调试路径（未调用 InitDebugW，非调试会话）：%1").arg(path));
+  emit problem(QStringLiteral("打开文件调试尚未接通（对照 Novus InitDebugW）；当前仅记录路径"));
   emit changed();
 }
 
@@ -76,6 +93,7 @@ void SessionState::resetToEmpty() {
   path_.clear();
   arch_.clear();
   lastFrameNote_.clear();
+  pendingDebugPath_.clear();
   emit taskStatus(QStringLiteral("无后台任务"));
   emit logLine(QStringLiteral("已回到未附加"));
   emit changed();

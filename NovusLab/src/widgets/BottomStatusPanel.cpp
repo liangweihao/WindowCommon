@@ -26,7 +26,7 @@ void BottomStatusPanel::appendLog(const QString& line) {
 }
 
 void BottomStatusPanel::setProblem(const QString& text) {
-  problem_->setText(QStringLiteral("问题：%1").arg(text));
+  problem_->setText(QStringLiteral("问题：%1").arg(text.isEmpty() ? QStringLiteral("—") : text));
 }
 
 void BottomStatusPanel::setTaskStatus(const QString& text) {

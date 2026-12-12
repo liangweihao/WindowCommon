@@ -21,8 +21,12 @@ set(NL_SOURCES
   src/MainWindow.h
   src/SessionState.cpp
   src/SessionState.h
+  src/platform/ProcessAnchor.cpp
+  src/platform/ProcessAnchor.h
   src/widgets/BottomStatusPanel.cpp
   src/widgets/BottomStatusPanel.h
+  src/widgets/ProcessPickerDialog.cpp
+  src/widgets/ProcessPickerDialog.h
   src/pages/AttachEmptyPage.cpp
   src/pages/AttachEmptyPage.h
   src/pages/DebugModePage.cpp
@@ -44,6 +48,24 @@ target_link_libraries(NovusLab PRIVATE ${NL_QT_PACKAGE}::Widgets)
 if (MSVC)
   target_compile_options(NovusLab PRIVATE /W3 /utf-8 /EHsc)
   target_compile_definitions(NovusLab PRIVATE _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE)
+endif()
+
+# D44: vendor Titan/Zydis build only — do NOT link into NovusLab.exe yet (no UI wiring).
+option(NOVUSLAB_BUILD_VENDOR_ENGINE "Build third_party/novus_engine (D44)" ON)
+if (NOVUSLAB_BUILD_VENDOR_ENGINE)
+  add_subdirectory(
+    "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/novus_engine"
+    "${CMAKE_BINARY_DIR}/novus_engine"
+  )
+endif()
+
+# D48: C++ exact-dword scan core + smoke — do NOT wire ScanMode / fake stub yet.
+option(NOVUSLAB_BUILD_NOVUS_SCAN "Build third_party/novus_scan (D48)" ON)
+if (NOVUSLAB_BUILD_NOVUS_SCAN)
+  add_subdirectory(
+    "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/novus_scan"
+    "${CMAKE_BINARY_DIR}/novus_scan"
+  )
 endif()
 
 install(TARGETS NovusLab RUNTIME DESTINATION bin)

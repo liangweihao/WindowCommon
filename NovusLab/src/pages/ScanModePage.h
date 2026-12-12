@@ -7,7 +7,7 @@ class QListWidget;
 class QPushButton;
 class QLineEdit;
 
-/** 模式 B：扫描；未附加时横幅（D18）；真扫走 ScanWorkerClient（20B）。 */
+/** 模式 B：扫描；未附加时横幅（D18）；真扫走 ScanWorkerClient（D49）。 */
 class ScanModePage : public QWidget {
   Q_OBJECT
 public:
@@ -18,6 +18,7 @@ public:
 signals:
   void attachRequested();
   void startScanRequested(const QString& valueText);
+  void cancelScanRequested();
   void greyCapabilityClicked(const QString& ledgerId, const QString& title);
 
 public slots:
@@ -32,4 +33,5 @@ private:
   QListWidget* results_ = nullptr;
   QListWidget* addressTable_ = nullptr;
   QLabel* status_ = nullptr;
+  bool scanRunning_ = false;
 };

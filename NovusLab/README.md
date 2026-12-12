@@ -56,5 +56,6 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Run
 | G1/G2/G3 核心技术文档 | 已落盘（含加厚 + `docs/core-tech-reuse-boundary.md`） |
 | D34/D35 出处规则 | ledger：父·取自·依据；宿主结构须写清 |
 | 进程锚定（D33/35A+36A） | **已实现编过**：进程列表锚定真 pid/路径/arch；打开文件只记路径；**非** Titan |
-| Titan 调试会话 / 外进程 / 扫描 worker | 未做（传输 D28 parked） |
-| 链 WindowCommon `wc_pe` | 待接（D23 第二步） |
+| 精确值扫（D49/61A） | **已接 `novus_scan`**：工人线程 + 取消同钮；待手测 |
+| Titan 调试会话 / 外进程 | 未做（D41 仍欠；传输 D28 parked） |
+| 链 WindowCommon `wc_pe` | 待接（D23 后插） |

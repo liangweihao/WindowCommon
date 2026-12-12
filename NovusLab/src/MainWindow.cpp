@@ -150,6 +150,9 @@ void MainWindow::buildUi() {
           [this](const QString& reason) { session_->markAttachFailed(reason); });
   connect(scanPage_, &ScanModePage::attachRequested, this, &MainWindow::onAttach);
   connect(scanPage_, &ScanModePage::startScanRequested, this, &MainWindow::onStartScan);
+  connect(scanPage_, &ScanModePage::cancelScanRequested, this, [this]() {
+    scanWorker_->cancel();
+  });
   connect(debugPage_, &DebugModePage::greyCapabilityClicked, this, &MainWindow::onGreyCapability);
   connect(scanPage_, &ScanModePage::greyCapabilityClicked, this, &MainWindow::onGreyCapability);
   connect(inspectPage_, &InspectModePage::greyCapabilityClicked, this, &MainWindow::onGreyCapability);
@@ -236,11 +239,11 @@ void MainWindow::onGreyCapability(const QString& ledgerId, const QString& title)
 }
 
 void MainWindow::onStartScan(const QString& value) {
-  if (!isAttached() && session_->phase() != SessionPhase::Disconnected) {
+  if (!isAttached()) {
     bottom_->setProblem(QStringLiteral("请先附加进程"));
     return;
   }
-  scanWorker_->startExactScanStub(value);
+  scanWorker_->startExactScan(session_->pid(), value);
 }
 
 void MainWindow::showCapabilityLedger() {

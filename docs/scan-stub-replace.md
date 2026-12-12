@@ -62,7 +62,7 @@ NextScan · 地址表改冻 · mid-scan 进度条 · 外进程 worker · L-调�
 | 顺序 | 项 |
 |------|-----|
 | 0 | 本文 + D49 |
-| 1 | **执行**接线（★61A 确认后） |
+| 1 | **执行**接线（61A）→ **已落地** |
 | — | 加厚：progress 回调 / NextScan / 表 |
 
 ### 校准
@@ -70,3 +70,4 @@ NextScan · 地址表改冻 · mid-scan 进度条 · 外进程 worker · L-调�
 | 日 | 内容 |
 |----|------|
 | 2026-12-12 | 60A/D49：换假桩契约；待执行 61A |
+| 2026-12-12 | 61A：ScanWorkerClient ↔ novus_scan；CMake link；取消同钮 |

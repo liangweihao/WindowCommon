@@ -4,7 +4,7 @@
 > 壳（Qt）⟷ 调试后端 / 扫描 worker：**不嵌 HWND**。  
 > 实现默认复用 NovusDbg / ForgeLab **核心**；本文件定 **壳可见契约**。
 
-> **现况（本机推进）**：`DebugBackendClient` 仍为进程内锚定桩；`ScanWorkerClient` **假桩**（D49 契约已细，待换真 `novus_scan`）；**D40** 允许同进程非 UI 工人线程过渡；**D42** Titan/Zydis 为 WC 内 vendor 拷贝；**D39** `detach`≠`stop`；传输 **D25/D28 parked**。  
+> **现况（本机推进）**：`DebugBackendClient` 仍为进程内锚定桩；`ScanWorkerClient` **已接 `novus_scan`（61A）**；**D40** 允许同进程非 UI 工人线程过渡；**D42** Titan/Zydis 为 WC 内 vendor 拷贝；**D39** `detach`≠`stop`；传输 **D25/D28 parked**。  
 > **思路切开**：G1 / G2 / G3 · L-调试 · L-扫描表。
 
 ## 传输
@@ -124,7 +124,7 @@
 | 类 | 当前 | 目标 |
 |----|------|------|
 | `DebugBackendClient` | 进程锚定（D33）；非 Titan | D40 工人 + Titan；再迁管道 |
-| `ScanWorkerClient` | `startExactScanStub` 假结果 | D49 换 `novus_scan`；信号名渐进对齐 |
+| `ScanWorkerClient` | `startExactScan` + `cancel` → `novus_scan`（61A） | 外进程 worker；progress 加厚 |
 
 ---
 

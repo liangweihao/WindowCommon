@@ -4,7 +4,7 @@
 > **方法**：按阶段加厚对齐参考（D37），禁止「最小假扫」冒充实齐；须含 **流程说明**。  
 > **本轮（55C）**：只展开**文档**；**不**写扫表产品码；**不**挡也不替代 L-调试接壳（D41 仍欠）。  
 > 父：[novuslab-capability-lines.md](novuslab-capability-lines.md) · G2 · 会话契约 · 能力账本 B  
-> **现况**：壳有扫描模式皮 + **假结果桩**；`novus_scan` 冒烟已过（D48）；换假桩契约见 [scan-stub-replace.md](scan-stub-replace.md)（D49，待执行）；无外进程 worker。
+> **现况**：壳 B 已接 `novus_scan`（61A）；冒烟 D48 已过；见 [scan-stub-replace.md](scan-stub-replace.md)；无外进程 worker；NextScan/表改冻仍欠。
 
 ## 1. 现况
 
@@ -135,7 +135,7 @@ L-会话已有 pid（仅锚定或已调试均可；D46=H1 自开柄）
 | 1 | P-B1 + 引擎落点 → **D46 已拍** |
 | 2 | 开扫第一刀范围 → **D47 已拍** |
 | 3 | D48 扫核+冒烟 → **已过**（[scan-core-smoke.md](scan-core-smoke.md)） |
-| 4 | D49 换假桩契约 → **已细**（[scan-stub-replace.md](scan-stub-replace.md)）；**待执行** |
+| 4 | D49 换假桩 → **61A 已接编过**（[scan-stub-replace.md](scan-stub-replace.md)）；待手测 |
 | 5 | 回 L-调试接壳 D41 仍欠；禁双轨抢码 |
 | — | 手测不急 |
 
@@ -148,4 +148,6 @@ L-会话已有 pid（仅锚定或已调试均可；D46=H1 自开柄）
 | 2026-12-12 | 56A-1/D46：H1+E1 已拍 |
 | 2026-12-12 | 57A/D47：第一刀精确值+工人+换假桩+cancel |
 | 2026-12-12 | 58A/D48：先扫核编通；不接 B UI |
-| 2026-12-12 | 60A/D49：换假桩接线契约；待执行 |
+| 2026-12-12 | 60A/D49：换假桩接线契约 |
+| 2026-12-12 | 61A：ScanWorkerClient 真扫 + 取消同钮；编过 |
+| 2026-12-12 | 61A：ScanWorkerClient 真扫 + 取消同钮；编过 |

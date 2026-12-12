@@ -6,7 +6,7 @@
 > **方法（D37）**：**按阶段**，不按「最小」；阶段可重；未做项留在账本可见（D11）；终态对齐参考。  
 > 传输（D25/D28）：parked。  
 > **现况**：G1/G2/G3 + 会话契约/坑 + 出处规则已齐；D33 锚定码已编；手测不急。  
-> **待办**：D48 扫核冒烟**已过**；D49 换假桩契约**已细**（待执行）；D41 接壳仍欠；D28 parked。  
+> **待办**：D48 扫核冒烟**已过**；D49 换假桩 **61A 已接编过**（待手测）；D41 接壳仍欠；D28 parked。  
 > 契约：[novuslab-session-contract.md](novuslab-session-contract.md) · 账本：[product-decision-ledger.md](product-decision-ledger.md)
 
 ## 完成定义（可手测）

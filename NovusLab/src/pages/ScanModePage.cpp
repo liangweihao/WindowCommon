@@ -22,10 +22,10 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
 
   auto* left = new QVBoxLayout();
   left->addWidget(new QLabel(QStringLiteral("扫描类型"), this));
-  left->addWidget(new QLabel(QStringLiteral("精确值（M0 最小）"), this));
+  left->addWidget(new QLabel(QStringLiteral("精确值 dword"), this));
   valueEdit_ = new QLineEdit(this);
-  valueEdit_->setPlaceholderText(QStringLiteral("输入要扫的值"));
-  scanBtn_ = new QPushButton(QStringLiteral("开始扫描（worker 桩）"), this);
+  valueEdit_->setPlaceholderText(QStringLiteral("十进制或 0x 十六进制"));
+  scanBtn_ = new QPushButton(QStringLiteral("开始扫描"), this);
   left->addWidget(valueEdit_);
   left->addWidget(scanBtn_);
   auto* greyPtr = new QPushButton(QStringLiteral("指针扫描（未接通）"), this);
@@ -57,7 +57,11 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   root->addWidget(status_);
 
   connect(scanBtn_, &QPushButton::clicked, this, [this]() {
-    emit startScanRequested(valueEdit_->text());
+    if (scanRunning_) {
+      emit cancelScanRequested();
+    } else {
+      emit startScanRequested(valueEdit_->text());
+    }
   });
   connect(results_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
     if (!item) return;
@@ -69,16 +73,28 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
 
 void ScanModePage::setAttached(bool attached) {
   banner_->setVisible(!attached);
-  scanBtn_->setEnabled(attached);
-  valueEdit_->setEnabled(attached);
+  if (!scanRunning_) {
+    scanBtn_->setEnabled(attached);
+    valueEdit_->setEnabled(attached);
+    scanBtn_->setText(QStringLiteral("开始扫描"));
+  }
   status_->setText(attached ? QStringLiteral("B · 扫描 · 已附加")
                             : QStringLiteral("B · 扫描 · 未附加"));
 }
 
 void ScanModePage::setScanRunning(bool running) {
-  scanBtn_->setEnabled(!running && banner_->isHidden());
-  status_->setText(running ? QStringLiteral("B · 扫描进行中（切走 A 应继续 · D16）")
-                           : QStringLiteral("B · 扫描 · 已附加"));
+  scanRunning_ = running;
+  const bool attached = banner_->isHidden();
+  valueEdit_->setEnabled(!running && attached);
+  scanBtn_->setEnabled(attached);
+  if (running) {
+    scanBtn_->setText(QStringLiteral("取消扫描"));
+    status_->setText(QStringLiteral("B · 扫描进行中（切走 A 应继续 · D16）"));
+  } else {
+    scanBtn_->setText(QStringLiteral("开始扫描"));
+    status_->setText(attached ? QStringLiteral("B · 扫描 · 已附加")
+                              : QStringLiteral("B · 扫描 · 未附加"));
+  }
 }
 
 void ScanModePage::setResultsStub(const QStringList& rows) {

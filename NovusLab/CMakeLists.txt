@@ -59,13 +59,14 @@ if (NOVUSLAB_BUILD_VENDOR_ENGINE)
   )
 endif()
 
-# D48: C++ exact-dword scan core + smoke — do NOT wire ScanMode / fake stub yet.
+# D48/D49: C++ exact-dword scan core; 61A links into NovusLab shell.
 option(NOVUSLAB_BUILD_NOVUS_SCAN "Build third_party/novus_scan (D48)" ON)
 if (NOVUSLAB_BUILD_NOVUS_SCAN)
   add_subdirectory(
     "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/novus_scan"
     "${CMAKE_BINARY_DIR}/novus_scan"
   )
+  target_link_libraries(NovusLab PRIVATE novus_scan)
 endif()
 
 install(TARGETS NovusLab RUNTIME DESTINATION bin)

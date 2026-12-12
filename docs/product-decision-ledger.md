@@ -56,7 +56,7 @@
 | D46 | 扫句柄+引擎落点（**56A-1**）：**H1** 扫 worker 自开读柄（会话只供 pid，与 Titan 调试柄分离）；**E1** WC 内 **C++** 扫核语义对齐 `firstscan`/`NextScan`/`TerminateScan`，**不**把 ForgeLab `.pas` 链进 Qt；隔离 FL 主树 | open | 56A-1 · line-L-scan §5 |
 | D47 | 开扫第一刀（**57A**）：精确值 **vtDword** + 同进程**工人线程** + 真 hits **替换假桩** + cancel（Terminate 语义）；**不做** NextScan / 地址表改冻 / 外进程（加厚/仍可见） | open | 57A · line-L-scan §4 |
 | D48 | 开扫开搞分刀（**58A**）：**先只 C++ 扫核 + 编通/冒烟**（自开柄 H1、精确值 dword）；**不**接 `ScanModePage` / 换假桩；通过后再接 D47 壳侧 | open | 58A · **编通已过** · 镜像 D44 |
-| D49 | 接假桩（**60A**）：`ScanWorkerClient` 工人线程调 `novus_scan`；真 hits + cancel；会话 pid（H1）；**不做** NextScan/表改冻/调试接壳 | open | 60A · **契约已细** · [scan-stub-replace.md](scan-stub-replace.md) · 待执行 |
+| D49 | 接假桩（**60A→61A**）：`ScanWorkerClient` 工人线程调 `novus_scan`；真 hits + cancel；会话 pid（H1）；**不做** NextScan/表改冻/调试接壳 | open | 61A · **码已接** · [scan-stub-replace.md](scan-stub-replace.md) · 待手测 |
 
 闸 2 排版：[product-shell-wireframe.md](product-shell-wireframe.md)  
 M0：[milestone-M0.md](milestone-M0.md)  
@@ -114,7 +114,7 @@ L-扫描表：[line-L-scan.md](line-L-scan.md)（D45–D49）
 | D46 / 56A-1 | H1 自开读柄 + E1 C++ 对齐 FL 语义；不链 .pas | **D45** · P-B1 · P-B5 · D42 精神 | `ProcessHandlerUnit`；`TMemScan`；Pascal≠MSVC CMake | 仅锚定可扫；隔离 FL；与 Titan 柄分离 | **否** | open · **文档已落**；待开扫分刀 |
 | D47 / 57A | 第一刀=精确值 dword + 工人线程 + 真 hits 换假桩 + cancel | **D46** · F-03 · G2 · backend-v0 | `firstscan(soExactValue,vtDword)`；D40 镜像过渡 | 阶段对齐；NextScan/表改冻仍可见 | **否** | open · **文档已落**；待开搞分刀 |
 | D48 / 58A | 先扫核+编通/冒烟；不接 B UI | **D47** · D44 镜像 · D46 | E1 C++；H1 自开柄；G2 firstscan 语义 | 降风险：核可编再换桩 | **否** | open · **编通已过**（`novus_scan`/`nl_scan_smoke`）；壳未接 |
-| D49 / 60A | ScanWorkerClient 接 novus_scan；换假桩 | **D47** · D48 · D46 | ExactDwordScanner；backend-v0；现桩 QTimer；[scan-stub-replace.md](scan-stub-replace.md) | 壳侧闭环第一刀 | **否** | open · **契约已细**；待执行 61A |
+| D49 / 60A→61A | ScanWorkerClient 接 novus_scan；换假桩 | **D47** · D48 · D46 | ExactDwordScanner；[scan-stub-replace.md](scan-stub-replace.md) | 壳侧闭环第一刀 | **否** | open · **码已接编过**；待手测 |
 
 ## 阶段对齐（D37 · 方法）
 

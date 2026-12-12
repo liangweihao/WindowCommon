@@ -1,6 +1,5 @@
 #include "pages/DebugModePage.h"
 
-#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
@@ -13,21 +12,25 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
 
   banner_ = new QWidget(this);
   auto* bannerLayout = new QHBoxLayout(banner_);
-  auto* bannerText =
-      new QLabel(QStringLiteral("先附加进程后再使用调试面（D18 同类提示）。"), banner_);
-  bannerLayout->addWidget(bannerText);
+  bannerLayout->addWidget(
+      new QLabel(QStringLiteral("先附加进程后再使用调试面（D18 同类提示）。"), banner_));
   root->addWidget(banner_);
 
   auto* body = new QHBoxLayout();
 
   auto* left = new QVBoxLayout();
+  enterDebugBtn_ = new QPushButton(QStringLiteral("进入调试"), this);
+  enterDebugBtn_->setEnabled(false);
+  connect(enterDebugBtn_, &QPushButton::clicked, this, &DebugModePage::enterDebugRequested);
+  left->addWidget(enterDebugBtn_);
+
   left->addWidget(new QLabel(QStringLiteral("模块"), this));
   modules_ = new QListWidget(this);
   modules_->addItem(QStringLiteral("（附加后列出）"));
   left->addWidget(modules_, 1);
   left->addWidget(new QLabel(QStringLiteral("断点"), this));
   breakpoints_ = new QListWidget(this);
-  breakpoints_->addItem(QStringLiteral("（简单断点 · M0）"));
+  breakpoints_->addItem(QStringLiteral("（简单断点 · 本刀不做）"));
   left->addWidget(breakpoints_, 1);
 
   auto* greyRow = new QHBoxLayout();
@@ -55,11 +58,11 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
   disasm_ = new QPlainTextEdit(this);
   disasm_->setReadOnly(true);
   disasm_->setPlainText(
-      QStringLiteral("; 反汇主视图（N-04 / N-29 子集）\n; 外进程调试后端接通后显示 IP 附近指令\n"));
+      QStringLiteral("; 反汇（N-04）\n; 进入调试并首停后显示 IP 附近指令\n"));
 
   regs_ = new QPlainTextEdit(this);
   regs_->setReadOnly(true);
-  regs_->setPlainText(QStringLiteral("寄存器（N-12）\nRAX …\nRIP …\n"));
+  regs_->setPlainText(QStringLiteral("寄存器（N-12）\n"));
 
   status_ = new QLabel(QStringLiteral("A · 调试"), this);
 
@@ -77,8 +80,18 @@ void DebugModePage::setAttached(bool attached) {
   if (!attached) {
     status_->setText(QStringLiteral("A · 调试 · 未附加"));
   } else {
-    status_->setText(QStringLiteral("A · 调试 · 已附加（后端桩）"));
+    status_->setText(QStringLiteral("A · 调试 · 已锚定（可进入调试）"));
   }
+}
+
+void DebugModePage::setEnterDebugEnabled(bool on) {
+  enterDebugBtn_->setEnabled(on);
+}
+
+void DebugModePage::setStoppedSnapshot(const QStringList& disasmLines, const QString& regsText) {
+  disasm_->setPlainText(disasmLines.join(QLatin1Char('\n')));
+  regs_->setPlainText(regsText);
+  status_->setText(QStringLiteral("A · 调试 · 已停住（反汇+寄存器）"));
 }
 
 void DebugModePage::showDisconnectedReadonly(bool on) {
@@ -86,5 +99,6 @@ void DebugModePage::showDisconnectedReadonly(bool on) {
   regs_->setEnabled(true);
   if (on) {
     status_->setText(QStringLiteral("A · 调试 · 已断开（最后一帧只读 · D17）"));
+    enterDebugBtn_->setEnabled(false);
   }
 }

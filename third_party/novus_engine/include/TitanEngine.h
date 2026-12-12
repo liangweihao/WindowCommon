@@ -341,6 +341,7 @@ __declspec(dllexport) void SetNextDbgContinueStatus(DWORD SetDbgCode);
 __declspec(dllexport) bool AttachDebugger(DWORD ProcessId, bool KillOnExit, LPVOID DebugInfo, TITANCALLBACK CallBack);
 __declspec(dllexport) bool DetachDebuggerEx(DWORD ProcessId);
 __declspec(dllexport) bool IsFileBeingDebugged();
+__declspec(dllexport) PROCESS_INFORMATION* TitanGetProcessInformation();
 // TitanEngine.Process.functions:
 __declspec(dllexport) HANDLE TitanOpenProcess(DWORD dwDesiredAccess, bool bInheritHandle, DWORD dwProcessId);
 __declspec(dllexport) HANDLE TitanOpenThread(DWORD dwDesiredAccess, bool bInheritHandle, DWORD dwThreadId);

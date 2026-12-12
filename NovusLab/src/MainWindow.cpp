@@ -60,14 +60,41 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     bottom_->setTaskStatus(QStringLiteral("无后台任务"));
   });
 
+  connect(debugBackend_, &DebugBackendClient::debugStarted, this, [this]() {
+    session_->markDebugRunning();
+  });
+  connect(debugBackend_, &DebugBackendClient::debugStopped, this,
+          [this](const QStringList& disasm, const QString& regs) {
+            session_->markDebugPaused();
+            debugPage_->setStoppedSnapshot(disasm, regs);
+            modes_->setCurrentWidget(debugPage_);
+          });
+  connect(debugBackend_, &DebugBackendClient::debugContinued, this, [this]() {
+    session_->markDebugRunning();
+  });
+  connect(debugBackend_, &DebugBackendClient::debugEnded, this, [this](bool targetAlive) {
+    if (targetAlive) {
+      session_->markDebugEndedKeepAnchor();
+    } else {
+      session_->markDebugEndedDisconnected();
+    }
+  });
+  connect(debugBackend_, &DebugBackendClient::debugFailed, this, [this](const QString& reason) {
+    bottom_->setProblem(reason);
+    if (session_->isDebugging()) {
+      session_->markDebugEndedKeepAnchor();
+    }
+  });
+
   refreshSessionChrome();
-  bottom_->appendLog(QStringLiteral("NovusLab 壳启动 · Qt+MSVC · 引擎外进程（桩）"));
+  bottom_->appendLog(QStringLiteral("NovusLab 壳启动 · Qt+MSVC · D41 Titan 接壳过渡"));
 }
 
 void MainWindow::buildMenus() {
   auto* fileMenu = menuBar()->addMenu(QStringLiteral("文件"));
   fileMenu->addAction(QStringLiteral("附加进程…"), this, &MainWindow::onAttach);
-  fileMenu->addAction(QStringLiteral("脱离"), this, &MainWindow::onDetach);
+  fileMenu->addAction(QStringLiteral("脱离"), this, &MainWindow::onDetachAnchorOrDebug);
+  fileMenu->addAction(QStringLiteral("停止调试"), this, &MainWindow::onStopDebug);
   fileMenu->addSeparator();
   fileMenu->addAction(QStringLiteral("退出"), this, &QWidget::close);
 
@@ -83,14 +110,17 @@ void MainWindow::buildUi() {
   auto* tool = new QToolBar(QStringLiteral("主工具"), this);
   addToolBar(tool);
   tool->addAction(QStringLiteral("附加"), this, &MainWindow::onAttach);
-  tool->addAction(QStringLiteral("脱离"), this, &MainWindow::onDetach);
+  tool->addAction(QStringLiteral("脱离"), this, &MainWindow::onDetachAnchorOrDebug);
+  tool->addAction(QStringLiteral("停止调试"), this, &MainWindow::onStopDebug);
   tool->addSeparator();
-  auto* cont = tool->addAction(QStringLiteral("继续"));
-  auto* pause = tool->addAction(QStringLiteral("暂停"));
-  auto* step = tool->addAction(QStringLiteral("步过"));
-  cont->setEnabled(false);
-  pause->setEnabled(false);
-  step->setEnabled(false);
+  actEnterDebug_ = tool->addAction(QStringLiteral("进入调试"), this, &MainWindow::onEnterDebug);
+  actContinue_ = tool->addAction(QStringLiteral("继续"), this, &MainWindow::onContinue);
+  actPause_ = tool->addAction(QStringLiteral("暂停"));
+  actStep_ = tool->addAction(QStringLiteral("步过"), this, &MainWindow::onStepOver);
+  actEnterDebug_->setEnabled(false);
+  actContinue_->setEnabled(false);
+  actPause_->setEnabled(false);
+  actStep_->setEnabled(false);
 
   sessionBar_ = new QLabel(this);
   sessionBar_->setFrameStyle(QFrame::Panel | QFrame::Sunken);
@@ -110,7 +140,6 @@ void MainWindow::buildUi() {
   scanPage_ = new ScanModePage(this);
   inspectPage_ = new InspectModePage(this);
 
-  // 索引：0 空态（仅未附加时默认中区），1 A，2 B，3 W —— 与 Tab 映射在 onModeChanged。
   modes_->addWidget(emptyPage_);
   modes_->addWidget(debugPage_);
   modes_->addWidget(scanPage_);
@@ -126,7 +155,6 @@ void MainWindow::buildUi() {
   connect(modeBar, &QTabBar::currentChanged, this, &MainWindow::onModeChanged);
   connect(emptyPage_, &AttachEmptyPage::attachRequested, this, &MainWindow::onAttach);
   connect(emptyPage_, &AttachEmptyPage::openFileRequested, this, [this]() {
-    // 36A：对照 Novus InitDebugW；本刀只记路径，不进 Running
     const QString path = QFileDialog::getOpenFileName(
         this, QStringLiteral("打开文件调试（仅记录路径）"), QString(),
         QStringLiteral("Executable (*.exe *.dll);;All (*.*)"));
@@ -153,6 +181,7 @@ void MainWindow::buildUi() {
   connect(scanPage_, &ScanModePage::cancelScanRequested, this, [this]() {
     scanWorker_->cancel();
   });
+  connect(debugPage_, &DebugModePage::enterDebugRequested, this, &MainWindow::onEnterDebug);
   connect(debugPage_, &DebugModePage::greyCapabilityClicked, this, &MainWindow::onGreyCapability);
   connect(scanPage_, &ScanModePage::greyCapabilityClicked, this, &MainWindow::onGreyCapability);
   connect(inspectPage_, &InspectModePage::greyCapabilityClicked, this, &MainWindow::onGreyCapability);
@@ -163,29 +192,35 @@ void MainWindow::buildUi() {
     bottom_->appendLog(QStringLiteral("W-01 PE 桩刷新（未链 wc_pe）"));
   });
 
-  // 启动：附加优先空态，但 Tab 仍显示 A（D14）；中区先空态。
   modeBar->setCurrentIndex(0);
   modes_->setCurrentWidget(emptyPage_);
   lastModeIndex_ = 0;
 }
 
-bool MainWindow::isAttached() const {
-  const auto p = session_->phase();
-  return p == SessionPhase::Running || p == SessionPhase::Paused ||
-         p == SessionPhase::Attaching;
-}
+bool MainWindow::isAttached() const { return session_->isAnchoredOrDebugging(); }
+
+bool MainWindow::isDebugging() const { return session_->isDebugging(); }
 
 void MainWindow::refreshSessionChrome() {
   sessionBar_->setText(session_->summaryLine());
   const bool attached = isAttached();
   const bool disconnected = session_->phase() == SessionPhase::Disconnected;
+  const bool anchoredOnly = session_->phase() == SessionPhase::Running;
+  const bool paused = session_->phase() == SessionPhase::Paused;
 
   debugPage_->setAttached(attached || disconnected);
   scanPage_->setAttached(attached || disconnected);
-  debugPage_->showDisconnectedReadonly(disconnected);
+  if (disconnected) {
+    debugPage_->showDisconnectedReadonly(true);
+  }
+
+  debugPage_->setEnterDebugEnabled(anchoredOnly);
+  if (actEnterDebug_) actEnterDebug_->setEnabled(anchoredOnly);
+  if (actContinue_) actContinue_->setEnabled(paused);
+  if (actStep_) actStep_->setEnabled(paused);
+  if (actPause_) actPause_->setEnabled(false);  // 本刀骨架
 
   if (!attached && !disconnected) {
-    // 未附加：若当前停在 A 且用户没显式切走，保持空态中区。
     if (modes_->currentWidget() == debugPage_ || modes_->currentWidget() == emptyPage_) {
       modes_->setCurrentWidget(emptyPage_);
     }
@@ -195,6 +230,10 @@ void MainWindow::refreshSessionChrome() {
 }
 
 void MainWindow::onAttach() {
+  if (isDebugging()) {
+    bottom_->setProblem(QStringLiteral("请先脱离或停止调试"));
+    return;
+  }
   session_->beginAnchoring();
   ProcessPickerDialog dlg(this);
   if (dlg.exec() != QDialog::Accepted || !dlg.hasSelection()) {
@@ -205,7 +244,11 @@ void MainWindow::onAttach() {
   debugBackend_->anchorProcess(dlg.selected().pid);
 }
 
-void MainWindow::onDetach() {
+void MainWindow::onDetachAnchorOrDebug() {
+  if (isDebugging()) {
+    debugBackend_->detachDebug();
+    return;
+  }
   debugBackend_->clearAnchor();
   if (isAttached()) {
     session_->markDetachedPreserveFrame();
@@ -214,9 +257,36 @@ void MainWindow::onDetach() {
   }
 }
 
+void MainWindow::onStopDebug() {
+  if (!isDebugging()) {
+    bottom_->setProblem(QStringLiteral("当前不在调试会话"));
+    return;
+  }
+  debugBackend_->stopDebug();
+}
+
+void MainWindow::onEnterDebug() {
+  if (session_->phase() != SessionPhase::Running) {
+    bottom_->setProblem(QStringLiteral("请先锚定进程，再进入调试"));
+    return;
+  }
+  debugBackend_->enterDebug(session_->pid());
+}
+
+void MainWindow::onContinue() {
+  if (session_->phase() != SessionPhase::Paused) {
+    bottom_->setProblem(QStringLiteral("仅在调试暂停时可继续"));
+    return;
+  }
+  debugBackend_->continueDebug();
+}
+
+void MainWindow::onStepOver() {
+  bottom_->appendLog(QStringLiteral("步过：本刀骨架（D43）；未接 Titan StepOver"));
+}
+
 void MainWindow::onModeChanged(int index) {
   lastModeIndex_ = index;
-  // Tab 0=A 1=B 2=W
   if (index == 0) {
     if (!isAttached() && session_->phase() != SessionPhase::Disconnected) {
       modes_->setCurrentWidget(emptyPage_);
@@ -224,7 +294,7 @@ void MainWindow::onModeChanged(int index) {
       modes_->setCurrentWidget(debugPage_);
     }
   } else if (index == 1) {
-    modes_->setCurrentWidget(scanPage_);  // 未附加也进 B 空布局 + 横幅（D18）
+    modes_->setCurrentWidget(scanPage_);
   } else {
     modes_->setCurrentWidget(inspectPage_);
   }
@@ -257,9 +327,8 @@ void MainWindow::showCapabilityLedger() {
       "A 链：../docs/capability-ledger-A-novus.md\n"
       "B 链：../docs/capability-ledger-B-forgelab.md\n"
       "决策：../docs/product-decision-ledger.md\n"
-      "线框：../docs/product-shell-wireframe.md\n"
-      "M0：../docs/milestone-M0.md\n\n"
-      "灰锚示例：N-30 Graph · N-10 Source · N-35 Trace · F-07 指针扫描 · W-02 Path · W-03 API\n"));
+      "接壳：../docs/debug-shell-wire.md\n"
+      "M0：../docs/milestone-M0.md\n"));
   layout->addWidget(text);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, dlg);
   connect(buttons, &QDialogButtonBox::accepted, dlg, &QDialog::accept);

@@ -3,12 +3,13 @@
 #include <QObject>
 #include <QString>
 
-/** 全局会话条状态（D16–D18 / 线框）。 */
+/** 全局会话条状态（D16–D18 / D41 DebugRunning）。 */
 enum class SessionPhase {
   Detached,
   Attaching,
-  Running,
-  Paused,
+  Running,        // 已锚定，非调试
+  DebugRunning,   // Titan 调试在跑（D41）
+  Paused,         // 调试停住
   Disconnected,
 };
 
@@ -26,16 +27,24 @@ public:
   QString phaseLabel() const;
   QString summaryLine() const;
 
+  bool isAnchoredOrDebugging() const;
+  bool isDebugging() const;
+
 public slots:
-  /** D33：开始锚定（UI 选进程中）。 */
   void beginAnchoring();
-  /** D33/35A：锚定成功 → Running（非调试 Paused）。 */
   void completeAnchor(quint32 pid, const QString& path, const QString& arch);
-  /** 36A：仅记录待 InitDebugW 的路径，不进入 Running。 */
   void setPendingDebugPath(const QString& path);
   void markAttachFailed(const QString& reason);
   void markDetachedPreserveFrame();
   void resetToEmpty();
+
+  /** D41：进入调试会话（工人 attach 已开始）。 */
+  void markDebugRunning();
+  /** D41：调试停住。 */
+  void markDebugPaused();
+  /** D41：调试结束回到锚定态（目标仍活）或断开。 */
+  void markDebugEndedKeepAnchor();
+  void markDebugEndedDisconnected();
 
 signals:
   void changed();

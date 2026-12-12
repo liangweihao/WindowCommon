@@ -116,7 +116,9 @@ L-会话已锚定（Running）
 | 1 | KillOnExit / Detach vs Stop → **D39 已拍** |
 | 2 | P-A6 → **D40 过渡已拍**；D28 仍 parked |
 | 3 | D44 拷贝+编通 → **已过**（`novus_engine` + smoke） |
-| 4 | 下一刀接壳（D41/D43）；可并行 L-扫描表文档 |
+| 4 | D44 编通已过；D49 扫已接 |
+| 5 | D50/64A 接壳 → **已接编过**（[debug-shell-wire.md](debug-shell-wire.md)）；待手测 |
+| — | 手测不急 |
 
 ### 校准
 

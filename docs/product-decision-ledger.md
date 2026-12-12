@@ -57,6 +57,7 @@
 | D47 | 开扫第一刀（**57A**）：精确值 **vtDword** + 同进程**工人线程** + 真 hits **替换假桩** + cancel（Terminate 语义）；**不做** NextScan / 地址表改冻 / 外进程（加厚/仍可见） | open | 57A · line-L-scan §4 |
 | D48 | 开扫开搞分刀（**58A**）：**先只 C++ 扫核 + 编通/冒烟**（自开柄 H1、精确值 dword）；**不**接 `ScanModePage` / 换假桩；通过后再接 D47 壳侧 | open | 58A · **编通已过** · 镜像 D44 |
 | D49 | 接假桩（**60A→61A**）：`ScanWorkerClient` 工人线程调 `novus_scan`；真 hits + cancel；会话 pid（H1）；**不做** NextScan/表改冻/调试接壳 | open | 61A · **码已接** · [scan-stub-replace.md](scan-stub-replace.md) · 待手测 |
+| D50 | 调试接壳（**63A→64A**）：`DebugRunning` + 进入调试 + 工人 Titan attach + 首停 Zydis/寄存器 + continue + D39 两出口；**不做**断点 UI/Init | open | 64A · **码已接编过** · [debug-shell-wire.md](debug-shell-wire.md) · 待手测 |
 
 闸 2 排版：[product-shell-wireframe.md](product-shell-wireframe.md)  
 M0：[milestone-M0.md](milestone-M0.md)  
@@ -70,6 +71,7 @@ L-调试：[line-L-debug.md](line-L-debug.md)（D39–D41）
 L-扫描表：[line-L-scan.md](line-L-scan.md)（D45–D49）  
 扫核冒烟：[scan-core-smoke.md](scan-core-smoke.md)（D48）  
 换假桩接线：[scan-stub-replace.md](scan-stub-replace.md)（D49）  
+调试接壳：[debug-shell-wire.md](debug-shell-wire.md)（D50）  
 引擎拷贝：[engine-vendor-copy.md](engine-vendor-copy.md)（D42）  
 协议草稿：[../NovusLab/protocols/backend-v0.md](../NovusLab/protocols/backend-v0.md)
 
@@ -115,6 +117,7 @@ L-扫描表：[line-L-scan.md](line-L-scan.md)（D45–D49）
 | D47 / 57A | 第一刀=精确值 dword + 工人线程 + 真 hits 换假桩 + cancel | **D46** · F-03 · G2 · backend-v0 | `firstscan(soExactValue,vtDword)`；D40 镜像过渡 | 阶段对齐；NextScan/表改冻仍可见 | **否** | open · **文档已落**；待开搞分刀 |
 | D48 / 58A | 先扫核+编通/冒烟；不接 B UI | **D47** · D44 镜像 · D46 | E1 C++；H1 自开柄；G2 firstscan 语义 | 降风险：核可编再换桩 | **否** | open · **编通已过**（`novus_scan`/`nl_scan_smoke`）；壳未接 |
 | D49 / 60A→61A | ScanWorkerClient 接 novus_scan；换假桩 | **D47** · D48 · D46 | ExactDwordScanner；[scan-stub-replace.md](scan-stub-replace.md) | 壳侧闭环第一刀 | **否** | open · **码已接编过**；待手测 |
+| D50 / 63A | 调试接壳契约细接 | **D41** · D43 · D40 · D44 | [debug-shell-wire.md](debug-shell-wire.md)；AttachDebugger；Zydis | 解锁执行分刀 | **否** | open · **契约已细**；待执行 64A |
 
 ## 阶段对齐（D37 · 方法）
 

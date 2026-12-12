@@ -64,7 +64,7 @@
 |------|-----|
 | 0 | 本文 + D42 |
 | 1 | D44 拷贝+编通 → **已过** |
-| 2 | 下一刀：接壳（D41/D43：态/入口/continue/反汇）— 待磨/开搞 |
+| 2 | 接壳契约 → **D50 已细**（[debug-shell-wire.md](debug-shell-wire.md)）；待执行 64A |
 | — | 外指/submodule **parked** |
 
 ### 校准

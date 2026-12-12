@@ -12,6 +12,7 @@ class DebugBackendClient;
 class ScanWorkerClient;
 class QLabel;
 class QStackedWidget;
+class QAction;
 
 class MainWindow : public QMainWindow {
   Q_OBJECT
@@ -21,7 +22,11 @@ public:
 private slots:
   void refreshSessionChrome();
   void onAttach();
-  void onDetach();
+  void onDetachAnchorOrDebug();
+  void onStopDebug();
+  void onEnterDebug();
+  void onContinue();
+  void onStepOver();
   void onModeChanged(int index);
   void onGreyCapability(const QString& ledgerId, const QString& title);
   void onStartScan(const QString& value);
@@ -31,6 +36,7 @@ private:
   void buildUi();
   void buildMenus();
   bool isAttached() const;
+  bool isDebugging() const;
 
   SessionState* session_ = nullptr;
   DebugBackendClient* debugBackend_ = nullptr;
@@ -43,6 +49,11 @@ private:
   ScanModePage* scanPage_ = nullptr;
   InspectModePage* inspectPage_ = nullptr;
   BottomStatusPanel* bottom_ = nullptr;
+
+  QAction* actContinue_ = nullptr;
+  QAction* actPause_ = nullptr;
+  QAction* actStep_ = nullptr;
+  QAction* actEnterDebug_ = nullptr;
 
   int lastModeIndex_ = 0;
 };

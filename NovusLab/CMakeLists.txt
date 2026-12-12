@@ -50,12 +50,24 @@ if (MSVC)
   target_compile_definitions(NovusLab PRIVATE _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE)
 endif()
 
-# D44: vendor Titan/Zydis build only — do NOT link into NovusLab.exe yet (no UI wiring).
+# D44/D50: vendor Titan/Zydis; 64A links into NovusLab shell.
 option(NOVUSLAB_BUILD_VENDOR_ENGINE "Build third_party/novus_engine (D44)" ON)
 if (NOVUSLAB_BUILD_VENDOR_ENGINE)
   add_subdirectory(
     "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/novus_engine"
     "${CMAKE_BINARY_DIR}/novus_engine"
+  )
+  target_link_libraries(NovusLab PRIVATE TitanEngine zydis_wrapper)
+  target_include_directories(NovusLab PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/novus_engine/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/novus_engine/zydis_wrapper"
+  )
+  # Deploy NvEngine.dll next to NovusLab.exe
+  add_custom_command(TARGET NovusLab POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      "$<TARGET_FILE:TitanEngine>"
+      "$<TARGET_FILE_DIR:NovusLab>"
+    COMMENT "Copy NvEngine.dll beside NovusLab"
   )
 endif()
 

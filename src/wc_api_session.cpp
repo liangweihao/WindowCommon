@@ -44,16 +44,9 @@ static const WC_ApiProbe kDefaultProbes[] = {
     {"ws2_32", "send"},
     {"ws2_32", "recv"},
     {"ws2_32", "WSAConnect"},
-    {"user32", "CreateWindowExW"},
+    /* user32 高频 UI API 已撤：点目标窗会连击 SoftBP+V2 闸，表现为「卡死」。
+     * 需要窗口类探针时另开白名单磨合，勿塞回默认表。 */
     {"user32", "MessageBoxW"},
-    {"user32", "SetWindowTextW"},
-    {"user32", "SendMessageW"},
-    {"user32", "ShowWindow"},
-    {"user32", "UpdateWindow"},
-    {"user32", "GetCursorPos"},
-    {"user32", "ClientToScreen"},
-    {"user32", "InvalidateRect"},
-    {"user32", "SetWindowPos"},
 };
 
 static void set_hint(const char *s) {
@@ -231,8 +224,8 @@ int wc_api_on_hit(const char *api_name, uint64_t ret_addr, const char *from_mod,
   wc_api_format_event_line(&ev, line, (int)sizeof(line));
   host_log(line);
 
-  if (gPhase == WC_API_RECORDING && gHaveHost && gHost.resume)
-    gHost.resume(gHost.userdata);
+  /* V2 / I3：接受命中后不自动 resume——由宿主决定停住或续跑。
+   * 过滤跳过仍走上方 resume。插件若要自动跑，在 on_hit 成功后自行 run。 */
   return 1;
 }
 

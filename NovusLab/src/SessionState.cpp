@@ -73,9 +73,7 @@ void SessionState::completeAnchor(quint32 pid, const QString& path, const QStrin
 
 void SessionState::setPendingDebugPath(const QString& path) {
   pendingDebugPath_ = path;
-  emit logLine(
-      QStringLiteral("已记录待调试路径（未调用 InitDebugW，非调试会话）：%1").arg(path));
-  emit problem(QStringLiteral("打开文件调试尚未接通（对照 Novus InitDebugW）；当前仅记录路径"));
+  emit logLine(QStringLiteral("待调试路径：%1（【NovusDbg】Init 将打开）").arg(path));
   emit changed();
 }
 

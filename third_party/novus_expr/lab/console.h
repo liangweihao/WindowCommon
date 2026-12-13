@@ -1,0 +1,11 @@
+#pragma once
+
+#include "_global.h"
+#include <cstdarg>
+
+void dputs(_In_z_ const char* Text);
+void dprintf(_In_z_ _Printf_format_string_ const char* Format, ...);
+void dprintf_args(_In_z_ _Printf_format_string_ const char* Format, va_list Args);
+void dputs_untranslated(_In_z_ const char* Text);
+void dprintf_untranslated(_In_z_ _Printf_format_string_ const char* Format, ...);
+void dprintf_args_untranslated(_In_z_ _Printf_format_string_ const char* Format, va_list Args);

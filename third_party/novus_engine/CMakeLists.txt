@@ -7,8 +7,9 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   project(novus_engine LANGUAGES C CXX)
 endif()
 
-# Match NovusDbg/src/third_party: skip Titan .rc for cleaner MSVC builds.
-set(TITANENGINE_RESOURCES OFF CACHE BOOL "TitanEngine resources" FORCE)
+# D61：DLL Init 需 LOADERX64/X86 嵌入资源（InitDLLDebugW → EngineExtractResource）。
+# LibraryLoader.exe 放在 TitanEngineLoaders/LibraryLoader/{x64,x32}/。
+set(TITANENGINE_RESOURCES ON CACHE BOOL "TitanEngine resources" FORCE)
 
 add_subdirectory(TitanEngine)
 add_subdirectory(zydis_wrapper)

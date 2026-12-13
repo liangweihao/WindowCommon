@@ -253,7 +253,9 @@ static void CbBreakpoint(CBTYPE, void *callbackInfo) {
       fromMain = fromMod[0] ? 1 : 0;
   }
 
-  wc_api_on_hit(name, ret, fromMod, fromMain);
+  /* V2 核侧接受命中不再自动 resume；插件保持旧 UX：收下后继续跑。 */
+  if (wc_api_on_hit(name, ret, fromMod, fromMain))
+    DbgCmdExec("run");
 }
 
 extern "C" __declspec(dllexport) bool pluginit(PLUG_INITSTRUCT *initStruct) {

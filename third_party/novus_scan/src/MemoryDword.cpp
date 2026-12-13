@@ -4,6 +4,7 @@
 #include <windows.h>
 
 #include <chrono>
+#include <cstring>
 
 namespace novus_scan {
 namespace {
@@ -32,16 +33,25 @@ HANDLE openRw(std::uint32_t pid, std::string* error) {
   return h;
 }
 
+bool validSize(std::uint8_t sizeBytes) {
+  return sizeBytes == 1 || sizeBytes == 2 || sizeBytes == 4 || sizeBytes == 8;
+}
+
 }  // namespace
 
-WriteDwordResult writeDword(std::uint32_t pid, std::uint64_t address, std::uint32_t value) {
-  WriteDwordResult out;
+WriteValueResult writeValue(std::uint32_t pid, std::uint64_t address, std::uint64_t value,
+                            std::uint8_t sizeBytes) {
+  WriteValueResult out;
   if (pid == 0) {
     out.error = "pid is 0";
     return out;
   }
   if (address == 0) {
     out.error = "address is 0";
+    return out;
+  }
+  if (!validSize(sizeBytes)) {
+    out.error = "sizeBytes must be 1/2/4/8";
     return out;
   }
 
@@ -52,13 +62,16 @@ WriteDwordResult writeDword(std::uint32_t pid, std::uint64_t address, std::uint3
     return out;
   }
 
+  std::uint8_t buf[8] = {};
+  std::memcpy(buf, &value, sizeBytes);
+
   SIZE_T written = 0;
-  const BOOL ok = WriteProcessMemory(h, reinterpret_cast<LPVOID>(address), &value, sizeof(value),
-                                     &written);
+  const BOOL ok =
+      WriteProcessMemory(h, reinterpret_cast<LPVOID>(address), buf, sizeBytes, &written);
   const DWORD last = GetLastError();
   CloseHandle(h);
 
-  if (!ok || written != sizeof(value)) {
+  if (!ok || written != sizeBytes) {
     out.error = "WriteProcessMemory failed: " + winErrorMessage(last);
     return out;
   }
@@ -138,7 +151,8 @@ void DwordFreezeService::threadMain() {
       if (stop_.load()) {
         break;
       }
-      (void)writeDword(pid, e.address, e.value);
+      const std::uint8_t sz = e.sizeBytes ? e.sizeBytes : 4;
+      (void)writeValue(pid, e.address, e.value, sz);
     }
     for (int i = 0; i < 15 && !stop_.load(); ++i) {
       std::this_thread::sleep_for(std::chrono::milliseconds(10));

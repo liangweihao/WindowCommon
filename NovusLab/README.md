@@ -18,8 +18,8 @@ NovusLab/
   CMakeLists.txt
   scripts/init-env.ps1   # 换机：探测/安装 CMake·MSVC·Qt → .local/env.ps1
   scripts/build.ps1      # 配置 + 编译 + windeployqt
-  src/                   # 壳 UI + 会话 + 后端客户端桩
-  protocols/             # 外进程消息约定（草稿）
+  src/                   # 壳 UI + 会话 + 调试/扫描客户端（同进程工人过渡）
+  protocols/             # 后端消息约定（v0；外进程传输 D28 parked）
 ```
 
 ## 换机 / 本机：初始化 + 编译
@@ -56,6 +56,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Run
 | G1/G2/G3 核心技术文档 | 已落盘（含加厚 + `docs/core-tech-reuse-boundary.md`） |
 | D34/D35 出处规则 | ledger：父·取自·依据；宿主结构须写清 |
 | 进程锚定（D33/35A+36A） | **已实现编过**：进程列表锚定真 pid/路径/arch；打开文件只记路径；**非** Titan |
-| 精确值扫（D49/61A） | **已接 `novus_scan`**：工人线程 + 取消同钮；待手测 |
-| Titan 调试会话 / 外进程 | 未做（D41 仍欠；传输 D28 parked） |
-| 链 WindowCommon `wc_pe` | 待接（D23 后插） |
+| 精确值扫（D49/61A） | **已接 `novus_scan`**；**手测 OK**；NextScan=D51 parked |
+| 地址表（D52） | **手测 OK**（改值/冻结） |
+| Titan 调试（D50/D53–D56） | **手测 OK**（Attach/Init→反汇→继续/步过/步入/SoftBP）；条件断点仍欠 |
+| 外进程终态 | D21；传输 D28 **parked**（现同进程工人过渡 D40） |
+| L-检视 | 文档 [line-L-inspect.md](../docs/line-L-inspect.md)；PE=I1 待接；Path/API=I2+ |

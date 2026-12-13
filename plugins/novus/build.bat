@@ -69,13 +69,29 @@ if not exist "%BIN%\%LIBN%" (
 )
 
 echo === WindowCommon static %ARCH% ^(dir %BDIR%^) ===
-if not exist "%BDIR%\CMakeCache.txt" (
-  cmake -S "%WC%" -B "%BDIR%" -G "Visual Studio 17 2022" -A %CMAKE_A% || exit /b 1
+set "PATH=E:\VS\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;E:\code\cmake\bin;%PATH%"
+where ninja >nul 2>&1
+if not errorlevel 1 (
+  if exist "%BDIR%\CMakeCache.txt" findstr /i /c:"Visual Studio" "%BDIR%\CMakeCache.txt" >nul 2>&1 && (
+    echo clearing VS-configured %BDIR% for Ninja...
+    rmdir /s /q "%BDIR%"
+  )
+  if not exist "%BDIR%\build.ninja" (
+    cmake -S "%WC%" -B "%BDIR%" -G Ninja -DCMAKE_BUILD_TYPE=Release || exit /b 1
+  )
+  cmake --build "%BDIR%" --target WindowCommon_static || exit /b 1
+  set "LIBDIR=%BDIR%"
+  set "PELIB=%BDIR%\third_party\pe-parse\pe-parser-library\pe-parse.lib"
+) else (
+  if not exist "%BDIR%\CMakeCache.txt" (
+    cmake -S "%WC%" -B "%BDIR%" -G "Visual Studio 17 2022" -A %CMAKE_A% || exit /b 1
+  )
+  cmake --build "%BDIR%" --config Release --target WindowCommon_static || exit /b 1
+  set "LIBDIR=%BDIR%\Release"
+  set "PELIB=%BDIR%\third_party\pe-parse\pe-parser-library\Release\pe-parse.lib"
 )
-cmake --build "%BDIR%" --config Release --target WindowCommon_static || exit /b 1
-
-set "LIBDIR=%BDIR%\Release"
-set "PELIB=%BDIR%\third_party\pe-parse\pe-parser-library\Release\pe-parse.lib"
+if not exist "%LIBDIR%\WindowCommon_static.lib" if exist "%BDIR%\Release\WindowCommon_static.lib" set "LIBDIR=%BDIR%\Release"
+if not exist "%PELIB%" if exist "%BDIR%\third_party\pe-parse\pe-parser-library\Release\pe-parse.lib" set "PELIB=%BDIR%\third_party\pe-parse\pe-parser-library\Release\pe-parse.lib"
 if not exist "%LIBDIR%\WindowCommon_static.lib" (
   echo ERROR: WindowCommon_static.lib missing under %LIBDIR%
   exit /b 1

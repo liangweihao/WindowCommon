@@ -15,6 +15,7 @@
 | PE 引擎（pe-parse） | README · third_party | 有（偏工程） |
 | Path / CAP-A | README · `wc_path_*` / `wc_api_*` | 有（偏功能说明） |
 | NovusLab 产品决策 | [product-decision-ledger.md](product-decision-ledger.md) | 有 |
+| **文档书写规则（done≠全集·对照表）** | [doc-writing-rules.md](doc-writing-rules.md) | **有**（2026-12-13） |
 | A/B 能力防丢 | [capability-ledger-A-novus.md](capability-ledger-A-novus.md) · [capability-ledger-B-forgelab.md](capability-ledger-B-forgelab.md) | 有（**能力清单**，不是引擎思路） |
 | 换机编壳 | [cross-machine-novuslab.md](cross-machine-novuslab.md) | 有 |
 | **调试核心思路 → NovusLab（G1）** | [core-tech-novus-debug.md](core-tech-novus-debug.md) | **有**（含签名/态/协议锚） |
@@ -22,7 +23,10 @@
 | **复用 / 自研 / 禁止（G3）** | [core-tech-reuse-boundary.md](core-tech-reuse-boundary.md) | **有**（2026-12-12） |
 | **会话契约与已知坑（D36）** | [novuslab-session-contract.md](novuslab-session-contract.md) | **有**（真值表 · P-A\*） |
 | **能力线总图（D38）** | [novuslab-capability-lines.md](novuslab-capability-lines.md) | **有**（重合/差异/冲突 · 流程说明） |
-| **L-调试展开** | [line-L-debug.md](line-L-debug.md) | **有**（Novus 地图 · 流程 · 交付/仍可见） |
+| **L-调试展开** | [line-L-debug.md](line-L-debug.md) | **有**（D50 手测 OK；加厚仍可见） |
+| **L-扫描表展开** | [line-L-scan.md](line-L-scan.md) | **有**（D49/D51/D52 手测 OK） |
+| **L-检视展开** | [line-L-inspect.md](line-L-inspect.md) | **有**（PE/Path/API · HostOps↔D50 · I2 草稿） |
+| 扫/调试/表接线 | [scan-stub-replace.md](scan-stub-replace.md) · [debug-shell-wire.md](debug-shell-wire.md) · [address-table-wire.md](address-table-wire.md) | **有** |
 
 ---
 
@@ -80,7 +84,7 @@
 
 ## 6. 与开码节奏（D27 / D29 / D30）
 
-**现况（2026-12-12 · 33A）**：G1 加厚 · G2 加厚 · G3 新建均已落盘；**尚未**开真附加码（D23）。
+**现况（2026-12-12）**：G1/G2/G3 齐；D33 锚定已编；**D49/D51/D52 扫链 + D50 调试手测 OK**；D44/D48 编通已过；L-检视已展开（见 line-L-inspect）。
 
 | 约束 | 含义 |
 |------|------|
@@ -101,11 +105,10 @@ open / 磨合子项 / 开搞切片须标：**父 · 取自 · 依据 · 是否�
 
 | 顺序 | 项 |
 |------|-----|
-| 0 | G1/G2/G3 文档包已齐 |
-| 1 | 锚定已编；D37 阶段对齐；**D38 能力线** |
-| 2 | D39–D44 引擎编通；D45 L-扫描表文档 · [line-L-scan.md](line-L-scan.md) |
-| 3 | D48 扫核冒烟**已过** · [scan-core-smoke.md](scan-core-smoke.md)；D49 换假桩契约 · [scan-stub-replace.md](scan-stub-replace.md)（待执行）；D41 接壳仍欠 |
-| — | L-检视后插；D28；G4 | parked / 后 |
+| 0 | G1/G2/G3 · L-调试/L-扫描 · 接线文 **已齐**；D24 现况回写 **本轮** |
+| 1 | L-检视 **已落**；继续磨 **I2 HostOps 适配** |
+| 2 | 调试加厚 / D16 专项；D33 手测挂起 |
+| — | D28 传输；G4 未入库笔记 | parked / 后 |
 
 ### 校准
 
@@ -114,3 +117,4 @@ open / 磨合子项 / 开搞切片须标：**父 · 取自 · 依据 · 是否�
 | 2026-12-12 | G1/G2 初版；本表缺→有 |
 | 2026-12-12 | 33A：G1/G2 加厚；G3 新建；G3 弱→有 |
 | 2026-12-12 | 37A：D34 出处规则入 ledger；本页指针 |
+| 2026-12-12 | D24 回写：对齐 D49/D50；标 L-检视缺 |

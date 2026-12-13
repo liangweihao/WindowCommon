@@ -9,7 +9,7 @@
 
 | 项 | 事实 |
 |----|------|
-| NovusLab | 尚未链 Titan/Zydis |
+| NovusLab | **已链** vendor Titan/Zydis（D44 编通 · D50 接壳手测 OK） |
 | 策略 | **D42 = vendor 拷贝**（非 NOVUSDBG_ROOT 外指） |
 | 开搞分刀 | **D44 / 53B**：先拷贝 + **编通**；**不**接 UI / 会话 / DebugBackend |
 | 编通结果 | **已过**（2026-12-12）：`NvEngine.dll` + `zydis_wrapper.lib` + `nl_engine_smoke` Release |
@@ -64,7 +64,8 @@
 |------|-----|
 | 0 | 本文 + D42 |
 | 1 | D44 拷贝+编通 → **已过** |
-| 2 | 接壳契约 → **D50 已细**（[debug-shell-wire.md](debug-shell-wire.md)）；待执行 64A |
+| 2 | 接壳 → **D50 手测 OK**（[debug-shell-wire.md](debug-shell-wire.md)） |
+| 3 | 加厚：StepOver / 断点；引擎 bug 回馈原仓 |
 | — | 外指/submodule **parked** |
 
 ### 校准

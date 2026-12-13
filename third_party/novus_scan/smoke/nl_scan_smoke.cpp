@@ -41,6 +41,53 @@ int main() {
     return 3;
   }
 
+  // D51: nextExact — keep planted, then change value and expect drop.
+  {
+    std::vector<std::uint64_t> prev;
+    prev.reserve(result.hits.size());
+    for (const auto& h : result.hits) prev.push_back(h.address);
+
+    novus_scan::ExactDwordScanner nextScanner;
+    const auto nextKeep = nextScanner.nextExact(pid, 0xA11CE001u, prev);
+    if (!nextKeep.ok) {
+      std::printf("nl_scan_smoke FAIL nextExact keep: %s\n", nextKeep.error.c_str());
+      return 7;
+    }
+    bool still = false;
+    for (const auto& h : nextKeep.hits) {
+      if (h.address == plantedAddr) {
+        still = true;
+        break;
+      }
+    }
+    if (!still) {
+      std::printf("nl_scan_smoke FAIL nextExact keep: planted dropped\n");
+      return 8;
+    }
+
+    planted = 0xDEADBEEFu;
+    const auto nextDrop = nextScanner.nextExact(pid, 0xA11CE001u, prev);
+    if (!nextDrop.ok) {
+      std::printf("nl_scan_smoke FAIL nextExact drop: %s\n", nextDrop.error.c_str());
+      return 9;
+    }
+    for (const auto& h : nextDrop.hits) {
+      if (h.address == plantedAddr) {
+        std::printf("nl_scan_smoke FAIL nextExact drop: planted still present\n");
+        return 10;
+      }
+    }
+
+    const auto nextEmpty = nextScanner.nextExact(pid, 0xA11CE001u, {});
+    if (nextEmpty.ok || nextEmpty.error.find("empty") == std::string::npos) {
+      std::printf("nl_scan_smoke FAIL nextExact empty-guard: ok=%d err=%s\n",
+                  nextEmpty.ok ? 1 : 0, nextEmpty.error.c_str());
+      return 11;
+    }
+
+    planted = 0xA11CE001u;  // restore for write/freeze section
+  }
+
   const auto wr = novus_scan::writeDword(pid, plantedAddr, 0xBEEF42u);
   if (!wr.ok) {
     std::printf("nl_scan_smoke FAIL write: %s\n", wr.error.c_str());
@@ -66,7 +113,7 @@ int main() {
     return 6;
   }
 
-  std::printf("nl_scan_smoke OK (scan+write+freeze) planted=0x%llX\n",
+  std::printf("nl_scan_smoke OK (scan+nextExact+write+freeze) planted=0x%llX\n",
               static_cast<unsigned long long>(plantedAddr));
   return 0;
 }

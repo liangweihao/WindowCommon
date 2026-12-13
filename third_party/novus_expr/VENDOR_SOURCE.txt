@@ -1,0 +1,20 @@
+NovusLab expression vendor (D57 ★C breakCondition)
+
+source_repo: E:\code\NovusDbg
+source_commit: a7aaa9b3044f3863505fb74d65b9300bd9cbb707
+source_commit_short: a7aaa9b
+copied_at: 2026-12-12
+
+paths:
+  vendor/expressionparser.cpp|h  <- NovusDbg/src/dbg/expressionparser.*
+  vendor/stringutils.cpp|h       <- NovusDbg/src/dbg/stringutils.*
+
+lab/ (WindowCommon-owned adapters — not NovusDbg dbg):
+  Titan-backed valfromstring_noexpr (regs / memory / numbers / vars)
+  stubs: console, ExpressionFunctions (empty registry), variable map
+  public: include/nl_break_condition.h  (getConditionValue semantics)
+
+policy:
+  - D42: do not edit NovusDbg for Lab experiments; edit this tree.
+  - Expression parser bug → prefer minimal patch back to NovusDbg.
+  - Full Novus value.cpp / module / symbol / plugin NOT vendored (Lab Titan face).

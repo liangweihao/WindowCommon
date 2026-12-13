@@ -1,7 +1,8 @@
 #pragma once
 
-// D52 / 75A∪75B: dword write + freeze loop (FL SetValue / ApplyFreeze semantics).
+// D52 / D69: typed write + freeze (FL SetValue / ApplyFreeze semantics).
 // Opens its own process handle from pid (H1 + VM_WRITE). No Qt.
+// D69 ★A: size 1/2/4/8（复刻子集；非完整 addresslist 类型族）.
 
 #include <atomic>
 #include <cstdint>
@@ -12,17 +13,30 @@
 
 namespace novus_scan {
 
-struct WriteDwordResult {
+struct WriteValueResult {
   bool ok = false;
   std::string error;
 };
 
+/** @deprecated alias — prefer WriteValueResult */
+using WriteDwordResult = WriteValueResult;
+
+/**
+ * Write little-endian value of sizeBytes (1/2/4/8) at address.
+ * value is truncated to sizeBytes.
+ */
+WriteValueResult writeValue(std::uint32_t pid, std::uint64_t address, std::uint64_t value,
+                            std::uint8_t sizeBytes);
+
 /** One-shot WriteProcessMemory of a 4-byte little-endian dword. */
-WriteDwordResult writeDword(std::uint32_t pid, std::uint64_t address, std::uint32_t value);
+inline WriteDwordResult writeDword(std::uint32_t pid, std::uint64_t address, std::uint32_t value) {
+  return writeValue(pid, address, value, 4);
+}
 
 struct FreezeEntry {
   std::uint64_t address = 0;
-  std::uint32_t value = 0;
+  std::uint64_t value = 0;
+  std::uint8_t sizeBytes = 4;  // 1/2/4/8
 };
 
 /**

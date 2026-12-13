@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
-project(NovusLab VERSION 0.1.0 LANGUAGES CXX)
+# C required: WindowCommonLib → pe-parse (and wc sources build as CXX; pe-parse has C++/C).
+project(NovusLab VERSION 0.1.0 LANGUAGES CXX C)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -35,6 +36,8 @@ set(NL_SOURCES
   src/pages/ScanModePage.h
   src/pages/InspectModePage.cpp
   src/pages/InspectModePage.h
+  src/inspect/InspectHostBridge.cpp
+  src/inspect/InspectHostBridge.h
   src/backend/DebugBackendClient.cpp
   src/backend/DebugBackendClient.h
   src/backend/ScanWorkerClient.cpp
@@ -52,6 +55,15 @@ if (MSVC)
   target_compile_definitions(NovusLab PRIVATE _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE)
 endif()
 
+# I1.1 / C2+K1+R-WC: whole WindowCommon_static (pe+path+api); no SHARED in Lab.
+set(WC_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
+set(WC_BUILD_SHARED OFF CACHE BOOL "Build shared WindowCommon.dll" FORCE)
+include("${WC_ROOT}/cmake/WindowCommonLib.cmake")
+target_link_libraries(NovusLab PRIVATE WindowCommon_static)
+if (WIN32)
+  target_link_libraries(NovusLab PRIVATE Psapi)
+endif()
+
 # D44/D50: vendor Titan/Zydis; 64A links into NovusLab shell.
 option(NOVUSLAB_BUILD_VENDOR_ENGINE "Build third_party/novus_engine (D44)" ON)
 if (NOVUSLAB_BUILD_VENDOR_ENGINE)
@@ -59,7 +71,7 @@ if (NOVUSLAB_BUILD_VENDOR_ENGINE)
     "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/novus_engine"
     "${CMAKE_BINARY_DIR}/novus_engine"
   )
-  target_link_libraries(NovusLab PRIVATE TitanEngine zydis_wrapper)
+  target_link_libraries(NovusLab PRIVATE TitanEngine zydis_wrapper dbghelp)
   target_include_directories(NovusLab PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/novus_engine/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/novus_engine/zydis_wrapper"
@@ -71,6 +83,13 @@ if (NOVUSLAB_BUILD_VENDOR_ENGINE)
       "$<TARGET_FILE_DIR:NovusLab>"
     COMMENT "Copy NvEngine.dll beside NovusLab"
   )
+
+  # D57 ★C：【NovusDbg】ExpressionParser + Lab Titan 原子 → breakCondition
+  add_subdirectory(
+    "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/novus_expr"
+    "${CMAKE_BINARY_DIR}/novus_expr"
+  )
+  target_link_libraries(NovusLab PRIVATE novus_expr)
 endif()
 
 # D48/D49: C++ exact-dword scan core; 61A links into NovusLab shell.

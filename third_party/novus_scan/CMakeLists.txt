@@ -13,6 +13,7 @@ add_library(novus_scan STATIC
   src/PointerScan.cpp
   src/AobScan.cpp
   src/StringScan.cpp
+  src/ThinAa.cpp
 )
 target_include_directories(novus_scan PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/include"
@@ -22,7 +23,11 @@ if(MSVC)
   target_compile_options(novus_scan PRIVATE /W3 /utf-8 /EHsc)
   target_compile_definitions(novus_scan PRIVATE _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE)
 endif()
-target_link_libraries(novus_scan PUBLIC)
+if(WIN32)
+  target_link_libraries(novus_scan PUBLIC Psapi)
+else()
+  target_link_libraries(novus_scan PUBLIC)
+endif()
 
 option(NOVUS_SCAN_BUILD_SMOKE "Build nl_scan_smoke" ON)
 if(NOVUS_SCAN_BUILD_SMOKE)

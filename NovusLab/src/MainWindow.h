@@ -42,6 +42,7 @@ private slots:
   void onDeleteBreakpointRequested(quint64 addr);
   void onBreakpointConditionRequested(quint64 addr, const QString& expression);
   void showCapabilityLedger();
+  void onExportLog();
 
 private:
   void buildUi();

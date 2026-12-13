@@ -11,33 +11,33 @@
 | N-01 | 调试 EXE/DLL（附加/打开） | Feature-set Basic | 共用脊柱 K1 | 复用 Novus/系统调试 API | 首里程 | 无附加则双链皆空 |
 | N-02 | x32/x64 Windows 目标 | Feature-set | 附加对话框 | 复用 | 近 | 只做 x64 会丢半边课/靶 |
 | N-03 | 内置汇编 | Feature-set | CPU/汇编面板 | 复用 XED/asmjit 类 | 近 | 只能看不能改指令 |
-| N-04 | 快速反汇编 | Feature-set | CPU 反汇主视图 | 复用 Zydis 类 | 首里程 | CPU 面无灵魂 |
-| N-05 | C-like 表达式 | Feature-set | 命令/断点条件 | 复用 | 近（D57★C 子集已手测：ExpressionParser+Titan 原子；符号/exprfunc 仍后） | 条件断点变弱 |
-| N-06 | 日志 | Feature-set / Log view | Log 面板 | 自有会话+复用 | 近 | 难复盘「刚才发生了什么」 |
+| N-04 | 快速反汇编 | Feature-set | CPU 反汇主视图 | 复用 Zydis 类 | 首里程（读）/ 近（D115/D117 + D133★A 复制反汇 + D160★A 跳转选中断点**子集手测 OK**） | CPU 面无灵魂 |
+| N-05 | C-like 表达式 | Feature-set | 命令/断点条件 | 复用 | 近（D92 写串 + D97★A mem.write***子集手测 OK**；全量插件仍后） | 条件断点变弱 |
+| N-06 | 日志 | Feature-set / Log view | Log 面板 | 自有会话+复用 | 近（D95 导出 + D99★A 清/滤 + D134★B 复制**子集手测 OK**；独立窗仍后） | 难复盘「刚才发生了什么」 |
 | N-07 | 笔记 | Feature-set / Notes | Notes 面板 | 自有 | 后 | 注释流丢失 |
-| N-08 | Memory map | Feature-set | 内存映射视图 | 复用 | 近（D68★A VirtualQuery**子集手测 OK**） | 不知区域属性 |
-| N-09 | 模块与符号 | Feature-set | 模块/符号视图 | 复用 | 近（D67★A 模块列表**子集手测 OK**；符号树仍后） | PE/符号断层 |
-| N-10 | 源码视图 | Feature-set / Source | Source | 复用 PDB | 后（D64★F dbghelp 行号**子集**已手测；非完整 Source） | 有源场景变弱 |
-| N-11 | 线程视图 | Feature-set | Threads | 复用 | 近（切换 + 挂起/恢复+CIP**子集手测 OK**；批量/优先级仍后） | 多线程问题难查 |
-| N-12 | 寄存器视图（上下文相关） | Feature-set | CPU 寄存器 | 复用 | 首里程 | 停住却看不懂上下文 |
-| N-13 | 调用栈 | Feature-set / CallStack | Call stack | 复用 | 近（D67★C StackWalk**子集手测 OK**；完整 CallStack GUI 仍后） | 不知怎么进来的 |
+| N-08 | Memory map | Feature-set | 内存映射视图 | 复用 | 近（D112★A 导出 + D127★A 复制**子集手测 OK**；完整 GUI 仍后） | 不知区域属性 |
+| N-09 | 模块与符号 | Feature-set | 模块/符号视图 | 复用 | 近（D128★A 复制模块 + D136★A 复制导出表**子集手测 OK**；符号树仍后） | PE/符号断层 |
+| N-10 | 源码视图 | Feature-set / Source | Source | 复用 PDB | 后（D123★A 导出 + D132★A 复制**子集手测 OK**；非完整 Source） | 有源场景变弱 |
+| N-11 | 线程视图 | Feature-set | Threads | 复用 | 近（D114★A 导出 + D129★A 复制**子集手测 OK**；批量/优先级仍后） | 多线程问题难查 |
+| N-12 | 寄存器视图（上下文相关） | Feature-set | CPU 寄存器 | 复用 | 首里程（读）/ 近（D116★A 导出 + D126★A 复制**子集手测 OK**） | 停住却看不懂上下文 |
+| N-13 | 调用栈 | Feature-set / CallStack | Call stack | 复用 | 近（D110★A 导出 + D125★A 复制**子集手测 OK**；完整 CallStack GUI 仍后） | 不知怎么进来的 |
 | N-14 | SEH 视图 | Feature-set | SEH | 复用 | 后 | 异常路径盲区 |
 | N-15 | Handles / 特权 / TCP 枚举 | Feature-set | 系统句柄等 | 复用 | 后 | 资源类问题难查 |
-| N-16 | 多类型内存 Dump | Feature-set | Dump 视图 | 复用 | 近（D68★B hex Dump**子集手测 OK**；多类型仍后） | 只能看反汇不能看数据 |
-| N-17 | 动态栈视图 | Feature-set | Stack | 复用 | 近（D72★B CSP hex**子集手测 OK**；参数解码仍后） | 栈参数难跟 |
+| N-16 | 多类型内存 Dump | Feature-set | Dump 视图 | 复用 | 近（D118★A 导出 + D130★A 复制**子集手测 OK**；完整编辑器仍后） | 只能看反汇不能看数据 |
+| N-17 | 动态栈视图 | Feature-set | Stack | 复用 | 近（D120★A 导出 + D131★A 复制**子集手测 OK**；参数解码仍后） | 栈参数难跟 |
 | N-18 | 可执行修补 | Feature-set | Patch | 复用 | 后 | 与 B 链「改」重叠需对齐 |
 | N-19 | 动态识别模块与字符串 | Feature-set | 引用/字符串 | 复用 | 后 | 定位变慢 |
 | N-20 | 用户库（注释/标签/书签 JSON） | Feature-set | 标签/书签 | 自有存储+复用 | 后 | 会话知识留不住 |
-| N-21 | PDB 基础符号 | Feature-set | 符号解析 | 复用 | 近 | 有 PDB 也像裸地址 |
+| N-21 | PDB 基础符号 | Feature-set | 符号解析 | 复用 | 近（D94 `sym.name` + D98★A `sym.fromname`**子集手测 OK**；符号树仍后） | 有 PDB 也像裸地址 |
 | N-22 | 可扩展脚本 | Feature-set | 脚本面板 | 后置（与 FL Lua 对齐再定） | 后 | 自动化弱 |
 | N-23 | 插件 API | Feature-set | 插件宿主策略 | 未定 | 后 | 生态后话 |
 | N-24 | 基础反调试 | Feature-set | 设置/透明 | 复用 | 后 | 部分目标附不上 |
 | N-25 | Import 重建（Scylla） | Feature-set Advanced | 工具 | 复用/外链工具 | 后 | dump 修复弱 |
 | N-26 | Analysis | Feature-set Advanced | 分析 | 复用 | 后 | 无自动分析 |
-| N-27 | 条件断点与追踪 | Feature-set Advanced | BP/Trace | 复用 | 近（条件/HW/Mem **子集手测 OK**；D66 薄 Trace **≠** 完整追踪） | 复杂停条件做不了 |
-| N-28 | 追踪中采集数据 | Feature-set Advanced | Trace | 复用 | 后（D66★C 闸停 CIP 流=**复刻子集**；完整采集仍后） | 动态采集弱 |
+| N-27 | 条件断点与追踪 | Feature-set Advanced | BP/Trace | 复用 | 近（D225–D266★A 粘贴/清除/按址复制导出统计**子集手测 OK** + D267–D286★A**子集手测 OK** + D287–D311★A**子集手测 OK** + D312–D341★A**子集手测 OK** + D342–D371★A**子集手测 OK** + D372–D401★A**子集手测 OK** + D402–D431★A 行对Ⅲ/类型无条件行对统计**子集****子集手测 OK**；D66 Trace ≠ 完整追踪 + D432–D461★A 无条件址/行对Ⅱ+有条件址Ⅲ**子集**编通待手测） | 复杂停条件做不了 |
+| N-28 | 追踪中采集数据 | Feature-set Advanced | Trace | 复用 | 后（D85 导出 + D134★A 复制**子集手测 OK**；完整采集仍后） | 动态采集弱 |
 | N-29 | CPU 主视图（高亮/侧栏箭头等） | GUI / CPU view | **CPU 模式** | 自有 UI + 复用引擎 | 首里程（子集）/ 近（GUI 细节） | 9C 野心锚点；细节分行勿默删 |
-| N-30 | Control flow graph | GUI / Graph | Graph | 复用 | 后（D64★F CIP 草图=**复刻子集**；完整 CFG 仍后） | 无图视图 |
+| N-30 | Control flow graph | GUI / Graph | Graph | 复用 | 后（D121 导出**子集手测 OK** + D124★A 复制草图**子集手测 OK**；完整 CFG 仍后） | 无图视图 |
 | N-31 | 配色/快捷键可定制 | GUI features | 设置 | 自有 | 后 | 皮后补（D5） |
 | N-32 | 助记符/寄存器帮助 | GUI features | 帮助浮层 | 自有/复用 | 后 | 学习成本高 |
 | N-33 | Code folding | GUI features | 反汇 | 自有 UI | 后 | 长函数难读 |
@@ -49,7 +49,7 @@
 | ID | 能力 | 来源 | 状态 |
 |----|------|------|------|
 | W-01 | 安全 PE 解析 | `wc_pe_*` | 首里程 |
-| W-02 | Path 路径追踪面板 | `wc_path_*` | 近 |
+| W-02 | Path 路径追踪面板 | `wc_path_*` | 近（D87★B Lab Trace + D95★B ticnd 薄自动灌**子集手测 OK**；≠ `.trace64`） |
 | W-03 | API 时间线 CAP-A | `wc_api_*` | 近 |
 
 ## 校准

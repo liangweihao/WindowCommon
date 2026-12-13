@@ -15,6 +15,8 @@ namespace novus_scan {
 struct AobScanRequest {
   std::uint32_t pid = 0;
   std::string pattern;  // e.g. "48 8B ?? C3"
+  /** D89 ★A：非空则只扫该模块映像（基址+SizeOfImage）；空=全进程。 */
+  std::string moduleName;
   std::size_t maxHits = 4096;
 };
 

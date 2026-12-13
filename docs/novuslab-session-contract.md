@@ -4,7 +4,8 @@
 > 方法约束：文档够细 → 实现清晰；**错在哪也要写明**。  
 > 结构：现况 · 契约 · 坑账本 · 待办（D30）  
 > 出处规则：[product-decision-ledger.md](product-decision-ledger.md)#出处规则d34（D34/D35）  
-> 宿主对照：[core-tech-novus-debug.md](core-tech-novus-debug.md)（G1）· [core-tech-forgelab-scan.md](core-tech-forgelab-scan.md)（G2）· [core-tech-reuse-boundary.md](core-tech-reuse-boundary.md)（G3）
+> 宿主对照：[core-tech-novus-debug.md](core-tech-novus-debug.md)（G1）· [core-tech-forgelab-scan.md](core-tech-forgelab-scan.md)（G2）· [core-tech-reuse-boundary.md](core-tech-reuse-boundary.md)（G3）  
+> **加厚进度 / 踩坑 / 续作同步（2026-12-13）**：[novuslab-grind-progress-sync.md](novuslab-grind-progress-sync.md)（截点 D461；≠ 本文会话态契约的替代）
 
 ## 1. 现况
 

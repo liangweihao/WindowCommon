@@ -13,7 +13,9 @@
 #include <TlHelp32.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <thread>
 #include <vector>
 
@@ -580,6 +582,81 @@ void DebugBackendClient::emitStoppedSnapshotFromProcess() {
   emit debugStopped(disasm, regs);
 }
 
+bool DebugBackendClient::setRegisterValue(const QString& name, quint64 value, QString* errorOut) {
+  auto fail = [&](const QString& m) {
+    if (errorOut) *errorOut = m;
+    return false;
+  };
+  if (!debugging_.load()) return fail(QStringLiteral("未在调试"));
+  if (!atGate_.load()) return fail(QStringLiteral("仅闸上可改寄存器"));
+
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hThread) return fail(QStringLiteral("无线程句柄"));
+
+  const QString n = name.trimmed().toLower();
+  TitanRegister reg = UE_RAX;
+  bool mapped = true;
+#ifdef _WIN64
+  if (n == QLatin1String("rax"))
+    reg = UE_RAX;
+  else if (n == QLatin1String("rbx"))
+    reg = UE_RBX;
+  else if (n == QLatin1String("rcx"))
+    reg = UE_RCX;
+  else if (n == QLatin1String("rdx"))
+    reg = UE_RDX;
+  else if (n == QLatin1String("rsi"))
+    reg = UE_RSI;
+  else if (n == QLatin1String("rdi"))
+    reg = UE_RDI;
+  else if (n == QLatin1String("rbp"))
+    reg = UE_RBP;
+  else if (n == QLatin1String("rsp"))
+    reg = UE_RSP;
+  else if (n == QLatin1String("csp"))
+    reg = UE_CSP;
+  else if (n == QLatin1String("rip"))
+    reg = UE_RIP;
+  else if (n == QLatin1String("cip"))
+    reg = UE_CIP;
+  else if (n == QLatin1String("r8"))
+    reg = UE_R8;
+  else if (n == QLatin1String("r9"))
+    reg = UE_R9;
+  else
+    mapped = false;
+#else
+  if (n == QLatin1String("eax") || n == QLatin1String("rax"))
+    reg = UE_EAX;
+  else if (n == QLatin1String("ebx") || n == QLatin1String("rbx"))
+    reg = UE_EBX;
+  else if (n == QLatin1String("ecx") || n == QLatin1String("rcx"))
+    reg = UE_ECX;
+  else if (n == QLatin1String("edx") || n == QLatin1String("rdx"))
+    reg = UE_EDX;
+  else if (n == QLatin1String("esi") || n == QLatin1String("rsi"))
+    reg = UE_ESI;
+  else if (n == QLatin1String("edi") || n == QLatin1String("rdi"))
+    reg = UE_EDI;
+  else if (n == QLatin1String("ebp") || n == QLatin1String("rbp"))
+    reg = UE_EBP;
+  else if (n == QLatin1String("esp") || n == QLatin1String("rsp") || n == QLatin1String("csp"))
+    reg = UE_ESP;
+  else if (n == QLatin1String("eip") || n == QLatin1String("rip") || n == QLatin1String("cip"))
+    reg = UE_EIP;
+  else
+    mapped = false;
+#endif
+  if (!mapped) return fail(QStringLiteral("不支持的寄存器：%1").arg(name));
+
+  if (!SetContextDataEx(pi->hThread, reg, static_cast<ULONG_PTR>(value))) {
+    return fail(QStringLiteral("SetContextDataEx 失败"));
+  }
+  emit log(QStringLiteral("寄存器：已写 %1=0x%2").arg(n).arg(value, 0, 16));
+  emitStoppedSnapshotFromProcess();
+  return true;
+}
+
 void DebugBackendClient::continueDebug() {
   if (!debugging_.load()) return;
   if (softPaused_.load()) {
@@ -651,9 +728,15 @@ void DebugBackendClient::pauseDebug() {
   emitStoppedSnapshotFromProcess();
 }
 
+void DebugBackendClient::setPathAutoSteps(int n) {
+  if (n < 0) n = 0;
+  if (n > 32) n = 32;
+  pathAutoSteps_.store(n);
+}
+
 void DebugBackendClient::setTraceRecording(bool on) {
   traceOn_.store(on);
-  emit log(on ? QStringLiteral("Trace：开始记录闸停 CIP（D66 薄 Trace）")
+  emit log(on ? QStringLiteral("Trace：开始记录闸停 CIP+regs（D66/D82 薄 Trace）")
               : QStringLiteral("Trace：停止记录"));
 }
 
@@ -689,8 +772,36 @@ void DebugBackendClient::enterStopGate(const QString& reasonTag) {
       const int sp = line.indexOf(QLatin1Char(' '));
       instr = sp >= 0 ? line.mid(sp).trimmed() : line;
     }
-    const QString row =
-        QStringLiteral("%1  0x%2  %3").arg(reasonTag).arg(cip, 0, 16).arg(instr);
+    // D82/D85：附带关键寄存器摘要（非完整采集面板）
+    QString regBrief;
+    if (hThread) {
+#if defined(_WIN64)
+      const auto rax = static_cast<quint64>(GetContextDataEx(hThread, UE_RAX));
+      const auto rbx = static_cast<quint64>(GetContextDataEx(hThread, UE_RBX));
+      const auto rcx = static_cast<quint64>(GetContextDataEx(hThread, UE_RCX));
+      const auto rsp = static_cast<quint64>(GetContextDataEx(hThread, UE_RSP));
+      regBrief = QStringLiteral("  rax=0x%1 rbx=0x%2 rcx=0x%3 rsp=0x%4")
+                     .arg(rax, 0, 16)
+                     .arg(rbx, 0, 16)
+                     .arg(rcx, 0, 16)
+                     .arg(rsp, 0, 16);
+#else
+      const auto eax = static_cast<quint64>(GetContextDataEx(hThread, UE_EAX));
+      const auto ebx = static_cast<quint64>(GetContextDataEx(hThread, UE_EBX));
+      const auto ecx = static_cast<quint64>(GetContextDataEx(hThread, UE_ECX));
+      const auto esp = static_cast<quint64>(GetContextDataEx(hThread, UE_ESP));
+      regBrief = QStringLiteral("  eax=0x%1 ebx=0x%2 ecx=0x%3 esp=0x%4")
+                     .arg(eax, 0, 16)
+                     .arg(ebx, 0, 16)
+                     .arg(ecx, 0, 16)
+                     .arg(esp, 0, 16);
+#endif
+    }
+    const QString row = QStringLiteral("%1  0x%2  %3%4")
+                            .arg(reasonTag)
+                            .arg(cip, 0, 16)
+                            .arg(instr)
+                            .arg(regBrief);
     std::lock_guard<std::mutex> lock(traceMu_);
     traceLog_.append(row);
     while (traceLog_.size() > kMaxTraceRows) traceLog_.removeFirst();
@@ -713,7 +824,20 @@ void DebugBackendClient::enterStopGate(const QString& reasonTag) {
   {
     std::unique_lock<std::mutex> lock(gateMu_);
     gateAction_ = GateAction::None;
-    gateCv_.wait(lock, [&]() { return gateAction_ != GateAction::None; });
+    // D95 ★B：Path ticnd 剩余自动步过——进闸即消费一次，免等 UI
+    const int pending = pathAutoSteps_.load();
+    if (pending > 0) {
+      pathAutoSteps_.store(pending - 1);
+      gateAction_ = GateAction::StepOver;
+      QMetaObject::invokeMethod(
+          this,
+          [this, left = pending - 1]() {
+            emit log(QStringLiteral("Path/Lab：自动步过（剩余 %1）").arg(left));
+          },
+          Qt::QueuedConnection);
+    } else {
+      gateCv_.wait(lock, [&]() { return gateAction_ != GateAction::None; });
+    }
     action = gateAction_;
     gateAction_ = GateAction::None;
   }
@@ -884,6 +1008,7 @@ void DebugBackendClient::finishDebugWorker(bool ok, bool targetAliveHint) {
         debugging_.store(false);
         atGate_.store(false);
         softPaused_.store(false);
+        pathAutoSteps_.store(0);
         const bool wasInit = initSession_.load();
         initSession_.store(false);
         clearUserBreakpoints();
@@ -1124,6 +1249,91 @@ QStringList DebugBackendClient::buildModuleRows() const {
                 .arg(QString::fromWCharArray(path));
   }
   if (rows.isEmpty()) rows << QStringLiteral("（0 模块）");
+  return rows;
+}
+
+QStringList DebugBackendClient::buildModuleExportRows(quint64 moduleBase) const {
+  QStringList rows;
+  if (!debugging_.load()) {
+    rows << QStringLiteral("（未在调试）");
+    return rows;
+  }
+  if (moduleBase == 0) {
+    rows << QStringLiteral("（模块基址为 0）");
+    return rows;
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) {
+    rows << QStringLiteral("（无进程句柄）");
+    return rows;
+  }
+  HANDLE h = pi->hProcess;
+  IMAGE_DOS_HEADER dos{};
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(moduleBase), &dos, sizeof(dos), &got) ||
+      dos.e_magic != IMAGE_DOS_SIGNATURE) {
+    rows << QStringLiteral("（非 PE / 读 DOS 失败）");
+    return rows;
+  }
+  IMAGE_NT_HEADERS64 nt{};
+  if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(moduleBase + dos.e_lfanew), &nt, sizeof(nt),
+                      &got) ||
+      nt.Signature != IMAGE_NT_SIGNATURE) {
+    rows << QStringLiteral("（读 NT 头失败）");
+    return rows;
+  }
+  const auto& dir = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+  if (dir.VirtualAddress == 0 || dir.Size == 0) {
+    rows << QStringLiteral("（无导出目录）");
+    return rows;
+  }
+  IMAGE_EXPORT_DIRECTORY expDir{};
+  if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(moduleBase + dir.VirtualAddress), &expDir,
+                      sizeof(expDir), &got)) {
+    rows << QStringLiteral("（读导出目录失败）");
+    return rows;
+  }
+  if (expDir.NumberOfNames == 0) {
+    rows << QStringLiteral("（0 命名导出）");
+    return rows;
+  }
+  std::vector<DWORD> names(expDir.NumberOfNames);
+  std::vector<WORD> ords(expDir.NumberOfNames);
+  std::vector<DWORD> funcs(expDir.NumberOfFunctions);
+  if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(moduleBase + expDir.AddressOfNames), names.data(),
+                      names.size() * sizeof(DWORD), &got) ||
+      !MemoryReadSafe(h, reinterpret_cast<LPVOID>(moduleBase + expDir.AddressOfNameOrdinals),
+                      ords.data(), ords.size() * sizeof(WORD), &got) ||
+      !MemoryReadSafe(h, reinterpret_cast<LPVOID>(moduleBase + expDir.AddressOfFunctions),
+                      funcs.data(), funcs.size() * sizeof(DWORD), &got)) {
+    rows << QStringLiteral("（读导出表失败）");
+    return rows;
+  }
+  constexpr unsigned kMaxShow = 2000;
+  unsigned shown = 0;
+  for (DWORD i = 0; i < expDir.NumberOfNames && shown < kMaxShow; ++i) {
+    char ename[256] = {};
+    if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(moduleBase + names[i]), ename, sizeof(ename) - 1,
+                        &got)) {
+      continue;
+    }
+    const WORD ord = ords[i];
+    if (ord >= funcs.size()) continue;
+    const DWORD rva = funcs[ord];
+    if (rva == 0) continue;
+    const quint64 addr = moduleBase + rva;
+    rows << QStringLiteral("0x%1  %2").arg(addr, 0, 16).arg(QString::fromLatin1(ename));
+    ++shown;
+  }
+  if (rows.isEmpty()) {
+    rows << QStringLiteral("（未能解析导出名）");
+  } else if (expDir.NumberOfNames > kMaxShow) {
+    rows.prepend(QStringLiteral("（D100 ★A · 显示前 %1 / 共 %2 命名导出）")
+                     .arg(kMaxShow)
+                     .arg(expDir.NumberOfNames));
+  } else {
+    rows.prepend(QStringLiteral("（D100 ★A · 【NovusDbg】N-09 导出子集 · %1 项）").arg(shown));
+  }
   return rows;
 }
 
@@ -1404,6 +1614,44 @@ bool openThreadContext(quint32 tid, HANDLE* outThread, CONTEXT* outCtx, QString*
 }
 }  // namespace
 
+bool DebugBackendClient::viewDisasmAt(quint64 addr, QStringList* disasmOut, QString* regsOut,
+                                     QString* errorOut) {
+  auto fail = [&](const QString& m) {
+    if (errorOut) *errorOut = m;
+    return false;
+  };
+  if (!debugging_.load()) return fail(QStringLiteral("未在调试"));
+  if (addr == 0) return fail(QStringLiteral("地址为 0"));
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) return fail(QStringLiteral("无进程句柄"));
+  const auto hp = static_cast<quintptr>(reinterpret_cast<uintptr_t>(pi->hProcess));
+  QStringList lines = buildDisasm(hp, addr);
+  lines.prepend(QStringLiteral("; D115 视图跳转 @ 0x%1（未改 CIP）").arg(addr, 0, 16));
+  if (disasmOut) *disasmOut = lines;
+  if (regsOut) *regsOut = currentRegsText();
+  if (errorOut) errorOut->clear();
+  return true;
+}
+
+QString DebugBackendClient::currentRegsText() const {
+  if (!debugging_.load()) return {};
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hThread) return QStringLiteral("寄存器：无线程句柄");
+  const quint32 viewTid = viewThreadId_.load();
+  if (viewTid != 0) {
+    HANDLE th = nullptr;
+    CONTEXT ctx{};
+    QString err;
+    if (openThreadContext(viewTid, &th, &ctx, &err)) {
+      const auto ht = static_cast<quintptr>(reinterpret_cast<uintptr_t>(th));
+      const QString text = buildRegs(ht);
+      CloseHandle(th);
+      return text;
+    }
+  }
+  return buildRegs(static_cast<quintptr>(reinterpret_cast<uintptr_t>(pi->hThread)));
+}
+
 quint64 DebugBackendClient::currentCip() const {
   if (!debugging_.load()) return 0;
   const quint32 viewTid = viewThreadId_.load();
@@ -1587,7 +1835,7 @@ QString DebugBackendClient::buildMemoryDump(quint64 addr, quint32 byteCount) con
   const bool ok = MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base), buf.data(),
                                  byteCount, &got);
   QString out;
-  out += QStringLiteral("; Dump（D68 ★B · 【NovusDbg】N-16 子集）\n");
+  out += QStringLiteral("; Dump（D68/D89 · 【NovusDbg】N-16 子集 · hex+dword/float 叠）\n");
   out += QStringLiteral("; 址=0x%1  请求=%2  读到=%3  %4\n\n")
              .arg(base, 0, 16)
              .arg(byteCount)
@@ -1613,8 +1861,56 @@ QString DebugBackendClient::buildMemoryDump(quint64 addr, quint32 byteCount) con
       }
     }
     out += QStringLiteral(" |") + ascii + QStringLiteral("|\n");
+    // D89 ★B：同窗叠 dword / float（小端；不足 4 字节跳过该项）
+    QString ddLine = QStringLiteral("           dd ");
+    QString fLine = QStringLiteral("           f32 ");
+    bool anyDd = false;
+    bool anyF = false;
+    for (size_t i = 0; i + 4 <= 16 && off + i + 4 <= n; i += 4) {
+      std::uint32_t u = 0;
+      std::memcpy(&u, buf.data() + off + i, 4);
+      float f = 0.f;
+      std::memcpy(&f, &u, 4);
+      if (anyDd) ddLine += QLatin1Char(' ');
+      ddLine += QStringLiteral("0x%1").arg(u, 8, 16, QLatin1Char('0'));
+      anyDd = true;
+      if (anyF) fLine += QLatin1Char(' ');
+      if (std::isfinite(f)) {
+        fLine += QString::number(static_cast<double>(f), 'g', 7);
+      } else {
+        fLine += QStringLiteral("nan");
+      }
+      anyF = true;
+    }
+    if (anyDd) out += ddLine + QLatin1Char('\n');
+    if (anyF) out += fLine + QLatin1Char('\n');
   }
   return out;
+}
+
+bool DebugBackendClient::writeMemoryBytes(quint64 addr, const QByteArray& data, QString* errorOut) {
+  auto fail = [&](const QString& msg) {
+    if (errorOut) *errorOut = msg;
+    return false;
+  };
+  if (!debugging_.load()) return fail(QStringLiteral("未在调试"));
+  if (addr == 0) return fail(QStringLiteral("地址为空"));
+  if (data.isEmpty()) return fail(QStringLiteral("字节为空"));
+  if (data.size() > 4096) return fail(QStringLiteral("一次最多写 4096 字节"));
+
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) return fail(QStringLiteral("无进程句柄"));
+
+  SIZE_T written = 0;
+  const bool ok = MemoryWriteSafe(pi->hProcess, reinterpret_cast<LPVOID>(addr), data.constData(),
+                                  static_cast<SIZE_T>(data.size()), &written);
+  if (!ok || written != static_cast<SIZE_T>(data.size())) {
+    return fail(QStringLiteral("MemoryWriteSafe 失败（写到 %1/%2）")
+                    .arg(static_cast<qulonglong>(written))
+                    .arg(data.size()));
+  }
+  emit log(QStringLiteral("Dump：已写 %1 字节 → 0x%2").arg(data.size()).arg(addr, 0, 16));
+  return true;
 }
 
 void DebugBackendClient::handleAttachOnWorker() {

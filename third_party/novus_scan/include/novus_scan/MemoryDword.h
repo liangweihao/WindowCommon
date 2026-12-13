@@ -18,6 +18,12 @@ struct WriteValueResult {
   std::string error;
 };
 
+struct ReadValueResult {
+  bool ok = false;
+  std::uint64_t value = 0;
+  std::string error;
+};
+
 /** @deprecated alias — prefer WriteValueResult */
 using WriteDwordResult = WriteValueResult;
 
@@ -27,6 +33,18 @@ using WriteDwordResult = WriteValueResult;
  */
 WriteValueResult writeValue(std::uint32_t pid, std::uint64_t address, std::uint64_t value,
                             std::uint8_t sizeBytes);
+
+/** D99 ★B：按宽读小端值（1/2/4/8）。 */
+ReadValueResult readValue(std::uint32_t pid, std::uint64_t address, std::uint8_t sizeBytes);
+
+struct ReadBytesResult {
+  bool ok = false;
+  std::string error;
+  std::vector<std::uint8_t> data;
+};
+
+/** D100 ★B：读原始字节（上限 4096）。 */
+ReadBytesResult readBytes(std::uint32_t pid, std::uint64_t address, std::uint32_t byteCount);
 
 /** One-shot WriteProcessMemory of a 4-byte little-endian dword. */
 inline WriteDwordResult writeDword(std::uint32_t pid, std::uint64_t address, std::uint32_t value) {

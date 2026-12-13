@@ -1,22 +1,42 @@
 #pragma once
 
+#include <QStringList>
 #include <QWidget>
 
 class QPlainTextEdit;
 class QLabel;
+class QPushButton;
+class QLineEdit;
 
 class BottomStatusPanel : public QWidget {
   Q_OBJECT
 public:
   explicit BottomStatusPanel(QWidget* parent = nullptr);
 
+  /** D95 ★A：底栏日志纯文本（导出用；含过滤后可见行）。 */
+  QString logPlainText() const;
+
 public slots:
   void appendLog(const QString& line);
   void setProblem(const QString& text);
   void setTaskStatus(const QString& text);
+  /** D99 ★A：清空源缓冲并刷新显示。 */
+  void clearLog();
+
+signals:
+  void exportLogRequested();
+  /** D134 ★B：复制底栏可见日志。 */
+  void copyLogRequested();
 
 private:
+  void applyLogFilter();
+
   QPlainTextEdit* log_ = nullptr;
   QLabel* problem_ = nullptr;
   QLabel* task_ = nullptr;
+  QPushButton* exportBtn_ = nullptr;
+  QPushButton* copyLogBtn_ = nullptr;
+  QPushButton* clearBtn_ = nullptr;
+  QLineEdit* filterEdit_ = nullptr;
+  QStringList allLogLines_;  // D99：过滤源
 };

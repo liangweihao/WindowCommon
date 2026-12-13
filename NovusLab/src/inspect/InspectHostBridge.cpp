@@ -6,9 +6,12 @@
 #include "TitanEngine.h"
 
 #include <QDesktopServices>
+#include <QFile>
 #include <QUrl>
 
+#include <cstdlib>
 #include <cstring>
+#include <string>
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -309,6 +312,62 @@ int InspectHostBridge::cbExecDirect(void* userdata, const char* cmd) {
     self->client_->pauseDebug();
     return 1;
   }
+
+  // D87 ★B：Path → Lab Trace 映射（有意差异：文本 CIP 落盘，非 Novus .trace64）
+  if (_strnicmp(cmd, "TraceSetStepFilter", 18) == 0) {
+    emit self->client_->log(
+        QStringLiteral("Path/Lab：TraceSetStepFilter 接受（子集；过滤器未实现）· %1")
+            .arg(QString::fromUtf8(cmd)));
+    return 1;
+  }
+  if (_strnicmp(cmd, "StartTraceRecording", 19) == 0) {
+    const char* p = cmd + 19;
+    while (*p == ' ' || *p == '\t') ++p;
+    std::string path;
+    if (*p == '"') {
+      ++p;
+      while (*p && *p != '"') path.push_back(*p++);
+    } else {
+      while (*p && *p != ' ' && *p != '\t') path.push_back(*p++);
+    }
+    if (path.empty()) {
+      emit self->client_->log(QStringLiteral("Path/Lab：StartTraceRecording 缺路径"));
+      return 0;
+    }
+    self->pathTraceFile_ = QString::fromLocal8Bit(path.c_str());
+    self->client_->clearTraceLog();
+    self->client_->setTraceRecording(true);
+    emit self->client_->log(
+        QStringLiteral("Path/Lab：开录 → Lab Trace（文本落盘，非 .trace64）· %1")
+            .arg(self->pathTraceFile_));
+    return 1;
+  }
+  if (_stricmp(cmd, "StopTraceRecording") == 0) {
+    self->client_->setTraceRecording(false);
+    const QStringList rows = self->client_->traceLogRows();
+    if (!self->pathTraceFile_.isEmpty()) {
+      QFile f(self->pathTraceFile_);
+      if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        f.write("# NovusLab Path thin · Lab Trace text (NOT Novus .trace64 binary)\n");
+        for (const QString& row : rows) {
+          f.write(row.toUtf8());
+          f.write("\n", 1);
+        }
+        f.close();
+        emit self->client_->log(
+            QStringLiteral("Path/Lab：已停并落盘 %1 行 → %2")
+                .arg(rows.size())
+                .arg(self->pathTraceFile_));
+      } else {
+        emit self->client_->log(
+            QStringLiteral("Path/Lab：停录 OK，但写文件失败 · %1").arg(self->pathTraceFile_));
+      }
+    } else {
+      emit self->client_->log(QStringLiteral("Path/Lab：停录（无开录路径）"));
+    }
+    return 1;
+  }
+
   emit self->client_->log(
       QStringLiteral("HostOps exec_direct 未办：%1").arg(QString::fromUtf8(cmd)));
   return 0;
@@ -317,8 +376,34 @@ int InspectHostBridge::cbExecDirect(void* userdata, const char* cmd) {
 int InspectHostBridge::cbExecAsync(void* userdata, const char* cmd) {
   auto* self = fromUser(userdata);
   if (!self || !self->client_) return 0;
-  emit self->client_->log(QStringLiteral("HostOps exec_async 未办（I4）：%1")
-                              .arg(cmd ? QString::fromUtf8(cmd) : QStringLiteral("(null)")));
+  if (!cmd) return 0;
+
+  // D87/D95 ★B：ticnd [N] → Lab 闸自动 StepOver（有意差异，非 .trace64 / 引擎 ticnd）
+  if (_strnicmp(cmd, "ticnd", 5) == 0) {
+    int n = 1;
+    const char* p = cmd + 5;
+    while (*p == ' ' || *p == '\t') ++p;
+    if (*p) {
+      n = std::atoi(p);
+      if (n < 1) n = 1;
+      if (n > 32) n = 32;
+    }
+    emit self->client_->log(
+        QStringLiteral("Path/Lab：ticnd %1（Lab 闸自动步过，≠ 引擎/.trace64）· %2")
+            .arg(n)
+            .arg(QString::fromUtf8(cmd)));
+    if (self->client_->isAtEventGate()) {
+      self->client_->setPathAutoSteps(n - 1);
+      self->client_->stepOver();
+    } else {
+      self->client_->setPathAutoSteps(n);
+      emit self->client_->log(
+          QStringLiteral("Path/Lab：非闸上——已排队 %1 次自动步过（下次停住起灌）").arg(n));
+    }
+    return 1;
+  }
+
+  emit self->client_->log(QStringLiteral("HostOps exec_async 未办：%1").arg(QString::fromUtf8(cmd)));
   return 0;
 }
 

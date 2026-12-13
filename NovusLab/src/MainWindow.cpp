@@ -17,21 +17,29 @@
 #include <WindowCommon/wc_path.h>
 
 #include <QAction>
+#include <QApplication>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QTextStream>
 #include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMenuBar>
+#include <QVector>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRegularExpression>
+#include <QSet>
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QTabBar>
@@ -83,7 +91,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   connect(addressTable_, &AddressTableClient::log, bottom_, &BottomStatusPanel::appendLog);
   connect(addressTable_, &AddressTableClient::failed, bottom_, &BottomStatusPanel::setProblem);
   connect(addressTable_, &AddressTableClient::rowsChanged, this, [this]() {
-    scanPage_->setAddressTableRows(addressTable_->displayRows());
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    scanPage_->setAddressTableRows(texts, indices);
     bool anyFrozen = false;
     for (const auto& r : addressTable_->rows()) {
       if (r.frozen) {
@@ -154,6 +165,8 @@ void MainWindow::buildMenus() {
   fileMenu->addAction(QStringLiteral("脱离"), this, &MainWindow::onDetachAnchorOrDebug);
   fileMenu->addAction(QStringLiteral("停止调试"), this, &MainWindow::onStopDebug);
   fileMenu->addSeparator();
+  fileMenu->addAction(QStringLiteral("导出日志…"), this, &MainWindow::onExportLog);
+  fileMenu->addSeparator();
   fileMenu->addAction(QStringLiteral("退出"), this, &QWidget::close);
 
   auto* helpMenu = menuBar()->addMenu(QStringLiteral("帮助"));
@@ -209,6 +222,7 @@ void MainWindow::buildUi() {
   bottom_ = new BottomStatusPanel(this);
   bottom_->setMinimumHeight(140);
   root->addWidget(bottom_);
+  connect(bottom_, &BottomStatusPanel::exportLogRequested, this, &MainWindow::onExportLog);
 
   setCentralWidget(central);
 
@@ -302,8 +316,8 @@ void MainWindow::buildUi() {
       return;
     }
     const int depth =
-        QInputDialog::getInt(this, QStringLiteral("指针扫描"), QStringLiteral("深度（1或2）"), 1, 1,
-                             2, 1, &ok);
+        QInputDialog::getInt(this, QStringLiteral("指针扫描"), QStringLiteral("深度（1–4）"), 1, 1,
+                             4, 1, &ok);
     if (!ok) return;
     const quint32 maxOff = 0x1000;
     const quint32 maxOuter = 0x1000;
@@ -322,8 +336,42 @@ void MainWindow::buildUi() {
         QStringLiteral("模式（空格分隔；?? = 通配）\n例：48 8B ?? C3"), QLineEdit::Normal,
         QStringLiteral("48 8B ??"), &ok);
     if (!ok) return;
+    const QString module = QInputDialog::getText(
+        this, QStringLiteral("AOB 限模块（D89）"),
+        QStringLiteral("模块名（空=全进程）\n例：kernel32.dll 或 notepad.exe"), QLineEdit::Normal,
+        QString(), &ok);
+    if (!ok) return;
     bottom_->setProblem(QString());
-    scanWorker_->startAobScan(session_->pid(), pattern);
+    scanWorker_->startAobScan(session_->pid(), pattern, module);
+  });
+  connect(scanPage_, &ScanModePage::thinAaRequested, this, [this]() {
+    if (!isAttached()) {
+      bottom_->setProblem(QStringLiteral("请先附加进程"));
+      return;
+    }
+    QDialog dlg(this);
+    dlg.setWindowTitle(QStringLiteral("薄 AA（D84 · F-10 子集）"));
+    dlg.resize(560, 420);
+    auto* lay = new QVBoxLayout(&dlg);
+    lay->addWidget(new QLabel(
+        QStringLiteral("alloc/aobscan/aobreplace[/模块]/fill/org/db…/nop|ret|int3 · 无真汇编码/{$}"),
+        &dlg));
+    auto* edit = new QPlainTextEdit(&dlg);
+    edit->setPlainText(QStringLiteral(
+        "# thin AA sample (D84–D97)\n"
+        "# aobreplace(kernel32.dll, C3, 90)\n"
+        "aobscan(hit, C3)\n"
+        "org hit\n"
+        "nop\n"));
+    lay->addWidget(edit, 1);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    buttons->button(QDialogButtonBox::Ok)->setText(QStringLiteral("执行"));
+    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    lay->addWidget(buttons);
+    if (dlg.exec() != QDialog::Accepted) return;
+    bottom_->setProblem(QString());
+    scanWorker_->runThinAa(session_->pid(), edit->toPlainText());
   });
   connect(scanPage_, &ScanModePage::stringScanRequested, this, [this]() {
     if (!isAttached()) {
@@ -331,39 +379,69 @@ void MainWindow::buildUi() {
       return;
     }
     bool ok = false;
-    const QString text = QInputDialog::getText(this, QStringLiteral("字符串扫描"),
-                                               QStringLiteral("要找的字符串"), QLineEdit::Normal,
-                                               QString(), &ok);
+    const QString text = QInputDialog::getText(
+        this, QStringLiteral("字符串扫描"),
+        QStringLiteral("字符串（通配 ?/*；或选正则 ASCII）"), QLineEdit::Normal, QString(), &ok);
     if (!ok || text.isEmpty()) return;
+    const QStringList modes = {QStringLiteral("精确匹配"), QStringLiteral("忽略大小写"),
+                               QStringLiteral("正则"), QStringLiteral("正则 忽略大小写")};
+    bool okMode = false;
+    const QString mode =
+        QInputDialog::getItem(this, QStringLiteral("字符串扫描"), QStringLiteral("匹配（D76/D83/D84）"),
+                              modes, 0, false, &okMode);
+    if (!okMode) return;
+    const int mi = modes.indexOf(mode);
+    const bool regex = (mi >= 2);
+    const bool caseInsensitive = (mi == 1 || mi == 3);
     const QStringList encs = {QStringLiteral("ASCII"), QStringLiteral("UTF-16LE")};
     bool okEnc = false;
     const QString enc = QInputDialog::getItem(this, QStringLiteral("字符串扫描"),
                                               QStringLiteral("编码"), encs, 0, false, &okEnc);
     if (!okEnc) return;
-    const QStringList cases = {QStringLiteral("精确匹配"), QStringLiteral("忽略大小写")};
-    bool okCase = false;
-    const QString caseMode =
-        QInputDialog::getItem(this, QStringLiteral("字符串扫描"), QStringLiteral("匹配（D76）"),
-                              cases, 0, false, &okCase);
-    if (!okCase) return;
     bottom_->setProblem(QString());
-    scanWorker_->startStringScan(session_->pid(), text, encs.indexOf(enc) == 1,
-                                 cases.indexOf(caseMode) == 1);
+    scanWorker_->startStringScan(session_->pid(), text, encs.indexOf(enc) == 1, caseInsensitive,
+                                 regex);
   });
   connect(scanPage_, &ScanModePage::tableSaveRequested, this, [this]() {
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("保存地址表"), QString(), QStringLiteral("NovusLab table (*.nltable.json)"));
+        this, QStringLiteral("保存地址表"), QString(),
+        QStringLiteral("Cheat Engine table (*.CT);;NovusLab table (*.nltable.json)"));
     if (path.isEmpty()) return;
-    addressTable_->saveToFile(path);
+    if (path.endsWith(QStringLiteral(".CT"), Qt::CaseInsensitive) ||
+        path.endsWith(QStringLiteral(".ct"), Qt::CaseInsensitive)) {
+      addressTable_->saveToCtFile(path);
+    } else {
+      addressTable_->saveToFile(path);
+    }
   });
   connect(scanPage_, &ScanModePage::tableLoadRequested, this, [this]() {
     const QString path = QFileDialog::getOpenFileName(
-        this, QStringLiteral("加载地址表"), QString(), QStringLiteral("NovusLab table (*.nltable.json)"));
+        this, QStringLiteral("加载地址表"), QString(),
+        QStringLiteral("Cheat Engine table (*.CT);;NovusLab table (*.nltable.json);;All (*.*)"));
     if (path.isEmpty()) return;
-    addressTable_->loadFromFile(path);
+    if (path.endsWith(QStringLiteral(".CT"), Qt::CaseInsensitive) ||
+        path.endsWith(QStringLiteral(".ct"), Qt::CaseInsensitive)) {
+      addressTable_->loadFromCtFile(path);
+    } else {
+      addressTable_->loadFromFile(path);
+    }
   });
   connect(scanPage_, &ScanModePage::tableGroupRequested, this,
           [this](int index, const QString& group) { addressTable_->setGroupAt(index, group); });
+  connect(scanPage_, &ScanModePage::tableDescriptionRequested, this,
+          [this](int index, const QString& description) {
+            addressTable_->setDescriptionAt(index, description);
+          });
+  connect(scanPage_, &ScanModePage::tableChildRequested, this,
+          [this](int parentIndex, qint64 offset) {
+            addressTable_->addChildRow(parentIndex, offset, /*value=*/0, /*sizeBytes=*/4);
+          });
+  connect(scanPage_, &ScanModePage::tablePointerBaseRequested, this,
+          [this](int index, bool) { addressTable_->togglePointerBaseAt(index); });
+  connect(scanPage_, &ScanModePage::tablePointerFollowRequested, this,
+          [this](int parentIndex) { addressTable_->refreshPointerFollow(parentIndex); });
+  connect(scanPage_, &ScanModePage::tableToggleGroupRequested, this,
+          [this](const QString& group) { addressTable_->toggleGroupCollapsed(group); });
   connect(scanPage_, &ScanModePage::addResultToTableRequested, this,
           [this](quint64 address, quint64 value, int widthIndex) {
             quint8 sz = 4;
@@ -375,9 +453,10 @@ void MainWindow::buildUi() {
                 sz = 2;
                 break;
               case 3:
+              case 5:  // D78 Double
                 sz = 8;
                 break;
-              case 4:
+              case 4:  // Float
               case 2:
               default:
                 sz = 4;
@@ -385,12 +464,180 @@ void MainWindow::buildUi() {
             }
             addressTable_->addRow(address, value, sz);
           });
+  connect(scanPage_, &ScanModePage::addPointerChainRequested, this,
+          [this](quint64 base, qint64 offset, quint64 targetValue) {
+            addressTable_->addPointerChain(base, offset, targetValue, /*ptrSize=*/8);
+          });
+  connect(scanPage_, &ScanModePage::addPointerChainDeepRequested, this,
+          [this](const QVector<quint64>& bases, const QVector<qint64>& offsets, quint64 targetValue) {
+            addressTable_->addPointerChainDeep(bases, offsets, targetValue, /*ptrSize=*/8);
+          });
+  connect(debugPage_, &DebugModePage::setRegisterRequested, this,
+          [this](const QString& name, quint64 value) {
+            QString err;
+            if (!debugBackend_->setRegisterValue(name, value, &err)) {
+              bottom_->setProblem(err);
+              return;
+            }
+            bottom_->setProblem(QString());
+          });
   connect(scanPage_, &ScanModePage::tableSetValueRequested, this,
           [this](int index, quint64 value) { addressTable_->setValueAt(index, value); });
   connect(scanPage_, &ScanModePage::tableFreezeRequested, this,
           [this](int index, bool frozen) { addressTable_->setFrozenAt(index, frozen); });
+  connect(scanPage_, &ScanModePage::tableFreezeAllRequested, this,
+          [this](bool frozen) { addressTable_->setAllFrozen(frozen); });
+  connect(scanPage_, &ScanModePage::tableClearRequested, this, [this]() {
+    if (addressTable_->isEmpty()) {
+      bottom_->appendLog(QStringLiteral("AddressTable：已空，无需清空"));
+      return;
+    }
+    if (QMessageBox::question(this, QStringLiteral("清空地址表"),
+                              QStringLiteral("清空全部地址表行（含冻结）？"),
+                              QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) != QMessageBox::Yes) {
+      return;
+    }
+    addressTable_->clear();
+    bottom_->appendLog(QStringLiteral("AddressTable：已清空（D105 ★B）"));
+  });
+  connect(scanPage_, &ScanModePage::tableRemoveFrozenRequested, this, [this]() {
+    if (addressTable_->isEmpty()) {
+      bottom_->appendLog(QStringLiteral("AddressTable：已空，无冻行"));
+      return;
+    }
+    if (QMessageBox::question(this, QStringLiteral("删冻行"),
+                              QStringLiteral("删除全部冻结行（未冻保留）？"),
+                              QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) != QMessageBox::Yes) {
+      return;
+    }
+    const int n = addressTable_->removeAllFrozen();
+    bottom_->appendLog(QStringLiteral("AddressTable：删冻行 %1（D111 ★B）").arg(n));
+  });
+  connect(scanPage_, &ScanModePage::tableRemoveUnfrozenRequested, this, [this]() {
+    if (addressTable_->isEmpty()) {
+      bottom_->appendLog(QStringLiteral("AddressTable：已空，无未冻行"));
+      return;
+    }
+    if (QMessageBox::question(this, QStringLiteral("删未冻行"),
+                              QStringLiteral("删除全部未冻结行（冻行保留）？"),
+                              QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) != QMessageBox::Yes) {
+      return;
+    }
+    const int n = addressTable_->removeAllUnfrozen();
+    bottom_->appendLog(QStringLiteral("AddressTable：删未冻行 %1（D116 ★B）").arg(n));
+  });
+  connect(scanPage_, &ScanModePage::tableDuplicateRequested, this, [this](int index) {
+    if (addressTable_->duplicateAt(index) < 0) {
+      bottom_->setProblem(QStringLiteral("再加入失败（请选根行）"));
+      return;
+    }
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::clearResultsRequested, this, [this]() {
+    scanWorker_->clearHits();
+    scanPage_->setResultsStub({});
+    bottom_->appendLog(QStringLiteral("扫描：已清空结果（D112 ★B）"));
+  });
   connect(scanPage_, &ScanModePage::tableRemoveRequested, this,
           [this](int index) { addressTable_->removeAt(index); });
+  connect(scanPage_, &ScanModePage::tableRefreshRequested, this,
+          [this]() { addressTable_->refreshValuesFromProcess(); });
+  connect(scanPage_, &ScanModePage::copyAddressRequested, this, [this](quint64 address) {
+    if (address == 0) {
+      bottom_->setProblem(QStringLiteral("地址为 0"));
+      return;
+    }
+    const QString s = QStringLiteral("0x%1").arg(address, 0, 16);
+    QApplication::clipboard()->setText(s);
+    bottom_->appendLog(QStringLiteral("已复制址 %1").arg(s));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyAllResultAddressesRequested, this,
+          [this](const QStringList& hexLines) {
+            if (hexLines.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("无结果址可复制"));
+              return;
+            }
+            QApplication::clipboard()->setText(hexLines.join(QLatin1Char('\n')));
+            bottom_->appendLog(QStringLiteral("已批量复制址 %1 行（D108 ★B）").arg(hexLines.size()));
+            bottom_->setProblem(QString());
+          });
+  connect(scanPage_, &ScanModePage::exportTableTextRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    if (texts.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("地址表为空，无法导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出地址表文本（D107 · F-26 旁路）"),
+        QStringLiteral("novuslab-table.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入表文本"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : texts) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出文本 %1 行 → %2").arg(texts.size()).arg(path));
+  });
+  connect(scanPage_, &ScanModePage::tableDumpRequested, this, [this](int index) {
+    if (!isAttached()) {
+      bottom_->setProblem(QStringLiteral("请先附加进程"));
+      return;
+    }
+    const quint64 addr = addressTable_->effectiveAddress(index);
+    if (addr == 0) {
+      bottom_->setProblem(QStringLiteral("有效址为 0"));
+      return;
+    }
+    QDialog dlg(this);
+    dlg.setWindowTitle(QStringLiteral("Dump 此址（D100 · F-08/N-16 子集）"));
+    dlg.resize(720, 480);
+    auto* lay = new QVBoxLayout(&dlg);
+    auto* text = new QPlainTextEdit(&dlg);
+    text->setReadOnly(true);
+    text->setPlainText(addressTable_->buildAttachedHexDump(addr, 256));
+    lay->addWidget(text);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dlg);
+    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    lay->addWidget(buttons);
+    dlg.exec();
+  });
+  connect(debugPage_, &DebugModePage::moduleExportsRequested, this, [this](quint64 moduleBase) {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试并停住"));
+      return;
+    }
+    QDialog dlg(this);
+    dlg.setWindowTitle(QStringLiteral("模块导出表（D100/D102 · N-09 子集）"));
+    dlg.resize(640, 480);
+    auto* lay = new QVBoxLayout(&dlg);
+    lay->addWidget(new QLabel(QStringLiteral("双击导出行 → SoftBP（D102 ★A）"), &dlg));
+    auto* list = new QListWidget(&dlg);
+    list->addItems(debugBackend_->buildModuleExportRows(moduleBase));
+    connect(list, &QListWidget::itemDoubleClicked, this, [this, &dlg](QListWidgetItem* item) {
+      if (!item) return;
+      QString t = item->text().trimmed().section(QLatin1Char(' '), 0, 0);
+      if (t.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) t = t.mid(2);
+      bool ok = false;
+      const quint64 addr = t.toULongLong(&ok, 16);
+      if (!ok || addr == 0) return;
+      onBreakpointAddressRequested(addr);
+      bottom_->appendLog(QStringLiteral("导出→SoftBP：0x%1").arg(addr, 0, 16));
+      dlg.accept();
+    });
+    lay->addWidget(list);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dlg);
+    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    lay->addWidget(buttons);
+    dlg.exec();
+  });
 
   connect(debugPage_, &DebugModePage::enterDebugRequested, this, &MainWindow::onEnterDebug);
   connect(debugPage_, &DebugModePage::greyCapabilityClicked, this, &MainWindow::onGreyCapability);
@@ -406,6 +653,35 @@ void MainWindow::buildUi() {
           &MainWindow::onMemoryBreakpointRequested);
   connect(debugPage_, &DebugModePage::deleteBreakpointRequested, this,
           &MainWindow::onDeleteBreakpointRequested);
+  connect(debugPage_, &DebugModePage::clearAllBreakpointsRequested, this, [this]() {
+    if (QMessageBox::question(this, QStringLiteral("清空全部断点"),
+                              QStringLiteral("删除全部 Soft / HW / Mem 用户断点？"),
+                              QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) != QMessageBox::Yes) {
+      return;
+    }
+    debugBackend_->clearUserBreakpoints();
+    bottom_->appendLog(QStringLiteral("断点：已清空全部用户断点（D105 ★A）"));
+  });
+  connect(debugPage_, &DebugModePage::exportBreakpointsRequested, this, [this]() {
+    const QStringList rows = debugBackend_->userBreakpointRows();
+    if (rows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无断点可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出断点（D107 · N-27 子集）"), QStringLiteral("novuslab-bps.txt"),
+        QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入断点文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : rows) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：已导出 %1 行 → %2").arg(rows.size()).arg(path));
+  });
   connect(debugPage_, &DebugModePage::breakpointConditionRequested, this,
           &MainWindow::onBreakpointConditionRequested);
   connect(debugPage_, &DebugModePage::conditionHelpRequested, this, [this]() {
@@ -416,13 +692,22 @@ void MainWindow::buildUi() {
     auto* text = new QPlainTextEdit(&dlg);
     text->setReadOnly(true);
     text->setPlainText(QStringLiteral(
-        "breakCondition（D57/D64）\n\n"
+        "breakCondition（D57/D64/D82）\n\n"
         "字面量：0 / 1 / true / false\n"
         "寄存器：rax rbx rcx … rip rsp\n"
         "内存：[rsp] [rax+8] dword:[addr]\n"
         "比较：== != < > <= >= && ||\n"
         "模块：mod.main() mod.fromname(\"kernel32.dll\")\n"
-        "导出：kernel32.GetProcAddress\n\n"
+        "导出：kernel32.GetProcAddress\n"
+        "函数：bswap hibyte/lobyte hiword/loword mem.valid\n"
+        "      mem.byte/word/dword/qword(addr)\n"
+        "      mem.readstring(addr[,max])  mem.utf16(addr[,max])\n"
+        "      mem.writestring(addr,\"x\")  mem.writeutf16(addr,\"x\")\n"
+        "      mem.writebyte/word/dword/qword(addr,v)\n"
+        "      sym.name(addr)  sym.fromname(\"Name\")\n"
+        "      dis.len/iscall/isbranch/isret/isjmp/branchdest(addr)\n"
+        "      dis.isnop/isint3/opcount(addr)  dis.mnemonic(addr)\n"
+        "      dis.operand(addr, i)\n\n"
         "条件为假 → 命中不进闸；求值失败 → 强制停。\n"));
     lay->addWidget(text);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dlg);
@@ -475,8 +760,8 @@ void MainWindow::buildUi() {
     debugBackend_->setTraceRecording(next);
     if (!next) {
       QDialog dlg(this);
-      dlg.setWindowTitle(QStringLiteral("Trace 日志（薄）"));
-      dlg.resize(520, 400);
+      dlg.setWindowTitle(QStringLiteral("Trace 日志（D66/D82/D85）"));
+      dlg.resize(640, 420);
       auto* lay = new QVBoxLayout(&dlg);
       auto* text = new QPlainTextEdit(&dlg);
       text->setReadOnly(true);
@@ -488,9 +773,25 @@ void MainWindow::buildUi() {
         debugBackend_->clearTraceLog();
         text->clear();
       });
+      auto* exportBtn = new QPushButton(QStringLiteral("导出"), &dlg);
+      connect(exportBtn, &QPushButton::clicked, this, [this, text]() {
+        const QString path = QFileDialog::getSaveFileName(
+            this, QStringLiteral("导出 Trace"), QStringLiteral("novuslab-trace.txt"),
+            QStringLiteral("Text (*.txt)"));
+        if (path.isEmpty()) return;
+        QFile f(path);
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+          bottom_->setProblem(QStringLiteral("无法写入 Trace 文件"));
+          return;
+        }
+        QTextStream out(&f);
+        out << text->toPlainText();
+        bottom_->appendLog(QStringLiteral("Trace：已导出 %1").arg(path));
+      });
       auto* okBtn = new QPushButton(QStringLiteral("关闭"), &dlg);
       connect(okBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
       row->addWidget(clearBtn);
+      row->addWidget(exportBtn);
       row->addStretch(1);
       row->addWidget(okBtn);
       lay->addLayout(row);
@@ -517,19 +818,11823 @@ void MainWindow::buildUi() {
     lay->addWidget(buttons);
     dlg.exec();
   });
+  connect(debugPage_, &DebugModePage::pasteSoftBreakpointRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    // 取首个像地址的 token
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    quint64 addr = 0;
+    bool ok = false;
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) break;
+      ok = false;
+      addr = 0;
+    }
+    if (!ok || addr == 0) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    debugBackend_->setUserBreakpoint(addr);
+    bottom_->appendLog(QStringLiteral("断点：粘贴 SoftBP 0x%1（D113 ★A）").arg(addr, 0, 16));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportThreadsRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const QStringList rows = debugBackend_->buildThreadRows();
+    if (rows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无线程可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出线程（D114 · N-11 子集）"), QStringLiteral("novuslab-threads.txt"),
+        QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入线程文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : rows) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("线程：已导出 %1 行 → %2").arg(rows.size()).arg(path));
+  });
+  connect(scanPage_, &ScanModePage::exportResultsRequested, this, [this](const QStringList& rows) {
+    if (rows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无结果可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出扫描结果（D113 · F-04 子集）"),
+        QStringLiteral("novuslab-results.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入结果文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : rows) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("扫描：已导出结果 %1 行 → %2").arg(rows.size()).arg(path));
+  });
+  connect(scanPage_, &ScanModePage::copyTableRowRequested, this, [this](const QString& line) {
+    if (line.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无表行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(line);
+    bottom_->appendLog(QStringLiteral("已复制表行（D114 ★B）"));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportModulesRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const QStringList rows = debugBackend_->buildModuleRows();
+    if (rows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无模块可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出模块（D111 · N-09 子集）"), QStringLiteral("novuslab-modules.txt"),
+        QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入模块文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : rows) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("模块：已导出 %1 行 → %2").arg(rows.size()).arg(path));
+  });
+  connect(debugPage_, &DebugModePage::exportMemoryMapRequested, this, [this]() {
+    if (!isDebugging() && !isAttached()) {
+      bottom_->setProblem(QStringLiteral("请先附加/调试"));
+      return;
+    }
+    const QStringList rows = isDebugging() ? debugBackend_->buildMemoryMapRows()
+                                           : addressTable_->buildMemoryMapRows();
+    if (rows.isEmpty() || (rows.size() == 1 && rows.first().startsWith(QStringLiteral("（")))) {
+      bottom_->setProblem(QStringLiteral("Memory map 为空"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Memory map（D112 · N-08 子集）"),
+        QStringLiteral("novuslab-memmap.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 Map 文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : rows) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("Memory map：已导出 %1 行 → %2").arg(rows.size()).arg(path));
+  });
+  connect(debugPage_, &DebugModePage::exportCallStackRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const QString sketch = debugBackend_->buildCallStackSketch();
+    if (sketch.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("调用栈为空"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出调用栈（D110 · N-13 子集）"),
+        QStringLiteral("novuslab-callstack.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入调用栈文件"));
+      return;
+    }
+    QTextStream out(&f);
+    out << sketch;
+    if (!sketch.endsWith(QLatin1Char('\n'))) out << '\n';
+    bottom_->appendLog(QStringLiteral("调用栈：已导出 → %1").arg(path));
+  });
+  connect(debugPage_, &DebugModePage::copyCipRequested, this, [this](quint64 addr) {
+    if (addr == 0) {
+      bottom_->setProblem(QStringLiteral("无有效 CIP"));
+      return;
+    }
+    const QString s = QStringLiteral("0x%1").arg(addr, 0, 16);
+    QApplication::clipboard()->setText(s);
+    bottom_->appendLog(QStringLiteral("已复制 CIP %1（D109 ★A）").arg(s));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::gotoDisasmRequested, this, [this](quint64 addr) {
+    QStringList disasm;
+    QString regs;
+    QString err;
+    if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &err)) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("反汇跳转失败") : err);
+      return;
+    }
+    debugPage_->setStoppedSnapshot(disasm, regs);
+    bottom_->appendLog(QStringLiteral("反汇：视图跳转 0x%1（D115 ★A · 未改 CIP）").arg(addr, 0, 16));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportRegistersRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const QString text = debugBackend_->currentRegsText();
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("寄存器为空"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出寄存器（D116 · N-12 子集）"),
+        QStringLiteral("novuslab-regs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入寄存器文件"));
+      return;
+    }
+    QTextStream out(&f);
+    out << text;
+    if (!text.endsWith(QLatin1Char('\n'))) out << '\n';
+    bottom_->appendLog(QStringLiteral("寄存器：已导出 → %1").arg(path));
+  });
+  connect(debugPage_, &DebugModePage::returnToCipRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const quint64 cip = debugBackend_->currentCip();
+    if (cip == 0) {
+      bottom_->setProblem(QStringLiteral("CIP 无效"));
+      return;
+    }
+    QStringList disasm;
+    QString regs;
+    QString err;
+    if (!debugBackend_->viewDisasmAt(cip, &disasm, &regs, &err)) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("回到 CIP 失败") : err);
+      return;
+    }
+    debugPage_->setStoppedSnapshot(disasm, regs);
+    bottom_->appendLog(QStringLiteral("反汇：回到 CIP 0x%1（D117 ★A）").arg(cip, 0, 16));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportDumpRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const QString dump = debugBackend_->buildMemoryDump(0, 256);
+    if (dump.trimmed().isEmpty() || dump.startsWith(QStringLiteral("（"))) {
+      bottom_->setProblem(QStringLiteral("Dump 为空"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Dump（D118 · N-16 子集）"), QStringLiteral("novuslab-dump.txt"),
+        QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 Dump 文件"));
+      return;
+    }
+    QTextStream out(&f);
+    out << dump;
+    if (!dump.endsWith(QLatin1Char('\n'))) out << '\n';
+    bottom_->appendLog(QStringLiteral("Dump：已导出 → %1").arg(path));
+  });
+  connect(scanPage_, &ScanModePage::exportFrozenRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList frozen;
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0) continue;
+      if (!texts[i].contains(QStringLiteral(" [冻]"))) continue;
+      frozen.append(texts[i]);
+    }
+    if (frozen.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无冻结行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出冻行（D117 · F-06 子集）"), QStringLiteral("novuslab-frozen.txt"),
+        QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入冻行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : frozen) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出冻行 %1 → %2").arg(frozen.size()).arg(path));
+  });
+  connect(scanPage_, &ScanModePage::pasteDescriptionRequested, this, [this](int index) {
+    const QString clip = QApplication::clipboard()->text();
+    if (clip.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    // 单行备注：去掉换行
+    QString d = clip.trimmed();
+    d.replace(QLatin1Char('\r'), QLatin1Char(' '));
+    d.replace(QLatin1Char('\n'), QLatin1Char(' '));
+    addressTable_->setDescriptionAt(index, d);
+    bottom_->appendLog(QStringLiteral("AddressTable：已粘贴备注（D118 ★B）"));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::softBpAtCipRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const quint64 cip = debugBackend_->currentCip();
+    if (cip == 0) {
+      bottom_->setProblem(QStringLiteral("CIP 无效"));
+      return;
+    }
+    debugBackend_->setUserBreakpoint(cip);
+    bottom_->appendLog(QStringLiteral("断点：CIP SoftBP 0x%1（D119 ★A）").arg(cip, 0, 16));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyFrozenAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].frozen) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无冻址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制冻址 %1 行（D119 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportStackDumpRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const quint64 csp = debugBackend_->currentCsp();
+    if (csp == 0) {
+      bottom_->setProblem(QStringLiteral("CSP 无效"));
+      return;
+    }
+    const QString dump = debugBackend_->buildMemoryDump(csp, 256);
+    if (dump.trimmed().isEmpty() || dump.startsWith(QStringLiteral("（"))) {
+      bottom_->setProblem(QStringLiteral("栈 Dump 为空"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出栈 Dump（D120 · N-17 子集）"),
+        QStringLiteral("novuslab-stack.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入栈文件"));
+      return;
+    }
+    QTextStream out(&f);
+    out << QStringLiteral("; CSP=0x%1\n").arg(csp, 0, 16);
+    out << dump;
+    if (!dump.endsWith(QLatin1Char('\n'))) out << '\n';
+    bottom_->appendLog(QStringLiteral("栈：已导出 CSP Dump → %1").arg(path));
+  });
+  connect(scanPage_, &ScanModePage::tableFoldAllRequested, this, [this](bool collapsed) {
+    addressTable_->setAllGroupsCollapsed(collapsed);
+  });
+  connect(debugPage_, &DebugModePage::exportGraphRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const QString sketch = debugBackend_->buildControlFlowSketch();
+    if (sketch.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("Graph 为空"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Graph（D121 · N-30 子集）"), QStringLiteral("novuslab-graph.txt"),
+        QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 Graph 文件"));
+      return;
+    }
+    QTextStream out(&f);
+    out << sketch;
+    if (!sketch.endsWith(QLatin1Char('\n'))) out << '\n';
+    bottom_->appendLog(QStringLiteral("Graph：已导出 → %1").arg(path));
+  });
+  connect(scanPage_, &ScanModePage::tableClearGroupsRequested, this, [this]() {
+    if (addressTable_->isEmpty()) {
+      bottom_->appendLog(QStringLiteral("AddressTable：已空，无分组"));
+      return;
+    }
+    if (QMessageBox::question(this, QStringLiteral("清全部分组"),
+                              QStringLiteral("清除全部行的分组标签（不删行）？"),
+                              QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) != QMessageBox::Yes) {
+      return;
+    }
+    const int n = addressTable_->clearAllGroups();
+    bottom_->appendLog(QStringLiteral("AddressTable：清分组 %1 行（D121 ★B）").arg(n));
+  });
+  connect(debugPage_, &DebugModePage::copyBreakpointAddressesRequested, this, [this]() {
+    const QStringList rows = debugBackend_->userBreakpointRows();
+    QStringList addrs;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : rows) {
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      addrs.append(QStringLiteral("0x%1").arg(m.captured(1)));
+    }
+    if (addrs.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无断点址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(addrs.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制断点址 %1 行（D122 ★A）").arg(addrs.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::tableStatsRequested, this, [this]() {
+    int total = 0;
+    int frozen = 0;
+    addressTable_->countRows(&total, &frozen);
+    bottom_->appendLog(
+        QStringLiteral("AddressTable：统计 行=%1 冻=%2（D122 ★B）").arg(total).arg(frozen));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportSourceRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const QString hint = debugBackend_->buildSourceHint();
+    if (hint.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("Source 提示为空"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Source（D123 · N-10 子集）"),
+        QStringLiteral("novuslab-source.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 Source 文件"));
+      return;
+    }
+    QTextStream out(&f);
+    out << hint;
+    if (!hint.endsWith(QLatin1Char('\n'))) out << '\n';
+    bottom_->appendLog(QStringLiteral("Source：已导出 → %1").arg(path));
+  });
+  connect(scanPage_, &ScanModePage::tableClearDescriptionsRequested, this, [this]() {
+    if (addressTable_->isEmpty()) {
+      bottom_->appendLog(QStringLiteral("AddressTable：已空，无备注"));
+      return;
+    }
+    if (QMessageBox::question(this, QStringLiteral("清全部备注"),
+                              QStringLiteral("清除全部行的设备注（不删行）？"),
+                              QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) != QMessageBox::Yes) {
+      return;
+    }
+    const int n = addressTable_->clearAllDescriptions();
+    bottom_->appendLog(QStringLiteral("AddressTable：清备注 %1 行（D123 ★B）").arg(n));
+  });
+  connect(debugPage_, &DebugModePage::copyGraphRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const QString sketch = debugBackend_->buildControlFlowSketch();
+    if (sketch.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("Graph 为空"));
+      return;
+    }
+    QApplication::clipboard()->setText(sketch);
+    bottom_->appendLog(QStringLiteral("Graph：已复制到剪贴板（D124 ★A）"));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportUnfrozenRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList unfrozen;
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0) continue;
+      if (texts[i].contains(QStringLiteral(" [冻]"))) continue;
+      unfrozen.append(texts[i]);
+    }
+    if (unfrozen.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无未冻行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出未冻行（D124 · F-06 子集）"),
+        QStringLiteral("novuslab-unfrozen.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入未冻行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : unfrozen) out << row << '\n';
+    bottom_->appendLog(
+        QStringLiteral("AddressTable：已导出未冻行 %1 → %2").arg(unfrozen.size()).arg(path));
+  });
+  connect(debugPage_, &DebugModePage::copyCallStackRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const QString sketch = debugBackend_->buildCallStackSketch();
+    if (sketch.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("调用栈为空"));
+      return;
+    }
+    QApplication::clipboard()->setText(sketch);
+    bottom_->appendLog(QStringLiteral("调用栈：已复制到剪贴板（D125 ★A）"));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUnfrozenAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].frozen) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无未冻址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制未冻址 %1 行（D125 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyRegistersRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const QString text = debugBackend_->currentRegsText();
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("寄存器为空"));
+      return;
+    }
+    QApplication::clipboard()->setText(text);
+    bottom_->appendLog(QStringLiteral("寄存器：已复制到剪贴板（D126 ★A）"));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyAllTableAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无表址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制全部表址 %1 行（D126 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyMemoryMapRequested, this, [this]() {
+    if (!isDebugging() && !isAttached()) {
+      bottom_->setProblem(QStringLiteral("请先附加/调试"));
+      return;
+    }
+    const QStringList rows = isDebugging() ? debugBackend_->buildMemoryMapRows()
+                                           : addressTable_->buildMemoryMapRows();
+    if (rows.isEmpty() || (rows.size() == 1 && rows.first().startsWith(QStringLiteral("（")))) {
+      bottom_->setProblem(QStringLiteral("Memory map 为空"));
+      return;
+    }
+    QApplication::clipboard()->setText(rows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("Memory map：已复制 %1 行（D127 ★A）").arg(rows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::pasteGroupRequested, this, [this](int index) {
+    const QString clip = QApplication::clipboard()->text();
+    if (clip.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QString g = clip.trimmed();
+    g.replace(QLatin1Char('\r'), QLatin1Char(' '));
+    g.replace(QLatin1Char('\n'), QLatin1Char(' '));
+    addressTable_->setGroupAt(index, g);
+    bottom_->appendLog(QStringLiteral("AddressTable：已粘贴分组（D127 ★B）"));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyModulesRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const QStringList rows = debugBackend_->buildModuleRows();
+    if (rows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无模块可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(rows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("模块：已复制 %1 行（D128 ★A）").arg(rows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportDescribedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList described;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].description.trimmed().isEmpty()) continue;
+      described.append(texts[i]);
+    }
+    if (described.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有备注行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出有备注行（D128 · F-05 子集）"),
+        QStringLiteral("novuslab-described.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入有备注行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : described) out << row << '\n';
+    bottom_->appendLog(
+        QStringLiteral("AddressTable：已导出有备注行 %1 → %2").arg(described.size()).arg(path));
+  });
+  connect(debugPage_, &DebugModePage::copyThreadsRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const QStringList rows = debugBackend_->buildThreadRows();
+    if (rows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无线程可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(rows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("线程：已复制 %1 行（D129 ★A）").arg(rows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportGroupedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList grouped;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].group.trimmed().isEmpty()) continue;
+      grouped.append(texts[i]);
+    }
+    if (grouped.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有分组行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出有分组行（D129 · F-05 子集）"),
+        QStringLiteral("novuslab-grouped.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入有分组行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : grouped) out << row << '\n';
+    bottom_->appendLog(
+        QStringLiteral("AddressTable：已导出有分组行 %1 → %2").arg(grouped.size()).arg(path));
+  });
+  connect(debugPage_, &DebugModePage::copyDumpRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const QString dump = debugBackend_->buildMemoryDump(0, 256);
+    if (dump.trimmed().isEmpty() || dump.startsWith(QStringLiteral("（"))) {
+      bottom_->setProblem(QStringLiteral("Dump 为空"));
+      return;
+    }
+    QApplication::clipboard()->setText(dump);
+    bottom_->appendLog(QStringLiteral("Dump：已复制到剪贴板（D130 ★A）"));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyGroupNamesRequested, this, [this]() {
+    QStringList names;
+    QSet<QString> seen;
+    const auto rows = addressTable_->rows();
+    for (const auto& r : rows) {
+      const QString g = r.group.trimmed();
+      if (g.isEmpty() || seen.contains(g)) continue;
+      seen.insert(g);
+      names.append(g);
+    }
+    if (names.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无分组名可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(names.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制分组名 %1 个（D130 ★B）").arg(names.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyStackDumpRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const quint64 csp = debugBackend_->currentCsp();
+    if (csp == 0) {
+      bottom_->setProblem(QStringLiteral("CSP 无效"));
+      return;
+    }
+    const QString dump = debugBackend_->buildMemoryDump(csp, 256);
+    if (dump.trimmed().isEmpty() || dump.startsWith(QStringLiteral("（"))) {
+      bottom_->setProblem(QStringLiteral("栈 Dump 为空"));
+      return;
+    }
+    QString text = QStringLiteral("; CSP=0x%1\n").arg(csp, 0, 16);
+    text += dump;
+    QApplication::clipboard()->setText(text);
+    bottom_->appendLog(QStringLiteral("栈：已复制 CSP Dump（D131 ★A）"));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportUngroupedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList ungrouped;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].group.trimmed().isEmpty()) continue;
+      ungrouped.append(texts[i]);
+    }
+    if (ungrouped.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无分组行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出无分组行（D131 · F-05 子集）"),
+        QStringLiteral("novuslab-ungrouped.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入无分组行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : ungrouped) out << row << '\n';
+    bottom_->appendLog(
+        QStringLiteral("AddressTable：已导出无分组行 %1 → %2").arg(ungrouped.size()).arg(path));
+  });
+  connect(debugPage_, &DebugModePage::copySourceRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const QString hint = debugBackend_->buildSourceHint();
+    if (hint.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("Source 提示为空"));
+      return;
+    }
+    QApplication::clipboard()->setText(hint);
+    bottom_->appendLog(QStringLiteral("Source：已复制到剪贴板（D132 ★A）"));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyDescribedAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有备注址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制有备注址 %1 行（D132 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyDisasmRequested, this, [this](const QString& text) {
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("反汇为空"));
+      return;
+    }
+    QApplication::clipboard()->setText(text);
+    bottom_->appendLog(QStringLiteral("反汇：已复制到剪贴板（D133 ★A）"));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyGroupedAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].group.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有分组址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制有分组址 %1 行（D133 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyTraceRequested, this, [this]() {
+    const QStringList rows = debugBackend_->traceLogRows();
+    if (rows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("Trace 为空（先 Trace 记录）"));
+      return;
+    }
+    QApplication::clipboard()->setText(rows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("Trace：已复制 %1 行（D134 ★A）").arg(rows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(bottom_, &BottomStatusPanel::copyLogRequested, this, [this]() {
+    const QString text = bottom_->logPlainText();
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("日志为空"));
+      return;
+    }
+    QApplication::clipboard()->setText(text);
+    bottom_->appendLog(QStringLiteral("日志：已复制到剪贴板（D134 ★B）"));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyBreakpointListRequested, this, [this]() {
+    const QStringList rows = debugBackend_->userBreakpointRows();
+    if (rows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无断点可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(rows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：已复制列表 %1 行（D135 ★A）").arg(rows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::tableRemoveUndescribedRequested, this, [this]() {
+    if (addressTable_->isEmpty()) {
+      bottom_->appendLog(QStringLiteral("AddressTable：已空，无行可删"));
+      return;
+    }
+    if (QMessageBox::question(this, QStringLiteral("删无备注行"),
+                              QStringLiteral("删除全部无备注的行（有备注保留）？"),
+                              QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) != QMessageBox::Yes) {
+      return;
+    }
+    const int n = addressTable_->removeAllUndescribed();
+    bottom_->appendLog(QStringLiteral("AddressTable：删无备注行 %1（D135 ★B）").arg(n));
+  });
+  connect(debugPage_, &DebugModePage::copyModuleExportsRequested, this, [this](quint64 moduleBase) {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    if (moduleBase == 0) {
+      bottom_->setProblem(QStringLiteral("请先选中模块"));
+      return;
+    }
+    const QStringList rows = debugBackend_->buildModuleExportRows(moduleBase);
+    if (rows.isEmpty() || (rows.size() == 1 && rows.first().startsWith(QStringLiteral("（")))) {
+      bottom_->setProblem(QStringLiteral("导出表为空"));
+      return;
+    }
+    QApplication::clipboard()->setText(rows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("导出表：已复制 %1 行（D136 ★A）").arg(rows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::resultStatsRequested, this, [this](int count) {
+    if (count <= 0) {
+      bottom_->setProblem(QStringLiteral("无扫描结果"));
+      return;
+    }
+    bottom_->appendLog(QStringLiteral("扫描：结果统计 行=%1（D136 ★B）").arg(count));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copySoftBreakpointsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList soft;
+    for (const QString& row : all) {
+      if (row.startsWith(QStringLiteral("Soft"))) soft.append(row);
+    }
+    if (soft.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 断点可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(soft.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：已复制 Soft %1 行（D137 ★A）").arg(soft.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::descriptionStatsRequested, this, [this]() {
+    int described = 0;
+    int undescribed = 0;
+    addressTable_->countDescriptions(&described, &undescribed);
+    bottom_->appendLog(QStringLiteral("AddressTable：备注统计 有=%1 无=%2（D137 ★B）")
+                           .arg(described)
+                           .arg(undescribed));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyHwBreakpointsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hw;
+    for (const QString& row : all) {
+      if (row.startsWith(QStringLiteral("HW"))) hw.append(row);
+    }
+    if (hw.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 断点可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(hw.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：已复制 HW %1 行（D138 ★A）").arg(hw.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::tableInvertFreezeRequested, this, [this]() {
+    if (addressTable_->isEmpty()) {
+      bottom_->setProblem(QStringLiteral("地址表为空"));
+      return;
+    }
+    const int n = addressTable_->invertAllFrozen();
+    bottom_->appendLog(QStringLiteral("AddressTable：反转冻结 %1 行（D138 ★B）").arg(n));
+  });
+  connect(debugPage_, &DebugModePage::copyMemBreakpointsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList mem;
+    for (const QString& row : all) {
+      if (row.startsWith(QStringLiteral("Mem"))) mem.append(row);
+    }
+    if (mem.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 断点可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(mem.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：已复制 Mem %1 行（D139 ★A）").arg(mem.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::tableRemoveUngroupedRequested, this, [this]() {
+    if (addressTable_->isEmpty()) {
+      bottom_->appendLog(QStringLiteral("AddressTable：已空，无行可删"));
+      return;
+    }
+    if (QMessageBox::question(this, QStringLiteral("删无分组行"),
+                              QStringLiteral("删除全部无分组的行（有分组保留）？"),
+                              QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) != QMessageBox::Yes) {
+      return;
+    }
+    const int n = addressTable_->removeAllUngrouped();
+    bottom_->appendLog(QStringLiteral("AddressTable：删无分组行 %1（D139 ★B）").arg(n));
+  });
+  connect(debugPage_, &DebugModePage::breakpointStatsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    int soft = 0;
+    int hw = 0;
+    int mem = 0;
+    for (const QString& row : all) {
+      if (row.startsWith(QStringLiteral("Soft")))
+        ++soft;
+      else if (row.startsWith(QStringLiteral("HW")))
+        ++hw;
+      else if (row.startsWith(QStringLiteral("Mem")))
+        ++mem;
+    }
+    bottom_->appendLog(QStringLiteral("断点：统计 Soft=%1 HW=%2 Mem=%3 合计=%4（D140 ★A）")
+                           .arg(soft)
+                           .arg(hw)
+                           .arg(mem)
+                           .arg(all.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::groupStatsRequested, this, [this]() {
+    int grouped = 0;
+    int ungrouped = 0;
+    int unique = 0;
+    addressTable_->countGroups(&grouped, &ungrouped, &unique);
+    bottom_->appendLog(QStringLiteral("AddressTable：分组统计 有组行=%1 无组行=%2 组数=%3（D140 ★B）")
+                           .arg(grouped)
+                           .arg(ungrouped)
+                           .arg(unique));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyConditionalBreakpointsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList cond;
+    for (const QString& row : all) {
+      // Soft/HW/Mem 带条件时含「  ·  」（双空格·双空格）尾段
+      if (row.contains(QStringLiteral("  ·  "))) cond.append(row);
+    }
+    if (cond.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有条件断点可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(cond.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：已复制有条件 %1 行（D141 ★A）").arg(cond.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUngroupedAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].group.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无分组址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制无分组址 %1 行（D141 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::conditionalBreakpointStatsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    int withCond = 0;
+    int without = 0;
+    for (const QString& row : all) {
+      if (row.contains(QStringLiteral("  ·  ")))
+        ++withCond;
+      else
+        ++without;
+    }
+    bottom_->appendLog(QStringLiteral("断点：条件统计 有=%1 无=%2 合计=%3（D142 ★A）")
+                           .arg(withCond)
+                           .arg(without)
+                           .arg(all.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyGroupedDescribedAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].group.trimmed().isEmpty()) continue;
+      if (rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有组有备注址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制有组有备注址 %1 行（D142 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyUnconditionalBreakpointsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList uncond;
+    for (const QString& row : all) {
+      if (!row.contains(QStringLiteral("  ·  "))) uncond.append(row);
+    }
+    if (uncond.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无条件断点可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(uncond.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：已复制无条件 %1 行（D143 ★A）").arg(uncond.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUndescribedAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无备注址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制无备注址 %1 行（D143 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportSoftBreakpointsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList soft;
+    for (const QString& row : all) {
+      if (row.startsWith(QStringLiteral("Soft"))) soft.append(row);
+    }
+    if (soft.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 断点可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Soft 断点（D145 · N-27 子集）"),
+        QStringLiteral("novuslab-soft-bps.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 Soft 断点文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : soft) out << row << '\n';
+    bottom_->appendLog(
+        QStringLiteral("断点：已导出 Soft %1 行 → %2（D145 ★A）").arg(soft.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportUndescribedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList undescribed;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].description.trimmed().isEmpty()) continue;
+      undescribed.append(texts[i]);
+    }
+    if (undescribed.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无备注行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出无备注行（D145 · F-05 子集）"),
+        QStringLiteral("novuslab-undescribed.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入无备注行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : undescribed) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出无备注行 %1 → %2（D145 ★B）")
+                           .arg(undescribed.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportHwBreakpointsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hw;
+    for (const QString& row : all) {
+      if (row.startsWith(QStringLiteral("HW"))) hw.append(row);
+    }
+    if (hw.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 断点可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 HW 断点（D147 · N-27 子集）"),
+        QStringLiteral("novuslab-hw-bps.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 HW 断点文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : hw) out << row << '\n';
+    bottom_->appendLog(
+        QStringLiteral("断点：已导出 HW %1 行 → %2（D147 ★A）").arg(hw.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportGroupedDescribedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList both;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].group.trimmed().isEmpty()) continue;
+      if (rows[idx].description.trimmed().isEmpty()) continue;
+      both.append(texts[i]);
+    }
+    if (both.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有组有备注行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出有组有备注行（D147 · F-05 子集）"),
+        QStringLiteral("novuslab-grouped-described.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入有组有备注行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : both) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出有组有备注行 %1 → %2（D147 ★B）")
+                           .arg(both.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportMemBreakpointsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList mem;
+    for (const QString& row : all) {
+      if (row.startsWith(QStringLiteral("Mem"))) mem.append(row);
+    }
+    if (mem.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 断点可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Mem 断点（D149 · N-27 子集）"),
+        QStringLiteral("novuslab-mem-bps.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 Mem 断点文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : mem) out << row << '\n';
+    bottom_->appendLog(
+        QStringLiteral("断点：已导出 Mem %1 行 → %2（D149 ★A）").arg(mem.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportGroupedUndescribedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].group.trimmed().isEmpty()) continue;
+      if (!rows[idx].description.trimmed().isEmpty()) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有组无备注行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出有组无备注行（D150 · F-05 子集）"),
+        QStringLiteral("novuslab-grouped-undescribed.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入有组无备注行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : outRows) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出有组无备注行 %1 → %2（D150 ★B）")
+                           .arg(outRows.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::clearAllBreakpointConditionsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    int withCond = 0;
+    for (const QString& row : all) {
+      if (row.contains(QStringLiteral("  ·  "))) ++withCond;
+    }
+    if (withCond == 0) {
+      bottom_->setProblem(QStringLiteral("无条件可清除"));
+      return;
+    }
+    if (QMessageBox::question(this, QStringLiteral("清除全部条件"),
+                              QStringLiteral("清除 %1 条 breakCondition（断点保留，变必停）？")
+                                  .arg(withCond),
+                              QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) != QMessageBox::Yes) {
+      return;
+    }
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    int cleared = 0;
+    for (const QString& row : all) {
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (!ok || addr == 0) continue;
+      debugBackend_->setUserBreakpointCondition(addr, QString());
+      ++cleared;
+    }
+    bottom_->appendLog(QStringLiteral("断点：已清条件 %1 条（D151 ★A）").arg(cleared));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportUnconditionalBreakpointsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList uncond;
+    for (const QString& row : all) {
+      if (!row.contains(QStringLiteral("  ·  "))) uncond.append(row);
+    }
+    if (uncond.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无条件断点可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出无条件断点（D152 · N-27 子集）"),
+        QStringLiteral("novuslab-uncond-bps.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入无条件断点文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : uncond) out << row << '\n';
+    bottom_->appendLog(
+        QStringLiteral("断点：已导出无条件 %1 行 → %2（D152 ★A）").arg(uncond.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportUngroupedDescribedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].group.trimmed().isEmpty()) continue;
+      if (rows[idx].description.trimmed().isEmpty()) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无组有备注行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出无组有备注行（D152 · F-05 子集）"),
+        QStringLiteral("novuslab-ungrouped-described.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入无组有备注行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : outRows) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出无组有备注行 %1 → %2（D152 ★B）")
+                           .arg(outRows.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportConditionalBreakpointsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList cond;
+    for (const QString& row : all) {
+      if (row.contains(QStringLiteral("  ·  "))) cond.append(row);
+    }
+    if (cond.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有条件断点可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出有条件断点（D153 · N-27 子集）"),
+        QStringLiteral("novuslab-cond-bps.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入有条件断点文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : cond) out << row << '\n';
+    bottom_->appendLog(
+        QStringLiteral("断点：已导出有条件 %1 行 → %2（D153 ★A）").arg(cond.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportUngroupedUndescribedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].group.trimmed().isEmpty()) continue;
+      if (!rows[idx].description.trimmed().isEmpty()) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无组无备注行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出无组无备注行（D153 · F-05 子集）"),
+        QStringLiteral("novuslab-ungrouped-undescribed.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入无组无备注行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : outRows) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出无组无备注行 %1 → %2（D153 ★B）")
+                           .arg(outRows.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyGroupedUndescribedAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].group.trimmed().isEmpty()) continue;
+      if (!rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有组无备注址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制有组无备注址 %1 行（D154 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copySoftBreakpointAddressesRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList addrs;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      addrs.append(QStringLiteral("0x%1").arg(m.captured(1)));
+    }
+    if (addrs.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 断点址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(addrs.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：已复制 Soft 址 %1 行（D155 ★A）").arg(addrs.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyHwBreakpointAddressesRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList addrs;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      addrs.append(QStringLiteral("0x%1").arg(m.captured(1)));
+    }
+    if (addrs.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 断点址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(addrs.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：已复制 HW 址 %1 行（D156 ★A）").arg(addrs.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUngroupedDescribedAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].group.trimmed().isEmpty()) continue;
+      if (rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无组有备注址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制无组有备注址 %1 行（D155 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUngroupedUndescribedAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].group.trimmed().isEmpty()) continue;
+      if (!rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无组无备注址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制无组无备注址 %1 行（D156 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyMemBreakpointAddressesRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList addrs;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      addrs.append(QStringLiteral("0x%1").arg(m.captured(1)));
+    }
+    if (addrs.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 断点址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(addrs.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：已复制 Mem 址 %1 行（D157 ★A）").arg(addrs.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyFrozenGroupedAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].frozen) continue;
+      if (rows[i].group.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无冻且有组址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制冻且有组址 %1 行（D157 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::pasteBreakpointConditionRequested, this, [this](quint64 addr) {
+    if (addr == 0) {
+      bottom_->setProblem(QStringLiteral("请先选中断点"));
+      return;
+    }
+    const QString clip = QApplication::clipboard()->text().trimmed();
+    if (clip.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空，无法粘贴条件"));
+      return;
+    }
+    debugBackend_->setUserBreakpointCondition(addr, clip);
+    bottom_->appendLog(QStringLiteral("断点：已粘贴条件 @ 0x%1（D158 ★A）").arg(addr, 0, 16));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copySelectedBreakpointConditionRequested, this,
+          [this](const QString& condition) {
+            if (condition.trimmed().isEmpty()) {
+              bottom_->setProblem(QStringLiteral("选中断点无条件可复制"));
+              return;
+            }
+            QApplication::clipboard()->setText(condition.trimmed());
+            bottom_->appendLog(QStringLiteral("断点：已复制选中条件（D159 ★A）"));
+            bottom_->setProblem(QString());
+          });
+  connect(scanPage_, &ScanModePage::copyFrozenDescribedAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].frozen) continue;
+      if (rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无冻且有备注址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制冻且有备注址 %1 行（D159 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::clearSelectedBreakpointConditionRequested, this,
+          [this](quint64 addr) {
+            if (addr == 0) {
+              bottom_->setProblem(QStringLiteral("请先选中断点"));
+              return;
+            }
+            debugBackend_->setUserBreakpointCondition(addr, QString());
+            bottom_->appendLog(
+                QStringLiteral("断点：已清除选中条件 @ 0x%1（D161 ★A）").arg(addr, 0, 16));
+            bottom_->setProblem(QString());
+          });
+  connect(scanPage_, &ScanModePage::copyUnfrozenGroupedAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].frozen) continue;
+      if (rows[i].group.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无未冻且有组址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制未冻且有组址 %1 行（D161 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportSoftBreakpointAddressesRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList addrs;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      addrs.append(QStringLiteral("0x%1").arg(m.captured(1)));
+    }
+    if (addrs.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 断点址可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Soft 断点址（D162 · N-27 子集）"),
+        QStringLiteral("novuslab-soft-bp-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 Soft 断点址文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& a : addrs) out << a << '\n';
+    bottom_->appendLog(
+        QStringLiteral("断点：已导出 Soft 址 %1 行 → %2（D162 ★A）").arg(addrs.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportHwBreakpointAddressesRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList addrs;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      addrs.append(QStringLiteral("0x%1").arg(m.captured(1)));
+    }
+    if (addrs.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 断点址可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 HW 断点址（D163 · N-27 子集）"),
+        QStringLiteral("novuslab-hw-bp-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 HW 断点址文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& a : addrs) out << a << '\n';
+    bottom_->appendLog(
+        QStringLiteral("断点：已导出 HW 址 %1 行 → %2（D163 ★A）").arg(addrs.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUnfrozenDescribedAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].frozen) continue;
+      if (rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无未冻且有备注址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制未冻且有备注址 %1 行（D163 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportMemBreakpointAddressesRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList addrs;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      addrs.append(QStringLiteral("0x%1").arg(m.captured(1)));
+    }
+    if (addrs.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 断点址可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Mem 断点址（D164 · N-27 子集）"),
+        QStringLiteral("novuslab-mem-bp-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 Mem 断点址文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& a : addrs) out << a << '\n';
+    bottom_->appendLog(
+        QStringLiteral("断点：已导出 Mem 址 %1 行 → %2（D164 ★A）").arg(addrs.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copySelectedBreakpointAddressRequested, this,
+          [this](quint64 addr) {
+            if (addr == 0) {
+              bottom_->setProblem(QStringLiteral("请先选中有效断点"));
+              return;
+            }
+            QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(addr, 0, 16));
+            bottom_->appendLog(
+                QStringLiteral("断点：已复制选中址 0x%1（D165 ★A）").arg(addr, 0, 16));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::pasteHwBreakpointRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    quint64 addr = 0;
+    bool ok = false;
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) break;
+      ok = false;
+      addr = 0;
+    }
+    if (!ok || addr == 0) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    debugBackend_->setUserHardwareBreakpoint(addr);
+    bottom_->appendLog(QStringLiteral("断点：粘贴 HW 执行断 0x%1（D166 ★A）").arg(addr, 0, 16));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyFrozenPointerAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].frozen) continue;
+      if (!rows[i].pointerBase) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无冻且有指针址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制冻且有指针址 %1 行（D166 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::pasteHwWriteBreakpointRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    quint64 addr = 0;
+    bool ok = false;
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) break;
+      ok = false;
+      addr = 0;
+    }
+    if (!ok || addr == 0) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    debugBackend_->setUserHardwareWriteBreakpoint(addr, 1);
+    bottom_->appendLog(QStringLiteral("断点：粘贴 HW 写断 0x%1 sz1（D167 ★A）").arg(addr, 0, 16));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::pasteMemWriteBreakpointRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    quint64 addr = 0;
+    bool ok = false;
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) break;
+      ok = false;
+      addr = 0;
+    }
+    if (!ok || addr == 0) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    debugBackend_->setUserMemoryBreakpoint(addr, 0x1000, DebugBackendClient::MemKind::Write);
+    bottom_->appendLog(
+        QStringLiteral("断点：粘贴 Mem 写断 0x%1 len=0x1000（D168 ★A）").arg(addr, 0, 16));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUnfrozenPointerAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].frozen) continue;
+      if (!rows[i].pointerBase) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无未冻且有指针址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制未冻且有指针址 %1 行（D168 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::pasteMemReadBreakpointRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    quint64 addr = 0;
+    bool ok = false;
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) break;
+      ok = false;
+      addr = 0;
+    }
+    if (!ok || addr == 0) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    debugBackend_->setUserMemoryBreakpoint(addr, 0x1000, DebugBackendClient::MemKind::Read);
+    bottom_->appendLog(
+        QStringLiteral("断点：粘贴 Mem 读断 0x%1 len=0x1000（D169 ★A）").arg(addr, 0, 16));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::pasteMemExecuteBreakpointRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    quint64 addr = 0;
+    bool ok = false;
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) break;
+      ok = false;
+      addr = 0;
+    }
+    if (!ok || addr == 0) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    debugBackend_->setUserMemoryBreakpoint(addr, 0x1000, DebugBackendClient::MemKind::Execute);
+    bottom_->appendLog(
+        QStringLiteral("断点：粘贴 Mem 执行断 0x%1 len=0x1000（D170 ★A）").arg(addr, 0, 16));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyGroupedPointerAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].group.trimmed().isEmpty()) continue;
+      if (!rows[i].pointerBase) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有组且有指针址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制有组且有指针址 %1 行（D170 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::clearSoftBreakpointsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QList<quint64> addrs;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && addr != 0) addrs.append(addr);
+    }
+    if (addrs.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 断点可清空"));
+      return;
+    }
+    if (QMessageBox::question(this, QStringLiteral("清空 Soft 断点"),
+                              QStringLiteral("删除全部 Soft 断点（%1）？HW/Mem 保留")
+                                  .arg(addrs.size()),
+                              QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) != QMessageBox::Yes) {
+      return;
+    }
+    for (quint64 addr : addrs) debugBackend_->deleteUserBreakpoint(addr);
+    bottom_->appendLog(QStringLiteral("断点：已清空 Soft %1 条（D171 ★A）").arg(addrs.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::clearHwBreakpointsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QList<quint64> addrs;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && addr != 0) addrs.append(addr);
+    }
+    if (addrs.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 断点可清空"));
+      return;
+    }
+    if (QMessageBox::question(this, QStringLiteral("清空 HW 断点"),
+                              QStringLiteral("删除全部 HW/HW-W 断点（%1）？Soft/Mem 保留")
+                                  .arg(addrs.size()),
+                              QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) != QMessageBox::Yes) {
+      return;
+    }
+    for (quint64 addr : addrs) debugBackend_->deleteUserBreakpoint(addr);
+    bottom_->appendLog(QStringLiteral("断点：已清空 HW %1 条（D172 ★A）").arg(addrs.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyDescribedPointerAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].description.trimmed().isEmpty()) continue;
+      if (!rows[i].pointerBase) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无备注且有指针址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制备注且有指针址 %1 行（D172 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::clearMemBreakpointsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QList<quint64> addrs;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && addr != 0) addrs.append(addr);
+    }
+    if (addrs.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 断点可清空"));
+      return;
+    }
+    if (QMessageBox::question(this, QStringLiteral("清空 Mem 断点"),
+                              QStringLiteral("删除全部 Mem-* 断点（%1）？Soft/HW 保留")
+                                  .arg(addrs.size()),
+                              QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) != QMessageBox::Yes) {
+      return;
+    }
+    for (quint64 addr : addrs) debugBackend_->deleteUserBreakpoint(addr);
+    bottom_->appendLog(QStringLiteral("断点：已清空 Mem %1 条（D173 ★A）").arg(addrs.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::clearSoftBreakpointConditionsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QList<quint64> addrs;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && addr != 0) addrs.append(addr);
+    }
+    if (addrs.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 条件可清除"));
+      return;
+    }
+    if (QMessageBox::question(this, QStringLiteral("清除 Soft 条件"),
+                              QStringLiteral("清除 %1 条 Soft breakCondition（断点保留，HW/Mem 条件不动）？")
+                                  .arg(addrs.size()),
+                              QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) != QMessageBox::Yes) {
+      return;
+    }
+    for (quint64 addr : addrs) debugBackend_->setUserBreakpointCondition(addr, QString());
+    bottom_->appendLog(QStringLiteral("断点：已清 Soft 条件 %1 条（D174 ★A）").arg(addrs.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUngroupedPointerAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].group.trimmed().isEmpty()) continue;
+      if (!rows[i].pointerBase) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无组且有指针址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制无组且有指针址 %1 行（D174 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::clearHwBreakpointConditionsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QList<quint64> addrs;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && addr != 0) addrs.append(addr);
+    }
+    if (addrs.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 条件可清除"));
+      return;
+    }
+    if (QMessageBox::question(this, QStringLiteral("清除 HW 条件"),
+                              QStringLiteral("清除 %1 条 HW breakCondition（断点保留，Soft/Mem 条件不动）？")
+                                  .arg(addrs.size()),
+                              QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) != QMessageBox::Yes) {
+      return;
+    }
+    for (quint64 addr : addrs) debugBackend_->setUserBreakpointCondition(addr, QString());
+    bottom_->appendLog(QStringLiteral("断点：已清 HW 条件 %1 条（D175 ★A）").arg(addrs.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::clearMemBreakpointConditionsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QList<quint64> addrs;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && addr != 0) addrs.append(addr);
+    }
+    if (addrs.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 条件可清除"));
+      return;
+    }
+    if (QMessageBox::question(this, QStringLiteral("清除 Mem 条件"),
+                              QStringLiteral("清除 %1 条 Mem breakCondition（断点保留，Soft/HW 条件不动）？")
+                                  .arg(addrs.size()),
+                              QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) != QMessageBox::Yes) {
+      return;
+    }
+    for (quint64 addr : addrs) debugBackend_->setUserBreakpointCondition(addr, QString());
+    bottom_->appendLog(QStringLiteral("断点：已清 Mem 条件 %1 条（D176 ★A）").arg(addrs.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportGroupedPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList both;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].group.trimmed().isEmpty()) continue;
+      if (!rows[idx].pointerBase) continue;
+      both.append(texts[i]);
+    }
+    if (both.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有组且有指针行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出有组且有指针行（D176 · F-05∩F-07 子集）"),
+        QStringLiteral("novuslab-grouped-pointer.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入有组且有指针行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : both) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出有组且有指针行 %1 → %2（D176 ★B）")
+                           .arg(both.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copySoftConditionalBreakpointAddressesRequested, this,
+          [this]() {
+            const QStringList all = debugBackend_->userBreakpointRows();
+            QStringList addrs;
+            const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("Soft"))) continue;
+              if (!row.contains(QStringLiteral("  ·  "))) continue;
+              const auto m = re.match(row);
+              if (!m.hasMatch()) continue;
+              addrs.append(QStringLiteral("0x%1").arg(m.captured(1)));
+            }
+            if (addrs.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("无 Soft 有条件断点址可复制"));
+              return;
+            }
+            QApplication::clipboard()->setText(addrs.join(QLatin1Char('\n')));
+            bottom_->appendLog(
+                QStringLiteral("断点：已复制 Soft 有条件址 %1 行（D177 ★A）").arg(addrs.size()));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::copyHwConditionalBreakpointAddressesRequested, this,
+          [this]() {
+            const QStringList all = debugBackend_->userBreakpointRows();
+            QStringList addrs;
+            const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("HW"))) continue;
+              if (!row.contains(QStringLiteral("  ·  "))) continue;
+              const auto m = re.match(row);
+              if (!m.hasMatch()) continue;
+              addrs.append(QStringLiteral("0x%1").arg(m.captured(1)));
+            }
+            if (addrs.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("无 HW 有条件断点址可复制"));
+              return;
+            }
+            QApplication::clipboard()->setText(addrs.join(QLatin1Char('\n')));
+            bottom_->appendLog(
+                QStringLiteral("断点：已复制 HW 有条件址 %1 行（D178 ★A）").arg(addrs.size()));
+            bottom_->setProblem(QString());
+          });
+  connect(scanPage_, &ScanModePage::exportUngroupedPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList both;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].group.trimmed().isEmpty()) continue;
+      if (!rows[idx].pointerBase) continue;
+      both.append(texts[i]);
+    }
+    if (both.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无组且有指针行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出无组且有指针行（D177 · F-05∩F-07 子集）"),
+        QStringLiteral("novuslab-ungrouped-pointer.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入无组且有指针行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : both) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出无组且有指针行 %1 → %2（D177 ★B）")
+                           .arg(both.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportDescribedPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList both;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].description.trimmed().isEmpty()) continue;
+      if (!rows[idx].pointerBase) continue;
+      both.append(texts[i]);
+    }
+    if (both.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有备注且有指针行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出有备注且有指针行（D178 · F-05∩F-07 子集）"),
+        QStringLiteral("novuslab-described-pointer.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入有备注且有指针行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : both) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出有备注且有指针行 %1 → %2（D178 ★B）")
+                           .arg(both.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyMemConditionalBreakpointAddressesRequested, this,
+          [this]() {
+            const QStringList all = debugBackend_->userBreakpointRows();
+            QStringList addrs;
+            const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("Mem"))) continue;
+              if (!row.contains(QStringLiteral("  ·  "))) continue;
+              const auto m = re.match(row);
+              if (!m.hasMatch()) continue;
+              addrs.append(QStringLiteral("0x%1").arg(m.captured(1)));
+            }
+            if (addrs.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("无 Mem 有条件断点址可复制"));
+              return;
+            }
+            QApplication::clipboard()->setText(addrs.join(QLatin1Char('\n')));
+            bottom_->appendLog(
+                QStringLiteral("断点：已复制 Mem 有条件址 %1 行（D179 ★A）").arg(addrs.size()));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::copySoftUnconditionalBreakpointAddressesRequested, this,
+          [this]() {
+            const QStringList all = debugBackend_->userBreakpointRows();
+            QStringList addrs;
+            const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("Soft"))) continue;
+              if (row.contains(QStringLiteral("  ·  "))) continue;
+              const auto m = re.match(row);
+              if (!m.hasMatch()) continue;
+              addrs.append(QStringLiteral("0x%1").arg(m.captured(1)));
+            }
+            if (addrs.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("无 Soft 无条件断点址可复制"));
+              return;
+            }
+            QApplication::clipboard()->setText(addrs.join(QLatin1Char('\n')));
+            bottom_->appendLog(
+                QStringLiteral("断点：已复制 Soft 无条件址 %1 行（D180 ★A）").arg(addrs.size()));
+            bottom_->setProblem(QString());
+          });
+  connect(scanPage_, &ScanModePage::exportFrozenPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList both;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].frozen) continue;
+      if (!rows[idx].pointerBase) continue;
+      both.append(texts[i]);
+    }
+    if (both.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无冻且有指针行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出冻且有指针行（D179 · F-06∩F-07 子集）"),
+        QStringLiteral("novuslab-frozen-pointer.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入冻且有指针行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : both) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出冻且有指针行 %1 → %2（D179 ★B）")
+                           .arg(both.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportUnfrozenPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList both;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].frozen) continue;
+      if (!rows[idx].pointerBase) continue;
+      both.append(texts[i]);
+    }
+    if (both.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无未冻且有指针行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出未冻且有指针行（D180 · F-06∩F-07 子集）"),
+        QStringLiteral("novuslab-unfrozen-pointer.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入未冻且有指针行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : both) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出未冻且有指针行 %1 → %2（D180 ★B）")
+                           .arg(both.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyHwUnconditionalBreakpointAddressesRequested, this,
+          [this]() {
+            const QStringList all = debugBackend_->userBreakpointRows();
+            QStringList addrs;
+            const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("HW"))) continue;
+              if (row.contains(QStringLiteral("  ·  "))) continue;
+              const auto m = re.match(row);
+              if (!m.hasMatch()) continue;
+              addrs.append(QStringLiteral("0x%1").arg(m.captured(1)));
+            }
+            if (addrs.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("无 HW 无条件断点址可复制"));
+              return;
+            }
+            QApplication::clipboard()->setText(addrs.join(QLatin1Char('\n')));
+            bottom_->appendLog(
+                QStringLiteral("断点：已复制 HW 无条件址 %1 行（D181 ★A）").arg(addrs.size()));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::copyMemUnconditionalBreakpointAddressesRequested, this,
+          [this]() {
+            const QStringList all = debugBackend_->userBreakpointRows();
+            QStringList addrs;
+            const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("Mem"))) continue;
+              if (row.contains(QStringLiteral("  ·  "))) continue;
+              const auto m = re.match(row);
+              if (!m.hasMatch()) continue;
+              addrs.append(QStringLiteral("0x%1").arg(m.captured(1)));
+            }
+            if (addrs.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("无 Mem 无条件断点址可复制"));
+              return;
+            }
+            QApplication::clipboard()->setText(addrs.join(QLatin1Char('\n')));
+            bottom_->appendLog(
+                QStringLiteral("断点：已复制 Mem 无条件址 %1 行（D182 ★A）").arg(addrs.size()));
+            bottom_->setProblem(QString());
+          });
+  connect(scanPage_, &ScanModePage::exportFrozenGroupedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList both;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].frozen) continue;
+      if (rows[idx].group.trimmed().isEmpty()) continue;
+      both.append(texts[i]);
+    }
+    if (both.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无冻且有组行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出冻且有组行（D181 · F-06∩F-05 子集）"),
+        QStringLiteral("novuslab-frozen-grouped.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入冻且有组行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : both) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出冻且有组行 %1 → %2（D181 ★B）")
+                           .arg(both.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportFrozenDescribedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList both;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].frozen) continue;
+      if (rows[idx].description.trimmed().isEmpty()) continue;
+      both.append(texts[i]);
+    }
+    if (both.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无冻且有备注行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出冻且有备注行（D182 · F-06∩F-05 子集）"),
+        QStringLiteral("novuslab-frozen-described.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入冻且有备注行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : both) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出冻且有备注行 %1 → %2（D182 ★B）")
+                           .arg(both.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportSoftUnconditionalBreakpointAddressesRequested, this,
+          [this]() {
+            const QStringList all = debugBackend_->userBreakpointRows();
+            QStringList addrs;
+            const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("Soft"))) continue;
+              if (row.contains(QStringLiteral("  ·  "))) continue;
+              const auto m = re.match(row);
+              if (!m.hasMatch()) continue;
+              addrs.append(QStringLiteral("0x%1").arg(m.captured(1)));
+            }
+            if (addrs.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("无 Soft 无条件断点址可导出"));
+              return;
+            }
+            const QString path = QFileDialog::getSaveFileName(
+                this, QStringLiteral("导出 Soft 无条件断点址（D183 · N-27 子集）"),
+                QStringLiteral("novuslab-soft-uncond-addrs.txt"), QStringLiteral("Text (*.txt)"));
+            if (path.isEmpty()) return;
+            QFile f(path);
+            if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+              bottom_->setProblem(QStringLiteral("无法写入 Soft 无条件断点址文件"));
+              return;
+            }
+            QTextStream out(&f);
+            for (const QString& a : addrs) out << a << '\n';
+            bottom_->appendLog(QStringLiteral("断点：已导出 Soft 无条件址 %1 行 → %2（D183 ★A）")
+                                   .arg(addrs.size())
+                                   .arg(path));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::exportHwUnconditionalBreakpointAddressesRequested, this,
+          [this]() {
+            const QStringList all = debugBackend_->userBreakpointRows();
+            QStringList addrs;
+            const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("HW"))) continue;
+              if (row.contains(QStringLiteral("  ·  "))) continue;
+              const auto m = re.match(row);
+              if (!m.hasMatch()) continue;
+              addrs.append(QStringLiteral("0x%1").arg(m.captured(1)));
+            }
+            if (addrs.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("无 HW 无条件断点址可导出"));
+              return;
+            }
+            const QString path = QFileDialog::getSaveFileName(
+                this, QStringLiteral("导出 HW 无条件断点址（D184 · N-27 子集）"),
+                QStringLiteral("novuslab-hw-uncond-addrs.txt"), QStringLiteral("Text (*.txt)"));
+            if (path.isEmpty()) return;
+            QFile f(path);
+            if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+              bottom_->setProblem(QStringLiteral("无法写入 HW 无条件断点址文件"));
+              return;
+            }
+            QTextStream out(&f);
+            for (const QString& a : addrs) out << a << '\n';
+            bottom_->appendLog(QStringLiteral("断点：已导出 HW 无条件址 %1 行 → %2（D184 ★A）")
+                                   .arg(addrs.size())
+                                   .arg(path));
+            bottom_->setProblem(QString());
+          });
+  connect(scanPage_, &ScanModePage::exportUnfrozenGroupedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList both;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].frozen) continue;
+      if (rows[idx].group.trimmed().isEmpty()) continue;
+      both.append(texts[i]);
+    }
+    if (both.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无未冻且有组行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出未冻且有组行（D183 · F-06∩F-05 子集）"),
+        QStringLiteral("novuslab-unfrozen-grouped.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入未冻且有组行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : both) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出未冻且有组行 %1 → %2（D183 ★B）")
+                           .arg(both.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportUnfrozenDescribedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList both;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].frozen) continue;
+      if (rows[idx].description.trimmed().isEmpty()) continue;
+      both.append(texts[i]);
+    }
+    if (both.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无未冻且有备注行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出未冻且有备注行（D184 · F-06∩F-05 子集）"),
+        QStringLiteral("novuslab-unfrozen-described.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入未冻且有备注行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : both) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出未冻且有备注行 %1 → %2（D184 ★B）")
+                           .arg(both.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportMemUnconditionalBreakpointAddressesRequested, this,
+          [this]() {
+            const QStringList all = debugBackend_->userBreakpointRows();
+            QStringList addrs;
+            const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("Mem"))) continue;
+              if (row.contains(QStringLiteral("  ·  "))) continue;
+              const auto m = re.match(row);
+              if (!m.hasMatch()) continue;
+              addrs.append(QStringLiteral("0x%1").arg(m.captured(1)));
+            }
+            if (addrs.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("无 Mem 无条件断点址可导出"));
+              return;
+            }
+            const QString path = QFileDialog::getSaveFileName(
+                this, QStringLiteral("导出 Mem 无条件断点址（D185 · N-27 子集）"),
+                QStringLiteral("novuslab-mem-uncond-addrs.txt"), QStringLiteral("Text (*.txt)"));
+            if (path.isEmpty()) return;
+            QFile f(path);
+            if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+              bottom_->setProblem(QStringLiteral("无法写入 Mem 无条件断点址文件"));
+              return;
+            }
+            QTextStream out(&f);
+            for (const QString& a : addrs) out << a << '\n';
+            bottom_->appendLog(QStringLiteral("断点：已导出 Mem 无条件址 %1 行 → %2（D185 ★A）")
+                                   .arg(addrs.size())
+                                   .arg(path));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::exportSoftConditionalBreakpointAddressesRequested, this,
+          [this]() {
+            const QStringList all = debugBackend_->userBreakpointRows();
+            QStringList addrs;
+            const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("Soft"))) continue;
+              if (!row.contains(QStringLiteral("  ·  "))) continue;
+              const auto m = re.match(row);
+              if (!m.hasMatch()) continue;
+              addrs.append(QStringLiteral("0x%1").arg(m.captured(1)));
+            }
+            if (addrs.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("无 Soft 有条件断点址可导出"));
+              return;
+            }
+            const QString path = QFileDialog::getSaveFileName(
+                this, QStringLiteral("导出 Soft 有条件断点址（D186 · N-27 子集）"),
+                QStringLiteral("novuslab-soft-cond-addrs.txt"), QStringLiteral("Text (*.txt)"));
+            if (path.isEmpty()) return;
+            QFile f(path);
+            if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+              bottom_->setProblem(QStringLiteral("无法写入 Soft 有条件断点址文件"));
+              return;
+            }
+            QTextStream out(&f);
+            for (const QString& a : addrs) out << a << '\n';
+            bottom_->appendLog(QStringLiteral("断点：已导出 Soft 有条件址 %1 行 → %2（D186 ★A）")
+                                   .arg(addrs.size())
+                                   .arg(path));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::exportHwConditionalBreakpointAddressesRequested, this,
+          [this]() {
+            const QStringList all = debugBackend_->userBreakpointRows();
+            QStringList addrs;
+            const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("HW"))) continue;
+              if (!row.contains(QStringLiteral("  ·  "))) continue;
+              const auto m = re.match(row);
+              if (!m.hasMatch()) continue;
+              addrs.append(QStringLiteral("0x%1").arg(m.captured(1)));
+            }
+            if (addrs.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("无 HW 有条件断点址可导出"));
+              return;
+            }
+            const QString path = QFileDialog::getSaveFileName(
+                this, QStringLiteral("导出 HW 有条件断点址（D187 · N-27 子集）"),
+                QStringLiteral("novuslab-hw-cond-addrs.txt"), QStringLiteral("Text (*.txt)"));
+            if (path.isEmpty()) return;
+            QFile f(path);
+            if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+              bottom_->setProblem(QStringLiteral("无法写入 HW 有条件断点址文件"));
+              return;
+            }
+            QTextStream out(&f);
+            for (const QString& a : addrs) out << a << '\n';
+            bottom_->appendLog(QStringLiteral("断点：已导出 HW 有条件址 %1 行 → %2（D187 ★A）")
+                                   .arg(addrs.size())
+                                   .arg(path));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::exportMemConditionalBreakpointAddressesRequested, this,
+          [this]() {
+            const QStringList all = debugBackend_->userBreakpointRows();
+            QStringList addrs;
+            const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("Mem"))) continue;
+              if (!row.contains(QStringLiteral("  ·  "))) continue;
+              const auto m = re.match(row);
+              if (!m.hasMatch()) continue;
+              addrs.append(QStringLiteral("0x%1").arg(m.captured(1)));
+            }
+            if (addrs.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("无 Mem 有条件断点址可导出"));
+              return;
+            }
+            const QString path = QFileDialog::getSaveFileName(
+                this, QStringLiteral("导出 Mem 有条件断点址（D188 · N-27 子集）"),
+                QStringLiteral("novuslab-mem-cond-addrs.txt"), QStringLiteral("Text (*.txt)"));
+            if (path.isEmpty()) return;
+            QFile f(path);
+            if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+              bottom_->setProblem(QStringLiteral("无法写入 Mem 有条件断点址文件"));
+              return;
+            }
+            QTextStream out(&f);
+            for (const QString& a : addrs) out << a << '\n';
+            bottom_->appendLog(QStringLiteral("断点：已导出 Mem 有条件址 %1 行 → %2（D188 ★A）")
+                                   .arg(addrs.size())
+                                   .arg(path));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::exportSoftConditionalBreakpointsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList soft;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      soft.append(row);
+    }
+    if (soft.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 有条件断点行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Soft 有条件断点行（D189 · N-27 子集）"),
+        QStringLiteral("novuslab-soft-cond-bps.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 Soft 有条件断点行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : soft) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：已导出 Soft 有条件行 %1 → %2（D189 ★A）")
+                           .arg(soft.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportHwConditionalBreakpointsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hw;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      hw.append(row);
+    }
+    if (hw.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 有条件断点行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 HW 有条件断点行（D190 · N-27 子集）"),
+        QStringLiteral("novuslab-hw-cond-bps.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 HW 有条件断点行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : hw) out << row << '\n';
+    bottom_->appendLog(
+        QStringLiteral("断点：已导出 HW 有条件行 %1 → %2（D190 ★A）").arg(hw.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportMemConditionalBreakpointsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList mem;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      mem.append(row);
+    }
+    if (mem.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 有条件断点行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Mem 有条件断点行（D191 · N-27 子集）"),
+        QStringLiteral("novuslab-mem-cond-bps.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 Mem 有条件断点行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : mem) out << row << '\n';
+    bottom_->appendLog(
+        QStringLiteral("断点：已导出 Mem 有条件行 %1 → %2（D191 ★A）").arg(mem.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportSoftUnconditionalBreakpointsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList soft;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      soft.append(row);
+    }
+    if (soft.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 无条件断点行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Soft 无条件断点行（D192 · N-27 子集）"),
+        QStringLiteral("novuslab-soft-uncond-bps.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 Soft 无条件断点行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : soft) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：已导出 Soft 无条件行 %1 → %2（D192 ★A）")
+                           .arg(soft.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportHwUnconditionalBreakpointsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hw;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      hw.append(row);
+    }
+    if (hw.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 无条件断点行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 HW 无条件断点行（D193 · N-27 子集）"),
+        QStringLiteral("novuslab-hw-uncond-bps.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 HW 无条件断点行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : hw) out << row << '\n';
+    bottom_->appendLog(
+        QStringLiteral("断点：已导出 HW 无条件行 %1 → %2（D193 ★A）").arg(hw.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportMemUnconditionalBreakpointsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList mem;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      mem.append(row);
+    }
+    if (mem.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 无条件断点行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Mem 无条件断点行（D194 · N-27 子集）"),
+        QStringLiteral("novuslab-mem-uncond-bps.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 Mem 无条件断点行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : mem) out << row << '\n';
+    bottom_->appendLog(
+        QStringLiteral("断点：已导出 Mem 无条件行 %1 → %2（D194 ★A）").arg(mem.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copySoftUnconditionalBreakpointsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList soft;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      soft.append(row);
+    }
+    if (soft.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 无条件断点行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(soft.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：已复制 Soft 无条件行 %1（D195 ★A）").arg(soft.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyHwUnconditionalBreakpointsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hw;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      hw.append(row);
+    }
+    if (hw.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 无条件断点行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(hw.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：已复制 HW 无条件行 %1（D196 ★A）").arg(hw.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyMemUnconditionalBreakpointsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList mem;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      mem.append(row);
+    }
+    if (mem.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 无条件断点行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(mem.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：已复制 Mem 无条件行 %1（D197 ★A）").arg(mem.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copySoftConditionalBreakpointsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList soft;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      soft.append(row);
+    }
+    if (soft.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 有条件断点行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(soft.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：已复制 Soft 有条件行 %1（D198 ★A）").arg(soft.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyHwConditionalBreakpointsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hw;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      hw.append(row);
+    }
+    if (hw.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 有条件断点行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(hw.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：已复制 HW 有条件行 %1（D199 ★A）").arg(hw.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyMemConditionalBreakpointsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList mem;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      mem.append(row);
+    }
+    if (mem.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 有条件断点行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(mem.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：已复制 Mem 有条件行 %1（D200 ★A）").arg(mem.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportSoftBreakpointConditionsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList exprs;
+    const QString sep = QStringLiteral("  ·  ");
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      const int at = row.indexOf(sep);
+      if (at < 0) continue;
+      const QString expr = row.mid(at + sep.size()).trimmed();
+      if (expr.isEmpty()) continue;
+      exprs.append(expr);
+    }
+    if (exprs.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 断点条件可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Soft 断点条件（D201 · N-27 子集）"),
+        QStringLiteral("novuslab-soft-conditions.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 Soft 断点条件文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& e : exprs) out << e << '\n';
+    bottom_->appendLog(QStringLiteral("断点：已导出 Soft 条件 %1 条 → %2（D201 ★A）")
+                           .arg(exprs.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportHwBreakpointConditionsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList exprs;
+    const QString sep = QStringLiteral("  ·  ");
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      const int at = row.indexOf(sep);
+      if (at < 0) continue;
+      const QString expr = row.mid(at + sep.size()).trimmed();
+      if (expr.isEmpty()) continue;
+      exprs.append(expr);
+    }
+    if (exprs.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 断点条件可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 HW 断点条件（D202 · N-27 子集）"),
+        QStringLiteral("novuslab-hw-conditions.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 HW 断点条件文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& e : exprs) out << e << '\n';
+    bottom_->appendLog(
+        QStringLiteral("断点：已导出 HW 条件 %1 条 → %2（D202 ★A）").arg(exprs.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportMemBreakpointConditionsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList exprs;
+    const QString sep = QStringLiteral("  ·  ");
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      const int at = row.indexOf(sep);
+      if (at < 0) continue;
+      const QString expr = row.mid(at + sep.size()).trimmed();
+      if (expr.isEmpty()) continue;
+      exprs.append(expr);
+    }
+    if (exprs.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 断点条件可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Mem 断点条件（D203 · N-27 子集）"),
+        QStringLiteral("novuslab-mem-conditions.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 Mem 断点条件文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& e : exprs) out << e << '\n';
+    bottom_->appendLog(QStringLiteral("断点：已导出 Mem 条件 %1 条 → %2（D203 ★A）")
+                           .arg(exprs.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copySoftBreakpointConditionsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList exprs;
+    const QString sep = QStringLiteral("  ·  ");
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      const int at = row.indexOf(sep);
+      if (at < 0) continue;
+      const QString expr = row.mid(at + sep.size()).trimmed();
+      if (expr.isEmpty()) continue;
+      exprs.append(expr);
+    }
+    if (exprs.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 断点条件可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(exprs.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：已复制 Soft 条件 %1 条（D204 ★A）").arg(exprs.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyHwBreakpointConditionsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList exprs;
+    const QString sep = QStringLiteral("  ·  ");
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      const int at = row.indexOf(sep);
+      if (at < 0) continue;
+      const QString expr = row.mid(at + sep.size()).trimmed();
+      if (expr.isEmpty()) continue;
+      exprs.append(expr);
+    }
+    if (exprs.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 断点条件可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(exprs.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：已复制 HW 条件 %1 条（D205 ★A）").arg(exprs.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyMemBreakpointConditionsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList exprs;
+    const QString sep = QStringLiteral("  ·  ");
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      const int at = row.indexOf(sep);
+      if (at < 0) continue;
+      const QString expr = row.mid(at + sep.size()).trimmed();
+      if (expr.isEmpty()) continue;
+      exprs.append(expr);
+    }
+    if (exprs.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 断点条件可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(exprs.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：已复制 Mem 条件 %1 条（D206 ★A）").arg(exprs.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::softConditionalBreakpointStatsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    int withCond = 0;
+    int without = 0;
+    int softN = 0;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      ++softN;
+      if (row.contains(QStringLiteral("  ·  ")))
+        ++withCond;
+      else
+        ++without;
+    }
+    bottom_->appendLog(QStringLiteral("断点：Soft 条件统计 有=%1 无=%2 合计=%3（D207 ★A）")
+                           .arg(withCond)
+                           .arg(without)
+                           .arg(softN));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::hwConditionalBreakpointStatsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    int withCond = 0;
+    int without = 0;
+    int hwN = 0;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      ++hwN;
+      if (row.contains(QStringLiteral("  ·  ")))
+        ++withCond;
+      else
+        ++without;
+    }
+    bottom_->appendLog(QStringLiteral("断点：HW 条件统计 有=%1 无=%2 合计=%3（D208 ★A）")
+                           .arg(withCond)
+                           .arg(without)
+                           .arg(hwN));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::memConditionalBreakpointStatsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    int withCond = 0;
+    int without = 0;
+    int memN = 0;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      ++memN;
+      if (row.contains(QStringLiteral("  ·  ")))
+        ++withCond;
+      else
+        ++without;
+    }
+    bottom_->appendLog(QStringLiteral("断点：Mem 条件统计 有=%1 无=%2 合计=%3（D209 ★A）")
+                           .arg(withCond)
+                           .arg(without)
+                           .arg(memN));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportSoftBreakpointConditionAddressPairsRequested, this,
+          [this]() {
+            const QStringList all = debugBackend_->userBreakpointRows();
+            QStringList pairs;
+            const QString sep = QStringLiteral("  ·  ");
+            const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("Soft"))) continue;
+              const int at = row.indexOf(sep);
+              if (at < 0) continue;
+              const QString expr = row.mid(at + sep.size()).trimmed();
+              if (expr.isEmpty()) continue;
+              const auto m = re.match(row.left(at));
+              if (!m.hasMatch()) continue;
+              pairs.append(QStringLiteral("0x%1\t%2").arg(m.captured(1), expr));
+            }
+            if (pairs.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("无 Soft 条件带址可导出"));
+              return;
+            }
+            const QString path = QFileDialog::getSaveFileName(
+                this, QStringLiteral("导出 Soft 条件带址（D210 · N-27 子集）"),
+                QStringLiteral("novuslab-soft-cond-addr-pairs.txt"), QStringLiteral("Text (*.txt)"));
+            if (path.isEmpty()) return;
+            QFile f(path);
+            if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+              bottom_->setProblem(QStringLiteral("无法写入 Soft 条件带址文件"));
+              return;
+            }
+            QTextStream out(&f);
+            for (const QString& p : pairs) out << p << '\n';
+            bottom_->appendLog(QStringLiteral("断点：已导出 Soft 条件带址 %1 行 → %2（D210 ★A）")
+                                   .arg(pairs.size())
+                                   .arg(path));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::exportHwBreakpointConditionAddressPairsRequested, this,
+          [this]() {
+            const QStringList all = debugBackend_->userBreakpointRows();
+            QStringList pairs;
+            const QString sep = QStringLiteral("  ·  ");
+            const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("HW"))) continue;
+              const int at = row.indexOf(sep);
+              if (at < 0) continue;
+              const QString expr = row.mid(at + sep.size()).trimmed();
+              if (expr.isEmpty()) continue;
+              const auto m = re.match(row.left(at));
+              if (!m.hasMatch()) continue;
+              pairs.append(QStringLiteral("0x%1\t%2").arg(m.captured(1), expr));
+            }
+            if (pairs.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("无 HW 条件带址可导出"));
+              return;
+            }
+            const QString path = QFileDialog::getSaveFileName(
+                this, QStringLiteral("导出 HW 条件带址（D211 · N-27 子集）"),
+                QStringLiteral("novuslab-hw-cond-addr-pairs.txt"), QStringLiteral("Text (*.txt)"));
+            if (path.isEmpty()) return;
+            QFile f(path);
+            if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+              bottom_->setProblem(QStringLiteral("无法写入 HW 条件带址文件"));
+              return;
+            }
+            QTextStream out(&f);
+            for (const QString& p : pairs) out << p << '\n';
+            bottom_->appendLog(QStringLiteral("断点：已导出 HW 条件带址 %1 行 → %2（D211 ★A）")
+                                   .arg(pairs.size())
+                                   .arg(path));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::exportMemBreakpointConditionAddressPairsRequested, this,
+          [this]() {
+            const QStringList all = debugBackend_->userBreakpointRows();
+            QStringList pairs;
+            const QString sep = QStringLiteral("  ·  ");
+            const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("Mem"))) continue;
+              const int at = row.indexOf(sep);
+              if (at < 0) continue;
+              const QString expr = row.mid(at + sep.size()).trimmed();
+              if (expr.isEmpty()) continue;
+              const auto m = re.match(row.left(at));
+              if (!m.hasMatch()) continue;
+              pairs.append(QStringLiteral("0x%1\t%2").arg(m.captured(1), expr));
+            }
+            if (pairs.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("无 Mem 条件带址可导出"));
+              return;
+            }
+            const QString path = QFileDialog::getSaveFileName(
+                this, QStringLiteral("导出 Mem 条件带址（D212 · N-27 子集）"),
+                QStringLiteral("novuslab-mem-cond-addr-pairs.txt"), QStringLiteral("Text (*.txt)"));
+            if (path.isEmpty()) return;
+            QFile f(path);
+            if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+              bottom_->setProblem(QStringLiteral("无法写入 Mem 条件带址文件"));
+              return;
+            }
+            QTextStream out(&f);
+            for (const QString& p : pairs) out << p << '\n';
+            bottom_->appendLog(QStringLiteral("断点：已导出 Mem 条件带址 %1 行 → %2（D212 ★A）")
+                                   .arg(pairs.size())
+                                   .arg(path));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::copySoftBreakpointConditionAddressPairsRequested, this,
+          [this]() {
+            const QStringList all = debugBackend_->userBreakpointRows();
+            QStringList pairs;
+            const QString sep = QStringLiteral("  ·  ");
+            const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("Soft"))) continue;
+              const int at = row.indexOf(sep);
+              if (at < 0) continue;
+              const QString expr = row.mid(at + sep.size()).trimmed();
+              if (expr.isEmpty()) continue;
+              const auto m = re.match(row.left(at));
+              if (!m.hasMatch()) continue;
+              pairs.append(QStringLiteral("0x%1\t%2").arg(m.captured(1), expr));
+            }
+            if (pairs.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("无 Soft 条件带址可复制"));
+              return;
+            }
+            QApplication::clipboard()->setText(pairs.join(QLatin1Char('\n')));
+            bottom_->appendLog(
+                QStringLiteral("断点：已复制 Soft 条件带址 %1 行（D213 ★A）").arg(pairs.size()));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::copyHwBreakpointConditionAddressPairsRequested, this,
+          [this]() {
+            const QStringList all = debugBackend_->userBreakpointRows();
+            QStringList pairs;
+            const QString sep = QStringLiteral("  ·  ");
+            const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("HW"))) continue;
+              const int at = row.indexOf(sep);
+              if (at < 0) continue;
+              const QString expr = row.mid(at + sep.size()).trimmed();
+              if (expr.isEmpty()) continue;
+              const auto m = re.match(row.left(at));
+              if (!m.hasMatch()) continue;
+              pairs.append(QStringLiteral("0x%1\t%2").arg(m.captured(1), expr));
+            }
+            if (pairs.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("无 HW 条件带址可复制"));
+              return;
+            }
+            QApplication::clipboard()->setText(pairs.join(QLatin1Char('\n')));
+            bottom_->appendLog(
+                QStringLiteral("断点：已复制 HW 条件带址 %1 行（D214 ★A）").arg(pairs.size()));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::copyMemBreakpointConditionAddressPairsRequested, this,
+          [this]() {
+            const QStringList all = debugBackend_->userBreakpointRows();
+            QStringList pairs;
+            const QString sep = QStringLiteral("  ·  ");
+            const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("Mem"))) continue;
+              const int at = row.indexOf(sep);
+              if (at < 0) continue;
+              const QString expr = row.mid(at + sep.size()).trimmed();
+              if (expr.isEmpty()) continue;
+              const auto m = re.match(row.left(at));
+              if (!m.hasMatch()) continue;
+              pairs.append(QStringLiteral("0x%1\t%2").arg(m.captured(1), expr));
+            }
+            if (pairs.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("无 Mem 条件带址可复制"));
+              return;
+            }
+            QApplication::clipboard()->setText(pairs.join(QLatin1Char('\n')));
+            bottom_->appendLog(
+                QStringLiteral("断点：已复制 Mem 条件带址 %1 行（D215 ★A）").arg(pairs.size()));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::pasteSoftBreakpointConditionAddressPairsRequested, this,
+          [this]() {
+            const QString clip = QApplication::clipboard()->text().trimmed();
+            if (clip.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("剪贴板为空，无法粘贴 Soft 条件带址"));
+              return;
+            }
+            const QStringList all = debugBackend_->userBreakpointRows();
+            QSet<quint64> softAddrs;
+            const QRegularExpression reAddr(QStringLiteral("0x([0-9a-fA-F]+)"));
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("Soft"))) continue;
+              const auto m = reAddr.match(row);
+              if (!m.hasMatch()) continue;
+              softAddrs.insert(m.captured(1).toULongLong(nullptr, 16));
+            }
+            int applied = 0;
+            const QStringList lines = clip.split(QRegularExpression(QStringLiteral("[\r\n]+")),
+                                                Qt::SkipEmptyParts);
+            for (QString line : lines) {
+              line = line.trimmed();
+              const int tab = line.indexOf(QLatin1Char('\t'));
+              if (tab < 0) continue;
+              const auto m = reAddr.match(line.left(tab).trimmed());
+              if (!m.hasMatch()) continue;
+              const quint64 addr = m.captured(1).toULongLong(nullptr, 16);
+              const QString expr = line.mid(tab + 1).trimmed();
+              if (expr.isEmpty()) continue;
+              if (!softAddrs.contains(addr)) continue;
+              debugBackend_->setUserBreakpointCondition(addr, expr);
+              ++applied;
+            }
+            if (applied == 0) {
+              bottom_->setProblem(QStringLiteral("无匹配的 Soft 条件带址可粘贴"));
+              return;
+            }
+            bottom_->appendLog(
+                QStringLiteral("断点：已粘贴 Soft 条件带址 %1 行（D216 ★A）").arg(applied));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::pasteHwBreakpointConditionAddressPairsRequested, this,
+          [this]() {
+            const QString clip = QApplication::clipboard()->text().trimmed();
+            if (clip.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("剪贴板为空，无法粘贴 HW 条件带址"));
+              return;
+            }
+            const QStringList all = debugBackend_->userBreakpointRows();
+            QSet<quint64> hwAddrs;
+            const QRegularExpression reAddr(QStringLiteral("0x([0-9a-fA-F]+)"));
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("HW"))) continue;
+              const auto m = reAddr.match(row);
+              if (!m.hasMatch()) continue;
+              hwAddrs.insert(m.captured(1).toULongLong(nullptr, 16));
+            }
+            int applied = 0;
+            const QStringList lines = clip.split(QRegularExpression(QStringLiteral("[\r\n]+")),
+                                                Qt::SkipEmptyParts);
+            for (QString line : lines) {
+              line = line.trimmed();
+              const int tab = line.indexOf(QLatin1Char('\t'));
+              if (tab < 0) continue;
+              const auto m = reAddr.match(line.left(tab).trimmed());
+              if (!m.hasMatch()) continue;
+              const quint64 addr = m.captured(1).toULongLong(nullptr, 16);
+              const QString expr = line.mid(tab + 1).trimmed();
+              if (expr.isEmpty()) continue;
+              if (!hwAddrs.contains(addr)) continue;
+              debugBackend_->setUserBreakpointCondition(addr, expr);
+              ++applied;
+            }
+            if (applied == 0) {
+              bottom_->setProblem(QStringLiteral("无匹配的 HW 条件带址可粘贴"));
+              return;
+            }
+            bottom_->appendLog(
+                QStringLiteral("断点：已粘贴 HW 条件带址 %1 行（D217 ★A）").arg(applied));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::pasteMemBreakpointConditionAddressPairsRequested, this,
+          [this]() {
+            const QString clip = QApplication::clipboard()->text().trimmed();
+            if (clip.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("剪贴板为空，无法粘贴 Mem 条件带址"));
+              return;
+            }
+            const QStringList all = debugBackend_->userBreakpointRows();
+            QSet<quint64> memAddrs;
+            const QRegularExpression reAddr(QStringLiteral("0x([0-9a-fA-F]+)"));
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("Mem"))) continue;
+              const auto m = reAddr.match(row);
+              if (!m.hasMatch()) continue;
+              memAddrs.insert(m.captured(1).toULongLong(nullptr, 16));
+            }
+            int applied = 0;
+            const QStringList lines = clip.split(QRegularExpression(QStringLiteral("[\r\n]+")),
+                                                Qt::SkipEmptyParts);
+            for (QString line : lines) {
+              line = line.trimmed();
+              const int tab = line.indexOf(QLatin1Char('\t'));
+              if (tab < 0) continue;
+              const auto m = reAddr.match(line.left(tab).trimmed());
+              if (!m.hasMatch()) continue;
+              const quint64 addr = m.captured(1).toULongLong(nullptr, 16);
+              const QString expr = line.mid(tab + 1).trimmed();
+              if (expr.isEmpty()) continue;
+              if (!memAddrs.contains(addr)) continue;
+              debugBackend_->setUserBreakpointCondition(addr, expr);
+              ++applied;
+            }
+            if (applied == 0) {
+              bottom_->setProblem(QStringLiteral("无匹配的 Mem 条件带址可粘贴"));
+              return;
+            }
+            bottom_->appendLog(
+                QStringLiteral("断点：已粘贴 Mem 条件带址 %1 行（D218 ★A）").arg(applied));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::pasteCreateSoftBreakpointConditionAddressPairsRequested, this,
+          [this]() {
+            if (!isDebugging()) {
+              bottom_->setProblem(QStringLiteral("请先进入调试"));
+              return;
+            }
+            const QString clip = QApplication::clipboard()->text().trimmed();
+            if (clip.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("剪贴板为空，无法粘贴并建 Soft 条件带址"));
+              return;
+            }
+            const QStringList all = debugBackend_->userBreakpointRows();
+            QSet<quint64> softAddrs;
+            const QRegularExpression reAddr(QStringLiteral("0x([0-9a-fA-F]+)"));
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("Soft"))) continue;
+              const auto m = reAddr.match(row);
+              if (!m.hasMatch()) continue;
+              softAddrs.insert(m.captured(1).toULongLong(nullptr, 16));
+            }
+            int applied = 0;
+            const QStringList lines = clip.split(QRegularExpression(QStringLiteral("[\r\n]+")),
+                                                Qt::SkipEmptyParts);
+            for (QString line : lines) {
+              line = line.trimmed();
+              const int tab = line.indexOf(QLatin1Char('\t'));
+              if (tab < 0) continue;
+              const auto m = reAddr.match(line.left(tab).trimmed());
+              if (!m.hasMatch()) continue;
+              const quint64 addr = m.captured(1).toULongLong(nullptr, 16);
+              const QString expr = line.mid(tab + 1).trimmed();
+              if (expr.isEmpty() || addr == 0) continue;
+              if (!softAddrs.contains(addr)) {
+                debugBackend_->setUserBreakpoint(addr);
+                softAddrs.insert(addr);
+              }
+              debugBackend_->setUserBreakpointCondition(addr, expr);
+              ++applied;
+            }
+            if (applied == 0) {
+              bottom_->setProblem(QStringLiteral("无合法 Soft 条件带址可粘贴并建"));
+              return;
+            }
+            bottom_->appendLog(
+                QStringLiteral("断点：已粘贴并建 Soft 条件带址 %1 行（D219 ★A）").arg(applied));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::pasteCreateHwBreakpointConditionAddressPairsRequested, this,
+          [this]() {
+            if (!isDebugging()) {
+              bottom_->setProblem(QStringLiteral("请先进入调试"));
+              return;
+            }
+            const QString clip = QApplication::clipboard()->text().trimmed();
+            if (clip.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("剪贴板为空，无法粘贴并建 HW 条件带址"));
+              return;
+            }
+            const QStringList all = debugBackend_->userBreakpointRows();
+            QSet<quint64> hwAddrs;
+            const QRegularExpression reAddr(QStringLiteral("0x([0-9a-fA-F]+)"));
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("HW"))) continue;
+              const auto m = reAddr.match(row);
+              if (!m.hasMatch()) continue;
+              hwAddrs.insert(m.captured(1).toULongLong(nullptr, 16));
+            }
+            int applied = 0;
+            const QStringList lines = clip.split(QRegularExpression(QStringLiteral("[\r\n]+")),
+                                                Qt::SkipEmptyParts);
+            for (QString line : lines) {
+              line = line.trimmed();
+              const int tab = line.indexOf(QLatin1Char('\t'));
+              if (tab < 0) continue;
+              const auto m = reAddr.match(line.left(tab).trimmed());
+              if (!m.hasMatch()) continue;
+              const quint64 addr = m.captured(1).toULongLong(nullptr, 16);
+              const QString expr = line.mid(tab + 1).trimmed();
+              if (expr.isEmpty() || addr == 0) continue;
+              if (!hwAddrs.contains(addr)) {
+                debugBackend_->setUserHardwareBreakpoint(addr);
+                hwAddrs.insert(addr);
+              }
+              debugBackend_->setUserBreakpointCondition(addr, expr);
+              ++applied;
+            }
+            if (applied == 0) {
+              bottom_->setProblem(QStringLiteral("无合法 HW 条件带址可粘贴并建"));
+              return;
+            }
+            bottom_->appendLog(
+                QStringLiteral("断点：已粘贴并建 HW 条件带址 %1 行（D220 ★A）").arg(applied));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::pasteCreateMemBreakpointConditionAddressPairsRequested, this,
+          [this]() {
+            if (!isDebugging()) {
+              bottom_->setProblem(QStringLiteral("请先进入调试"));
+              return;
+            }
+            const QString clip = QApplication::clipboard()->text().trimmed();
+            if (clip.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("剪贴板为空，无法粘贴并建 Mem 条件带址"));
+              return;
+            }
+            const QStringList all = debugBackend_->userBreakpointRows();
+            QSet<quint64> memAddrs;
+            const QRegularExpression reAddr(QStringLiteral("0x([0-9a-fA-F]+)"));
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("Mem"))) continue;
+              const auto m = reAddr.match(row);
+              if (!m.hasMatch()) continue;
+              memAddrs.insert(m.captured(1).toULongLong(nullptr, 16));
+            }
+            int applied = 0;
+            const QStringList lines = clip.split(QRegularExpression(QStringLiteral("[\r\n]+")),
+                                                Qt::SkipEmptyParts);
+            for (QString line : lines) {
+              line = line.trimmed();
+              const int tab = line.indexOf(QLatin1Char('\t'));
+              if (tab < 0) continue;
+              const auto m = reAddr.match(line.left(tab).trimmed());
+              if (!m.hasMatch()) continue;
+              const quint64 addr = m.captured(1).toULongLong(nullptr, 16);
+              const QString expr = line.mid(tab + 1).trimmed();
+              if (expr.isEmpty() || addr == 0) continue;
+              if (!memAddrs.contains(addr)) {
+                debugBackend_->setUserMemoryBreakpoint(addr, 0x1000, DebugBackendClient::MemKind::Write);
+                memAddrs.insert(addr);
+              }
+              debugBackend_->setUserBreakpointCondition(addr, expr);
+              ++applied;
+            }
+            if (applied == 0) {
+              bottom_->setProblem(QStringLiteral("无合法 Mem 条件带址可粘贴并建"));
+              return;
+            }
+            bottom_->appendLog(
+                QStringLiteral("断点：已粘贴并建 Mem 条件带址 %1 行（D221 ★A）").arg(applied));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::clearSoftBreakpointConditionAddressPairsRequested, this,
+          [this]() {
+            const QString clip = QApplication::clipboard()->text().trimmed();
+            if (clip.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("剪贴板为空，无法清除 Soft 条件带址"));
+              return;
+            }
+            QSet<quint64> want;
+            const QRegularExpression reAddr(QStringLiteral("0x([0-9a-fA-F]+)"));
+            const QStringList lines = clip.split(QRegularExpression(QStringLiteral("[\r\n]+")),
+                                                Qt::SkipEmptyParts);
+            for (QString line : lines) {
+              line = line.trimmed();
+              const int tab = line.indexOf(QLatin1Char('\t'));
+              const QString left = (tab >= 0) ? line.left(tab).trimmed() : line;
+              const auto m = reAddr.match(left);
+              if (!m.hasMatch()) continue;
+              const quint64 addr = m.captured(1).toULongLong(nullptr, 16);
+              if (addr != 0) want.insert(addr);
+            }
+            if (want.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("剪贴板无有效址可清除 Soft 条件"));
+              return;
+            }
+            const QStringList all = debugBackend_->userBreakpointRows();
+            const QString sep = QStringLiteral("  ·  ");
+            int cleared = 0;
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("Soft"))) continue;
+              if (!row.contains(sep)) continue;
+              const auto m = reAddr.match(row);
+              if (!m.hasMatch()) continue;
+              const quint64 addr = m.captured(1).toULongLong(nullptr, 16);
+              if (!want.contains(addr)) continue;
+              debugBackend_->setUserBreakpointCondition(addr, QString());
+              ++cleared;
+            }
+            if (cleared == 0) {
+              bottom_->setProblem(QStringLiteral("无匹配的 Soft 条件带址可清除"));
+              return;
+            }
+            bottom_->appendLog(
+                QStringLiteral("断点：已清 Soft 条件带址 %1 条（D222 ★A）").arg(cleared));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::clearHwBreakpointConditionAddressPairsRequested, this,
+          [this]() {
+            const QString clip = QApplication::clipboard()->text().trimmed();
+            if (clip.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("剪贴板为空，无法清除 HW 条件带址"));
+              return;
+            }
+            QSet<quint64> want;
+            const QRegularExpression reAddr(QStringLiteral("0x([0-9a-fA-F]+)"));
+            const QStringList lines = clip.split(QRegularExpression(QStringLiteral("[\r\n]+")),
+                                                Qt::SkipEmptyParts);
+            for (QString line : lines) {
+              line = line.trimmed();
+              const int tab = line.indexOf(QLatin1Char('\t'));
+              const QString left = (tab >= 0) ? line.left(tab).trimmed() : line;
+              const auto m = reAddr.match(left);
+              if (!m.hasMatch()) continue;
+              const quint64 addr = m.captured(1).toULongLong(nullptr, 16);
+              if (addr != 0) want.insert(addr);
+            }
+            if (want.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("剪贴板无有效址可清除 HW 条件"));
+              return;
+            }
+            const QStringList all = debugBackend_->userBreakpointRows();
+            const QString sep = QStringLiteral("  ·  ");
+            int cleared = 0;
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("HW"))) continue;
+              if (!row.contains(sep)) continue;
+              const auto m = reAddr.match(row);
+              if (!m.hasMatch()) continue;
+              const quint64 addr = m.captured(1).toULongLong(nullptr, 16);
+              if (!want.contains(addr)) continue;
+              debugBackend_->setUserBreakpointCondition(addr, QString());
+              ++cleared;
+            }
+            if (cleared == 0) {
+              bottom_->setProblem(QStringLiteral("无匹配的 HW 条件带址可清除"));
+              return;
+            }
+            bottom_->appendLog(
+                QStringLiteral("断点：已清 HW 条件带址 %1 条（D223 ★A）").arg(cleared));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::clearMemBreakpointConditionAddressPairsRequested, this,
+          [this]() {
+            const QString clip = QApplication::clipboard()->text().trimmed();
+            if (clip.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("剪贴板为空，无法清除 Mem 条件带址"));
+              return;
+            }
+            QSet<quint64> want;
+            const QRegularExpression reAddr(QStringLiteral("0x([0-9a-fA-F]+)"));
+            const QStringList lines = clip.split(QRegularExpression(QStringLiteral("[\r\n]+")),
+                                                Qt::SkipEmptyParts);
+            for (QString line : lines) {
+              line = line.trimmed();
+              const int tab = line.indexOf(QLatin1Char('\t'));
+              const QString left = (tab >= 0) ? line.left(tab).trimmed() : line;
+              const auto m = reAddr.match(left);
+              if (!m.hasMatch()) continue;
+              const quint64 addr = m.captured(1).toULongLong(nullptr, 16);
+              if (addr != 0) want.insert(addr);
+            }
+            if (want.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("剪贴板无有效址可清除 Mem 条件"));
+              return;
+            }
+            const QStringList all = debugBackend_->userBreakpointRows();
+            const QString sep = QStringLiteral("  ·  ");
+            int cleared = 0;
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("Mem"))) continue;
+              if (!row.contains(sep)) continue;
+              const auto m = reAddr.match(row);
+              if (!m.hasMatch()) continue;
+              const quint64 addr = m.captured(1).toULongLong(nullptr, 16);
+              if (!want.contains(addr)) continue;
+              debugBackend_->setUserBreakpointCondition(addr, QString());
+              ++cleared;
+            }
+            if (cleared == 0) {
+              bottom_->setProblem(QStringLiteral("无匹配的 Mem 条件带址可清除"));
+              return;
+            }
+            bottom_->appendLog(
+                QStringLiteral("断点：已清 Mem 条件带址 %1 条（D224 ★A）").arg(cleared));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::softBreakpointConditionAddressStatsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    const QString sep = QStringLiteral("  ·  ");
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    int withAddr = 0;
+    int condNoAddr = 0;
+    int softN = 0;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      ++softN;
+      const int at = row.indexOf(sep);
+      if (at < 0) continue;
+      if (re.match(row.left(at)).hasMatch())
+        ++withAddr;
+      else
+        ++condNoAddr;
+    }
+    bottom_->appendLog(QStringLiteral("断点：Soft 条件带址统计 带址有条件=%1 无址有条件=%2 合计=%3（D225 ★A）")
+                           .arg(withAddr)
+                           .arg(condNoAddr)
+                           .arg(softN));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::hwBreakpointConditionAddressStatsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    const QString sep = QStringLiteral("  ·  ");
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    int withAddr = 0;
+    int condNoAddr = 0;
+    int hwN = 0;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      ++hwN;
+      const int at = row.indexOf(sep);
+      if (at < 0) continue;
+      if (re.match(row.left(at)).hasMatch())
+        ++withAddr;
+      else
+        ++condNoAddr;
+    }
+    bottom_->appendLog(QStringLiteral("断点：HW 条件带址统计 带址有条件=%1 无址有条件=%2 合计=%3（D226 ★A）")
+                           .arg(withAddr)
+                           .arg(condNoAddr)
+                           .arg(hwN));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::memBreakpointConditionAddressStatsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    const QString sep = QStringLiteral("  ·  ");
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    int withAddr = 0;
+    int condNoAddr = 0;
+    int memN = 0;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      ++memN;
+      const int at = row.indexOf(sep);
+      if (at < 0) continue;
+      if (re.match(row.left(at)).hasMatch())
+        ++withAddr;
+      else
+        ++condNoAddr;
+    }
+    bottom_->appendLog(QStringLiteral("断点：Mem 条件带址统计 带址有条件=%1 无址有条件=%2 合计=%3（D227 ★A）")
+                           .arg(withAddr)
+                           .arg(condNoAddr)
+                           .arg(memN));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::softUnconditionalBreakpointAddressStatsRequested, this,
+          [this]() {
+            const QStringList all = debugBackend_->userBreakpointRows();
+            const QString sep = QStringLiteral("  ·  ");
+            const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+            int uncondWithAddr = 0;
+            int uncondNoAddr = 0;
+            int softN = 0;
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("Soft"))) continue;
+              ++softN;
+              if (row.contains(sep)) continue;
+              if (re.match(row).hasMatch())
+                ++uncondWithAddr;
+              else
+                ++uncondNoAddr;
+            }
+            bottom_->appendLog(
+                QStringLiteral("断点：Soft 无条件带址统计 无条件带址=%1 无条件无址=%2 合计=%3（D228 ★A）")
+                    .arg(uncondWithAddr)
+                    .arg(uncondNoAddr)
+                    .arg(softN));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::hwUnconditionalBreakpointAddressStatsRequested, this,
+          [this]() {
+            const QStringList all = debugBackend_->userBreakpointRows();
+            const QString sep = QStringLiteral("  ·  ");
+            const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+            int uncondWithAddr = 0;
+            int uncondNoAddr = 0;
+            int hwN = 0;
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("HW"))) continue;
+              ++hwN;
+              if (row.contains(sep)) continue;
+              if (re.match(row).hasMatch())
+                ++uncondWithAddr;
+              else
+                ++uncondNoAddr;
+            }
+            bottom_->appendLog(
+                QStringLiteral("断点：HW 无条件带址统计 无条件带址=%1 无条件无址=%2 合计=%3（D229 ★A）")
+                    .arg(uncondWithAddr)
+                    .arg(uncondNoAddr)
+                    .arg(hwN));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::memUnconditionalBreakpointAddressStatsRequested, this,
+          [this]() {
+            const QStringList all = debugBackend_->userBreakpointRows();
+            const QString sep = QStringLiteral("  ·  ");
+            const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+            int uncondWithAddr = 0;
+            int uncondNoAddr = 0;
+            int memN = 0;
+            for (const QString& row : all) {
+              if (!row.startsWith(QStringLiteral("Mem"))) continue;
+              ++memN;
+              if (row.contains(sep)) continue;
+              if (re.match(row).hasMatch())
+                ++uncondWithAddr;
+              else
+                ++uncondNoAddr;
+            }
+            bottom_->appendLog(
+                QStringLiteral("断点：Mem 无条件带址统计 无条件带址=%1 无条件无址=%2 合计=%3（D230 ★A）")
+                    .arg(uncondWithAddr)
+                    .arg(uncondNoAddr)
+                    .arg(memN));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::softBreakpointAddressStatsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    int withAddr = 0;
+    int noAddr = 0;
+    int softN = 0;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      ++softN;
+      if (re.match(row).hasMatch())
+        ++withAddr;
+      else
+        ++noAddr;
+    }
+    bottom_->appendLog(QStringLiteral("断点：Soft 带址统计 有址=%1 无址=%2 合计=%3（D231 ★A）")
+                           .arg(withAddr)
+                           .arg(noAddr)
+                           .arg(softN));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::hwBreakpointAddressStatsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    int withAddr = 0;
+    int noAddr = 0;
+    int hwN = 0;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      ++hwN;
+      if (re.match(row).hasMatch())
+        ++withAddr;
+      else
+        ++noAddr;
+    }
+    bottom_->appendLog(QStringLiteral("断点：HW 带址统计 有址=%1 无址=%2 合计=%3（D232 ★A）")
+                           .arg(withAddr)
+                           .arg(noAddr)
+                           .arg(hwN));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::memBreakpointAddressStatsRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    int withAddr = 0;
+    int noAddr = 0;
+    int memN = 0;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      ++memN;
+      if (re.match(row).hasMatch())
+        ++withAddr;
+      else
+        ++noAddr;
+    }
+    bottom_->appendLog(QStringLiteral("断点：Mem 带址统计 有址=%1 无址=%2 合计=%3（D233 ★A）")
+                           .arg(withAddr)
+                           .arg(noAddr)
+                           .arg(memN));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copySoftBreakpointRowsWithAddressRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    QStringList soft;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      if (!re.match(row).hasMatch()) continue;
+      soft.append(row);
+    }
+    if (soft.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 有址断点行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(soft.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：已复制 Soft 有址行 %1（D234 ★A）").arg(soft.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyHwBreakpointRowsWithAddressRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    QStringList hw;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      if (!re.match(row).hasMatch()) continue;
+      hw.append(row);
+    }
+    if (hw.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 有址断点行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(hw.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：已复制 HW 有址行 %1（D235 ★A）").arg(hw.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyMemBreakpointRowsWithAddressRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    QStringList mem;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      if (!re.match(row).hasMatch()) continue;
+      mem.append(row);
+    }
+    if (mem.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 有址断点行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(mem.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：已复制 Mem 有址行 %1（D236 ★A）").arg(mem.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copySoftBreakpointRowsWithoutAddressRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    QStringList soft;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      if (re.match(row).hasMatch()) continue;
+      soft.append(row);
+    }
+    if (soft.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 无址断点行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(soft.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：已复制 Soft 无址行 %1（D237 ★A）").arg(soft.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyHwBreakpointRowsWithoutAddressRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    QStringList hw;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      if (re.match(row).hasMatch()) continue;
+      hw.append(row);
+    }
+    if (hw.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 无址断点行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(hw.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：已复制 HW 无址行 %1（D238 ★A）").arg(hw.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyMemBreakpointRowsWithoutAddressRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    QStringList mem;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      if (re.match(row).hasMatch()) continue;
+      mem.append(row);
+    }
+    if (mem.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 无址断点行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(mem.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：已复制 Mem 无址行 %1（D239 ★A）").arg(mem.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportSoftBreakpointRowsWithAddressRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    QStringList soft;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      if (!re.match(row).hasMatch()) continue;
+      soft.append(row);
+    }
+    if (soft.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 有址断点行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Soft 有址断点行（D240 · N-27 子集）"),
+        QStringLiteral("novuslab-soft-with-addr.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 Soft 有址断点行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : soft) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：已导出 Soft 有址行 %1 → %2（D240 ★A）")
+                           .arg(soft.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportHwBreakpointRowsWithAddressRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    QStringList hw;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      if (!re.match(row).hasMatch()) continue;
+      hw.append(row);
+    }
+    if (hw.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 有址断点行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 HW 有址断点行（D241 · N-27 子集）"),
+        QStringLiteral("novuslab-hw-with-addr.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 HW 有址断点行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : hw) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：已导出 HW 有址行 %1 → %2（D241 ★A）")
+                           .arg(hw.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportMemBreakpointRowsWithAddressRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    QStringList mem;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      if (!re.match(row).hasMatch()) continue;
+      mem.append(row);
+    }
+    if (mem.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 有址断点行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Mem 有址断点行（D242 · N-27 子集）"),
+        QStringLiteral("novuslab-mem-with-addr.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 Mem 有址断点行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : mem) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：已导出 Mem 有址行 %1 → %2（D242 ★A）")
+                           .arg(mem.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportSoftBreakpointRowsWithoutAddressRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    QStringList soft;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      if (re.match(row).hasMatch()) continue;
+      soft.append(row);
+    }
+    if (soft.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 无址断点行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Soft 无址断点行（D243 · N-27 子集）"),
+        QStringLiteral("novuslab-soft-no-addr.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 Soft 无址断点行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : soft) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：已导出 Soft 无址行 %1 → %2（D243 ★A）")
+                           .arg(soft.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportHwBreakpointRowsWithoutAddressRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    QStringList hw;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      if (re.match(row).hasMatch()) continue;
+      hw.append(row);
+    }
+    if (hw.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 无址断点行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 HW 无址断点行（D244 · N-27 子集）"),
+        QStringLiteral("novuslab-hw-no-addr.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 HW 无址断点行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : hw) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：已导出 HW 无址行 %1 → %2（D244 ★A）")
+                           .arg(hw.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportMemBreakpointRowsWithoutAddressRequested, this, [this]() {
+    const QStringList all = debugBackend_->userBreakpointRows();
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    QStringList mem;
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      if (re.match(row).hasMatch()) continue;
+      mem.append(row);
+    }
+    if (mem.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 无址断点行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Mem 无址断点行（D245 · N-27 子集）"),
+        QStringLiteral("novuslab-mem-no-addr.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 Mem 无址断点行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : mem) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：已导出 Mem 无址行 %1 → %2（D245 ★A）")
+                           .arg(mem.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::pasteSoftBreakpointsMultiRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    int n = 0;
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (!ok || addr == 0) continue;
+      debugBackend_->setUserBreakpoint(addr);
+      ++n;
+    }
+    if (n == 0) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    bottom_->appendLog(QStringLiteral("断点：粘贴 Soft 多址 %1 条（D246 ★A）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::pasteHwBreakpointsMultiRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    int n = 0;
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (!ok || addr == 0) continue;
+      debugBackend_->setUserHardwareBreakpoint(addr);
+      ++n;
+    }
+    if (n == 0) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    bottom_->appendLog(QStringLiteral("断点：粘贴 HW 多址 %1 条（D247 ★A）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::pasteMemBreakpointsMultiRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    int n = 0;
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (!ok || addr == 0) continue;
+      debugBackend_->setUserMemoryBreakpoint(addr, 0x1000, DebugBackendClient::MemKind::Write);
+      ++n;
+    }
+    if (n == 0) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    bottom_->appendLog(QStringLiteral("断点：粘贴 Mem 多址 %1 条（D248 ★A）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::pasteHwWriteBreakpointsMultiRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    int n = 0;
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (!ok || addr == 0) continue;
+      debugBackend_->setUserHardwareWriteBreakpoint(addr, 1);
+      ++n;
+    }
+    if (n == 0) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    bottom_->appendLog(QStringLiteral("断点：粘贴 HW-W 多址 %1 条（D249 ★A）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::pasteMemReadBreakpointsMultiRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    int n = 0;
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (!ok || addr == 0) continue;
+      debugBackend_->setUserMemoryBreakpoint(addr, 0x1000, DebugBackendClient::MemKind::Read);
+      ++n;
+    }
+    if (n == 0) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    bottom_->appendLog(QStringLiteral("断点：粘贴 Mem-R 多址 %1 条（D250 ★A）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::pasteMemExecuteBreakpointsMultiRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    int n = 0;
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (!ok || addr == 0) continue;
+      debugBackend_->setUserMemoryBreakpoint(addr, 0x1000, DebugBackendClient::MemKind::Execute);
+      ++n;
+    }
+    if (n == 0) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    bottom_->appendLog(QStringLiteral("断点：粘贴 Mem-X 多址 %1 条（D251 ★A）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::clearSoftBreakpointsMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QList<quint64> hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(addr);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 断点命中剪贴板址"));
+      return;
+    }
+    for (quint64 addr : hit) debugBackend_->deleteUserBreakpoint(addr);
+    bottom_->appendLog(QStringLiteral("断点：Soft 清除多址 %1 条（D252 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::clearHwBreakpointsMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QList<quint64> hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(addr);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 断点命中剪贴板址"));
+      return;
+    }
+    for (quint64 addr : hit) debugBackend_->deleteUserBreakpoint(addr);
+    bottom_->appendLog(QStringLiteral("断点：HW 清除多址 %1 条（D253 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::clearMemBreakpointsMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QList<quint64> hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(addr);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 断点命中剪贴板址"));
+      return;
+    }
+    for (quint64 addr : hit) debugBackend_->deleteUserBreakpoint(addr);
+    bottom_->appendLog(QStringLiteral("断点：Mem 清除多址 %1 条（D254 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::clearHwWriteBreakpointsMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QList<quint64> hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW-W"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(addr);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW-W 断点命中剪贴板址"));
+      return;
+    }
+    for (quint64 addr : hit) debugBackend_->deleteUserBreakpoint(addr);
+    bottom_->appendLog(QStringLiteral("断点：HW-W 清除多址 %1 条（D255 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::clearMemReadBreakpointsMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QList<quint64> hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-R"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(addr);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem-R 断点命中剪贴板址"));
+      return;
+    }
+    for (quint64 addr : hit) debugBackend_->deleteUserBreakpoint(addr);
+    bottom_->appendLog(QStringLiteral("断点：Mem-R 清除多址 %1 条（D256 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::clearMemExecuteBreakpointsMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QList<quint64> hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-X"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(addr);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem-X 断点命中剪贴板址"));
+      return;
+    }
+    for (quint64 addr : hit) debugBackend_->deleteUserBreakpoint(addr);
+    bottom_->appendLog(QStringLiteral("断点：Mem-X 清除多址 %1 条（D257 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copySoftBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 断点命中剪贴板址"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Soft 按址复制行 %1（D258 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyHwBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 断点命中剪贴板址"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：HW 按址复制行 %1（D259 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyMemBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 断点命中剪贴板址"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Mem 按址复制行 %1（D260 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportSoftBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 断点命中剪贴板址"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Soft 按址行（D261 · N-27 子集）"),
+        QStringLiteral("novuslab-soft-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 Soft 按址行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Soft 按址导出行 %1 → %2（D261 ★A）")
+                           .arg(hit.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportHwBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 断点命中剪贴板址"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 HW 按址行（D262 · N-27 子集）"),
+        QStringLiteral("novuslab-hw-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 HW 按址行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：HW 按址导出行 %1 → %2（D262 ★A）")
+                           .arg(hit.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::exportMemBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 断点命中剪贴板址"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Mem 按址行（D263 · N-27 子集）"),
+        QStringLiteral("novuslab-mem-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入 Mem 按址行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Mem 按址导出行 %1 → %2（D263 ★A）")
+                           .arg(hit.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::countSoftBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    int n = 0;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) ++n;
+    }
+    bottom_->appendLog(QStringLiteral("断点：Soft 按址统计 命中=%1（D264 ★A）").arg(n));
+    if (n == 0) bottom_->setProblem(QStringLiteral("无 Soft 断点命中剪贴板址"));
+    else bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyHwWriteBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW-W"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW-W 断点命中剪贴板址"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：HW-W 按址复制行 %1（D265 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyMemReadBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-R"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem-R 断点命中剪贴板址"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Mem-R 按址复制行 %1（D266 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyMemExecuteBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-X"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem-X 断点命中剪贴板址"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Mem-X 按址复制%1 %2（D267 ★A）")
+                           .arg(QStringLiteral("行"))
+                           .arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copySoftBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 断点命中剪贴板址"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Soft 按址复制址 %1（D268 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyHwBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 断点命中剪贴板址"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：HW 按址复制址 %1（D269 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyMemBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 断点命中剪贴板址"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Mem 按址复制址 %1（D270 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportSoftBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 断点命中剪贴板址"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Soft 按址址（D271）"),
+        QStringLiteral("novuslab-soft-addrs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Soft 按址导出址 %1 → %2（D271 ★A）")
+                           .arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportHwBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 断点命中剪贴板址"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 HW 按址址（D272）"),
+        QStringLiteral("novuslab-hw-addrs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：HW 按址导出址 %1 → %2（D272 ★A）")
+                           .arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportMemBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 断点命中剪贴板址"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Mem 按址址（D273）"),
+        QStringLiteral("novuslab-mem-addrs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Mem 按址导出址 %1 → %2（D273 ★A）")
+                           .arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportHwWriteBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW-W"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW-W 断点命中剪贴板址"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 HW-W 按址行（D274）"),
+        QStringLiteral("novuslab-hww-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：HW-W 按址导出行 %1 → %2（D274 ★A）")
+                           .arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportMemReadBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-R"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem-R 断点命中剪贴板址"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Mem-R 按址行（D275）"),
+        QStringLiteral("novuslab-memr-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Mem-R 按址导出行 %1 → %2（D275 ★A）")
+                           .arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportMemExecuteBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-X"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem-X 断点命中剪贴板址"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Mem-X 按址行（D276）"),
+        QStringLiteral("novuslab-memx-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Mem-X 按址导出行 %1 → %2（D276 ★A）")
+                           .arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countHwWriteBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    int n = 0;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW-W"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) ++n;
+    }
+    bottom_->appendLog(QStringLiteral("断点：HW-W 按址统计 命中=%1（D277 ★A）").arg(n));
+    if (n == 0) bottom_->setProblem(QStringLiteral("无 HW-W 断点命中剪贴板址"));
+    else bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countMemReadBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    int n = 0;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-R"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) ++n;
+    }
+    bottom_->appendLog(QStringLiteral("断点：Mem-R 按址统计 命中=%1（D278 ★A）").arg(n));
+    if (n == 0) bottom_->setProblem(QStringLiteral("无 Mem-R 断点命中剪贴板址"));
+    else bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countMemExecuteBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    int n = 0;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-X"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) ++n;
+    }
+    bottom_->appendLog(QStringLiteral("断点：Mem-X 按址统计 命中=%1（D279 ★A）").arg(n));
+    if (n == 0) bottom_->setProblem(QStringLiteral("无 Mem-X 断点命中剪贴板址"));
+    else bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyHwWriteBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW-W"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW-W 断点命中剪贴板址"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：HW-W 按址复制址 %1（D280 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyMemReadBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-R"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem-R 断点命中剪贴板址"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Mem-R 按址复制址 %1（D281 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyMemExecuteBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-X"))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem-X 断点命中剪贴板址"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Mem-X 按址复制址 %1（D282 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copySoftConditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 断点命中剪贴板址"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Soft 按址复制%1 %2（D283 ★A）")
+                           .arg(QStringLiteral("有条件行"))
+                           .arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyHwConditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 断点命中剪贴板址"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：HW 按址复制%1 %2（D284 ★A）")
+                           .arg(QStringLiteral("有条件行"))
+                           .arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyMemConditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 断点命中剪贴板址"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Mem 按址复制%1 %2（D285 ★A）")
+                           .arg(QStringLiteral("有条件行"))
+                           .arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportSoftConditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 断点命中剪贴板址"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Soft 按址行（D286）"),
+        QStringLiteral("novuslab-soft-cond-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Soft 按址导出行 %1 → %2（D286 ★A）")
+                           .arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportHwConditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 有条件 断点命中剪贴板址"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 HW 有条件（D287）"),
+        QStringLiteral("novuslab-hw-cond-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：HW 有条件 按址导出 %1 → %2（D287 ★A）")
+                           .arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportMemConditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 有条件 断点命中剪贴板址"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Mem 有条件（D288）"),
+        QStringLiteral("novuslab-mem-cond-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Mem 有条件 按址导出 %1 → %2（D288 ★A）")
+                           .arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyHwWriteConditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW-W"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW-W 有条件 断点命中剪贴板址"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：HW-W 有条件 按址复制 %1（D289 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyMemReadConditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-R"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem-R 有条件 断点命中剪贴板址"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Mem-R 有条件 按址复制 %1（D290 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyMemExecuteConditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-X"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem-X 有条件 断点命中剪贴板址"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Mem-X 有条件 按址复制 %1（D291 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copySoftUnconditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 无条件 断点命中剪贴板址"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Soft 无条件 按址复制 %1（D292 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyHwUnconditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 无条件 断点命中剪贴板址"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：HW 无条件 按址复制 %1（D293 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyMemUnconditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 无条件 断点命中剪贴板址"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Mem 无条件 按址复制 %1（D294 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportSoftUnconditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 无条件 断点命中剪贴板址"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Soft 无条件（D295）"),
+        QStringLiteral("novuslab-soft-uncond-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Soft 无条件 按址导出 %1 → %2（D295 ★A）")
+                           .arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportHwUnconditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 无条件 断点命中剪贴板址"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 HW 无条件（D296）"),
+        QStringLiteral("novuslab-hw-uncond-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：HW 无条件 按址导出 %1 → %2（D296 ★A）")
+                           .arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportMemUnconditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 无条件 断点命中剪贴板址"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Mem 无条件（D297）"),
+        QStringLiteral("novuslab-mem-uncond-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Mem 无条件 按址导出 %1 → %2（D297 ★A）")
+                           .arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countSoftConditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    bottom_->appendLog(QStringLiteral("断点：Soft 有条件 按址命中 %1（D298 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countHwConditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    bottom_->appendLog(QStringLiteral("断点：HW 有条件 按址命中 %1（D299 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countMemConditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    bottom_->appendLog(QStringLiteral("断点：Mem 有条件 按址命中 %1（D300 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countSoftUnconditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    bottom_->appendLog(QStringLiteral("断点：Soft 无条件 按址命中 %1（D301 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportHwWriteConditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW-W"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW-W 有条件 断点命中剪贴板址"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 HW-W 有条件（D302）"),
+        QStringLiteral("novuslab-hww-cond-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：HW-W 有条件 按址导出 %1 → %2（D302 ★A）")
+                           .arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportMemReadConditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-R"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem-R 有条件 断点命中剪贴板址"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Mem-R 有条件（D303）"),
+        QStringLiteral("novuslab-memr-cond-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Mem-R 有条件 按址导出 %1 → %2（D303 ★A）")
+                           .arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportMemExecuteConditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-X"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem-X 有条件 断点命中剪贴板址"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Mem-X 有条件（D304）"),
+        QStringLiteral("novuslab-memx-cond-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Mem-X 有条件 按址导出 %1 → %2（D304 ★A）")
+                           .arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyHwWriteUnconditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW-W"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW-W 无条件 断点命中剪贴板址"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：HW-W 无条件 按址复制 %1（D305 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyMemReadUnconditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-R"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem-R 无条件 断点命中剪贴板址"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Mem-R 无条件 按址复制 %1（D306 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyMemExecuteUnconditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-X"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem-X 无条件 断点命中剪贴板址"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Mem-X 无条件 按址复制 %1（D307 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copySoftConditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 有条件址 断点址命中剪贴板"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Soft 有条件址 按址复制 %1（D308 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyHwConditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 HW 有条件址 断点址命中剪贴板"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：HW 有条件址 按址复制 %1（D309 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyMemConditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Mem 有条件址 断点址命中剪贴板"));
+      return;
+    }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Mem 有条件址 按址复制 %1（D310 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportSoftConditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    QSet<quint64> want;
+    const QStringList toks =
+        t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false;
+      const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
+      return;
+    }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无 Soft 有条件址 断点址命中剪贴板"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Soft 有条件址（D311）"),
+        QStringLiteral("novuslab-soft-cond-addrs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Soft 有条件址 按址导出 %1 → %2（D311 ★A）")
+                           .arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportHwConditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 HW 有条件址 命中剪贴板址")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 HW 有条件址（D313）"), QStringLiteral("novuslab-hw-cond-addrs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：HW 有条件址 按址导出 %1 → %2（D313 ★A）").arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportMemConditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem 有条件址 命中剪贴板址")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 Mem 有条件址（D314）"), QStringLiteral("novuslab-mem-cond-addrs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Mem 有条件址 按址导出 %1 → %2（D314 ★A）").arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copySoftUnconditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Soft 无条件址 命中剪贴板址")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Soft 无条件址 按址复制 %1（D315 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyHwUnconditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 HW 无条件址 命中剪贴板址")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：HW 无条件址 按址复制 %1（D316 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyMemUnconditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem 无条件址 命中剪贴板址")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Mem 无条件址 按址复制 %1（D317 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportSoftUnconditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Soft 无条件址 命中剪贴板址")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 Soft 无条件址（D318）"), QStringLiteral("novuslab-soft-uncond-addrs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Soft 无条件址 按址导出 %1 → %2（D318 ★A）").arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportHwUnconditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 HW 无条件址 命中剪贴板址")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 HW 无条件址（D319）"), QStringLiteral("novuslab-hw-uncond-addrs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：HW 无条件址 按址导出 %1 → %2（D319 ★A）").arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportMemUnconditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem 无条件址 命中剪贴板址")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 Mem 无条件址（D320）"), QStringLiteral("novuslab-mem-uncond-addrs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Mem 无条件址 按址导出 %1 → %2（D320 ★A）").arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countSoftUnconditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    bottom_->appendLog(QStringLiteral("断点：Soft 无条件址 按址命中 %1（D321 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countHwUnconditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    bottom_->appendLog(QStringLiteral("断点：HW 无条件址 按址命中 %1（D322 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countMemUnconditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    bottom_->appendLog(QStringLiteral("断点：Mem 无条件址 按址命中 %1（D323 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countHwWriteConditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW-W"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    bottom_->appendLog(QStringLiteral("断点：HW-W 有条件 按址命中 %1（D324 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countMemReadConditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-R"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    bottom_->appendLog(QStringLiteral("断点：Mem-R 有条件 按址命中 %1（D325 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countMemExecuteConditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-X"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    bottom_->appendLog(QStringLiteral("断点：Mem-X 有条件 按址命中 %1（D326 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countHwWriteUnconditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW-W"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    bottom_->appendLog(QStringLiteral("断点：HW-W 无条件 按址命中 %1（D327 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countMemReadUnconditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-R"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    bottom_->appendLog(QStringLiteral("断点：Mem-R 无条件 按址命中 %1（D328 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countMemExecuteUnconditionalBreakpointsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-X"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(row);
+    }
+    bottom_->appendLog(QStringLiteral("断点：Mem-X 无条件 按址命中 %1（D329 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countSoftConditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    bottom_->appendLog(QStringLiteral("断点：Soft 有条件址 按址命中 %1（D330 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countHwConditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    bottom_->appendLog(QStringLiteral("断点：HW 有条件址 按址命中 %1（D331 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countMemConditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    bottom_->appendLog(QStringLiteral("断点：Mem 有条件址 按址命中 %1（D332 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyHwWriteConditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW-W"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 HW-W 有条件址 命中剪贴板址")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：HW-W 有条件址 按址复制 %1（D333 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyMemReadConditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-R"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem-R 有条件址 命中剪贴板址")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Mem-R 有条件址 按址复制 %1（D334 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyMemExecuteConditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-X"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem-X 有条件址 命中剪贴板址")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Mem-X 有条件址 按址复制 %1（D335 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportSoftConditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    const QString sep = QStringLiteral("  ·  ");
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      const int at = row.indexOf(sep);
+      if (at < 0) continue;
+      const QString expr = row.mid(at + sep.size()).trimmed();
+      if (expr.isEmpty()) continue;
+      const auto m = re.match(row.left(at));
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t%2").arg(m.captured(1), expr));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Soft 有条件行对 命中剪贴板址")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 Soft 有条件行对（D336）"), QStringLiteral("novuslab-soft-cond-pairs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Soft 有条件行对 按址导出 %1 → %2（D336 ★A）").arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportHwConditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    const QString sep = QStringLiteral("  ·  ");
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      const int at = row.indexOf(sep);
+      if (at < 0) continue;
+      const QString expr = row.mid(at + sep.size()).trimmed();
+      if (expr.isEmpty()) continue;
+      const auto m = re.match(row.left(at));
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t%2").arg(m.captured(1), expr));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 HW 有条件行对 命中剪贴板址")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 HW 有条件行对（D337）"), QStringLiteral("novuslab-hw-cond-pairs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：HW 有条件行对 按址导出 %1 → %2（D337 ★A）").arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportMemConditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    const QString sep = QStringLiteral("  ·  ");
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      const int at = row.indexOf(sep);
+      if (at < 0) continue;
+      const QString expr = row.mid(at + sep.size()).trimmed();
+      if (expr.isEmpty()) continue;
+      const auto m = re.match(row.left(at));
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t%2").arg(m.captured(1), expr));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem 有条件行对 命中剪贴板址")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 Mem 有条件行对（D338）"), QStringLiteral("novuslab-mem-cond-pairs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Mem 有条件行对 按址导出 %1 → %2（D338 ★A）").arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copySoftConditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    const QString sep = QStringLiteral("  ·  ");
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      const int at = row.indexOf(sep);
+      if (at < 0) continue;
+      const QString expr = row.mid(at + sep.size()).trimmed();
+      if (expr.isEmpty()) continue;
+      const auto m = re.match(row.left(at));
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t%2").arg(m.captured(1), expr));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Soft 有条件行对 命中剪贴板址")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Soft 有条件行对 按址复制 %1（D339 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyHwConditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    const QString sep = QStringLiteral("  ·  ");
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      const int at = row.indexOf(sep);
+      if (at < 0) continue;
+      const QString expr = row.mid(at + sep.size()).trimmed();
+      if (expr.isEmpty()) continue;
+      const auto m = re.match(row.left(at));
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t%2").arg(m.captured(1), expr));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 HW 有条件行对 命中剪贴板址")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：HW 有条件行对 按址复制 %1（D340 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyMemConditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    const QString sep = QStringLiteral("  ·  ");
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      const int at = row.indexOf(sep);
+      if (at < 0) continue;
+      const QString expr = row.mid(at + sep.size()).trimmed();
+      if (expr.isEmpty()) continue;
+      const auto m = re.match(row.left(at));
+      if (!m.hasMatch()) continue;
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t%2").arg(m.captured(1), expr));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem 有条件行对 命中剪贴板址")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Mem 有条件行对 按址复制 %1（D341 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyHwWriteConditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    const QString sep = QStringLiteral("  ·  ");
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW-W"))) continue;
+      const int at = row.indexOf(sep);
+      if (at < 0) continue;
+      const QString expr = row.mid(at + sep.size()).trimmed();
+      if (expr.isEmpty()) continue;
+      const auto m = re.match(row.left(at));
+      if (!m.hasMatch()) continue;
+      bool ok = false; const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t%2").arg(m.captured(1), expr));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 HW-W 有条件行对 命中剪贴板址")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：HW-W 有条件行对 按址复制 %1（D342 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyMemReadConditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    const QString sep = QStringLiteral("  ·  ");
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-R"))) continue;
+      const int at = row.indexOf(sep);
+      if (at < 0) continue;
+      const QString expr = row.mid(at + sep.size()).trimmed();
+      if (expr.isEmpty()) continue;
+      const auto m = re.match(row.left(at));
+      if (!m.hasMatch()) continue;
+      bool ok = false; const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t%2").arg(m.captured(1), expr));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem-R 有条件行对 命中剪贴板址")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Mem-R 有条件行对 按址复制 %1（D343 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyMemExecuteConditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    const QString sep = QStringLiteral("  ·  ");
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-X"))) continue;
+      const int at = row.indexOf(sep);
+      if (at < 0) continue;
+      const QString expr = row.mid(at + sep.size()).trimmed();
+      if (expr.isEmpty()) continue;
+      const auto m = re.match(row.left(at));
+      if (!m.hasMatch()) continue;
+      bool ok = false; const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t%2").arg(m.captured(1), expr));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem-X 有条件行对 命中剪贴板址")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Mem-X 有条件行对 按址复制 %1（D344 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportHwWriteConditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    const QString sep = QStringLiteral("  ·  ");
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW-W"))) continue;
+      const int at = row.indexOf(sep);
+      if (at < 0) continue;
+      const QString expr = row.mid(at + sep.size()).trimmed();
+      if (expr.isEmpty()) continue;
+      const auto m = re.match(row.left(at));
+      if (!m.hasMatch()) continue;
+      bool ok = false; const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t%2").arg(m.captured(1), expr));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 HW-W 有条件行对 命中剪贴板址")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 HW-W 有条件行对（D345）"), QStringLiteral("novuslab-hww-cond-pairs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：HW-W 有条件行对 按址导出 %1 → %2（D345 ★A）").arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportMemReadConditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    const QString sep = QStringLiteral("  ·  ");
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-R"))) continue;
+      const int at = row.indexOf(sep);
+      if (at < 0) continue;
+      const QString expr = row.mid(at + sep.size()).trimmed();
+      if (expr.isEmpty()) continue;
+      const auto m = re.match(row.left(at));
+      if (!m.hasMatch()) continue;
+      bool ok = false; const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t%2").arg(m.captured(1), expr));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem-R 有条件行对 命中剪贴板址")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 Mem-R 有条件行对（D346）"), QStringLiteral("novuslab-memr-cond-pairs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Mem-R 有条件行对 按址导出 %1 → %2（D346 ★A）").arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportMemExecuteConditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    const QString sep = QStringLiteral("  ·  ");
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-X"))) continue;
+      const int at = row.indexOf(sep);
+      if (at < 0) continue;
+      const QString expr = row.mid(at + sep.size()).trimmed();
+      if (expr.isEmpty()) continue;
+      const auto m = re.match(row.left(at));
+      if (!m.hasMatch()) continue;
+      bool ok = false; const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t%2").arg(m.captured(1), expr));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem-X 有条件行对 命中剪贴板址")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 Mem-X 有条件行对（D347）"), QStringLiteral("novuslab-memx-cond-pairs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Mem-X 有条件行对 按址导出 %1 → %2（D347 ★A）").arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportSoftUnconditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false; const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t-").arg(m.captured(1)));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Soft 无条件行对 命中剪贴板址")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 Soft 无条件行对（D348）"), QStringLiteral("novuslab-soft-uncond-pairs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Soft 无条件行对 按址导出 %1 → %2（D348 ★A）").arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportHwUnconditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false; const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t-").arg(m.captured(1)));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 HW 无条件行对 命中剪贴板址")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 HW 无条件行对（D349）"), QStringLiteral("novuslab-hw-uncond-pairs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：HW 无条件行对 按址导出 %1 → %2（D349 ★A）").arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportMemUnconditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false; const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t-").arg(m.captured(1)));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem 无条件行对 命中剪贴板址")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 Mem 无条件行对（D350）"), QStringLiteral("novuslab-mem-uncond-pairs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Mem 无条件行对 按址导出 %1 → %2（D350 ★A）").arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copySoftUnconditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false; const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t-").arg(m.captured(1)));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Soft 无条件行对 命中剪贴板址")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Soft 无条件行对 按址复制 %1（D351 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyHwUnconditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false; const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t-").arg(m.captured(1)));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 HW 无条件行对 命中剪贴板址")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：HW 无条件行对 按址复制 %1（D352 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyMemUnconditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false; const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t-").arg(m.captured(1)));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem 无条件行对 命中剪贴板址")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Mem 无条件行对 按址复制 %1（D353 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countHwWriteConditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW-W"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false; const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    bottom_->appendLog(QStringLiteral("断点：HW-W 有条件址 按址命中 %1（D354 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countMemReadConditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-R"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false; const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    bottom_->appendLog(QStringLiteral("断点：Mem-R 有条件址 按址命中 %1（D355 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countMemExecuteConditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-X"))) continue;
+      if (!row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false; const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    bottom_->appendLog(QStringLiteral("断点：Mem-X 有条件址 按址命中 %1（D356 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportHwWriteUnconditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW-W"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false; const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 HW-W 无条件址 命中剪贴板址")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 HW-W 无条件址（D360）"), QStringLiteral("novuslab-hww-uncond-addrs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：HW-W 无条件址 按址导出 %1 → %2（D360 ★A）").arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportMemReadUnconditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-R"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false; const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem-R 无条件址 命中剪贴板址")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 Mem-R 无条件址（D361）"), QStringLiteral("novuslab-memr-uncond-addrs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Mem-R 无条件址 按址导出 %1 → %2（D361 ★A）").arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportMemExecuteUnconditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-X"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false; const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem-X 无条件址 命中剪贴板址")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 Mem-X 无条件址（D362）"), QStringLiteral("novuslab-memx-uncond-addrs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Mem-X 无条件址 按址导出 %1 → %2（D362 ★A）").arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyHwWriteUnconditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW-W"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false; const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 HW-W 无条件址 命中剪贴板址")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：HW-W 无条件址 按址复制 %1（D366 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyMemReadUnconditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-R"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false; const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem-R 无条件址 命中剪贴板址")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Mem-R 无条件址 按址复制 %1（D367 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyMemExecuteUnconditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) {
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2);
+      bool ok = false; const quint64 addr = tok.toULongLong(&ok, 16);
+      if (ok && addr != 0) want.insert(addr);
+    }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows();
+    QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-X"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row);
+      if (!m.hasMatch()) continue;
+      bool ok = false; const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem-X 无条件址 命中剪贴板址")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Mem-X 无条件址 按址复制 %1（D368 ★A）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countSoftConditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) { if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2); bool ok=false; const quint64 addr=tok.toULongLong(&ok,16); if (ok && addr!=0) want.insert(addr); }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows(); QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    const QString sep = QStringLiteral("  ·  ");
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      const int at = row.indexOf(sep); if (at < 0) continue;
+      const QString expr = row.mid(at + sep.size()).trimmed(); if (expr.isEmpty()) continue;
+      const auto m = re.match(row.left(at)); if (!m.hasMatch()) continue;
+      bool ok=false; const quint64 addr=m.captured(1).toULongLong(&ok,16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t%2").arg(m.captured(1), expr));
+    }
+    bottom_->appendLog(QStringLiteral("断点：Soft 有条件行对 按址命中 %1（D372 ★A）").arg(hit.size())); bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countHwConditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) { if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2); bool ok=false; const quint64 addr=tok.toULongLong(&ok,16); if (ok && addr!=0) want.insert(addr); }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows(); QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    const QString sep = QStringLiteral("  ·  ");
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      const int at = row.indexOf(sep); if (at < 0) continue;
+      const QString expr = row.mid(at + sep.size()).trimmed(); if (expr.isEmpty()) continue;
+      const auto m = re.match(row.left(at)); if (!m.hasMatch()) continue;
+      bool ok=false; const quint64 addr=m.captured(1).toULongLong(&ok,16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t%2").arg(m.captured(1), expr));
+    }
+    bottom_->appendLog(QStringLiteral("断点：HW 有条件行对 按址命中 %1（D373 ★A）").arg(hit.size())); bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countMemConditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) { if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2); bool ok=false; const quint64 addr=tok.toULongLong(&ok,16); if (ok && addr!=0) want.insert(addr); }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows(); QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    const QString sep = QStringLiteral("  ·  ");
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      const int at = row.indexOf(sep); if (at < 0) continue;
+      const QString expr = row.mid(at + sep.size()).trimmed(); if (expr.isEmpty()) continue;
+      const auto m = re.match(row.left(at)); if (!m.hasMatch()) continue;
+      bool ok=false; const quint64 addr=m.captured(1).toULongLong(&ok,16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t%2").arg(m.captured(1), expr));
+    }
+    bottom_->appendLog(QStringLiteral("断点：Mem 有条件行对 按址命中 %1（D374 ★A）").arg(hit.size())); bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countSoftUnconditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) { if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2); bool ok=false; const quint64 addr=tok.toULongLong(&ok,16); if (ok && addr!=0) want.insert(addr); }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows(); QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Soft"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row); if (!m.hasMatch()) continue;
+      bool ok=false; const quint64 addr=m.captured(1).toULongLong(&ok,16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t-").arg(m.captured(1)));
+    }
+    bottom_->appendLog(QStringLiteral("断点：Soft 无条件行对 按址命中 %1（D375 ★A）").arg(hit.size())); bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countHwUnconditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) { if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2); bool ok=false; const quint64 addr=tok.toULongLong(&ok,16); if (ok && addr!=0) want.insert(addr); }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows(); QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row); if (!m.hasMatch()) continue;
+      bool ok=false; const quint64 addr=m.captured(1).toULongLong(&ok,16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t-").arg(m.captured(1)));
+    }
+    bottom_->appendLog(QStringLiteral("断点：HW 无条件行对 按址命中 %1（D376 ★A）").arg(hit.size())); bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countMemUnconditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) { if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2); bool ok=false; const quint64 addr=tok.toULongLong(&ok,16); if (ok && addr!=0) want.insert(addr); }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows(); QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row); if (!m.hasMatch()) continue;
+      bool ok=false; const quint64 addr=m.captured(1).toULongLong(&ok,16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t-").arg(m.captured(1)));
+    }
+    bottom_->appendLog(QStringLiteral("断点：Mem 无条件行对 按址命中 %1（D377 ★A）").arg(hit.size())); bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyHwWriteUnconditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) { if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2); bool ok=false; const quint64 addr=tok.toULongLong(&ok,16); if (ok && addr!=0) want.insert(addr); }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows(); QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW-W"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row); if (!m.hasMatch()) continue;
+      bool ok=false; const quint64 addr=m.captured(1).toULongLong(&ok,16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t-").arg(m.captured(1)));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 HW-W 无条件行对 命中剪贴板址")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：HW-W 无条件行对 按址复制 %1（D378 ★A）").arg(hit.size())); bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyMemReadUnconditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) { if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2); bool ok=false; const quint64 addr=tok.toULongLong(&ok,16); if (ok && addr!=0) want.insert(addr); }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows(); QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-R"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row); if (!m.hasMatch()) continue;
+      bool ok=false; const quint64 addr=m.captured(1).toULongLong(&ok,16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t-").arg(m.captured(1)));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem-R 无条件行对 命中剪贴板址")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Mem-R 无条件行对 按址复制 %1（D379 ★A）").arg(hit.size())); bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::copyMemExecuteUnconditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) { if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2); bool ok=false; const quint64 addr=tok.toULongLong(&ok,16); if (ok && addr!=0) want.insert(addr); }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows(); QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-X"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row); if (!m.hasMatch()) continue;
+      bool ok=false; const quint64 addr=m.captured(1).toULongLong(&ok,16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t-").arg(m.captured(1)));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem-X 无条件行对 命中剪贴板址")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("断点：Mem-X 无条件行对 按址复制 %1（D380 ★A）").arg(hit.size())); bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportHwWriteUnconditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) { if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2); bool ok=false; const quint64 addr=tok.toULongLong(&ok,16); if (ok && addr!=0) want.insert(addr); }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows(); QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW-W"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row); if (!m.hasMatch()) continue;
+      bool ok=false; const quint64 addr=m.captured(1).toULongLong(&ok,16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t-").arg(m.captured(1)));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 HW-W 无条件行对 命中剪贴板址")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 HW-W 无条件行对（D381）"), QStringLiteral("novuslab-hww-uncond-pairs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return; QFile f(path); if (!f.open(QIODevice::WriteOnly|QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：HW-W 无条件行对 按址导出 %1 → %2（D381 ★A）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportMemReadUnconditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) { if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2); bool ok=false; const quint64 addr=tok.toULongLong(&ok,16); if (ok && addr!=0) want.insert(addr); }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows(); QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-R"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row); if (!m.hasMatch()) continue;
+      bool ok=false; const quint64 addr=m.captured(1).toULongLong(&ok,16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t-").arg(m.captured(1)));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem-R 无条件行对 命中剪贴板址")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 Mem-R 无条件行对（D382）"), QStringLiteral("novuslab-memr-uncond-pairs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return; QFile f(path); if (!f.open(QIODevice::WriteOnly|QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Mem-R 无条件行对 按址导出 %1 → %2（D382 ★A）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::exportMemExecuteUnconditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) { if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2); bool ok=false; const quint64 addr=tok.toULongLong(&ok,16); if (ok && addr!=0) want.insert(addr); }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows(); QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-X"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row); if (!m.hasMatch()) continue;
+      bool ok=false; const quint64 addr=m.captured(1).toULongLong(&ok,16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t-").arg(m.captured(1)));
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem-X 无条件行对 命中剪贴板址")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 Mem-X 无条件行对（D383）"), QStringLiteral("novuslab-memx-uncond-pairs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return; QFile f(path); if (!f.open(QIODevice::WriteOnly|QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("断点：Mem-X 无条件行对 按址导出 %1 → %2（D383 ★A）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countHwWriteUnconditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) { if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2); bool ok=false; const quint64 addr=tok.toULongLong(&ok,16); if (ok && addr!=0) want.insert(addr); }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows(); QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW-W"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row); if (!m.hasMatch()) continue;
+      bool ok=false; const quint64 addr=m.captured(1).toULongLong(&ok,16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr,0,16));
+    }
+    bottom_->appendLog(QStringLiteral("断点：HW-W 无条件址 按址命中 %1（D387 ★A）").arg(hit.size())); bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countMemReadUnconditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) { if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2); bool ok=false; const quint64 addr=tok.toULongLong(&ok,16); if (ok && addr!=0) want.insert(addr); }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows(); QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-R"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row); if (!m.hasMatch()) continue;
+      bool ok=false; const quint64 addr=m.captured(1).toULongLong(&ok,16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr,0,16));
+    }
+    bottom_->appendLog(QStringLiteral("断点：Mem-R 无条件址 按址命中 %1（D388 ★A）").arg(hit.size())); bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countMemExecuteUnconditionalBreakpointAddressesByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) { if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2); bool ok=false; const quint64 addr=tok.toULongLong(&ok,16); if (ok && addr!=0) want.insert(addr); }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows(); QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-X"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row); if (!m.hasMatch()) continue;
+      bool ok=false; const quint64 addr=m.captured(1).toULongLong(&ok,16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr,0,16));
+    }
+    bottom_->appendLog(QStringLiteral("断点：Mem-X 无条件址 按址命中 %1（D389 ★A）").arg(hit.size())); bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countHwWriteConditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) { if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2); bool ok=false; const quint64 addr=tok.toULongLong(&ok,16); if (ok && addr!=0) want.insert(addr); }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows(); QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    const QString sep = QStringLiteral("  ·  ");
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW-W"))) continue;
+      const int at = row.indexOf(sep); if (at < 0) continue;
+      const QString expr = row.mid(at + sep.size()).trimmed(); if (expr.isEmpty()) continue;
+      const auto m = re.match(row.left(at)); if (!m.hasMatch()) continue;
+      bool ok=false; const quint64 addr=m.captured(1).toULongLong(&ok,16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t%2").arg(m.captured(1), expr));
+    }
+    bottom_->appendLog(QStringLiteral("断点：HW-W 有条件行对 按址命中 %1（D393 ★A）").arg(hit.size())); bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countMemReadConditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) { if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2); bool ok=false; const quint64 addr=tok.toULongLong(&ok,16); if (ok && addr!=0) want.insert(addr); }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows(); QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    const QString sep = QStringLiteral("  ·  ");
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-R"))) continue;
+      const int at = row.indexOf(sep); if (at < 0) continue;
+      const QString expr = row.mid(at + sep.size()).trimmed(); if (expr.isEmpty()) continue;
+      const auto m = re.match(row.left(at)); if (!m.hasMatch()) continue;
+      bool ok=false; const quint64 addr=m.captured(1).toULongLong(&ok,16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t%2").arg(m.captured(1), expr));
+    }
+    bottom_->appendLog(QStringLiteral("断点：Mem-R 有条件行对 按址命中 %1（D394 ★A）").arg(hit.size())); bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countMemExecuteConditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) { if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2); bool ok=false; const quint64 addr=tok.toULongLong(&ok,16); if (ok && addr!=0) want.insert(addr); }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows(); QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    const QString sep = QStringLiteral("  ·  ");
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-X"))) continue;
+      const int at = row.indexOf(sep); if (at < 0) continue;
+      const QString expr = row.mid(at + sep.size()).trimmed(); if (expr.isEmpty()) continue;
+      const auto m = re.match(row.left(at)); if (!m.hasMatch()) continue;
+      bool ok=false; const quint64 addr=m.captured(1).toULongLong(&ok,16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t%2").arg(m.captured(1), expr));
+    }
+    bottom_->appendLog(QStringLiteral("断点：Mem-X 有条件行对 按址命中 %1（D395 ★A）").arg(hit.size())); bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::countHwWriteUnconditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) { if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2); bool ok=false; const quint64 addr=tok.toULongLong(&ok,16); if (ok && addr!=0) want.insert(addr); }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows(); QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("HW-W"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row); if (!m.hasMatch()) continue;
+      bool ok=false; const quint64 addr=m.captured(1).toULongLong(&ok,16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t-").arg(m.captured(1)));
+    }
+    bottom_->appendLog(QStringLiteral("断点：HW-W 无条件行对 按址命中 %1（D408 ★A）").arg(hit.size())); bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countMemReadUnconditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) { if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2); bool ok=false; const quint64 addr=tok.toULongLong(&ok,16); if (ok && addr!=0) want.insert(addr); }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows(); QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-R"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row); if (!m.hasMatch()) continue;
+      bool ok=false; const quint64 addr=m.captured(1).toULongLong(&ok,16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t-").arg(m.captured(1)));
+    }
+    bottom_->appendLog(QStringLiteral("断点：Mem-R 无条件行对 按址命中 %1（D409 ★A）").arg(hit.size())); bottom_->setProblem(QString());
+  });
+
+  connect(debugPage_, &DebugModePage::countMemExecuteUnconditionalBreakpointPairsByMultiRequested, this, [this]() {
+    const QString t = QApplication::clipboard()->text().trimmed();
+    if (t.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板为空")); return; }
+    QSet<quint64> want;
+    const QStringList toks = t.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")), Qt::SkipEmptyParts);
+    for (QString tok : toks) { if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) tok = tok.mid(2); bool ok=false; const quint64 addr=tok.toULongLong(&ok,16); if (ok && addr!=0) want.insert(addr); }
+    if (want.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址")); return; }
+    const QStringList all = debugBackend_->userBreakpointRows(); QStringList hit;
+    const QRegularExpression re(QStringLiteral("0x([0-9a-fA-F]+)"));
+    for (const QString& row : all) {
+      if (!row.startsWith(QStringLiteral("Mem-X"))) continue;
+      if (row.contains(QStringLiteral("  ·  "))) continue;
+      const auto m = re.match(row); if (!m.hasMatch()) continue;
+      bool ok=false; const quint64 addr=m.captured(1).toULongLong(&ok,16);
+      if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t-").arg(m.captured(1)));
+    }
+    bottom_->appendLog(QStringLiteral("断点：Mem-X 无条件行对 按址命中 %1（D410 ★A）").arg(hit.size())); bottom_->setProblem(QString());
+  });
+
+
+
+
+
+
+
+
+
+
+
+  
+  connect(scanPage_, &ScanModePage::removeFrozenDescribedRequested, this, [this]() { const int n = addressTable_->removeByFrozenDescribed(true, true); bottom_->appendLog(QStringLiteral("AddressTable：删除冻且有备注 %1（D402 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::removeUnfrozenUndescribedRequested, this, [this]() { const int n = addressTable_->removeByFrozenDescribed(false, false); bottom_->appendLog(QStringLiteral("AddressTable：删除未冻无备注 %1（D403 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::removeFrozenGroupedRequested, this, [this]() { const int n = addressTable_->removeByFrozenGrouped(true, true); bottom_->appendLog(QStringLiteral("AddressTable：删除冻且有组 %1（D404 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::removeUnfrozenUngroupedRequested, this, [this]() { const int n = addressTable_->removeByFrozenGrouped(false, false); bottom_->appendLog(QStringLiteral("AddressTable：删除未冻无组 %1（D405 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::removePointerDescribedRequested, this, [this]() { const int n = addressTable_->removeByPointerDescribed(true, true); bottom_->appendLog(QStringLiteral("AddressTable：删除有指针有备注 %1（D406 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::removeNonPointerUndescribedRequested, this, [this]() { const int n = addressTable_->removeByPointerDescribed(false, false); bottom_->appendLog(QStringLiteral("AddressTable：删除无指针无备注 %1（D407 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::setFrozenDescriptionFdescRequested, this, [this]() { const int n = addressTable_->setDescriptionByFrozen(true, QStringLiteral("fdesc")); bottom_->appendLog(QStringLiteral("AddressTable：冻行统一备注 %1（D408 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::setUnfrozenDescriptionUfdescRequested, this, [this]() { const int n = addressTable_->setDescriptionByFrozen(false, QStringLiteral("ufdesc")); bottom_->appendLog(QStringLiteral("AddressTable：未冻统一备注 %1（D409 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::setFrozenGroupFgrpRequested, this, [this]() { const int n = addressTable_->setGroupByFrozen(true, QStringLiteral("fgrp")); bottom_->appendLog(QStringLiteral("AddressTable：冻行统一分组 %1（D410 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::setUnfrozenGroupUfgrpRequested, this, [this]() { const int n = addressTable_->setGroupByFrozen(false, QStringLiteral("ufgrp")); bottom_->appendLog(QStringLiteral("AddressTable：未冻统一分组 %1（D411 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::clearFrozenDescriptionsRequested, this, [this]() { const int n = addressTable_->setDescriptionByFrozen(true, QString()); bottom_->appendLog(QStringLiteral("AddressTable：清空冻行备注 %1（D412 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::clearUnfrozenGroupsRequested, this, [this]() { const int n = addressTable_->setGroupByFrozen(false, QString()); bottom_->appendLog(QStringLiteral("AddressTable：清空未冻分组 %1（D413 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::removePointerGroupedRequested, this, [this]() { const int n = addressTable_->removeByPointerGrouped(true, true); bottom_->appendLog(QStringLiteral("AddressTable：删除有指针有组 %1（D414 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::removeNonPointerUngroupedRequested, this, [this]() { const int n = addressTable_->removeByPointerGrouped(false, false); bottom_->appendLog(QStringLiteral("AddressTable：删除无指针无组 %1（D415 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::exportFrozenDescribedRowsOnly2Requested, this, [this]() {
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    QStringList hit; const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].frozen) continue; if (rows[idx].description.trimmed().isEmpty()) continue;
+      hit.append(texts[i]);
+    }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出冻且有备注行（D416）"), QStringLiteral("novuslab-frozen-desc-rows2.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
+    QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出冻且有备注行 %1 → %2（D416 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUnfrozenUndescribedRowsOnlyRequested, this, [this]() {
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    QStringList hit; const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].frozen) continue; if (!rows[idx].description.trimmed().isEmpty()) continue;
+      hit.append(texts[i]);
+    }
+    QApplication::clipboard()->setText(hit.join(QStringLiteral("\n")));
+    bottom_->appendLog(QStringLiteral("已复制未冻无备注行 %1 行（D417 ★B）").arg(hit.size())); bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportFrozenGroupedAddressesOnly2Requested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (const auto& r : rows) { if (!r.frozen) continue; if (r.group.trimmed().isEmpty()) continue; if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16)); }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出冻且有组址（D418）"), QStringLiteral("novuslab-frozen-group-addrs2.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
+    QTextStream ts(&f); for (const QString& line : lines) ts << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出冻且有组址 %1 → %2（D418 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUnfrozenUngroupedAddressesOnly2Requested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (const auto& r : rows) { if (r.frozen) continue; if (!r.group.trimmed().isEmpty()) continue; if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16)); }
+    QApplication::clipboard()->setText(lines.join(QStringLiteral("\n")));
+    bottom_->appendLog(QStringLiteral("已复制未冻无组址 %1 行（D419 ★B）").arg(lines.size())); bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::setNonPointerDescriptionNpdescRequested, this, [this]() { const int n = addressTable_->setDescriptionByPointer(false, QStringLiteral("npdesc")); bottom_->appendLog(QStringLiteral("AddressTable：无指针统一备注 %1（D420 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::setPointerGroupPg2Requested, this, [this]() { const int n = addressTable_->setGroupByPointer(true, QStringLiteral("pg2")); bottom_->appendLog(QStringLiteral("AddressTable：有指针统一分组 %1（D421 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::freezeAllGroupedDescribedRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(true, true, true); bottom_->appendLog(QStringLiteral("AddressTable：冻全部有组有备注 %1（D422 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::unfreezeAllUngroupedUndescribedRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(false, false, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻全部无组无备注 %1（D423 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::setFrozenGroupedDescriptionFgdescRequested, this, [this]() { const int n = addressTable_->setDescriptionByFrozenGrouped(true, true, QStringLiteral("fgdesc")); bottom_->appendLog(QStringLiteral("AddressTable：冻且有组统一备注 %1（D432 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::setUnfrozenUngroupedDescriptionUfugdescRequested, this, [this]() { const int n = addressTable_->setDescriptionByFrozenGrouped(false, false, QStringLiteral("ufugdesc")); bottom_->appendLog(QStringLiteral("AddressTable：未冻无组统一备注 %1（D433 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::setFrozenDescribedGroupFddgrpRequested, this, [this]() { const int n = addressTable_->setGroupByFrozenDescribed(true, true, QStringLiteral("fddgrp")); bottom_->appendLog(QStringLiteral("AddressTable：冻且有备注统一分组 %1（D434 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::setUnfrozenUndescribedGroupUfndgrpRequested, this, [this]() { const int n = addressTable_->setGroupByFrozenDescribed(false, false, QStringLiteral("ufndgrp")); bottom_->appendLog(QStringLiteral("AddressTable：未冻无备注统一分组 %1（D435 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::clearPointerDescriptionsOnly2Requested, this, [this]() { const int n = addressTable_->setDescriptionByPointer(true, QString()); bottom_->appendLog(QStringLiteral("AddressTable：清空有指针备注 %1（D436 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::clearNonPointerDescriptionsOnly2Requested, this, [this]() { const int n = addressTable_->setDescriptionByPointer(false, QString()); bottom_->appendLog(QStringLiteral("AddressTable：清空无指针备注 %1（D437 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::clearPointerGroupsOnly2Requested, this, [this]() { const int n = addressTable_->setGroupByPointer(true, QString()); bottom_->appendLog(QStringLiteral("AddressTable：清空有指针分组 %1（D438 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::clearNonPointerGroupsOnly2Requested, this, [this]() { const int n = addressTable_->setGroupByPointer(false, QString()); bottom_->appendLog(QStringLiteral("AddressTable：清空无指针分组 %1（D439 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::setPointerGroupedDescriptionPgdescRequested, this, [this]() { const int n = addressTable_->setDescriptionByPointerGrouped(true, true, QStringLiteral("pgdesc")); bottom_->appendLog(QStringLiteral("AddressTable：有指针有组统一备注 %1（D440 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::setNonPointerUngroupedDescriptionNpugdescRequested, this, [this]() { const int n = addressTable_->setDescriptionByPointerGrouped(false, false, QStringLiteral("npugdesc")); bottom_->appendLog(QStringLiteral("AddressTable：无指针无组统一备注 %1（D441 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::setPointerDescribedGroupPddgrpRequested, this, [this]() { const int n = addressTable_->setGroupByPointerDescribed(true, true, QStringLiteral("pddgrp")); bottom_->appendLog(QStringLiteral("AddressTable：有指针有备注统一分组 %1（D442 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::setNonPointerUndescribedGroupNpndgrpRequested, this, [this]() { const int n = addressTable_->setGroupByPointerDescribed(false, false, QStringLiteral("npndgrp")); bottom_->appendLog(QStringLiteral("AddressTable：无指针无备注统一分组 %1（D443 ★B）").arg(n)); bottom_->setProblem(QString()); });
+
+  connect(scanPage_, &ScanModePage::exportFrozenUngroupedRowsOnly2Requested, this, [this]() {
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    QStringList hit; const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].frozen) continue; if (!rows[idx].group.trimmed().isEmpty()) continue;
+      hit.append(texts[i]);
+    }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D444）"), QStringLiteral("novuslab-d444.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
+    QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D444 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyUnfrozenDescribedRowsOnly2Requested, this, [this]() {
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    QStringList hit; const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].frozen) continue; if (rows[idx].description.trimmed().isEmpty()) continue;
+      hit.append(texts[i]);
+    }
+    QApplication::clipboard()->setText(hit.join(QStringLiteral("\n")));
+    bottom_->appendLog(QStringLiteral("已复制 %1 行（D445 ★B）").arg(hit.size())); bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportFrozenUndescribedAddressesOnly2Requested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (const auto& r : rows) { if (!r.frozen) continue; if (!r.description.trimmed().isEmpty()) continue; if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16)); }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出冻且无备注址（D446）"), QStringLiteral("novuslab-frozen-nodesc-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
+    QTextStream ts(&f); for (const QString& line : lines) ts << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出冻且无备注址 %1 → %2（D446 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUnfrozenGroupedAddressesOnly3Requested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (const auto& r : rows) { if (r.frozen) continue; if (r.group.trimmed().isEmpty()) continue; if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16)); }
+    QApplication::clipboard()->setText(lines.join(QStringLiteral("\n")));
+    bottom_->appendLog(QStringLiteral("已复制未冻有组址 %1 行（D447 ★B）").arg(lines.size())); bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::freezeAllPointerDescribedRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(true, true, true); bottom_->appendLog(QStringLiteral("AddressTable：冻全部有指针有备注 %1（D448 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::unfreezeAllNonPointerUndescribedRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(false, false, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻全部无指针无备注 %1（D449 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::removeFrozenUndescribedRequested, this, [this]() { const int n = addressTable_->removeByFrozenDescribed(true, false); bottom_->appendLog(QStringLiteral("AddressTable：删除冻且无备注 %1（D450 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::removeUnfrozenDescribedRequested, this, [this]() { const int n = addressTable_->removeByFrozenDescribed(false, true); bottom_->appendLog(QStringLiteral("AddressTable：删除未冻有备注 %1（D451 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::removeFrozenUngroupedRequested, this, [this]() { const int n = addressTable_->removeByFrozenGrouped(true, false); bottom_->appendLog(QStringLiteral("AddressTable：删除冻且无组 %1（D452 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::removeUnfrozenGroupedRequested, this, [this]() { const int n = addressTable_->removeByFrozenGrouped(false, true); bottom_->appendLog(QStringLiteral("AddressTable：删除未冻有组 %1（D453 ★B）").arg(n)); bottom_->setProblem(QString()); });
+
+  connect(scanPage_, &ScanModePage::exportFrozenPointerRowsOnly2Requested, this, [this]() {
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    QStringList hit; const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].frozen) continue; if (!rows[idx].pointerBase) continue;
+      hit.append(texts[i]);
+    }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D454）"), QStringLiteral("novuslab-d454.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
+    QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D454 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyUnfrozenNonPointerRowsOnlyRequested, this, [this]() {
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    QStringList hit; const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].frozen) continue; if (rows[idx].pointerBase) continue;
+      hit.append(texts[i]);
+    }
+    QApplication::clipboard()->setText(hit.join(QStringLiteral("\n")));
+    bottom_->appendLog(QStringLiteral("已复制 %1 行（D455 ★B）").arg(hit.size())); bottom_->setProblem(QString());
+  });
+
+connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].group.trimmed().isEmpty()) continue;
+      if (!rows[idx].description.trimmed().isEmpty()) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无备注且无组行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制无备注且无组行 %1（D222 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUngroupedDescribedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].group.trimmed().isEmpty()) continue;
+      if (rows[idx].description.trimmed().isEmpty()) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有备注且无组行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制有备注且无组行 %1（D223 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyGroupedUndescribedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].group.trimmed().isEmpty()) continue;
+      if (!rows[idx].description.trimmed().isEmpty()) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无备注且有组行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制无备注且有组行 %1（D224 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyGroupedDescribedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].group.trimmed().isEmpty()) continue;
+      if (rows[idx].description.trimmed().isEmpty()) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有备注且有组行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制有备注且有组行 %1（D225 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyFrozenUndescribedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].frozen) continue;
+      if (!rows[idx].description.trimmed().isEmpty()) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无冻且无备注行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制冻且无备注行 %1（D226 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUnfrozenUndescribedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].frozen) continue;
+      if (!rows[idx].description.trimmed().isEmpty()) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无未冻且无备注行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制未冻且无备注行 %1（D227 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyFrozenDescribedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].frozen) continue;
+      if (rows[idx].description.trimmed().isEmpty()) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无冻且有备注行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制冻且有备注行 %1（D228 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUnfrozenDescribedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].frozen) continue;
+      if (rows[idx].description.trimmed().isEmpty()) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无未冻且有备注行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制未冻且有备注行 %1（D229 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyFrozenGroupedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].frozen) continue;
+      if (rows[idx].group.trimmed().isEmpty()) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无冻且有组行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制冻且有组行 %1（D230 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUnfrozenGroupedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].frozen) continue;
+      if (rows[idx].group.trimmed().isEmpty()) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无未冻且有组行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制未冻且有组行 %1（D231 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyFrozenUngroupedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].frozen) continue;
+      if (!rows[idx].group.trimmed().isEmpty()) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无冻且无组行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制冻且无组行 %1（D232 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUnfrozenUngroupedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].frozen) continue;
+      if (!rows[idx].group.trimmed().isEmpty()) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无未冻且无组行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制未冻且无组行 %1（D233 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyFrozenPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].frozen) continue;
+      if (!rows[idx].pointerBase) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无冻且有指针行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制冻且有指针行 %1（D234 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUnfrozenPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].frozen) continue;
+      if (!rows[idx].pointerBase) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无未冻且有指针行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制未冻且有指针行 %1（D235 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyGroupedPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].group.trimmed().isEmpty()) continue;
+      if (!rows[idx].pointerBase) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有组且有指针行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制有组且有指针行 %1（D236 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUngroupedPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].group.trimmed().isEmpty()) continue;
+      if (!rows[idx].pointerBase) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无组且有指针行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制无组且有指针行 %1（D237 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyDescribedPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].description.trimmed().isEmpty()) continue;
+      if (!rows[idx].pointerBase) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有备注且有指针行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制有备注且有指针行 %1（D238 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUndescribedPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].description.trimmed().isEmpty()) continue;
+      if (!rows[idx].pointerBase) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无备注且有指针行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制无备注且有指针行 %1（D239 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyFrozenNonPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].frozen) continue;
+      if (rows[idx].pointerBase) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无冻且无指针行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制冻且无指针行 %1（D240 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUnfrozenNonPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].frozen) continue;
+      if (rows[idx].pointerBase) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无未冻且无指针行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制未冻且无指针行 %1（D241 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyGroupedNonPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].group.trimmed().isEmpty()) continue;
+      if (rows[idx].pointerBase) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有组且无指针行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制有组且无指针行 %1（D242 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUngroupedNonPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].group.trimmed().isEmpty()) continue;
+      if (rows[idx].pointerBase) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无组且无指针行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制无组且无指针行 %1（D243 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyDescribedNonPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].description.trimmed().isEmpty()) continue;
+      if (rows[idx].pointerBase) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有备注且无指针行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制有备注且无指针行 %1（D244 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUndescribedNonPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].description.trimmed().isEmpty()) continue;
+      if (rows[idx].pointerBase) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无备注且无指针行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制无备注且无指针行 %1（D245 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyNonPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].pointerBase) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无指针行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制无指针行 %1（D246 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].pointerBase) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有指针行可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(outRows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制有指针行 %1（D247 ★B）").arg(outRows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportNonPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].pointerBase) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无指针行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出无指针行（D248 · F-07 子集）"),
+        QStringLiteral("novuslab-nonpointer.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入无指针行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : outRows) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("已导出无指针行 %1 → %2（D248 ★B）")
+                           .arg(outRows.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList outRows;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].pointerBase) continue;
+      outRows.append(texts[i]);
+    }
+    if (outRows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有指针行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出有指针行（D249 · F-07 子集）"),
+        QStringLiteral("novuslab-pointer.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入有指针行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : outRows) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("已导出有指针行 %1 → %2（D249 ★B）")
+                           .arg(outRows.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportPointerAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].pointerBase) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有指针址可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出有指针址（D250 · F-07 子集）"),
+        QStringLiteral("novuslab-pointer-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入有指针址文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& line : lines) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出有指针址 %1 → %2（D250 ★B）")
+                           .arg(lines.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyPointerAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].pointerBase) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有指针址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制有指针址 %1（D251 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportNonPointerAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].pointerBase) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无指针址可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出无指针址（D252 · F-07 子集）"),
+        QStringLiteral("novuslab-nonpointer-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入无指针址文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& line : lines) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出无指针址 %1 → %2（D252 ★B）")
+                           .arg(lines.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyNonPointerAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].pointerBase) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无指针址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制无指针址 %1（D253 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::tableRemovePointerRequested, this, [this]() {
+    if (addressTable_->isEmpty()) {
+      bottom_->appendLog(QStringLiteral("AddressTable：已空，无行可删"));
+      return;
+    }
+    if (QMessageBox::question(this, QStringLiteral("删有指针行"),
+                              QStringLiteral("删除全部有指针行（无指针保留）？"),
+                              QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) != QMessageBox::Yes) {
+      return;
+    }
+    const int n = addressTable_->removeAllPointer();
+    bottom_->appendLog(QStringLiteral("AddressTable：删有指针行 %1（D255 ★B）").arg(n));
+  });
+  connect(scanPage_, &ScanModePage::tableRemoveNonPointerRequested, this, [this]() {
+    if (addressTable_->isEmpty()) {
+      bottom_->appendLog(QStringLiteral("AddressTable：已空，无行可删"));
+      return;
+    }
+    if (QMessageBox::question(this, QStringLiteral("删无指针行"),
+                              QStringLiteral("删除全部无指针行（有指针保留）？"),
+                              QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) != QMessageBox::Yes) {
+      return;
+    }
+    const int n = addressTable_->removeAllNonPointer();
+    bottom_->appendLog(QStringLiteral("AddressTable：删无指针行 %1（D256 ★B）").arg(n));
+  });
+  connect(scanPage_, &ScanModePage::clearAllPointerMarksRequested, this, [this]() {
+    const int n = addressTable_->clearAllPointerBases();
+    bottom_->appendLog(QStringLiteral("AddressTable：清除指针标记 %1（D257 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::setAllPointerMarksRequested, this, [this]() {
+    const int n = addressTable_->setAllPointerBases(true);
+    bottom_->appendLog(QStringLiteral("AddressTable：全部标指针 %1（D258 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::clearAllPointerMarksOffRequested, this, [this]() {
+    const int n = addressTable_->setAllPointerBases(false);
+    bottom_->appendLog(QStringLiteral("AddressTable：全部取消指针 %1（D259 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::pointerStatsRequested, this, [this]() {
+    int p = 0;
+    int np = 0;
+    addressTable_->countPointers(&p, &np);
+    bottom_->appendLog(QStringLiteral("AddressTable：指针统计 ptr=%1 noptr=%2（D260 ★B）").arg(p).arg(np));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportAllTableAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有效址可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出全部有效址（D261 · F-07 子集）"),
+        QStringLiteral("novuslab-all-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入全部有效址文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& line : lines) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出全部有效址 %1 → %2（D261 ★B）")
+                           .arg(lines.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::freezeAllPointerRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByPointer(true, true);
+    bottom_->appendLog(QStringLiteral("AddressTable：冻全部有指针 %1（D262 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::unfreezeAllPointerRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByPointer(true, false);
+    bottom_->appendLog(QStringLiteral("AddressTable：解冻全部有指针 %1（D263 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::freezeAllNonPointerRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByPointer(false, true);
+    bottom_->appendLog(QStringLiteral("AddressTable：冻全部无指针 %1（D264 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::unfreezeAllNonPointerRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByPointer(false, false);
+    bottom_->appendLog(QStringLiteral("AddressTable：解冻全部无指针 %1（D265 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::invertAllPointerMarksRequested, this, [this]() {
+    const int n = addressTable_->invertAllPointerBases();
+    bottom_->appendLog(QStringLiteral("AddressTable：指针标记取反 %1（D266 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::clearPointerDescriptionsRequested, this, [this]() {
+    const int n = addressTable_->clearDescriptionsByPointer(true);
+    bottom_->appendLog(QStringLiteral("AddressTable：清除有指针备注 %1（D267 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::clearNonPointerDescriptionsRequested, this, [this]() {
+    const int n = addressTable_->clearDescriptionsByPointer(false);
+    bottom_->appendLog(QStringLiteral("AddressTable：清除无指针备注 %1（D268 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::clearPointerGroupsRequested, this, [this]() {
+    const int n = addressTable_->clearGroupsByPointer(true);
+    bottom_->appendLog(QStringLiteral("AddressTable：清除有指针分组 %1（D269 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::clearNonPointerGroupsRequested, this, [this]() {
+    const int n = addressTable_->clearGroupsByPointer(false);
+    bottom_->appendLog(QStringLiteral("AddressTable：清除无指针分组 %1（D270 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::pointerDescriptionStatsRequested, this, [this]() {
+    int d = 0, u = 0;
+    addressTable_->countDescriptionsByPointer(true, &d, &u);
+    bottom_->appendLog(QStringLiteral("AddressTable：有指针备注 有=%1 无=%2（D271 ★B）").arg(d).arg(u));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::nonPointerDescriptionStatsRequested, this, [this]() {
+    int d = 0, u = 0;
+    addressTable_->countDescriptionsByPointer(false, &d, &u);
+    bottom_->appendLog(QStringLiteral("AddressTable：无指针备注 有=%1 无=%2（D272 ★B）").arg(d).arg(u));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::pointerGroupStatsRequested, this, [this]() {
+    int g = 0, u = 0;
+    addressTable_->countGroupsByPointer(true, &g, &u);
+    bottom_->appendLog(QStringLiteral("AddressTable：有指针分组 有=%1 无=%2（D273 ★B）").arg(g).arg(u));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::nonPointerGroupStatsRequested, this, [this]() {
+    int g = 0, u = 0;
+    addressTable_->countGroupsByPointer(false, &g, &u);
+    bottom_->appendLog(QStringLiteral("AddressTable：无指针分组 有=%1 无=%2（D274 ★B）").arg(g).arg(u));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::freezeDescribedPointerRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByPointerDescribed(true, true, true);
+    bottom_->appendLog(QStringLiteral("AddressTable：冻有备注有指针 %1（D275 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::unfreezeDescribedPointerRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByPointerDescribed(true, true, false);
+    bottom_->appendLog(QStringLiteral("AddressTable：解冻有备注有指针 %1（D276 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::freezeUndescribedNonPointerRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByPointerDescribed(false, false, true);
+    bottom_->appendLog(QStringLiteral("AddressTable：冻无备注无指针 %1（D277 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::unfreezeUndescribedNonPointerRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByPointerDescribed(false, false, false);
+    bottom_->appendLog(QStringLiteral("AddressTable：解冻无备注无指针 %1（D278 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::freezeGroupedPointerRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByPointerGrouped(true, true, true);
+    bottom_->appendLog(QStringLiteral("AddressTable：冻有组有指针 %1（D279 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::unfreezeGroupedPointerRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByPointerGrouped(true, true, false);
+    bottom_->appendLog(QStringLiteral("AddressTable：解冻有组有指针 %1（D280 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::freezeUngroupedNonPointerRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByPointerGrouped(false, false, true);
+    bottom_->appendLog(QStringLiteral("AddressTable：冻无组无指针 %1（D281 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::unfreezeUngroupedNonPointerRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByPointerGrouped(false, false, false);
+    bottom_->appendLog(QStringLiteral("AddressTable：解冻无组无指针 %1（D282 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::setAllPointerDescriptionPtrRequested, this, [this]() {
+    const int n = addressTable_->setDescriptionByPointer(true, QStringLiteral("ptr"));
+    bottom_->appendLog(QStringLiteral("AddressTable：有指针统一备注 %1（D283 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::clearAllNonPointerDescriptionsRequested, this, [this]() {
+    const int n = addressTable_->clearDescriptionsByPointer(false);
+    bottom_->appendLog(QStringLiteral("AddressTable：无指针清空备注 %1（D284 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportDescribedPointerAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].pointerBase) continue;
+      if (rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有指针有备注址可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出有指针有备注址（D285）"),
+        QStringLiteral("novuslab-ptr-desc-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& line : lines) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出有指针有备注址 %1 → %2（D285 ★B）")
+                           .arg(lines.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportUndescribedNonPointerAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].pointerBase) continue;
+      if (!rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无指针无备注址可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出无指针无备注址（D286）"),
+        QStringLiteral("novuslab-noptr-nodesc-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& line : lines) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出无指针无备注址 %1 → %2（D286 ★B）")
+                           .arg(lines.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportUndescribedPointerAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].pointerBase) continue;
+      if (!rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有指针无备注址可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出有指针无备注址（D287）"),
+        QStringLiteral("novuslab-ptr-nodesc-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& line : lines) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出有指针无备注址 %1 → %2（D287 ★B）")
+                           .arg(lines.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportDescribedNonPointerAddressesOnlyRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].pointerBase) continue;
+      if (rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无指针有备注址可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出无指针有备注址（D288）"),
+        QStringLiteral("novuslab-noptr-desc-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& line : lines) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出无指针有备注址 %1 → %2（D288 ★B）")
+                           .arg(lines.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportGroupedPointerAddressesOnlyRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].pointerBase) continue;
+      if (rows[i].group.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有指针有组址可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出有指针有组址（D289）"),
+        QStringLiteral("novuslab-ptr-group-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& line : lines) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出有指针有组址 %1 → %2（D289 ★B）")
+                           .arg(lines.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportUngroupedPointerAddressesOnlyRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].pointerBase) continue;
+      if (!rows[i].group.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有指针无组址可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出有指针无组址（D290）"),
+        QStringLiteral("novuslab-ptr-ungroup-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& line : lines) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出有指针无组址 %1 → %2（D290 ★B）")
+                           .arg(lines.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportGroupedNonPointerAddressesOnlyRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].pointerBase) continue;
+      if (rows[i].group.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无指针有组址可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出无指针有组址（D291）"),
+        QStringLiteral("novuslab-noptr-group-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& line : lines) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出无指针有组址 %1 → %2（D291 ★B）")
+                           .arg(lines.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportUngroupedNonPointerAddressesOnlyRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].pointerBase) continue;
+      if (!rows[i].group.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无指针无组址可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出无指针无组址（D292）"),
+        QStringLiteral("novuslab-noptr-ungroup-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& line : lines) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出无指针无组址 %1 → %2（D292 ★B）")
+                           .arg(lines.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::setAllPointerGroupGRequested, this, [this]() {
+    const int n = addressTable_->setGroupByPointer(true, QStringLiteral("g"));
+    bottom_->appendLog(QStringLiteral("AddressTable：有指针统一分组 %1（D293 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::setAllNonPointerGroupNgRequested, this, [this]() {
+    const int n = addressTable_->setGroupByPointer(false, QStringLiteral("ng"));
+    bottom_->appendLog(QStringLiteral("AddressTable：无指针统一分组 %1（D294 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::freezeDescribedNonPointerRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByPointerDescribed(false, true, true);
+    bottom_->appendLog(QStringLiteral("AddressTable：冻有备注无指针 %1（D295 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::unfreezeDescribedNonPointerRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByPointerDescribed(false, true, false);
+    bottom_->appendLog(QStringLiteral("AddressTable：解冻有备注无指针 %1（D296 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::freezeUndescribedPointerRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByPointerDescribed(true, false, true);
+    bottom_->appendLog(QStringLiteral("AddressTable：冻无备注有指针 %1（D297 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::unfreezeUndescribedPointerRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByPointerDescribed(true, false, false);
+    bottom_->appendLog(QStringLiteral("AddressTable：解冻无备注有指针 %1（D298 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::freezeUngroupedPointerRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByPointerGrouped(true, false, true);
+    bottom_->appendLog(QStringLiteral("AddressTable：冻无组有指针 %1（D299 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::unfreezeUngroupedPointerRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByPointerGrouped(true, false, false);
+    bottom_->appendLog(QStringLiteral("AddressTable：解冻无组有指针 %1（D300 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::freezeGroupedNonPointerRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByPointerGrouped(false, true, true);
+    bottom_->appendLog(QStringLiteral("AddressTable：冻有组无指针 %1（D301 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::unfreezeGroupedNonPointerRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByPointerGrouped(false, true, false);
+    bottom_->appendLog(QStringLiteral("AddressTable：解冻有组无指针 %1（D302 ★B）").arg(n));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyDescribedNonPointerAddressesOnlyRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].pointerBase) continue;
+      if (rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无指针有备注址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制无指针有备注址 %1 行（D304 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyGroupedPointerAddressesOnlyRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].pointerBase) continue;
+      if (rows[i].group.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有指针有组址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制有指针有组址 %1 行（D305 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyUngroupedNonPointerAddressesOnlyRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].pointerBase) continue;
+      if (!rows[i].group.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无指针无组址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制无指针无组址 %1 行（D306 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyUngroupedPointerAddressesOnlyRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].pointerBase) continue;
+      if (!rows[i].group.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有指针无组址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制有指针无组址 %1 行（D307 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyGroupedNonPointerAddressesOnlyRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].pointerBase) continue;
+      if (rows[i].group.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无指针有组址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制无指针有组址 %1 行（D308 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::undescribedPointerStatsRequested, this, [this]() {
+    int d = 0, u = 0;
+    addressTable_->countDescriptionsByPointer(true, &d, &u);
+    bottom_->appendLog(QStringLiteral("AddressTable：有指针无备注 %1（有备注 %2）（D309 ★B）").arg(u).arg(d));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::describedNonPointerStatsRequested, this, [this]() {
+    int d = 0, u = 0;
+    addressTable_->countDescriptionsByPointer(false, &d, &u);
+    bottom_->appendLog(QStringLiteral("AddressTable：无指针有备注 %1（无备注 %2）（D310 ★B）").arg(d).arg(u));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::ungroupedPointerStatsRequested, this, [this]() {
+    int g = 0, u = 0;
+    addressTable_->countGroupsByPointer(true, &g, &u);
+    bottom_->appendLog(QStringLiteral("AddressTable：有指针无组 %1（有组 %2）（D311 ★B）").arg(u).arg(g));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::nonPointerGroupedStatsAliasRequested, this, [this]() {
+    int g = 0, u = 0; addressTable_->countGroupsByPointer(false, &g, &u);
+    bottom_->appendLog(QStringLiteral("AddressTable：无指针有组 %1（无组 %2）（D313 ★B）").arg(g).arg(u));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::ungroupedNonPointerStatsRequested, this, [this]() {
+    int g = 0, u = 0; addressTable_->countGroupsByPointer(false, &g, &u);
+    bottom_->appendLog(QStringLiteral("AddressTable：无指针无组 %1（有组 %2）（D314 ★B）").arg(u).arg(g));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportGroupedDescribedAddressesOnlyRequested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].group.trimmed().isEmpty()) continue;
+      if (rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i); if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无有组有备注址可导出")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出有组有备注址（D315）"), QStringLiteral("novuslab-group-desc-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出有组有备注址 %1 → %2（D315 ★B）").arg(lines.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportUngroupedUndescribedAddressesOnlyRequested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].group.trimmed().isEmpty()) continue;
+      if (!rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i); if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无无组无备注址可导出")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出无组无备注址（D316）"), QStringLiteral("novuslab-ungroup-nodesc-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出无组无备注址 %1 → %2（D316 ★B）").arg(lines.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyGroupedUndescribedAddressesOnlyRequested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].group.trimmed().isEmpty()) continue;
+      if (!rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i); if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无有组无备注址可复制")); return; }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制有组无备注址 %1 行（D317 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyUngroupedDescribedAddressesOnlyRequested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].group.trimmed().isEmpty()) continue;
+      if (rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i); if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无无组有备注址可复制")); return; }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制无组有备注址 %1 行（D318 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::freezeGroupedDescribedRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByGroupedDescribed(true, true, true);
+    bottom_->appendLog(QStringLiteral("AddressTable：冻有组有备注 %1（D319 ★B）").arg(n)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::unfreezeGroupedDescribedRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByGroupedDescribed(true, true, false);
+    bottom_->appendLog(QStringLiteral("AddressTable：解冻有组有备注 %1（D320 ★B）").arg(n)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::freezeUngroupedUndescribedRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByGroupedDescribed(false, false, true);
+    bottom_->appendLog(QStringLiteral("AddressTable：冻无组无备注 %1（D321 ★B）").arg(n)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::unfreezeUngroupedUndescribedRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByGroupedDescribed(false, false, false);
+    bottom_->appendLog(QStringLiteral("AddressTable：解冻无组无备注 %1（D322 ★B）").arg(n)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::freezeUngroupedDescribedRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByGroupedDescribed(false, true, true);
+    bottom_->appendLog(QStringLiteral("AddressTable：冻无组有备注 %1（D323 ★B）").arg(n)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::unfreezeUngroupedDescribedRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByGroupedDescribed(false, true, false);
+    bottom_->appendLog(QStringLiteral("AddressTable：解冻无组有备注 %1（D324 ★B）").arg(n)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::freezeGroupedUndescribedRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByGroupedDescribed(true, false, true);
+    bottom_->appendLog(QStringLiteral("AddressTable：冻有组无备注 %1（D325 ★B）").arg(n)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::unfreezeGroupedUndescribedRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByGroupedDescribed(true, false, false);
+    bottom_->appendLog(QStringLiteral("AddressTable：解冻有组无备注 %1（D326 ★B）").arg(n)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportFrozenGroupedAddressesOnlyRequested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].frozen) continue;
+      if (rows[i].group.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i); if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且有组址可导出")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出冻且有组址（D327）"), QStringLiteral("novuslab-frozen-group-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出冻且有组址 %1 → %2（D327 ★B）").arg(lines.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportFrozenUndescribedAddressesOnlyRequested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].frozen) continue;
+      if (!rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i); if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且无备注址可导出")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出冻且无备注址（D328）"), QStringLiteral("novuslab-frozen-nodesc-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出冻且无备注址 %1 → %2（D328 ★B）").arg(lines.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportUnfrozenDescribedAddressesOnlyRequested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].frozen) continue;
+      if (rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i); if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻有备注址可导出")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出未冻有备注址（D329）"), QStringLiteral("novuslab-unfrozen-desc-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出未冻有备注址 %1 → %2（D329 ★B）").arg(lines.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyFrozenGroupedAddressesOnlyRequested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].frozen) continue;
+      if (rows[i].group.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i); if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且有组址可复制")); return; }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制冻且有组址 %1 行（D330 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyFrozenUndescribedAddressesOnlyRequested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].frozen) continue;
+      if (!rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i); if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且无备注址可复制")); return; }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制冻且无备注址 %1 行（D331 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyUnfrozenDescribedAddressesOnlyRequested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].frozen) continue;
+      if (rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i); if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻有备注址可复制")); return; }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制未冻有备注址 %1 行（D332 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportUnfrozenUngroupedAddressesOnlyRequested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].frozen) continue;
+      if (!rows[i].group.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i); if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻无组址可导出")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出未冻无组址（D333）"), QStringLiteral("novuslab-unfrozen-ungroup-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出未冻无组址 %1 → %2（D333 ★B）").arg(lines.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportFrozenUngroupedAddressesOnlyRequested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].frozen) continue;
+      if (!rows[i].group.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i); if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且无组址可导出")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出冻且无组址（D334）"), QStringLiteral("novuslab-frozen-ungroup-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出冻且无组址 %1 → %2（D334 ★B）").arg(lines.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyUnfrozenUngroupedAddressesOnlyRequested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].frozen) continue;
+      if (!rows[i].group.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i); if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻无组址可复制")); return; }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制未冻无组址 %1 行（D335 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyFrozenGroupedRowsOnlyRequested, this, [this]() {
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    QStringList hit; const auto rows = addressTable_->rows();
+    for (int k = 0; k < indices.size(); ++k) {
+      const int i = indices[k]; if (i < 0 || i >= rows.size()) continue;
+      if (!rows[i].frozen) continue;
+      if (rows[i].group.trimmed().isEmpty()) continue;
+      hit.append(texts[k]);
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且有组行可复制")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制冻且有组行 %1 行（D336 ★B）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyFrozenUndescribedRowsOnlyRequested, this, [this]() {
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    QStringList hit; const auto rows = addressTable_->rows();
+    for (int k = 0; k < indices.size(); ++k) {
+      const int i = indices[k]; if (i < 0 || i >= rows.size()) continue;
+      if (!rows[i].frozen) continue;
+      if (!rows[i].description.trimmed().isEmpty()) continue;
+      hit.append(texts[k]);
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且无备注行可复制")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制冻且无备注行 %1 行（D337 ★B）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyUnfrozenDescribedRowsOnlyRequested, this, [this]() {
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    QStringList hit; const auto rows = addressTable_->rows();
+    for (int k = 0; k < indices.size(); ++k) {
+      const int i = indices[k]; if (i < 0 || i >= rows.size()) continue;
+      if (rows[i].frozen) continue;
+      if (rows[i].description.trimmed().isEmpty()) continue;
+      hit.append(texts[k]);
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻有备注行可复制")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制未冻有备注行 %1 行（D338 ★B）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportUnfrozenUngroupedRowsOnlyRequested, this, [this]() {
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    QStringList hit; const auto rows = addressTable_->rows();
+    for (int k = 0; k < indices.size(); ++k) {
+      const int i = indices[k]; if (i < 0 || i >= rows.size()) continue;
+      if (rows[i].frozen) continue;
+      if (!rows[i].group.trimmed().isEmpty()) continue;
+      hit.append(texts[k]);
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻无组行可导出")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出未冻无组行（D339）"), QStringLiteral("novuslab-unfrozen-ungroup-rows.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& line : hit) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出未冻无组行 %1 → %2（D339 ★B）").arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportFrozenPointerAddressesOnlyRequested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].frozen) continue;
+      if (!rows[i].pointerBase) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i); if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且有指针址可导出")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出冻且有指针址（D342）"), QStringLiteral("novuslab-frozen-ptr-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出冻且有指针址 %1 → %2（D342 ★B）").arg(lines.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportUnfrozenPointerAddressesOnlyRequested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].frozen) continue;
+      if (!rows[i].pointerBase) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i); if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻有指针址可导出")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出未冻有指针址（D343）"), QStringLiteral("novuslab-unfrozen-ptr-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出未冻有指针址 %1 → %2（D343 ★B）").arg(lines.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyFrozenNonPointerAddressesOnlyRequested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].frozen) continue;
+      if (rows[i].pointerBase) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i); if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且无指针址可复制")); return; }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制冻且无指针址 %1 行（D344 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyUnfrozenNonPointerAddressesOnlyRequested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].frozen) continue;
+      if (rows[i].pointerBase) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i); if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻无指针址可复制")); return; }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制未冻无指针址 %1 行（D345 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::freezeAllGroupedRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByGrouped(true, true);
+    bottom_->appendLog(QStringLiteral("AddressTable：冻全部有组 %1（D346 ★B）").arg(n)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::unfreezeAllGroupedRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByGrouped(true, false);
+    bottom_->appendLog(QStringLiteral("AddressTable：解冻全部有组 %1（D347 ★B）").arg(n)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::freezeAllDescribedRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByDescribed(true, true);
+    bottom_->appendLog(QStringLiteral("AddressTable：冻全部有备注 %1（D348 ★B）").arg(n)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::unfreezeAllDescribedRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByDescribed(true, false);
+    bottom_->appendLog(QStringLiteral("AddressTable：解冻全部有备注 %1（D349 ★B）").arg(n)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::freezeAllUngroupedRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByGrouped(false, true);
+    bottom_->appendLog(QStringLiteral("AddressTable：冻全部无组 %1（D350 ★B）").arg(n)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::unfreezeAllUngroupedRequested, this, [this]() {
+    const int n = addressTable_->setFrozenByGrouped(false, false);
+    bottom_->appendLog(QStringLiteral("AddressTable：解冻全部无组 %1（D351 ★B）").arg(n)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportFrozenPointerRowsOnlyRequested, this, [this]() {
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    QStringList hit; const auto rows = addressTable_->rows();
+    for (int k = 0; k < indices.size(); ++k) {
+      const int i = indices[k]; if (i < 0 || i >= rows.size()) continue;
+      if (!rows[i].frozen) continue;
+      if (!rows[i].pointerBase) continue;
+      hit.append(texts[k]);
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且有指针行可导出")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出冻且有指针行（D352）"), QStringLiteral("novuslab-frozen-ptr-rows.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& line : hit) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出冻且有指针行 %1 → %2（D352 ★B）").arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportUnfrozenPointerRowsOnlyRequested, this, [this]() {
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    QStringList hit; const auto rows = addressTable_->rows();
+    for (int k = 0; k < indices.size(); ++k) {
+      const int i = indices[k]; if (i < 0 || i >= rows.size()) continue;
+      if (rows[i].frozen) continue;
+      if (!rows[i].pointerBase) continue;
+      hit.append(texts[k]);
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻有指针行可导出")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出未冻有指针行（D353）"), QStringLiteral("novuslab-unfrozen-ptr-rows.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& line : hit) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出未冻有指针行 %1 → %2（D353 ★B）").arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyFrozenPointerRowsOnlyRequested, this, [this]() {
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    QStringList hit; const auto rows = addressTable_->rows();
+    for (int k = 0; k < indices.size(); ++k) {
+      const int i = indices[k]; if (i < 0 || i >= rows.size()) continue;
+      if (!rows[i].frozen) continue;
+      if (!rows[i].pointerBase) continue;
+      hit.append(texts[k]);
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且有指针行可复制")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制冻且有指针行 %1 行（D354 ★B）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyUnfrozenPointerRowsOnlyRequested, this, [this]() {
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    QStringList hit; const auto rows = addressTable_->rows();
+    for (int k = 0; k < indices.size(); ++k) {
+      const int i = indices[k]; if (i < 0 || i >= rows.size()) continue;
+      if (rows[i].frozen) continue;
+      if (!rows[i].pointerBase) continue;
+      hit.append(texts[k]);
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻有指针行可复制")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制未冻有指针行 %1 行（D355 ★B）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportFrozenNonPointerRowsOnlyRequested, this, [this]() {
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    QStringList hit; const auto rows = addressTable_->rows();
+    for (int k = 0; k < indices.size(); ++k) {
+      const int i = indices[k]; if (i < 0 || i >= rows.size()) continue;
+      if (!rows[i].frozen) continue;
+      if (rows[i].pointerBase) continue;
+      hit.append(texts[k]);
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且无指针行可导出")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出冻且无指针行（D356）"), QStringLiteral("novuslab-frozen-noptr-rows.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& line : hit) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出冻且无指针行 %1 → %2（D356 ★B）").arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportUnfrozenNonPointerRowsOnlyRequested, this, [this]() {
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    QStringList hit; const auto rows = addressTable_->rows();
+    for (int k = 0; k < indices.size(); ++k) {
+      const int i = indices[k]; if (i < 0 || i >= rows.size()) continue;
+      if (rows[i].frozen) continue;
+      if (rows[i].pointerBase) continue;
+      hit.append(texts[k]);
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻无指针行可导出")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出未冻无指针行（D357）"), QStringLiteral("novuslab-unfrozen-noptr-rows.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& line : hit) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出未冻无指针行 %1 → %2（D357 ★B）").arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::setAllDescriptionsNoteRequested, this, [this]() {
+    const int n = addressTable_->setAllDescriptions(QStringLiteral("note"));
+    bottom_->appendLog(QStringLiteral("AddressTable：全部统一备注 %1（D358 ★B）").arg(n)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::clearAllDescriptionsAliasRequested, this, [this]() {
+    const int n = addressTable_->clearAllDescriptions();
+    bottom_->appendLog(QStringLiteral("AddressTable：清空全部备注 %1（D359 ★B）").arg(n)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::setAllGroupsG2Requested, this, [this]() {
+    const int n = addressTable_->setAllGroups(QStringLiteral("g2"));
+    bottom_->appendLog(QStringLiteral("AddressTable：全部统一分组 %1（D360 ★B）").arg(n)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::clearAllGroupsAliasRequested, this, [this]() {
+    const int n = addressTable_->clearAllGroups();
+    bottom_->appendLog(QStringLiteral("AddressTable：清空全部分组 %1（D361 ★B）").arg(n)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::invertAllFreezeAliasRequested, this, [this]() {
+    const int n = addressTable_->invertAllFrozen();
+    bottom_->appendLog(QStringLiteral("AddressTable：反转全部冻结 %1（D362 ★B）").arg(n)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportGroupedDescribedRowsOnlyRequested, this, [this]() {
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    QStringList hit; const auto rows = addressTable_->rows();
+    for (int k = 0; k < indices.size(); ++k) {
+      const int i = indices[k]; if (i < 0 || i >= rows.size()) continue;
+      if (rows[i].group.trimmed().isEmpty()) continue;
+      if (rows[i].description.trimmed().isEmpty()) continue;
+      hit.append(texts[k]);
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无有组有备注行可导出")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出有组有备注行（D363）"), QStringLiteral("novuslab-group-desc-rows.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& line : hit) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出有组有备注行 %1 → %2（D363 ★B）").arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportUngroupedUndescribedRowsOnlyRequested, this, [this]() {
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    QStringList hit; const auto rows = addressTable_->rows();
+    for (int k = 0; k < indices.size(); ++k) {
+      const int i = indices[k]; if (i < 0 || i >= rows.size()) continue;
+      if (!rows[i].group.trimmed().isEmpty()) continue;
+      if (!rows[i].description.trimmed().isEmpty()) continue;
+      hit.append(texts[k]);
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无无组无备注行可导出")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出无组无备注行（D364）"), QStringLiteral("novuslab-ungroup-nodesc-rows.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& line : hit) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出无组无备注行 %1 → %2（D364 ★B）").arg(hit.size()).arg(path));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyGroupedUndescribedRowsOnlyRequested, this, [this]() {
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    QStringList hit; const auto rows = addressTable_->rows();
+    for (int k = 0; k < indices.size(); ++k) {
+      const int i = indices[k]; if (i < 0 || i >= rows.size()) continue;
+      if (rows[i].group.trimmed().isEmpty()) continue;
+      if (!rows[i].description.trimmed().isEmpty()) continue;
+      hit.append(texts[k]);
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无有组无备注行可复制")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制有组无备注行 %1 行（D365 ★B）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyUngroupedDescribedRowsOnlyRequested, this, [this]() {
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    QStringList hit; const auto rows = addressTable_->rows();
+    for (int k = 0; k < indices.size(); ++k) {
+      const int i = indices[k]; if (i < 0 || i >= rows.size()) continue;
+      if (!rows[i].group.trimmed().isEmpty()) continue;
+      if (rows[i].description.trimmed().isEmpty()) continue;
+      hit.append(texts[k]);
+    }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无无组有备注行可复制")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制无组有备注行 %1 行（D366 ★B）").arg(hit.size()));
+    bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportFrozenDescribedAddressesOnlyRequested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].frozen) continue;
+      if (rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i); if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且有备注址可导出")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出冻且有备注址（D372）"), QStringLiteral("novuslab-frozen-desc-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return; QFile f(path); if (!f.open(QIODevice::WriteOnly|QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出冻且有备注址 %1 → %2（D372 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportUnfrozenUndescribedAddressesOnlyRequested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].frozen) continue;
+      if (!rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i); if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻无备注址可导出")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出未冻无备注址（D373）"), QStringLiteral("novuslab-unfrozen-nodesc-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return; QFile f(path); if (!f.open(QIODevice::WriteOnly|QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出未冻无备注址 %1 → %2（D373 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyFrozenDescribedAddressesOnlyRequested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].frozen) continue;
+      if (rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i); if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且有备注址可复制")); return; }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制冻且有备注址 %1 行（D374 ★B）").arg(lines.size())); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyUnfrozenUndescribedAddressesOnlyRequested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].frozen) continue;
+      if (!rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i); if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻无备注址可复制")); return; }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制未冻无备注址 %1 行（D375 ★B）").arg(lines.size())); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::freezeAllUndescribedRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(false, true); bottom_->appendLog(QStringLiteral("AddressTable：冻全部无备注 %1（D376 ★B）").arg(n)); bottom_->setProblem(QString()); });
+
+  connect(scanPage_, &ScanModePage::unfreezeAllUndescribedRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(false, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻全部无备注 %1（D377 ★B）").arg(n)); bottom_->setProblem(QString()); });
+
+  connect(scanPage_, &ScanModePage::exportFrozenGroupedRowsOnlyRequested, this, [this]() {
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    QStringList hit; const auto rows = addressTable_->rows();
+    for (int k = 0; k < indices.size(); ++k) { const int i = indices[k]; if (i < 0 || i >= rows.size()) continue;
+      if (!rows[i].frozen) continue;
+      if (rows[i].group.trimmed().isEmpty()) continue;
+      hit.append(texts[k]); }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且有组行可导出")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出冻且有组行（D378）"), QStringLiteral("novuslab-frozen-group-rows.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return; QFile f(path); if (!f.open(QIODevice::WriteOnly|QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& line : hit) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出冻且有组行 %1 → %2（D378 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportUnfrozenGroupedRowsOnlyRequested, this, [this]() {
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    QStringList hit; const auto rows = addressTable_->rows();
+    for (int k = 0; k < indices.size(); ++k) { const int i = indices[k]; if (i < 0 || i >= rows.size()) continue;
+      if (rows[i].frozen) continue;
+      if (rows[i].group.trimmed().isEmpty()) continue;
+      hit.append(texts[k]); }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻有组行可导出")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出未冻有组行（D379）"), QStringLiteral("novuslab-unfrozen-group-rows.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return; QFile f(path); if (!f.open(QIODevice::WriteOnly|QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& line : hit) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出未冻有组行 %1 → %2（D379 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyFrozenUngroupedRowsOnlyRequested, this, [this]() {
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    QStringList hit; const auto rows = addressTable_->rows();
+    for (int k = 0; k < indices.size(); ++k) { const int i = indices[k]; if (i < 0 || i >= rows.size()) continue;
+      if (!rows[i].frozen) continue;
+      if (!rows[i].group.trimmed().isEmpty()) continue;
+      hit.append(texts[k]); }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且无组行可复制")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制冻且无组行 %1 行（D380 ★B）").arg(hit.size())); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyUnfrozenUngroupedRowsOnlyRequested, this, [this]() {
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    QStringList hit; const auto rows = addressTable_->rows();
+    for (int k = 0; k < indices.size(); ++k) { const int i = indices[k]; if (i < 0 || i >= rows.size()) continue;
+      if (rows[i].frozen) continue;
+      if (!rows[i].group.trimmed().isEmpty()) continue;
+      hit.append(texts[k]); }
+    if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻无组行可复制")); return; }
+    QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制未冻无组行 %1 行（D381 ★B）").arg(hit.size())); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::removeFrozenPointerRequested, this, [this]() { const int n = addressTable_->removeByFrozenPointer(true, true); bottom_->appendLog(QStringLiteral("AddressTable：删除冻且有指针 %1（D382 ★B）").arg(n)); bottom_->setProblem(QString()); });
+
+  connect(scanPage_, &ScanModePage::removeUnfrozenNonPointerRequested, this, [this]() { const int n = addressTable_->removeByFrozenPointer(false, false); bottom_->appendLog(QStringLiteral("AddressTable：删除未冻无指针 %1（D383 ★B）").arg(n)); bottom_->setProblem(QString()); });
+
+  connect(scanPage_, &ScanModePage::removeGroupedDescribedRequested, this, [this]() { const int n = addressTable_->removeByGroupedDescribed(true, true); bottom_->appendLog(QStringLiteral("AddressTable：删除有组有备注 %1（D384 ★B）").arg(n)); bottom_->setProblem(QString()); });
+
+  connect(scanPage_, &ScanModePage::removeUngroupedUndescribedRequested, this, [this]() { const int n = addressTable_->removeByGroupedDescribed(false, false); bottom_->appendLog(QStringLiteral("AddressTable：删除无组无备注 %1（D385 ★B）").arg(n)); bottom_->setProblem(QString()); });
+
+  connect(scanPage_, &ScanModePage::setGroupedDescriptionGdescRequested, this, [this]() { const int n = addressTable_->setDescriptionByGrouped(true, QStringLiteral("gdesc")); bottom_->appendLog(QStringLiteral("AddressTable：有组统一备注 %1（D386 ★B）").arg(n)); bottom_->setProblem(QString()); });
+
+  connect(scanPage_, &ScanModePage::setUngroupedDescriptionUgdescRequested, this, [this]() { const int n = addressTable_->setDescriptionByGrouped(false, QStringLiteral("ugdesc")); bottom_->appendLog(QStringLiteral("AddressTable：无组统一备注 %1（D387 ★B）").arg(n)); bottom_->setProblem(QString()); });
+
+  connect(scanPage_, &ScanModePage::setDescribedGroupDgrpRequested, this, [this]() { const int n = addressTable_->setGroupByDescribed(true, QStringLiteral("dgrp")); bottom_->appendLog(QStringLiteral("AddressTable：有备注统一分组 %1（D388 ★B）").arg(n)); bottom_->setProblem(QString()); });
+
+  connect(scanPage_, &ScanModePage::setUndescribedGroupNdgrpRequested, this, [this]() { const int n = addressTable_->setGroupByDescribed(false, QStringLiteral("ndgrp")); bottom_->appendLog(QStringLiteral("AddressTable：无备注统一分组 %1（D389 ★B）").arg(n)); bottom_->setProblem(QString()); });
+
+  connect(scanPage_, &ScanModePage::exportFrozenPointerAddressesOnly2Requested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].frozen) continue;
+      if (!rows[i].pointerBase) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i); if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且有指针址可导出")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出冻且有指针址（D390）"), QStringLiteral("novuslab-frozen-ptr-addrs2.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return; QFile f(path); if (!f.open(QIODevice::WriteOnly|QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出冻且有指针址 %1 → %2（D390 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::exportUnfrozenNonPointerAddressesOnlyRequested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].frozen) continue;
+      if (rows[i].pointerBase) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i); if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻无指针址可导出")); return; }
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出未冻无指针址（D391）"), QStringLiteral("novuslab-unfrozen-noptr-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return; QFile f(path); if (!f.open(QIODevice::WriteOnly|QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
+    QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    bottom_->appendLog(QStringLiteral("已导出未冻无指针址 %1 → %2（D391 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyFrozenUngroupedAddressesOnly2Requested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].frozen) continue;
+      if (!rows[i].group.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i); if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且无组址可复制")); return; }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制冻且无组址 %1 行（D392 ★B）").arg(lines.size())); bottom_->setProblem(QString());
+  });
+
+  connect(scanPage_, &ScanModePage::copyUnfrozenGroupedAddressesOnlyRequested, this, [this]() {
+    QStringList lines; const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].frozen) continue;
+      if (rows[i].group.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i); if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻有组址可复制")); return; }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制未冻有组址 %1 行（D393 ★B）").arg(lines.size())); bottom_->setProblem(QString());
+  });
+
+
+
+
+
+
+
+
+
+
+  connect(scanPage_, &ScanModePage::exportUnfrozenUngroupedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList both;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].frozen) continue;
+      if (!rows[idx].group.trimmed().isEmpty()) continue;
+      both.append(texts[i]);
+    }
+    if (both.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无未冻且无组行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出未冻且无组行（D185 · F-06∩F-05 子集）"),
+        QStringLiteral("novuslab-unfrozen-ungrouped.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入未冻且无组行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : both) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出未冻且无组行 %1 → %2（D185 ★B）")
+                           .arg(both.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportFrozenUngroupedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList both;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].frozen) continue;
+      if (!rows[idx].group.trimmed().isEmpty()) continue;
+      both.append(texts[i]);
+    }
+    if (both.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无冻且无组行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出冻且无组行（D186 · F-06∩F-05 子集）"),
+        QStringLiteral("novuslab-frozen-ungrouped.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入冻且无组行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : both) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出冻且无组行 %1 → %2（D186 ★B）")
+                           .arg(both.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportUnfrozenUndescribedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList both;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].frozen) continue;
+      if (!rows[idx].description.trimmed().isEmpty()) continue;
+      both.append(texts[i]);
+    }
+    if (both.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无未冻且无备注行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出未冻且无备注行（D187 · F-06∩F-05 子集）"),
+        QStringLiteral("novuslab-unfrozen-undescribed.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入未冻且无备注行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : both) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出未冻且无备注行 %1 → %2（D187 ★B）")
+                           .arg(both.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportFrozenUndescribedRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList both;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].frozen) continue;
+      if (!rows[idx].description.trimmed().isEmpty()) continue;
+      both.append(texts[i]);
+    }
+    if (both.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无冻且无备注行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出冻且无备注行（D188 · F-06∩F-05 子集）"),
+        QStringLiteral("novuslab-frozen-undescribed.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入冻且无备注行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : both) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出冻且无备注行 %1 → %2（D188 ★B）")
+                           .arg(both.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUnfrozenUndescribedAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].frozen) continue;
+      if (!rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无未冻且无备注址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制未冻且无备注址 %1 行（D189 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyFrozenUndescribedAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].frozen) continue;
+      if (!rows[i].description.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无冻且无备注址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制冻且无备注址 %1 行（D190 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUnfrozenUngroupedAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].frozen) continue;
+      if (!rows[i].group.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无未冻且无组址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制未冻且无组址 %1 行（D191 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyFrozenUngroupedAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].frozen) continue;
+      if (!rows[i].group.trimmed().isEmpty()) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无冻且无组址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制冻且无组址 %1 行（D192 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportUnfrozenNonPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList both;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].frozen) continue;
+      if (rows[idx].pointerBase) continue;
+      both.append(texts[i]);
+    }
+    if (both.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无未冻且无指针行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出未冻且无指针行（D193 · F-06∩F-07 子集）"),
+        QStringLiteral("novuslab-unfrozen-nonpointer.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入未冻且无指针行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : both) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出未冻且无指针行 %1 → %2（D193 ★B）")
+                           .arg(both.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportFrozenNonPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList both;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].frozen) continue;
+      if (rows[idx].pointerBase) continue;
+      both.append(texts[i]);
+    }
+    if (both.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无冻且无指针行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出冻且无指针行（D194 · F-06∩F-07 子集）"),
+        QStringLiteral("novuslab-frozen-nonpointer.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入冻且无指针行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : both) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出冻且无指针行 %1 → %2（D194 ★B）")
+                           .arg(both.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportDescribedNonPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList both;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].description.trimmed().isEmpty()) continue;
+      if (rows[idx].pointerBase) continue;
+      both.append(texts[i]);
+    }
+    if (both.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有备注且无指针行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出有备注且无指针行（D203 · F-05∩F-07 子集）"),
+        QStringLiteral("novuslab-described-nonpointer.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入有备注且无指针行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : both) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出有备注且无指针行 %1 → %2（D203 ★B）")
+                           .arg(both.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportUndescribedNonPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList both;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].description.trimmed().isEmpty()) continue;
+      if (rows[idx].pointerBase) continue;
+      both.append(texts[i]);
+    }
+    if (both.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无备注且无指针行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出无备注且无指针行（D204 · F-05∩F-07 子集）"),
+        QStringLiteral("novuslab-undescribed-nonpointer.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入无备注且无指针行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : both) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出无备注且无指针行 %1 → %2（D204 ★B）")
+                           .arg(both.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyDescribedNonPointerAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].description.trimmed().isEmpty()) continue;
+      if (rows[i].pointerBase) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无备注且无指针址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制备注且无指针址 %1 行（D205 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUndescribedNonPointerAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].description.trimmed().isEmpty()) continue;
+      if (rows[i].pointerBase) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无备注且无指针址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制无备注且无指针址 %1 行（D206 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportUngroupedNonPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList both;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].group.trimmed().isEmpty()) continue;
+      if (rows[idx].pointerBase) continue;
+      both.append(texts[i]);
+    }
+    if (both.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无组且无指针行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出无组且无指针行（D207 · F-05∩F-07 子集）"),
+        QStringLiteral("novuslab-ungrouped-nonpointer.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入无组且无指针行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : both) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出无组且无指针行 %1 → %2（D207 ★B）")
+                           .arg(both.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportGroupedNonPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList both;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (rows[idx].group.trimmed().isEmpty()) continue;
+      if (rows[idx].pointerBase) continue;
+      both.append(texts[i]);
+    }
+    if (both.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有组且无指针行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出有组且无指针行（D208 · F-05∩F-07 子集）"),
+        QStringLiteral("novuslab-grouped-nonpointer.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入有组且无指针行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : both) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出有组且无指针行 %1 → %2（D208 ★B）")
+                           .arg(both.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUngroupedNonPointerAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].group.trimmed().isEmpty()) continue;
+      if (rows[i].pointerBase) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无组且无指针址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制无组且无指针址 %1 行（D209 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyGroupedNonPointerAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].group.trimmed().isEmpty()) continue;
+      if (rows[i].pointerBase) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无有组且无指针址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制有组且无指针址 %1 行（D210 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUndescribedPointerAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].description.trimmed().isEmpty()) continue;
+      if (!rows[i].pointerBase) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无备注且有指针址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制无备注且有指针址 %1 行（D212 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::exportUndescribedPointerRowsRequested, this, [this]() {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    QStringList both;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < texts.size(); ++i) {
+      const int idx = (i < indices.size()) ? indices[i] : -1;
+      if (idx < 0 || idx >= rows.size()) continue;
+      if (!rows[idx].description.trimmed().isEmpty()) continue;
+      if (!rows[idx].pointerBase) continue;
+      both.append(texts[i]);
+    }
+    if (both.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无无备注且有指针行可导出"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出无备注且有指针行（D213 · F-05∩F-07 子集）"),
+        QStringLiteral("novuslab-undescribed-pointer.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入无备注且有指针行文件"));
+      return;
+    }
+    QTextStream out(&f);
+    for (const QString& row : both) out << row << '\n';
+    bottom_->appendLog(QStringLiteral("AddressTable：已导出无备注且有指针行 %1 → %2（D213 ★B）")
+                           .arg(both.size())
+                           .arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyUnfrozenNonPointerAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (rows[i].frozen) continue;
+      if (rows[i].pointerBase) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无未冻且无指针址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制未冻且无指针址 %1 行（D195 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::copyFrozenNonPointerAddressesRequested, this, [this]() {
+    QStringList lines;
+    const auto rows = addressTable_->rows();
+    for (int i = 0; i < rows.size(); ++i) {
+      if (!rows[i].frozen) continue;
+      if (rows[i].pointerBase) continue;
+      const quint64 addr = addressTable_->effectiveAddress(i);
+      if (addr == 0) continue;
+      lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
+    }
+    if (lines.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无冻且无指针址可复制"));
+      return;
+    }
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制冻且无指针址 %1 行（D196 ★B）").arg(lines.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(scanPage_, &ScanModePage::pasteAddressesRequested, this, [this]() {
+    const QString clip = QApplication::clipboard()->text();
+    if (clip.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("剪贴板为空"));
+      return;
+    }
+    int okN = 0;
+    int failN = 0;
+    const QStringList lines = clip.split(QRegularExpression(QStringLiteral("[\\r\\n,;\\s]+")),
+                                         Qt::SkipEmptyParts);
+    for (QString t : lines) {
+      t = t.trimmed();
+      if (t.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) t = t.mid(2);
+      bool ok = false;
+      const quint64 addr = t.toULongLong(&ok, 16);
+      if (!ok || addr == 0) {
+        ++failN;
+        continue;
+      }
+      addressTable_->addRow(addr, 0, /*sizeBytes=*/4);
+      ++okN;
+    }
+    if (okN == 0) {
+      bottom_->setProblem(QStringLiteral("未解析到有效 0x 址"));
+      return;
+    }
+    bottom_->appendLog(
+        QStringLiteral("AddressTable：粘贴入表 成功 %1 / 跳过 %2（D110 ★B）").arg(okN).arg(failN));
+    bottom_->setProblem(QString());
+  });
   connect(debugPage_, &DebugModePage::memoryMapRequested, this, [this]() {
     if (!isDebugging() && !isAttached()) {
       bottom_->setProblem(QStringLiteral("请先附加/调试"));
       return;
     }
+    const QStringList allRows = isDebugging() ? debugBackend_->buildMemoryMapRows()
+                                              : addressTable_->buildMemoryMapRows();
     QDialog dlg(this);
-    dlg.setWindowTitle(QStringLiteral("Memory map"));
-    dlg.resize(720, 480);
+    dlg.setWindowTitle(QStringLiteral("Memory map（D68/D103）"));
+    dlg.resize(780, 520);
     auto* lay = new QVBoxLayout(&dlg);
-    auto* text = new QPlainTextEdit(&dlg);
-    text->setReadOnly(true);
-    text->setPlainText(debugBackend_->buildMemoryMapRows().join(QLatin1Char('\n')));
-    lay->addWidget(text);
+    auto* filter = new QLineEdit(&dlg);
+    filter->setPlaceholderText(QStringLiteral("过滤（D103 ★A · 子串）"));
+    filter->setClearButtonEnabled(true);
+    lay->addWidget(filter);
+    lay->addWidget(new QLabel(QStringLiteral("双击区划 → Dump（附加/调试）"), &dlg));
+    auto* list = new QListWidget(&dlg);
+    auto refill = [list, allRows](const QString& needle) {
+      list->clear();
+      const QString n = needle.trimmed();
+      for (const QString& row : allRows) {
+        if (n.isEmpty() || row.contains(n, Qt::CaseInsensitive)) list->addItem(row);
+      }
+      if (list->count() == 0) {
+        list->addItem(QStringLiteral("（过滤后无匹配 · 源 %1 行）").arg(allRows.size()));
+      }
+    };
+    refill(QString());
+    connect(filter, &QLineEdit::textChanged, &dlg, [refill](const QString& t) { refill(t); });
+    connect(list, &QListWidget::itemDoubleClicked, this, [this, &dlg](QListWidgetItem* item) {
+      if (!item) return;
+      QString t = item->text().trimmed().section(QLatin1Char(' '), 0, 0);
+      if (t.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) t = t.mid(2);
+      bool ok = false;
+      const quint64 addr = t.toULongLong(&ok, 16);
+      if (!ok || addr == 0) return;
+      QDialog dumpDlg(this);
+      dumpDlg.setWindowTitle(QStringLiteral("Dump · 0x%1").arg(addr, 0, 16));
+      dumpDlg.resize(720, 480);
+      auto* dlay = new QVBoxLayout(&dumpDlg);
+      auto* text = new QPlainTextEdit(&dumpDlg);
+      text->setReadOnly(true);
+      if (isDebugging()) {
+        text->setPlainText(debugBackend_->buildMemoryDump(addr, 256));
+      } else {
+        text->setPlainText(addressTable_->buildAttachedHexDump(addr, 256));
+      }
+      dlay->addWidget(text);
+      auto* okBtn = new QDialogButtonBox(QDialogButtonBox::Ok, &dumpDlg);
+      connect(okBtn, &QDialogButtonBox::accepted, &dumpDlg, &QDialog::accept);
+      dlay->addWidget(okBtn);
+      dumpDlg.exec();
+      Q_UNUSED(dlg);
+    });
+    lay->addWidget(list, 1);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dlg);
     connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
     lay->addWidget(buttons);
@@ -561,11 +12666,52 @@ void MainWindow::buildUi() {
     auto* lay = new QVBoxLayout(&dlg);
     auto* text = new QPlainTextEdit(&dlg);
     text->setReadOnly(true);
+    const quint64 dumpBase = addr == 0 ? debugBackend_->currentCip() : addr;
     text->setPlainText(debugBackend_->buildMemoryDump(addr, 256));
     lay->addWidget(text);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dlg);
-    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-    lay->addWidget(buttons);
+    auto* row = new QHBoxLayout();
+    auto* writeBtn = new QPushButton(QStringLiteral("写字节…"), &dlg);
+    writeBtn->setToolTip(QStringLiteral("D96 ★A：MemoryWriteSafe · hex「90 90 C3」或「9090C3」"));
+    connect(writeBtn, &QPushButton::clicked, this, [this, text, dumpBase]() {
+      bool ok = false;
+      const QString hexText = QInputDialog::getText(
+          this, QStringLiteral("Dump 写字节"),
+          QStringLiteral("写入 0x%1 · hex 字节（空格可选）").arg(dumpBase, 0, 16),
+          QLineEdit::Normal, QStringLiteral("90"), &ok);
+      if (!ok) return;
+      QString s = hexText.trimmed();
+      s.remove(QLatin1Char(' '));
+      s.remove(QLatin1Char(','));
+      s.remove(QStringLiteral("0x"), Qt::CaseInsensitive);
+      if (s.isEmpty() || (s.size() % 2) != 0) {
+        bottom_->setProblem(QStringLiteral("hex 须为偶数位（如 90 或 9090C3）"));
+        return;
+      }
+      QByteArray data;
+      data.reserve(s.size() / 2);
+      for (int i = 0; i + 1 < s.size(); i += 2) {
+        bool bOk = false;
+        const int v = s.mid(i, 2).toInt(&bOk, 16);
+        if (!bOk) {
+          bottom_->setProblem(QStringLiteral("无效 hex：%1").arg(s.mid(i, 2)));
+          return;
+        }
+        data.append(static_cast<char>(v & 0xFF));
+      }
+      QString err;
+      if (!debugBackend_->writeMemoryBytes(dumpBase, data, &err)) {
+        bottom_->setProblem(err);
+        return;
+      }
+      text->setPlainText(debugBackend_->buildMemoryDump(dumpBase, 256));
+      bottom_->setProblem(QString());
+    });
+    auto* closeBtn = new QPushButton(QStringLiteral("关闭"), &dlg);
+    connect(closeBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
+    row->addWidget(writeBtn);
+    row->addStretch(1);
+    row->addWidget(closeBtn);
+    lay->addLayout(row);
     dlg.exec();
   });
   connect(debugPage_, &DebugModePage::stackDumpRequested, this, [this]() {
@@ -632,7 +12778,14 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("Host 未就绪"));
       return;
     }
-    bottom_->appendLog(QStringLiteral("Path Host：已安装（试走见日志）"));
+    // D87 ★B：打开 W-02 Path 面板；开录映射 Lab Trace（有意差异）
+    const int shown = wc_path_ui_show(reinterpret_cast<void*>(winId()));
+    if (!shown) {
+      bottom_->setProblem(QStringLiteral("Path 面板未能显示"));
+      return;
+    }
+    bottom_->appendLog(
+        QStringLiteral("Path：面板已开 · 开录→Lab Trace 文本（非 .trace64）；灌步请手步/继续"));
   });
   connect(inspectPage_, &InspectModePage::apiHostActionRequested, this, [this]() {
     if (!hostBridge_->hostReady()) {
@@ -812,7 +12965,8 @@ void MainWindow::onStartScan(const QString& value, int widthIndex, int firstMode
     return;
   }
   bottom_->setProblem(QString());
-  scanWorker_->startExactScan(session_->pid(), value, widthIndex, firstMode);
+  scanWorker_->startExactScan(session_->pid(), value, widthIndex, firstMode,
+                              scanPage_->floatRounded(), scanPage_->floatDigits());
 }
 
 void MainWindow::onNextScan(const QString& value, int widthIndex, int nextMode) {
@@ -821,7 +12975,8 @@ void MainWindow::onNextScan(const QString& value, int widthIndex, int nextMode) 
     return;
   }
   bottom_->setProblem(QString());
-  scanWorker_->startNextScan(session_->pid(), value, widthIndex, nextMode);
+  scanWorker_->startNextScan(session_->pid(), value, widthIndex, nextMode,
+                             scanPage_->floatRounded(), scanPage_->floatDigits());
 }
 
 void MainWindow::onBreakpointAddressRequested(quint64 addr) {
@@ -869,6 +13024,21 @@ void MainWindow::onDeleteBreakpointRequested(quint64 addr) {
 
 void MainWindow::onBreakpointConditionRequested(quint64 addr, const QString& expression) {
   debugBackend_->setUserBreakpointCondition(addr, expression);
+}
+
+void MainWindow::onExportLog() {
+  const QString path = QFileDialog::getSaveFileName(
+      this, QStringLiteral("导出日志（D95 · N-06 子集）"), QStringLiteral("novuslab-log.txt"),
+      QStringLiteral("Text (*.txt)"));
+  if (path.isEmpty()) return;
+  QFile f(path);
+  if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+    bottom_->setProblem(QStringLiteral("无法写入日志文件"));
+    return;
+  }
+  QTextStream out(&f);
+  out << bottom_->logPlainText();
+  bottom_->appendLog(QStringLiteral("日志：已导出 %1").arg(path));
 }
 
 void MainWindow::showCapabilityLedger() {

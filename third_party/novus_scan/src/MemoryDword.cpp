@@ -79,6 +79,83 @@ WriteValueResult writeValue(std::uint32_t pid, std::uint64_t address, std::uint6
   return out;
 }
 
+ReadValueResult readValue(std::uint32_t pid, std::uint64_t address, std::uint8_t sizeBytes) {
+  ReadValueResult out;
+  if (pid == 0) {
+    out.error = "pid is 0";
+    return out;
+  }
+  if (address == 0) {
+    out.error = "address is 0";
+    return out;
+  }
+  if (!validSize(sizeBytes)) {
+    out.error = "sizeBytes must be 1/2/4/8";
+    return out;
+  }
+
+  std::string err;
+  HANDLE h = openRw(pid, &err);
+  if (!h) {
+    out.error = err;
+    return out;
+  }
+
+  std::uint8_t buf[8] = {};
+  SIZE_T got = 0;
+  const BOOL ok =
+      ReadProcessMemory(h, reinterpret_cast<LPCVOID>(address), buf, sizeBytes, &got);
+  const DWORD last = GetLastError();
+  CloseHandle(h);
+
+  if (!ok || got != sizeBytes) {
+    out.error = "ReadProcessMemory failed: " + winErrorMessage(last);
+    return out;
+  }
+  std::uint64_t v = 0;
+  std::memcpy(&v, buf, sizeBytes);
+  out.value = v;
+  out.ok = true;
+  return out;
+}
+
+ReadBytesResult readBytes(std::uint32_t pid, std::uint64_t address, std::uint32_t byteCount) {
+  ReadBytesResult out;
+  if (pid == 0) {
+    out.error = "pid is 0";
+    return out;
+  }
+  if (address == 0) {
+    out.error = "address is 0";
+    return out;
+  }
+  if (byteCount == 0) byteCount = 256;
+  if (byteCount > 4096) byteCount = 4096;
+
+  std::string err;
+  HANDLE h = openRw(pid, &err);
+  if (!h) {
+    out.error = err;
+    return out;
+  }
+
+  out.data.assign(byteCount, 0);
+  SIZE_T got = 0;
+  const BOOL ok = ReadProcessMemory(h, reinterpret_cast<LPCVOID>(address), out.data.data(),
+                                    byteCount, &got);
+  const DWORD last = GetLastError();
+  CloseHandle(h);
+
+  if (!ok && got == 0) {
+    out.error = "ReadProcessMemory failed: " + winErrorMessage(last);
+    out.data.clear();
+    return out;
+  }
+  out.data.resize(got);
+  out.ok = true;
+  return out;
+}
+
 DwordFreezeService::DwordFreezeService() = default;
 
 DwordFreezeService::~DwordFreezeService() { stop(); }

@@ -1,9 +1,7 @@
 #pragma once
 
-// D66 ★D / D71 ★B：指针扫（ForgeLab pointerscan 复刻子集）。
-// depth=1：找指向 [target-maxOffset, target] 的指针。
-// depth=2：再找指向「一层指针所在址 ± maxOffsetOuter」的外层指针。
-// 不做三层+、CUDA、偏移表文件。
+// D66 ★D / D71 ★B / D79 ★A / D85 ★A：指针扫（ForgeLab pointerscan 复刻子集）。
+// depth=1..4；不做 5+、CUDA、偏移表文件。
 
 #include <atomic>
 #include <cstdint>
@@ -13,25 +11,37 @@
 namespace novus_scan {
 
 struct PointerHit {
-  std::uint64_t pointerAddress = 0;  // 一层：最靠近目标的指针所在址
+  std::uint64_t pointerAddress = 0;  // 一层：最靠近目标
   std::uint64_t pointsTo = 0;
-  std::int64_t offset = 0;           // target - pointsTo（≥0）
-  // D71 depth=2
+  std::int64_t offset = 0;
   int depth = 1;
-  std::uint64_t outerAddress = 0;    // 外层指针所在址；depth1 时为 0
+  // depth≥2
+  std::uint64_t outerAddress = 0;
   std::uint64_t outerPointsTo = 0;
-  std::int64_t outerOffset = 0;      // pointerAddress - outerPointsTo（≥0）
+  std::int64_t outerOffset = 0;
+  // depth≥3
+  std::uint64_t outer2Address = 0;
+  std::uint64_t outer2PointsTo = 0;
+  std::int64_t outer2Offset = 0;
+  // depth≥4
+  std::uint64_t outer3Address = 0;
+  std::uint64_t outer3PointsTo = 0;
+  std::int64_t outer3Offset = 0;
 };
 
 struct PointerScanRequest {
   std::uint32_t pid = 0;
   std::uint64_t target = 0;
-  std::uint32_t maxOffset = 0x1000;       // 一层相对 target
-  std::uint32_t maxOffsetOuter = 0x1000;  // 二层相对一层址
-  int depth = 1;                          // 1 or 2
+  std::uint32_t maxOffset = 0x1000;
+  std::uint32_t maxOffsetOuter = 0x1000;
+  std::uint32_t maxOffsetOuter2 = 0x1000;
+  std::uint32_t maxOffsetOuter3 = 0x1000;  // D85
+  int depth = 1;                            // 1..4
   bool pointer64 = true;
   std::size_t maxHits = 4096;
-  std::size_t maxLevel1ForDepth2 = 128;  // 二层前截断一层候选，防组合爆炸
+  std::size_t maxLevel1ForDepth2 = 128;
+  std::size_t maxLevel2ForDepth3 = 64;
+  std::size_t maxLevel3ForDepth4 = 32;  // D85
 };
 
 struct PointerScanResult {

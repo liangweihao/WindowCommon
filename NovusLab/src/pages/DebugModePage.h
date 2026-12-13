@@ -2,7 +2,9 @@
 
 #include <QWidget>
 
+class QCheckBox;
 class QLabel;
+class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
@@ -24,6 +26,8 @@ public:
   void setThreadRows(const QStringList& rows);
 
 signals:
+  /** D100 ★A：模块基址 → 导出表。 */
+  void moduleExportsRequested(quint64 moduleBase);
   void greyCapabilityClicked(const QString& ledgerId, const QString& title);
   void enterDebugRequested();
   /** 反汇行解析出的绝对地址（D54 SoftBP）。 */
@@ -38,6 +42,435 @@ signals:
    */
   void memoryBreakpointRequested(quint64 base, quint64 sizeBytes, int kind);
   void deleteBreakpointRequested(quint64 addr);
+  /** D105 ★A：清空全部用户断点 Soft/HW/Mem。 */
+  void clearAllBreakpointsRequested();
+  /** D171 ★A：确认后清空 Soft 断点。 */
+  void clearSoftBreakpointsRequested();
+  /** D172 ★A：确认后清空 HW/HW-W 断点。 */
+  void clearHwBreakpointsRequested();
+  /** D173 ★A：确认后清空 Mem-* 断点。 */
+  void clearMemBreakpointsRequested();
+  /** D174 ★A：确认后清除 Soft 行 breakCondition。 */
+  void clearSoftBreakpointConditionsRequested();
+  /** D175 ★A：确认后清除 HW/HW-W 行 breakCondition。 */
+  void clearHwBreakpointConditionsRequested();
+  /** D176 ★A：确认后清除 Mem-* 行 breakCondition。 */
+  void clearMemBreakpointConditionsRequested();
+  /** D177 ★A：复制 Soft 且带条件的行首个 0x 址。 */
+  void copySoftConditionalBreakpointAddressesRequested();
+  /** D178 ★A：复制 HW/HW-W 且带条件的行首个 0x 址。 */
+  void copyHwConditionalBreakpointAddressesRequested();
+  /** D179 ★A：复制 Mem-* 且带条件的行首个 0x 址。 */
+  void copyMemConditionalBreakpointAddressesRequested();
+  /** D180 ★A：复制 Soft 且无条件的行首个 0x 址。 */
+  void copySoftUnconditionalBreakpointAddressesRequested();
+  /** D181 ★A：复制 HW/HW-W 且无条件的行首个 0x 址。 */
+  void copyHwUnconditionalBreakpointAddressesRequested();
+  /** D182 ★A：复制 Mem-* 且无条件的行首个 0x 址。 */
+  void copyMemUnconditionalBreakpointAddressesRequested();
+  /** D183 ★A：导出 Soft 且无条件的行首个 0x 址到 txt。 */
+  void exportSoftUnconditionalBreakpointAddressesRequested();
+  /** D184 ★A：导出 HW/HW-W 且无条件的行首个 0x 址到 txt。 */
+  void exportHwUnconditionalBreakpointAddressesRequested();
+  /** D185 ★A：导出 Mem-* 且无条件的行首个 0x 址到 txt。 */
+  void exportMemUnconditionalBreakpointAddressesRequested();
+  /** D186 ★A：导出 Soft 且带条件的行首个 0x 址到 txt。 */
+  void exportSoftConditionalBreakpointAddressesRequested();
+  /** D187 ★A：导出 HW/HW-W 且带条件的行首个 0x 址到 txt。 */
+  void exportHwConditionalBreakpointAddressesRequested();
+  /** D188 ★A：导出 Mem-* 且带条件的行首个 0x 址到 txt。 */
+  void exportMemConditionalBreakpointAddressesRequested();
+  /** D189 ★A：导出 Soft 且带条件的整行到 txt。 */
+  void exportSoftConditionalBreakpointsRequested();
+  /** D190 ★A：导出 HW/HW-W 且带条件的整行到 txt。 */
+  void exportHwConditionalBreakpointsRequested();
+  /** D191 ★A：导出 Mem-* 且带条件的整行到 txt。 */
+  void exportMemConditionalBreakpointsRequested();
+  /** D192 ★A：导出 Soft 且无条件的整行到 txt。 */
+  void exportSoftUnconditionalBreakpointsRequested();
+  /** D193 ★A：导出 HW/HW-W 且无条件的整行到 txt。 */
+  void exportHwUnconditionalBreakpointsRequested();
+  /** D194 ★A：导出 Mem-* 且无条件的整行到 txt。 */
+  void exportMemUnconditionalBreakpointsRequested();
+  /** D195 ★A：复制 Soft 且无条件的整行到剪贴板。 */
+  void copySoftUnconditionalBreakpointsRequested();
+  /** D196 ★A：复制 HW/HW-W 且无条件的整行到剪贴板。 */
+  void copyHwUnconditionalBreakpointsRequested();
+  /** D197 ★A：复制 Mem-* 且无条件的整行到剪贴板。 */
+  void copyMemUnconditionalBreakpointsRequested();
+  /** D198 ★A：复制 Soft 且带条件的整行到剪贴板。 */
+  void copySoftConditionalBreakpointsRequested();
+  /** D199 ★A：复制 HW/HW-W 且带条件的整行到剪贴板。 */
+  void copyHwConditionalBreakpointsRequested();
+  /** D200 ★A：复制 Mem-* 且带条件的整行到剪贴板。 */
+  void copyMemConditionalBreakpointsRequested();
+  /** D201 ★A：导出 Soft 且带条件的 breakCondition 表达式到 txt。 */
+  void exportSoftBreakpointConditionsRequested();
+  /** D202 ★A：导出 HW/HW-W 且带条件的 breakCondition 表达式到 txt。 */
+  void exportHwBreakpointConditionsRequested();
+  /** D203 ★A：导出 Mem-* 且带条件的 breakCondition 表达式到 txt。 */
+  void exportMemBreakpointConditionsRequested();
+  /** D204 ★A：复制 Soft 且带条件的 breakCondition 表达式到剪贴板。 */
+  void copySoftBreakpointConditionsRequested();
+  /** D205 ★A：复制 HW/HW-W 且带条件的 breakCondition 表达式到剪贴板。 */
+  void copyHwBreakpointConditionsRequested();
+  /** D206 ★A：复制 Mem-* 且带条件的 breakCondition 表达式到剪贴板。 */
+  void copyMemBreakpointConditionsRequested();
+  /** D207 ★A：Soft 有/无条件断点计数（日志）。 */
+  void softConditionalBreakpointStatsRequested();
+  /** D208 ★A：HW/HW-W 有/无条件断点计数（日志）。 */
+  void hwConditionalBreakpointStatsRequested();
+  /** D209 ★A：Mem-* 有/无条件断点计数（日志）。 */
+  void memConditionalBreakpointStatsRequested();
+  /** D210 ★A：导出 Soft 且带条件的「0x址\\t表达式」到 txt。 */
+  void exportSoftBreakpointConditionAddressPairsRequested();
+  /** D211 ★A：导出 HW/HW-W 且带条件的「0x址\\t表达式」到 txt。 */
+  void exportHwBreakpointConditionAddressPairsRequested();
+  /** D212 ★A：导出 Mem-* 且带条件的「0x址\\t表达式」到 txt。 */
+  void exportMemBreakpointConditionAddressPairsRequested();
+  /** D213 ★A：复制 Soft 且带条件的「0x址\\t表达式」到剪贴板。 */
+  void copySoftBreakpointConditionAddressPairsRequested();
+  /** D214 ★A：复制 HW/HW-W 且带条件的「0x址\\t表达式」到剪贴板。 */
+  void copyHwBreakpointConditionAddressPairsRequested();
+  /** D215 ★A：复制 Mem-* 且带条件的「0x址\\t表达式」到剪贴板。 */
+  void copyMemBreakpointConditionAddressPairsRequested();
+  /** D216 ★A：从剪贴板「0x址\\t表达式」批量贴到已有 Soft 断点条件。 */
+  void pasteSoftBreakpointConditionAddressPairsRequested();
+  /** D217 ★A：从剪贴板「0x址\\t表达式」批量贴到已有 HW/HW-W 断点条件。 */
+  void pasteHwBreakpointConditionAddressPairsRequested();
+  /** D218 ★A：从剪贴板「0x址\\t表达式」批量贴到已有 Mem-* 断点条件。 */
+  void pasteMemBreakpointConditionAddressPairsRequested();
+  /** D219 ★A：剪贴板「0x址\\t表达式」→ Soft 条件；无 Soft 则先建。 */
+  void pasteCreateSoftBreakpointConditionAddressPairsRequested();
+  /** D220 ★A：剪贴板「0x址\\t表达式」→ HW 条件；无 HW 则先建执行断。 */
+  void pasteCreateHwBreakpointConditionAddressPairsRequested();
+  /** D221 ★A：剪贴板「0x址\\t表达式」→ Mem 条件；无 Mem 则先建写断。 */
+  void pasteCreateMemBreakpointConditionAddressPairsRequested();
+  /** D222 ★A：按剪贴板址清除对应 Soft 的 breakCondition。 */
+  void clearSoftBreakpointConditionAddressPairsRequested();
+  /** D223 ★A：按剪贴板址清除对应 HW/HW-W 的 breakCondition。 */
+  void clearHwBreakpointConditionAddressPairsRequested();
+  /** D224 ★A：按剪贴板址清除对应 Mem-* 的 breakCondition。 */
+  void clearMemBreakpointConditionAddressPairsRequested();
+  /** D225 ★A：Soft 条件带址统计（带址有条件/无址有条件/合计）→ 日志。 */
+  void softBreakpointConditionAddressStatsRequested();
+  /** D226 ★A：HW 条件带址统计（带址有条件/无址有条件/合计）→ 日志。 */
+  void hwBreakpointConditionAddressStatsRequested();
+  /** D227 ★A：Mem 条件带址统计（带址有条件/无址有条件/合计）→ 日志。 */
+  void memBreakpointConditionAddressStatsRequested();
+  /** D228 ★A：Soft 无条件带址统计（无条件带址/无条件无址/合计）→ 日志。 */
+  void softUnconditionalBreakpointAddressStatsRequested();
+  /** D229 ★A：HW 无条件带址统计（无条件带址/无条件无址/合计）→ 日志。 */
+  void hwUnconditionalBreakpointAddressStatsRequested();
+  /** D230 ★A：Mem 无条件带址统计（无条件带址/无条件无址/合计）→ 日志。 */
+  void memUnconditionalBreakpointAddressStatsRequested();
+  /** D231 ★A：Soft 全量带址统计（有址/无址/合计）→ 日志。 */
+  void softBreakpointAddressStatsRequested();
+  /** D232 ★A：HW 全量带址统计（有址/无址/合计）→ 日志。 */
+  void hwBreakpointAddressStatsRequested();
+  /** D233 ★A：Mem 全量带址统计（有址/无址/合计）→ 日志。 */
+  void memBreakpointAddressStatsRequested();
+  /** D234 ★A：复制 Soft 且可解析 0x 的断点整行。 */
+  void copySoftBreakpointRowsWithAddressRequested();
+  /** D235 ★A：复制 HW/HW-W 且可解析 0x 的断点整行。 */
+  void copyHwBreakpointRowsWithAddressRequested();
+  /** D236 ★A：复制 Mem-* 且可解析 0x 的断点整行。 */
+  void copyMemBreakpointRowsWithAddressRequested();
+  /** D237 ★A：复制 Soft 且不可解析 0x 的断点整行。 */
+  void copySoftBreakpointRowsWithoutAddressRequested();
+  /** D238 ★A：复制 HW/HW-W 且不可解析 0x 的断点整行。 */
+  void copyHwBreakpointRowsWithoutAddressRequested();
+  /** D239 ★A：复制 Mem-* 且不可解析 0x 的断点整行。 */
+  void copyMemBreakpointRowsWithoutAddressRequested();
+  /** D240 ★A：导出 Soft 且可解析 0x 的断点整行到 txt。 */
+  void exportSoftBreakpointRowsWithAddressRequested();
+  /** D241 ★A：导出 HW/HW-W 且可解析 0x 的断点整行到 txt。 */
+  void exportHwBreakpointRowsWithAddressRequested();
+  /** D242 ★A：导出 Mem-* 且可解析 0x 的断点整行到 txt。 */
+  void exportMemBreakpointRowsWithAddressRequested();
+  /** D243 ★A：导出 Soft 且不可解析 0x 的断点整行到 txt。 */
+  void exportSoftBreakpointRowsWithoutAddressRequested();
+  /** D244 ★A：导出 HW/HW-W 且不可解析 0x 的断点整行到 txt。 */
+  void exportHwBreakpointRowsWithoutAddressRequested();
+  /** D245 ★A：导出 Mem-* 且不可解析 0x 的断点整行到 txt。 */
+  void exportMemBreakpointRowsWithoutAddressRequested();
+  /** D246 ★A：剪贴板全部可解析 0x → Soft 断点。 */
+  void pasteSoftBreakpointsMultiRequested();
+  /** D247 ★A：剪贴板全部可解析 0x → HW 执行断点。 */
+  void pasteHwBreakpointsMultiRequested();
+  /** D248 ★A：剪贴板全部可解析 0x → Mem 写断点（size=0x1000）。 */
+  void pasteMemBreakpointsMultiRequested();
+  /** D249 ★A：剪贴板全部可解析 0x → HW 写断点（sz=1）。 */
+  void pasteHwWriteBreakpointsMultiRequested();
+  /** D250 ★A：剪贴板全部可解析 0x → Mem 读断点（size=0x1000）。 */
+  void pasteMemReadBreakpointsMultiRequested();
+  /** D251 ★A：剪贴板全部可解析 0x → Mem 执行断点（size=0x1000）。 */
+  void pasteMemExecuteBreakpointsMultiRequested();
+  /** D252 ★A：剪贴板 0x ∩ Soft → 删除。 */
+  void clearSoftBreakpointsMultiRequested();
+  /** D253 ★A：剪贴板 0x ∩ HW/HW-W → 删除。 */
+  void clearHwBreakpointsMultiRequested();
+  /** D254 ★A：剪贴板 0x ∩ Mem-* → 删除。 */
+  void clearMemBreakpointsMultiRequested();
+  /** D255 ★A：剪贴板 0x ∩ HW-W → 删除。 */
+  void clearHwWriteBreakpointsMultiRequested();
+  /** D256 ★A：剪贴板 0x ∩ Mem-R → 删除。 */
+  void clearMemReadBreakpointsMultiRequested();
+  /** D257 ★A：剪贴板 0x ∩ Mem-X → 删除。 */
+  void clearMemExecuteBreakpointsMultiRequested();
+  /** D258 ★A：剪贴板 0x ∩ Soft → 复制整行。 */
+  void copySoftBreakpointsByMultiRequested();
+  /** D259 ★A：剪贴板 0x ∩ HW/HW-W → 复制整行。 */
+  void copyHwBreakpointsByMultiRequested();
+  /** D260 ★A：剪贴板 0x ∩ Mem-* → 复制整行。 */
+  void copyMemBreakpointsByMultiRequested();
+  /** D261 ★A：剪贴板 0x ∩ Soft → 导出整行 txt。 */
+  void exportSoftBreakpointsByMultiRequested();
+  /** D262 ★A：剪贴板 0x ∩ HW/HW-W → 导出整行 txt。 */
+  void exportHwBreakpointsByMultiRequested();
+  /** D263 ★A：剪贴板 0x ∩ Mem-* → 导出整行 txt。 */
+  void exportMemBreakpointsByMultiRequested();
+  /** D264 ★A：剪贴板 0x ∩ Soft → 仅统计命中。 */
+  void countSoftBreakpointsByMultiRequested();
+  /** D265 ★A：剪贴板 0x ∩ HW-W → 复制整行。 */
+  void copyHwWriteBreakpointsByMultiRequested();
+  /** D266 ★A：剪贴板 0x ∩ Mem-R → 复制整行。 */
+  void copyMemReadBreakpointsByMultiRequested();
+  /** D267 ★A：剪贴板 0x ∩ Mem-X → 复制整行。 */
+  void copyMemExecuteBreakpointsByMultiRequested();
+  /** D268 ★A：剪贴板 0x ∩ Soft → 复制址。 */
+  void copySoftBreakpointAddressesByMultiRequested();
+  /** D269 ★A：剪贴板 0x ∩ HW/HW-W → 复制址。 */
+  void copyHwBreakpointAddressesByMultiRequested();
+  /** D270 ★A：剪贴板 0x ∩ Mem-* → 复制址。 */
+  void copyMemBreakpointAddressesByMultiRequested();
+  /** D271 ★A：剪贴板 0x ∩ Soft → 导出址 txt。 */
+  void exportSoftBreakpointAddressesByMultiRequested();
+  /** D272 ★A：剪贴板 0x ∩ HW/HW-W → 导出址 txt。 */
+  void exportHwBreakpointAddressesByMultiRequested();
+  /** D273 ★A：剪贴板 0x ∩ Mem-* → 导出址 txt。 */
+  void exportMemBreakpointAddressesByMultiRequested();
+  /** D274 ★A：剪贴板 0x ∩ HW-W → 导出整行 txt。 */
+  void exportHwWriteBreakpointsByMultiRequested();
+  /** D275 ★A：剪贴板 0x ∩ Mem-R → 导出整行 txt。 */
+  void exportMemReadBreakpointsByMultiRequested();
+  /** D276 ★A：剪贴板 0x ∩ Mem-X → 导出整行 txt。 */
+  void exportMemExecuteBreakpointsByMultiRequested();
+  /** D277 ★A：剪贴板 0x ∩ HW-W → 仅统计。 */
+  void countHwWriteBreakpointsByMultiRequested();
+  /** D278 ★A：剪贴板 0x ∩ Mem-R → 仅统计。 */
+  void countMemReadBreakpointsByMultiRequested();
+  /** D279 ★A：剪贴板 0x ∩ Mem-X → 仅统计。 */
+  void countMemExecuteBreakpointsByMultiRequested();
+  /** D280 ★A：剪贴板 0x ∩ HW-W → 复制址。 */
+  void copyHwWriteBreakpointAddressesByMultiRequested();
+  /** D281 ★A：剪贴板 0x ∩ Mem-R → 复制址。 */
+  void copyMemReadBreakpointAddressesByMultiRequested();
+  /** D282 ★A：剪贴板 0x ∩ Mem-X → 复制址。 */
+  void copyMemExecuteBreakpointAddressesByMultiRequested();
+  /** D283 ★A：剪贴板 0x ∩ Soft∧有条件 → 复制整行。 */
+  void copySoftConditionalBreakpointsByMultiRequested();
+  /** D284 ★A：剪贴板 0x ∩ HW*∧有条件 → 复制整行。 */
+  void copyHwConditionalBreakpointsByMultiRequested();
+  /** D285 ★A：剪贴板 0x ∩ Mem*∧有条件 → 复制整行。 */
+  void copyMemConditionalBreakpointsByMultiRequested();
+  /** D286 ★A：剪贴板 0x ∩ Soft∧有条件 → 导出整行 txt。 */
+  void exportSoftConditionalBreakpointsByMultiRequested();
+  /** D287 ★A：剪贴板 0x ∩ HW∧条件 → txt。 */
+  void exportHwConditionalBreakpointsByMultiRequested();
+  /** D288 ★A：剪贴板 0x ∩ Mem∧条件 → txt。 */
+  void exportMemConditionalBreakpointsByMultiRequested();
+  /** D289 ★A：剪贴板 0x ∩ HW-W∧条件 → 行。 */
+  void copyHwWriteConditionalBreakpointsByMultiRequested();
+  /** D290 ★A：剪贴板 0x ∩ Mem-R∧条件 → 行。 */
+  void copyMemReadConditionalBreakpointsByMultiRequested();
+  /** D291 ★A：剪贴板 0x ∩ Mem-X∧条件 → 行。 */
+  void copyMemExecuteConditionalBreakpointsByMultiRequested();
+  /** D292 ★A：剪贴板 0x ∩ Soft∧无条件 → 行。 */
+  void copySoftUnconditionalBreakpointsByMultiRequested();
+  /** D293 ★A：剪贴板 0x ∩ HW∧无条件 → 行。 */
+  void copyHwUnconditionalBreakpointsByMultiRequested();
+  /** D294 ★A：剪贴板 0x ∩ Mem∧无条件 → 行。 */
+  void copyMemUnconditionalBreakpointsByMultiRequested();
+  /** D295 ★A：剪贴板 0x ∩ Soft∧无条件 → txt。 */
+  void exportSoftUnconditionalBreakpointsByMultiRequested();
+  /** D296 ★A：剪贴板 0x ∩ HW∧无条件 → txt。 */
+  void exportHwUnconditionalBreakpointsByMultiRequested();
+  /** D297 ★A：剪贴板 0x ∩ Mem∧无条件 → txt。 */
+  void exportMemUnconditionalBreakpointsByMultiRequested();
+  /** D298 ★A：剪贴板 0x ∩ Soft∧条件 计数。 */
+  void countSoftConditionalBreakpointsByMultiRequested();
+  /** D299 ★A：剪贴板 0x ∩ HW∧条件 计数。 */
+  void countHwConditionalBreakpointsByMultiRequested();
+  /** D300 ★A：剪贴板 0x ∩ Mem∧条件 计数。 */
+  void countMemConditionalBreakpointsByMultiRequested();
+  /** D301 ★A：剪贴板 0x ∩ Soft∧无条件 计数。 */
+  void countSoftUnconditionalBreakpointsByMultiRequested();
+  /** D302 ★A：剪贴板 0x ∩ HW-W∧条件 → txt。 */
+  void exportHwWriteConditionalBreakpointsByMultiRequested();
+  /** D303 ★A：剪贴板 0x ∩ Mem-R∧条件 → txt。 */
+  void exportMemReadConditionalBreakpointsByMultiRequested();
+  /** D304 ★A：剪贴板 0x ∩ Mem-X∧条件 → txt。 */
+  void exportMemExecuteConditionalBreakpointsByMultiRequested();
+  /** D305 ★A：剪贴板 0x ∩ HW-W∧无条件 → 行。 */
+  void copyHwWriteUnconditionalBreakpointsByMultiRequested();
+  /** D306 ★A：剪贴板 0x ∩ Mem-R∧无条件 → 行。 */
+  void copyMemReadUnconditionalBreakpointsByMultiRequested();
+  /** D307 ★A：剪贴板 0x ∩ Mem-X∧无条件 → 行。 */
+  void copyMemExecuteUnconditionalBreakpointsByMultiRequested();
+  /** D308 ★A：剪贴板 0x ∩ Soft∧条件 → 址。 */
+  void copySoftConditionalBreakpointAddressesByMultiRequested();
+  /** D309 ★A：剪贴板 0x ∩ HW∧条件 → 址。 */
+  void copyHwConditionalBreakpointAddressesByMultiRequested();
+  /** D310 ★A：剪贴板 0x ∩ Mem∧条件 → 址。 */
+  void copyMemConditionalBreakpointAddressesByMultiRequested();
+  /** D311 ★A：剪贴板 0x ∩ Soft∧条件 址→txt。 */
+  void exportSoftConditionalBreakpointAddressesByMultiRequested();
+  /** D313 ★A：剪贴板 0x ∩ HW∧条件 址→txt。 */
+  void exportHwConditionalBreakpointAddressesByMultiRequested();
+  /** D314 ★A：剪贴板 0x ∩ Mem∧条件 址→txt。 */
+  void exportMemConditionalBreakpointAddressesByMultiRequested();
+  /** D315 ★A：剪贴板 0x ∩ Soft∧无条件 → 址。 */
+  void copySoftUnconditionalBreakpointAddressesByMultiRequested();
+  /** D316 ★A：剪贴板 0x ∩ HW∧无条件 → 址。 */
+  void copyHwUnconditionalBreakpointAddressesByMultiRequested();
+  /** D317 ★A：剪贴板 0x ∩ Mem∧无条件 → 址。 */
+  void copyMemUnconditionalBreakpointAddressesByMultiRequested();
+  /** D318 ★A：剪贴板 0x ∩ Soft∧无条件 址→txt。 */
+  void exportSoftUnconditionalBreakpointAddressesByMultiRequested();
+  /** D319 ★A：剪贴板 0x ∩ HW∧无条件 址→txt。 */
+  void exportHwUnconditionalBreakpointAddressesByMultiRequested();
+  /** D320 ★A：剪贴板 0x ∩ Mem∧无条件 址→txt。 */
+  void exportMemUnconditionalBreakpointAddressesByMultiRequested();
+  /** D321 ★A：剪贴板 0x ∩ Soft∧无条件 址计数。 */
+  void countSoftUnconditionalBreakpointAddressesByMultiRequested();
+  /** D322 ★A：剪贴板 0x ∩ HW∧无条件 址计数。 */
+  void countHwUnconditionalBreakpointAddressesByMultiRequested();
+  /** D323 ★A：剪贴板 0x ∩ Mem∧无条件 址计数。 */
+  void countMemUnconditionalBreakpointAddressesByMultiRequested();
+  /** D324 ★A：剪贴板 0x ∩ HW-W∧条件 计数。 */
+  void countHwWriteConditionalBreakpointsByMultiRequested();
+  /** D325 ★A：剪贴板 0x ∩ Mem-R∧条件 计数。 */
+  void countMemReadConditionalBreakpointsByMultiRequested();
+  /** D326 ★A：剪贴板 0x ∩ Mem-X∧条件 计数。 */
+  void countMemExecuteConditionalBreakpointsByMultiRequested();
+  /** D327 ★A：剪贴板 0x ∩ HW-W∧无条件 计数。 */
+  void countHwWriteUnconditionalBreakpointsByMultiRequested();
+  /** D328 ★A：剪贴板 0x ∩ Mem-R∧无条件 计数。 */
+  void countMemReadUnconditionalBreakpointsByMultiRequested();
+  /** D329 ★A：剪贴板 0x ∩ Mem-X∧无条件 计数。 */
+  void countMemExecuteUnconditionalBreakpointsByMultiRequested();
+  /** D330 ★A：剪贴板 0x ∩ Soft∧条件 址计数。 */
+  void countSoftConditionalBreakpointAddressesByMultiRequested();
+  /** D331 ★A：剪贴板 0x ∩ HW∧条件 址计数。 */
+  void countHwConditionalBreakpointAddressesByMultiRequested();
+  /** D332 ★A：剪贴板 0x ∩ Mem∧条件 址计数。 */
+  void countMemConditionalBreakpointAddressesByMultiRequested();
+  /** D333 ★A：剪贴板 0x ∩ HW-W∧条件 → 址。 */
+  void copyHwWriteConditionalBreakpointAddressesByMultiRequested();
+  /** D334 ★A：剪贴板 0x ∩ Mem-R∧条件 → 址。 */
+  void copyMemReadConditionalBreakpointAddressesByMultiRequested();
+  /** D335 ★A：剪贴板 0x ∩ Mem-X∧条件 → 址。 */
+  void copyMemExecuteConditionalBreakpointAddressesByMultiRequested();
+  /** D336 ★A：剪贴板 0x ∩ Soft∧条件 行对→txt。 */
+  void exportSoftConditionalBreakpointPairsByMultiRequested();
+  /** D337 ★A：剪贴板 0x ∩ HW∧条件 行对→txt。 */
+  void exportHwConditionalBreakpointPairsByMultiRequested();
+  /** D338 ★A：剪贴板 0x ∩ Mem∧条件 行对→txt。 */
+  void exportMemConditionalBreakpointPairsByMultiRequested();
+  /** D339 ★A：剪贴板 0x ∩ Soft∧条件 行对复制。 */
+  void copySoftConditionalBreakpointPairsByMultiRequested();
+  /** D340 ★A：剪贴板 0x ∩ HW∧条件 行对复制。 */
+  void copyHwConditionalBreakpointPairsByMultiRequested();
+  /** D341 ★A：剪贴板 0x ∩ Mem∧条件 行对复制。 */
+  void copyMemConditionalBreakpointPairsByMultiRequested();
+  /** D342 ★A：剪贴板 0x ∩ HW-W∧条件 行对复制。 */
+  void copyHwWriteConditionalBreakpointPairsByMultiRequested();
+  /** D343 ★A：剪贴板 0x ∩ Mem-R∧条件 行对复制。 */
+  void copyMemReadConditionalBreakpointPairsByMultiRequested();
+  /** D344 ★A：剪贴板 0x ∩ Mem-X∧条件 行对复制。 */
+  void copyMemExecuteConditionalBreakpointPairsByMultiRequested();
+  /** D345 ★A：剪贴板 0x ∩ HW-W∧条件 行对→txt。 */
+  void exportHwWriteConditionalBreakpointPairsByMultiRequested();
+  /** D346 ★A：剪贴板 0x ∩ Mem-R∧条件 行对→txt。 */
+  void exportMemReadConditionalBreakpointPairsByMultiRequested();
+  /** D347 ★A：剪贴板 0x ∩ Mem-X∧条件 行对→txt。 */
+  void exportMemExecuteConditionalBreakpointPairsByMultiRequested();
+  /** D348 ★A：剪贴板 0x ∩ Soft∧无条件 行对→txt。 */
+  void exportSoftUnconditionalBreakpointPairsByMultiRequested();
+  /** D349 ★A：剪贴板 0x ∩ HW∧无条件 行对→txt。 */
+  void exportHwUnconditionalBreakpointPairsByMultiRequested();
+  /** D350 ★A：剪贴板 0x ∩ Mem∧无条件 行对→txt。 */
+  void exportMemUnconditionalBreakpointPairsByMultiRequested();
+  /** D351 ★A：剪贴板 0x ∩ Soft∧无条件 行对复制。 */
+  void copySoftUnconditionalBreakpointPairsByMultiRequested();
+  /** D352 ★A：剪贴板 0x ∩ HW∧无条件 行对复制。 */
+  void copyHwUnconditionalBreakpointPairsByMultiRequested();
+  /** D353 ★A：剪贴板 0x ∩ Mem∧无条件 行对复制。 */
+  void copyMemUnconditionalBreakpointPairsByMultiRequested();
+  /** D354 ★A：剪贴板 0x ∩ HW-W∧条件 址计数。 */
+  void countHwWriteConditionalBreakpointAddressesByMultiRequested();
+  /** D355 ★A：剪贴板 0x ∩ Mem-R∧条件 址计数。 */
+  void countMemReadConditionalBreakpointAddressesByMultiRequested();
+  /** D356 ★A：剪贴板 0x ∩ Mem-X∧条件 址计数。 */
+  void countMemExecuteConditionalBreakpointAddressesByMultiRequested();
+  /** D360 ★A：剪贴板 0x ∩ HW-W∧无条件 址→txt。 */
+  void exportHwWriteUnconditionalBreakpointAddressesByMultiRequested();
+  /** D361 ★A：剪贴板 0x ∩ Mem-R∧无条件 址→txt。 */
+  void exportMemReadUnconditionalBreakpointAddressesByMultiRequested();
+  /** D362 ★A：剪贴板 0x ∩ Mem-X∧无条件 址→txt。 */
+  void exportMemExecuteUnconditionalBreakpointAddressesByMultiRequested();
+  /** D366 ★A：剪贴板 0x ∩ HW-W∧无条件 → 址。 */
+  void copyHwWriteUnconditionalBreakpointAddressesByMultiRequested();
+  /** D367 ★A：剪贴板 0x ∩ Mem-R∧无条件 → 址。 */
+  void copyMemReadUnconditionalBreakpointAddressesByMultiRequested();
+  /** D368 ★A：剪贴板 0x ∩ Mem-X∧无条件 → 址。 */
+  void copyMemExecuteUnconditionalBreakpointAddressesByMultiRequested();
+  /** D372 ★A：剪贴板 0x ∩ Soft∧条件 行对计数。 */
+  void countSoftConditionalBreakpointPairsByMultiRequested();
+  /** D373 ★A：剪贴板 0x ∩ HW∧条件 行对计数。 */
+  void countHwConditionalBreakpointPairsByMultiRequested();
+  /** D374 ★A：剪贴板 0x ∩ Mem∧条件 行对计数。 */
+  void countMemConditionalBreakpointPairsByMultiRequested();
+  /** D375 ★A：剪贴板 0x ∩ Soft∧无条件 行对计数。 */
+  void countSoftUnconditionalBreakpointPairsByMultiRequested();
+  /** D376 ★A：剪贴板 0x ∩ HW∧无条件 行对计数。 */
+  void countHwUnconditionalBreakpointPairsByMultiRequested();
+  /** D377 ★A：剪贴板 0x ∩ Mem∧无条件 行对计数。 */
+  void countMemUnconditionalBreakpointPairsByMultiRequested();
+  /** D378 ★A：剪贴板 0x ∩ HW-W∧无条件 行对复制。 */
+  void copyHwWriteUnconditionalBreakpointPairsByMultiRequested();
+  /** D379 ★A：剪贴板 0x ∩ Mem-R∧无条件 行对复制。 */
+  void copyMemReadUnconditionalBreakpointPairsByMultiRequested();
+  /** D380 ★A：剪贴板 0x ∩ Mem-X∧无条件 行对复制。 */
+  void copyMemExecuteUnconditionalBreakpointPairsByMultiRequested();
+  /** D381 ★A：剪贴板 0x ∩ HW-W∧无条件 行对→txt。 */
+  void exportHwWriteUnconditionalBreakpointPairsByMultiRequested();
+  /** D382 ★A：剪贴板 0x ∩ Mem-R∧无条件 行对→txt。 */
+  void exportMemReadUnconditionalBreakpointPairsByMultiRequested();
+  /** D383 ★A：剪贴板 0x ∩ Mem-X∧无条件 行对→txt。 */
+  void exportMemExecuteUnconditionalBreakpointPairsByMultiRequested();
+  /** D387 ★A：剪贴板 0x ∩ HW-W∧无条件 址计数。 */
+  void countHwWriteUnconditionalBreakpointAddressesByMultiRequested();
+  /** D388 ★A：剪贴板 0x ∩ Mem-R∧无条件 址计数。 */
+  void countMemReadUnconditionalBreakpointAddressesByMultiRequested();
+  /** D389 ★A：剪贴板 0x ∩ Mem-X∧无条件 址计数。 */
+  void countMemExecuteUnconditionalBreakpointAddressesByMultiRequested();
+  /** D393 ★A：剪贴板 0x ∩ HW-W∧条件 行对计数。 */
+  void countHwWriteConditionalBreakpointPairsByMultiRequested();
+  /** D394 ★A：剪贴板 0x ∩ Mem-R∧条件 行对计数。 */
+  void countMemReadConditionalBreakpointPairsByMultiRequested();
+  /** D395 ★A：剪贴板 0x ∩ Mem-X∧条件 行对计数。 */
+  void countMemExecuteConditionalBreakpointPairsByMultiRequested();
+  /** D408 ★A：剪贴板 0x ∩ HW-W∧无条件 → 行对计数。 */
+  void countHwWriteUnconditionalBreakpointPairsByMultiRequested();
+  /** D409 ★A：剪贴板 0x ∩ Mem-R∧无条件 → 行对计数。 */
+  void countMemReadUnconditionalBreakpointPairsByMultiRequested();
+  /** D410 ★A：剪贴板 0x ∩ Mem-X∧无条件 → 行对计数。 */
+  void countMemExecuteUnconditionalBreakpointPairsByMultiRequested();
+
+  /** D107 ★A：导出断点列表为 txt。 */
+  void exportBreakpointsRequested();
   /** D57/D64：对选中断点设 breakCondition（Soft/HW/Mem；空=清条件）。 */
   void breakpointConditionRequested(quint64 addr, const QString& expression);
   /** D64 ★C：条件语法帮助。 */
@@ -59,6 +492,120 @@ signals:
   /** D74 ★A：挂起/恢复选中线程。 */
   void threadSuspendRequested(quint32 tid);
   void threadResumeRequested(quint32 tid);
+  /** D101 ★A：闸上改寄存器。 */
+  void setRegisterRequested(const QString& name, quint64 value);
+  /** D109 ★A：复制反汇当前行址到剪贴板。 */
+  void copyCipRequested(quint64 addr);
+  /** D110 ★A：导出调用栈草图为 txt。 */
+  void exportCallStackRequested();
+  /** D111 ★A：导出模块列表为 txt。 */
+  void exportModulesRequested();
+  /** D112 ★A：导出 Memory map 为 txt。 */
+  void exportMemoryMapRequested();
+  /** D113 ★A：从剪贴板粘贴 SoftBP。 */
+  void pasteSoftBreakpointRequested();
+  /** D166 ★A：从剪贴板粘贴执行型 HW。 */
+  void pasteHwBreakpointRequested();
+  /** D167 ★A：从剪贴板粘贴写型 HW（SIZE_1）。 */
+  void pasteHwWriteBreakpointRequested();
+  /** D168 ★A：从剪贴板粘贴 Mem-W（默认长 0x1000）。 */
+  void pasteMemWriteBreakpointRequested();
+  /** D169 ★A：从剪贴板粘贴 Mem-R（默认长 0x1000）。 */
+  void pasteMemReadBreakpointRequested();
+  /** D170 ★A：从剪贴板粘贴 Mem-X（默认长 0x1000）。 */
+  void pasteMemExecuteBreakpointRequested();
+  /** D165 ★A：复制选中断点行首个 0x 址。 */
+  void copySelectedBreakpointAddressRequested(quint64 address);
+  /** D114 ★A：导出线程列表为 txt。 */
+  void exportThreadsRequested();
+  /** D115 ★A：反汇视图跳转（不改 CIP）。 */
+  void gotoDisasmRequested(quint64 addr);
+  /** D116 ★A：导出寄存器快照。 */
+  void exportRegistersRequested();
+  /** D117 ★A：视图回到真 CIP。 */
+  void returnToCipRequested();
+  /** D118 ★A：导出 Memory Dump 为 txt。 */
+  void exportDumpRequested();
+  /** D119 ★A：在真 CIP 下 SoftBP。 */
+  void softBpAtCipRequested();
+  /** D120 ★A：导出 CSP 栈 Dump。 */
+  void exportStackDumpRequested();
+  /** D121 ★A：导出控制流草图。 */
+  void exportGraphRequested();
+  /** D122 ★A：复制全部断点址。 */
+  void copyBreakpointAddressesRequested();
+  /** D123 ★A：导出 Source 提示。 */
+  void exportSourceRequested();
+  /** D124 ★A：复制 Graph 草图到剪贴板。 */
+  void copyGraphRequested();
+  /** D125 ★A：复制调用栈草图到剪贴板。 */
+  void copyCallStackRequested();
+  /** D126 ★A：复制寄存器快照到剪贴板。 */
+  void copyRegistersRequested();
+  /** D127 ★A：复制 Memory map 到剪贴板。 */
+  void copyMemoryMapRequested();
+  /** D128 ★A：复制模块列表到剪贴板。 */
+  void copyModulesRequested();
+  /** D129 ★A：复制线程列表到剪贴板。 */
+  void copyThreadsRequested();
+  /** D130 ★A：复制 CIP Dump 到剪贴板。 */
+  void copyDumpRequested();
+  /** D131 ★A：复制 CSP 栈 Dump 到剪贴板。 */
+  void copyStackDumpRequested();
+  /** D132 ★A：复制 Source 提示到剪贴板。 */
+  void copySourceRequested();
+  /** D133 ★A：复制反汇面板文本到剪贴板。 */
+  void copyDisasmRequested(const QString& text);
+  /** D134 ★A：复制 Trace 记录到剪贴板。 */
+  void copyTraceRequested();
+  /** D135 ★A：复制断点列表全文到剪贴板。 */
+  void copyBreakpointListRequested();
+  /** D136 ★A：复制当前选中模块导出表。 */
+  void copyModuleExportsRequested(quint64 moduleBase);
+  /** D137 ★A：复制 Soft 断点行。 */
+  void copySoftBreakpointsRequested();
+  /** D138 ★A：复制 HW/HW-W 断点行。 */
+  void copyHwBreakpointsRequested();
+  /** D139 ★A：复制 Mem-* 断点行。 */
+  void copyMemBreakpointsRequested();
+  /** D140 ★A：Soft/HW/Mem 断点分类计数。 */
+  void breakpointStatsRequested();
+  /** D141 ★A：复制带 breakCondition 的断点行。 */
+  void copyConditionalBreakpointsRequested();
+  /** D142 ★A：有条件/无条件断点计数。 */
+  void conditionalBreakpointStatsRequested();
+  /** D143 ★A：复制无 breakCondition 的断点行。 */
+  void copyUnconditionalBreakpointsRequested();
+  /** D145 ★A：导出 Soft 断点行到 txt。 */
+  void exportSoftBreakpointsRequested();
+  /** D147 ★A：导出 HW/HW-W 断点行到 txt。 */
+  void exportHwBreakpointsRequested();
+  /** D149 ★A：导出 Mem-* 断点行到 txt。 */
+  void exportMemBreakpointsRequested();
+  /** D151 ★A：确认后清除全部 breakCondition。 */
+  void clearAllBreakpointConditionsRequested();
+  /** D152 ★A：导出无 breakCondition 的断点行。 */
+  void exportUnconditionalBreakpointsRequested();
+  /** D153 ★A：导出带 breakCondition 的断点行。 */
+  void exportConditionalBreakpointsRequested();
+  /** D155 ★A：复制 Soft 行首个 0x 址。 */
+  void copySoftBreakpointAddressesRequested();
+  /** D156 ★A：复制 HW/HW-W 行首个 0x 址。 */
+  void copyHwBreakpointAddressesRequested();
+  /** D157 ★A：复制 Mem-* 行首个 0x 址。 */
+  void copyMemBreakpointAddressesRequested();
+  /** D158 ★A：剪贴板 → 指定址 breakCondition（页已解析选中行）。 */
+  void pasteBreakpointConditionRequested(quint64 address);
+  /** D159 ★A：复制选中断点的 breakCondition 文本（可空=无条件）。 */
+  void copySelectedBreakpointConditionRequested(const QString& condition);
+  /** D161 ★A：清除选中断点 breakCondition。 */
+  void clearSelectedBreakpointConditionRequested(quint64 address);
+  /** D162 ★A：导出 Soft 行首个 0x 址到 txt。 */
+  void exportSoftBreakpointAddressesRequested();
+  /** D163 ★A：导出 HW/HW-W 行首个 0x 址到 txt。 */
+  void exportHwBreakpointAddressesRequested();
+  /** D164 ★A：导出 Mem-* 行首个 0x 址到 txt。 */
+  void exportMemBreakpointAddressesRequested();
 
 protected:
   bool eventFilter(QObject* watched, QEvent* event) override;
@@ -69,17 +616,36 @@ private:
   bool parseAddrFromBpRow(const QString& row, quint64* out) const;
   /** 反汇光标行地址；失败返回 false。 */
   bool currentDisasmAddr(quint64* out) const;
+  /** D104 ★A：按 bpFilterEdit_ 重刷断点列表。 */
+  void applyBreakpointFilter();
+  /** D106 ★A：按 moduleFilterEdit_ 重刷模块列表。 */
+  void applyModuleFilter();
+  /** D108 ★A：按 threadFilterEdit_ 重刷线程列表。 */
+  void applyThreadFilter();
 
   QWidget* banner_ = nullptr;
   QPushButton* enterDebugBtn_ = nullptr;
   QPushButton* deleteBpBtn_ = nullptr;
+  QPushButton* clearAllBpBtn_ = nullptr;
   QPushButton* condBpBtn_ = nullptr;
+  QPushButton* pasteCondBtn_ = nullptr;  // D158 ★A
   QPushButton* hwBpBtn_ = nullptr;
   QPushButton* hwWriteBpBtn_ = nullptr;
   QPushButton* memBpBtn_ = nullptr;
+  QLineEdit* moduleFilterEdit_ = nullptr;
   QListWidget* modules_ = nullptr;
+  QStringList allModuleRows_;  // D106：过滤源
+  QLineEdit* threadFilterEdit_ = nullptr;
   QListWidget* threads_ = nullptr;
+  QStringList allThreadRows_;  // D108：过滤源
+  QLineEdit* bpFilterEdit_ = nullptr;
+  QCheckBox* bpCondOnlyBox_ = nullptr;    // D144 ★A
+  QCheckBox* bpUncondOnlyBox_ = nullptr;  // D154 ★A
+  QCheckBox* bpSoftOnlyBox_ = nullptr;    // D146 ★A
+  QCheckBox* bpHwOnlyBox_ = nullptr;      // D148 ★A
+  QCheckBox* bpMemOnlyBox_ = nullptr;     // D150 ★A
   QListWidget* breakpoints_ = nullptr;
+  QStringList allBreakpointRows_;  // D104：过滤源
   QPlainTextEdit* disasm_ = nullptr;
   QPlainTextEdit* regs_ = nullptr;
   QLabel* status_ = nullptr;

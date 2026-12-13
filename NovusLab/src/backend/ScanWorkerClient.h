@@ -27,22 +27,29 @@ public:
 
 public slots:
   /**
-   * 首扫：width 0=byte 1=word 2=dword 3=qword 4=float(D75)。
-   * firstMode 0=精确 1=未知 2=区间 3=大于 4=小于（D76）。
+   * 首扫：width 0=byte 1=word 2=dword 3=qword 4=float 5=double(D78)。
+   * firstMode 0=精确 1=未知 2=区间 3=大于 4=小于。
    */
-  void startExactScan(quint32 pid, const QString& valueText, int widthIndex, int firstMode = 0);
+  void startExactScan(quint32 pid, const QString& valueText, int widthIndex, int firstMode = 0,
+                      bool floatRounded = false, int floatDigits = 0);
   /**
-   * 再次：nextMode 0=精确 1=变动 2=未变 3=增加 4=减少 5=区间 6=大于 7=小于。
-   * 精确/区间/大于/小于须填 value；其余可忽略 value。
+   * 再次：nextMode 0=精确 1=变动 2=未变 3=增加 4=减少 5=区间 6=大于 7=小于 8/9=增减量。
+   * 精确/区间/大于/小于/增减量须填 value；其余可忽略 value。
+   * floatRounded：D80 Float/Double 相对容差；floatDigits：D91 位数窗。
    */
-  void startNextScan(quint32 pid, const QString& valueText, int widthIndex, int nextMode);
+  void startNextScan(quint32 pid, const QString& valueText, int widthIndex, int nextMode,
+                     bool floatRounded = false, int floatDigits = 0);
   /** D66/D71：指针扫 depth=1|2。 */
   void startPointerScan(quint32 pid, quint64 target, quint32 maxOffset, bool pointer64,
                         int depth = 1, quint32 maxOffsetOuter = 0x1000);
   /** D69 ★B：薄 AOB（`48 8B ?? C3`）。 */
-  void startAobScan(quint32 pid, const QString& pattern);
-  /** D73/D76：字符串扫；utf16；caseInsensitive=忽略大小写。 */
-  void startStringScan(quint32 pid, const QString& text, bool utf16, bool caseInsensitive = false);
+  /** D89：module 非空则只扫该模块（空=全进程）。 */
+  void startAobScan(quint32 pid, const QString& pattern, const QString& module = QString());
+  /** D73/D76/D83/D84：字符串扫；utf16；caseInsensitive；regex。 */
+  void startStringScan(quint32 pid, const QString& text, bool utf16, bool caseInsensitive = false,
+                       bool regex = false);
+  /** D84 ★A：薄 AA（alloc/label/org/db…）；不改 hits。 */
+  void runThinAa(quint32 pid, const QString& script);
   /** 上次精确扫宽度索引（入表用）；AOB 后仍保留上次，默认 dword。 */
   int lastWidthIndex() const { return lastWidthIndex_; }
   void clearHits();

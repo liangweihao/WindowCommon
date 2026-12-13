@@ -4,6 +4,7 @@
 #include <WindowCommon/wc_path.h>
 
 #include <QObject>
+#include <QString>
 
 #include <cstdint>
 
@@ -80,6 +81,8 @@ private:
   SessionState* session_ = nullptr;
   bool installed_ = false;
   bool apiHitStop_ = true;  // D65 ★B：默认仍 V2 停住
+  /** D87 ★B：Path StartTraceRecording 落盘路径（Lab Trace 文本，非 .trace64）。 */
+  QString pathTraceFile_;
   WC_PathHostOps pathOps_{};
   WC_ApiHostOps apiOps_{};
 

@@ -85,7 +85,455 @@
 | D73 | 字符串扫 + 表分组标签（★A+B）；**子集 done ≠ 字符串全集/分组树** | done | [scan-string-group-batch.md](scan-string-group-batch.md) · **手测 OK**（2026-12-13） |
 | D74 | 线程挂起/恢复 + 列表 CIP（★A+B）；子集 ≠ 全集 | done | [debug-thread-ctrl-batch.md](debug-thread-ctrl-batch.md) · **手测 OK**（2026-12-13） |
 | D75 | 区间 Between + Float（★A+B）；子集 ≠ 全集 | done | [scan-between-float-batch.md](scan-between-float-batch.md) · **手测 OK**（2026-12-13） |
-| D76 | 模糊字符串 + 大于/小于（★A+B）；AA/真.CT/分组树 **仍可见**；子集 ≠ 全集 | open | [scan-fuzzy-cmp-batch.md](scan-fuzzy-cmp-batch.md) · 编通待手测 |
+| D76 | 模糊字符串 + 大于/小于（★A+B）；子集 ≠ 全集 | done | [scan-fuzzy-cmp-batch.md](scan-fuzzy-cmp-batch.md) · **手测 OK**（2026-12-13） |
+| D77 | 真.CT XML + 分组树（★A+B）；子集 ≠ 全集 | done | [scan-ct-grouptree-batch.md](scan-ct-grouptree-batch.md) · **手测 OK**（2026-12-13） |
+| D78 | Double + 通配字符串（★A+B）；子集 ≠ 全集 | done | [scan-double-wildcard-batch.md](scan-double-wildcard-batch.md) · **手测 OK**（2026-12-13） |
+| D79 | 三层指针 + 增减量（★A+B）；子集 ≠ 全集 | done | [scan-ptr3-delta-batch.md](scan-ptr3-delta-batch.md) · **手测 OK**（2026-12-13） |
+| D80 | Float 舍入 + 分组折叠（★A+B）；子集 ≠ 全集 | done | [scan-round-fold-batch.md](scan-round-fold-batch.md) · **手测 OK**（2026-12-13） |
+| D81 | 拖拽改组 + % 增减（★A+B）；子集 ≠ 全集 | done | [scan-drag-pct-batch.md](scan-drag-pct-batch.md) · **手测 OK**（2026-12-13） |
+| D82 | 薄 exprfunc + Trace regs（★A+B）；子集 ≠ 全集 | done | [debug-expr-trace-batch.md](debug-expr-trace-batch.md) · **手测 OK**（2026-12-13） |
+| D83 | 字符串正则 + 薄 dis.*（★A+B）；子集 ≠ 全集 | done | [scan-regex-dis-batch.md](scan-regex-dis-batch.md) · **手测 OK**（2026-12-13） |
+| D84 | 薄 AA + UTF-16 正则（★A+B）；子集 ≠ 全集 | done | [scan-aa-utf16re-batch.md](scan-aa-utf16re-batch.md) · **手测 OK**（2026-12-13） |
+| D85 | 四层指针 + Trace 导出/多寄存器（★A+B）；子集 ≠ 全集 | done | [scan-ptr4-trace-batch.md](scan-ptr4-trace-batch.md) · **手测 OK**（2026-12-13） |
+| D86 | AA 加厚 + dis.* 加厚（★A+B）；子集 ≠ 全集 | done | [scan-aa-dis-batch.md](scan-aa-dis-batch.md) · **手测 OK**（2026-12-13） |
+| D87 | mem.* 读 + 薄 Path（Lab Trace）（★A+B）；子集 ≠ 全集 | done | [debug-mem-path-batch.md](debug-mem-path-batch.md) · **手测 OK**（2026-12-13） |
+| D88 | AA aobscan + dis 助记符薄（★A+B）；子集 ≠ 全集 | done | [scan-aob-dis-batch.md](scan-aob-dis-batch.md) · **手测 OK**（2026-12-13） |
+| D89 | AOB 限模块 + Dump 多类型（★A+B）；子集 ≠ 全集 | done | [scan-dump-batch.md](scan-dump-batch.md) · **手测 OK**（2026-12-13） |
+| D90 | mem 字符串读 + AA aobreplace（★A+B）；子集 ≠ 全集 | done | [mem-aobreplace-batch.md](mem-aobreplace-batch.md) · **手测 OK**（2026-12-13） |
+| D91 | Float 位数窗 + dis 操作数（★A+B）；子集 ≠ 全集 | done | [scan-floatdigits-disop-batch.md](scan-floatdigits-disop-batch.md) · **手测 OK**（2026-12-13） |
+| D92 | 地址表一级子项 + mem 写串（★A+B）；子集 ≠ 全集 | done | [table-memwrite-batch.md](table-memwrite-batch.md) · **手测 OK**（2026-12-13） |
+| D93 | 表指针跟随 + aobreplace 限模块（★A+B）；子集 ≠ 全集 | done | [table-ptr-aobmod-batch.md](table-ptr-aobmod-batch.md) · **手测 OK**（2026-12-13） |
+| D94 | 指针扫入表 + sym.name（★A+B）；多级链/符号树/汇编码 **仍可见**；子集 ≠ 全集 | done | [ptr-sym-batch.md](ptr-sym-batch.md) · **手测 OK**（2026-12-13） |
+| D95 | 日志导出 + Path ticnd 薄自动灌步（★A+B）；完整 Log/真 Trace **仍可见**；子集 ≠ 全集 | done | [log-path-auto-batch.md](log-path-auto-batch.md) · **手测 OK**（2026-12-13） |
+| D96 | Dump 写回 + 地址表备注（★A+B）；完整 Dump 编辑器/汇编码 **仍可见**；子集 ≠ 全集 | done | [dump-desc-batch.md](dump-desc-batch.md) · **手测 OK**（2026-12-13） |
+| D97 | mem.write* + ThinAa 薄助记符（★A+B）；真汇编码/`{$}` **仍可见**；子集 ≠ 全集 | done | [memwrite-aa-mnem-batch.md](memwrite-aa-mnem-batch.md) · **手测 OK**（2026-12-13） |
+| D98 | sym.fromname + 扫描结果过滤（★A+B）；符号树/完整结果面板 **仍可见**；子集 ≠ 全集 | done | [symfrom-filter-batch.md](symfrom-filter-batch.md) · **手测 OK**（2026-12-13） |
+| D99 | 日志清空/过滤 + 地址表刷新读值（★A+B）；独立 Log/自动刷表 **仍可见**；子集 ≠ 全集 | done | [log-table-refresh-batch.md](log-table-refresh-batch.md) · **手测 OK**（2026-12-13） |
+| D100 | 模块导出表 + 地址表 Dump 此址（★A+B）；符号树/完整 MemoryBrowser **仍可见**；子集 ≠ 全集 | done | [exports-tabledump-batch.md](exports-tabledump-batch.md) · **手测 OK**（2026-12-13） |
+| D101 | 闸上改寄存器 + 多级指针链入表（★A+B）；完整寄存器 UI/CUDA/孙项树 **仍可见**；子集 ≠ 全集 | done | [reg-ptrchain-batch.md](reg-ptrchain-batch.md) · **手测 OK**（2026-12-13） |
+| D102 | 导出双击 SoftBP + 地址表过滤（★A+B）；符号树/完整表查询 **仍可见**；子集 ≠ 全集 | done | [exportbp-tablefilter-batch.md](exportbp-tablefilter-batch.md) · **手测 OK**（2026-12-13） |
+| D103 | Memory map 过滤/Dump + 复制址（★A+B）；完整 Map GUI **仍可见**；子集 ≠ 全集 | done | [memmap-copyaddr-batch.md](memmap-copyaddr-batch.md) · **手测 OK**（2026-12-13） |
+| D104 | 断点列表过滤 + 全表冻结/解冻（★A+B）；完整 BP 管理器 **仍可见**；子集 ≠ 全集 | done | [bpfilter-freezeall-batch.md](bpfilter-freezeall-batch.md) · **手测 OK**（2026-12-13） |
+| D105 | 清空全部断点 + 清空地址表（★A+B）；完整 BP/表管理器 **仍可见**；子集 ≠ 全集 | done | [clearbp-cleartable-batch.md](clearbp-cleartable-batch.md) · **手测 OK**（2026-12-13） |
+| D106 | 模块列表过滤 + 地址表仅冻（★A+B）；符号树 **仍可见**；子集 ≠ 全集 | done | [modfilter-frozenonly-batch.md](modfilter-frozenonly-batch.md) · **手测 OK**（2026-12-13） |
+| D107 | 导出断点列表 + 导出地址表文本（★A+B）；完整 BP/CT 套件 **仍可见**；子集 ≠ 全集 | done | [exportbp-exporttable-batch.md](exportbp-exporttable-batch.md) · **手测 OK**（2026-12-13） |
+| D108 | 线程列表过滤 + 结果批量复制址（★A+B）；完整 Threads/结果面板 **仍可见**；子集 ≠ 全集 | done | [thrfilter-copyresults-batch.md](thrfilter-copyresults-batch.md) · **手测 OK**（2026-12-13） |
+| D109 | 复制 CIP + 结果全部入表（★A+B）；完整 CPU/结果管理器 **仍可见**；子集 ≠ 全集 | done | [copycip-addall-batch.md](copycip-addall-batch.md) · **手测 OK**（2026-12-13） |
+| D110 | 导出调用栈 + 粘贴址入表（★A+B）；完整 CallStack/导入器 **仍可见**；子集 ≠ 全集 | done | [exportstack-pasteaddr-batch.md](exportstack-pasteaddr-batch.md) · **手测 OK**（2026-12-13） |
+| D111 | 导出模块列表 + 删除全部冻结行（★A+B）；符号树/按组删 **仍可见**；子集 ≠ 全集 | done | [exportmod-delfrozen-batch.md](exportmod-delfrozen-batch.md) · **手测 OK**（2026-12-13） |
+| D112 | 导出 Memory map + 清空扫描结果（★A+B）；完整 Map/结果管理器 **仍可见**；子集 ≠ 全集 | done | [exportmap-clearresults-batch.md](exportmap-clearresults-batch.md) · **手测 OK**（2026-12-13） |
+| D113 | 粘贴 SoftBP + 导出扫描结果（★A+B）；完整 BP/结果套件 **仍可见**；子集 ≠ 全集 | done | [pastesoft-exportresults-batch.md](pastesoft-exportresults-batch.md) · **手测 OK**（2026-12-13） |
+| D114 | 导出线程列表 + 复制表行（★A+B）；完整 Threads/表多选 **仍可见**；子集 ≠ 全集 | done | [exportthr-copytablerow-batch.md](exportthr-copytablerow-batch.md) · **手测 OK**（2026-12-13） |
+| D115 | 反汇跳转 + 表行再加入（★A+B）；完整跟跳/表克隆 **仍可见**；子集 ≠ 全集 | done | [gotodisasm-duprow-batch.md](gotodisasm-duprow-batch.md) · **手测 OK**（2026-12-13） |
+| D116 | 导出寄存器 + 删除未冻行（★A+B）；完整寄存器 UI **仍可见**；子集 ≠ 全集 | done | [exportregs-rmunfrozen-batch.md](exportregs-rmunfrozen-batch.md) · **手测 OK**（2026-12-13） |
+| D117 | 回到 CIP + 导出冻结行（★A+B）；完整跟跳栈 **仍可见**；子集 ≠ 全集 | done | [returncip-exportfrozen-batch.md](returncip-exportfrozen-batch.md) · **手测 OK**（2026-12-13） |
+| D118 | 导出 Dump + 粘贴备注（★A+B）；完整 Dump 编辑器 **仍可见**；子集 ≠ 全集 | done | [exportdump-pastedesc-batch.md](exportdump-pastedesc-batch.md) · **手测 OK**（2026-12-13） |
+| D119 | CIP 下 SoftBP + 复制冻址（★A+B）；完整 BP/表多选 **仍可见**；子集 ≠ 全集 | done | [softcip-copyfrozen-batch.md](softcip-copyfrozen-batch.md) · **手测 OK**（2026-12-13） |
+| D120 | 导出栈 Dump + 全部分组折叠/展开（★A+B）；完整 Stack/树 **仍可见**；子集 ≠ 全集 | done | [exportstack-foldall-batch.md](exportstack-foldall-batch.md) · **手测 OK**（2026-12-13） |
+| D121 | 导出 Graph + 清除全部分组（★A+B）；完整 CFG **仍可见**；子集 ≠ 全集 | done | [exportgraph-cleargroups-batch.md](exportgraph-cleargroups-batch.md) · **手测 OK**（2026-12-13） |
+| D122 | 复制断点址 + 表行统计（★A+B）；完整 BP/表仪表 **仍可见**；子集 ≠ 全集 | done | [copybpaddr-tablestats-batch.md](copybpaddr-tablestats-batch.md) · **手测 OK**（2026-12-13） |
+| D123 | 导出 Source + 清除全部备注（★A+B）；完整 Source **仍可见**；子集 ≠ 全集 | done | [exportsrc-cleardesc-batch.md](exportsrc-cleardesc-batch.md) · **手测 OK**（2026-12-13） |
+| D124 | 复制 Graph + 导出未冻行（★A+B）；完整 CFG **仍可见**；子集 ≠ 全集 | done | [copygraph-exportunfrozen-batch.md](copygraph-exportunfrozen-batch.md) · **手测 OK**（2026-12-13） |
+| D125 | 复制调用栈 + 复制未冻址（★A+B）；完整 CallStack **仍可见**；子集 ≠ 全集 | done | [copycallstack-copyunfrozen-batch.md](copycallstack-copyunfrozen-batch.md) · **手测 OK**（2026-12-13） |
+| D126 | 复制寄存器 + 复制全部表址（★A+B）；完整寄存器 UI **仍可见**；子集 ≠ 全集 | done | [copyregs-copyalltable-batch.md](copyregs-copyalltable-batch.md) · **手测 OK**（2026-12-13） |
+| D127 | 复制 Map + 粘贴分组（★A+B）；完整 Map GUI **仍可见**；子集 ≠ 全集 | done | [copymap-pastegroup-batch.md](copymap-pastegroup-batch.md) · **手测 OK**（2026-12-13） |
+| D128 | 复制模块 + 导出有备注行（★A+B）；符号树 **仍可见**；子集 ≠ 全集 | done | [copymod-exportdesc-batch.md](copymod-exportdesc-batch.md) · **手测 OK**（2026-12-13） |
+| D129 | 复制线程 + 导出有分组行（★A+B）；完整 Threads **仍可见**；子集 ≠ 全集 | done | [copythr-exportgrouped-batch.md](copythr-exportgrouped-batch.md) · **手测 OK**（2026-12-13） |
+| D130 | 复制 Dump + 复制分组名（★A+B）；完整 Dump 编辑器 **仍可见**；子集 ≠ 全集 | done | [copydump-copygroups-batch.md](copydump-copygroups-batch.md) · **手测 OK**（2026-12-13） |
+| D131 | 复制栈 Dump + 导出无分组行（★A+B）；完整 Stack/组树 **仍可见**；子集 ≠ 全集 | done | [copystack-exportungrouped-batch.md](copystack-exportungrouped-batch.md) · **手测 OK**（2026-12-13） |
+| D132 | 复制 Source + 复制有备注址（★A+B）；完整 Source **仍可见**；子集 ≠ 全集 | done | [copysrc-copydescaddr-batch.md](copysrc-copydescaddr-batch.md) · **手测 OK**（2026-12-13） |
+| D133 | 复制反汇 + 复制有分组址（★A+B）；完整 CPU/组树 **仍可见**；子集 ≠ 全集 | done | [copydisasm-copygroupedaddr-batch.md](copydisasm-copygroupedaddr-batch.md) · **手测 OK**（2026-12-13） |
+| D134 | 复制 Trace + 复制日志（★A+B）；完整 Trace/Log **仍可见**；子集 ≠ 全集 | done | [copytrace-copylog-batch.md](copytrace-copylog-batch.md) · **手测 OK**（2026-12-13） |
+| D135 | 复制断点列表 + 删无备注行（★A+B）；完整 BP/回收站 **仍可见**；子集 ≠ 全集 | done | [copybp-rmnodesc-batch.md](copybp-rmnodesc-batch.md) · **手测 OK**（2026-12-13） |
+| D136 | 复制导出表 + 结果统计（★A+B）；符号树/结果仪表 **仍可见**；子集 ≠ 全集 | done | [copyexports-resultstats-batch.md](copyexports-resultstats-batch.md) · **手测 OK**（2026-12-13） |
+| D137 | 复制 Soft 断点 + 备注统计（★A+B）；完整 BP 分类/备注仪表 **仍可见**；子集 ≠ 全集 | done | [copysoftbp-descstats-batch.md](copysoftbp-descstats-batch.md) · **手测 OK**（2026-12-13） |
+| D138 | 复制 HW 断点 + 反转冻结（★A+B）；完整 BP/选区冻 **仍可见**；子集 ≠ 全集 | done | [copyhwbp-invertfreeze-batch.md](copyhwbp-invertfreeze-batch.md) · **手测 OK**（2026-12-13） |
+| D139 | 复制 Mem 断点 + 删无分组行（★A+B）；完整 BP/组回收 **仍可见**；子集 ≠ 全集 | done | [copymembp-rmungrouped-batch.md](copymembp-rmungrouped-batch.md) · **手测 OK**（2026-12-13） |
+| D140 | 断点分类统计 + 分组统计（★A+B）；完整仪表盘 **仍可见**；子集 ≠ 全集 | done | [bpstats-groupstats-batch.md](bpstats-groupstats-batch.md) · **手测 OK**（2026-12-13） |
+| D141 | 复制有条件断点 + 复制无分组址（★A+B）；条件器/组树 **仍可见**；子集 ≠ 全集 | done | [copycondbp-copyungrouped-batch.md](copycondbp-copyungrouped-batch.md) · **手测 OK**（2026-12-13） |
+| D142 | 条件断点统计 + 复制有组有备注址（★A+B）；仪表/复合过滤 **仍可见**；子集 ≠ 全集 | done | [condbpstats-copyboth-batch.md](condbpstats-copyboth-batch.md) · **手测 OK**（2026-12-13） |
+| D143 | 复制无条件断点 + 复制无备注址（★A+B）；条件器/备注面板 **仍可见**；子集 ≠ 全集 | done | [copyuncondbp-copynodesc-batch.md](copyuncondbp-copynodesc-batch.md) · **手测 OK**（2026-12-13） |
+| D144 | 仅有条件断点 + 仅无分组表（★A+B）；完整查询器 **仍可见**；子集 ≠ 全集 | done | [condonly-ungroupedonly-batch.md](condonly-ungroupedonly-batch.md) · **手测 OK**（2026-12-13） |
+| D145 | 导出 Soft 断点 + 导出无备注行（★A+B）；按类型套件/备注列 **仍可见**；子集 ≠ 全集 | done | [exportsoftbp-exportnodesc-batch.md](exportsoftbp-exportnodesc-batch.md) · **手测 OK**（2026-12-13） |
+| D146 | 仅 Soft 断点 + 仅有备注表（★A+B）；完整类型/备注查询 **仍可见**；子集 ≠ 全集 | done | [softonly-desconly-batch.md](softonly-desconly-batch.md) · **手测 OK**（2026-12-13） |
+| D147 | 导出 HW 断点 + 导出有组有备注行（★A+B）；按类型套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [exporthwbp-exportboth-batch.md](exporthwbp-exportboth-batch.md) · **手测 OK**（2026-12-13） |
+| D148 | 仅 HW 断点 + 仅有分组表（★A+B）；完整类型/组查询 **仍可见**；子集 ≠ 全集 | done | [hwonly-groupedonly-batch.md](hwonly-groupedonly-batch.md) · **手测 OK**（2026-12-13） |
+| D149 | 导出 Mem 断点 + 仅未冻表（★A+B）；按类型套件/完整冻态查询 **仍可见**；子集 ≠ 全集 | done | [exportmembp-unfrozenonly-batch.md](exportmembp-unfrozenonly-batch.md) · **手测 OK**（2026-12-13） |
+| D150 | 仅 Mem 断点 + 导出有组无备注行（★A+B）；完整类型/复合导出 **仍可见**；子集 ≠ 全集 | done | [memonly-exportgroupnodesc-batch.md](memonly-exportgroupnodesc-batch.md) · **手测 OK**（2026-12-13） |
+| D151 | 清除全部条件 + 仅无备注表（★A+B）；条件器/备注面板 **仍可见**；子集 ≠ 全集 | done | [clearcond-nodesconly-batch.md](clearcond-nodesconly-batch.md) · **手测 OK**（2026-12-13） |
+| D152 | 导出无条件断点 + 导出无组有备注行（★A+B）；条件套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [exportuncond-exportungroupdesc-batch.md](exportuncond-exportungroupdesc-batch.md) · **手测 OK**（2026-12-13） |
+| D153 | 导出有条件断点 + 导出无组无备注行（★A+B）；条件套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [exportcond-exportungroupnodesc-batch.md](exportcond-exportungroupnodesc-batch.md) · **手测 OK**（2026-12-13） |
+| D154 | 仅无条件断点 + 复制有组无备注址（★A+B）；完整条件查询/复合复制 **仍可见**；子集 ≠ 全集 | done | [uncondonly-copygroupnodesc-batch.md](uncondonly-copygroupnodesc-batch.md) · **手测 OK**（2026-12-13） |
+| D155 | 复制 Soft 断点址 + 复制无组有备注址（★A+B）；按类型管理器/复合复制 **仍可见**；子集 ≠ 全集 | done | [copysoftaddr-copyungroupdesc-batch.md](copysoftaddr-copyungroupdesc-batch.md) · **手测 OK**（2026-12-13） |
+| D156 | 复制 HW 断点址 + 复制无组无备注址（★A+B）；按类型管理器/复合复制 **仍可见**；子集 ≠ 全集 | done | [copyhwaddr-copyungroupnodesc-batch.md](copyhwaddr-copyungroupnodesc-batch.md) · **手测 OK**（2026-12-13） |
+| D157 | 复制 Mem 断点址 + 复制冻且有组址（★A+B）；按类型管理器/复合复制 **仍可见**；子集 ≠ 全集 | done | [copymemaddr-copyfrozengroup-batch.md](copymemaddr-copyfrozengroup-batch.md) · **手测 OK**（2026-12-13） |
+| D158 | 粘贴条件 + 仅指针基表（★A+B）；条件编辑器/孙项树 **仍可见**；子集 ≠ 全集 | done | [pastecond-ptronly-batch.md](pastecond-ptronly-batch.md) · **手测 OK**（2026-12-13） |
+| D159 | 复制选中条件 + 复制冻且有备注址（★A+B）；条件编辑器/复合复制 **仍可见**；子集 ≠ 全集 | done | [copycond-copyfrozendesc-batch.md](copycond-copyfrozendesc-batch.md) · **手测 OK**（2026-12-13）· 断点钮 5 列矮网格 |
+| D160 | 跳转选中断点 + 仅冻且有组表（★A+B）；完整跟跳/复合查询 **仍可见**；子集 ≠ 全集 | done | [gotobp-frozengrouponly-batch.md](gotobp-frozengrouponly-batch.md) · **手测 OK**（2026-12-13） |
+| D161 | 清除选中条件 + 复制未冻且有组址（★A+B）；条件编辑器/复合复制 **仍可见**；子集 ≠ 全集 | done | [clearselcond-copyunfrozengroup-batch.md](clearselcond-copyunfrozengroup-batch.md) · **手测 OK**（2026-12-13） |
+| D162 | 导出 Soft 断点址 + 仅冻且有备注表（★A+B）；按类型管理器/复合查询 **仍可见**；子集 ≠ 全集 | done | [exportsoftaddr-frozendesconly-batch.md](exportsoftaddr-frozendesconly-batch.md) · **手测 OK**（2026-12-13） |
+| D163 | 导出 HW 断点址 + 复制未冻且有备注址（★A+B）；按类型管理器/复合复制 **仍可见**；子集 ≠ 全集 | done | [exporthwaddr-copyunfrozendesc-batch.md](exporthwaddr-copyunfrozendesc-batch.md) · **手测 OK**（2026-12-13） |
+| D164 | 导出 Mem 断点址 + 仅未冻且有组表（★A+B）；按类型管理器/复合查询 **仍可见**；子集 ≠ 全集 | done | [exportmemaddr-unfrozengrouponly-batch.md](exportmemaddr-unfrozengrouponly-batch.md) · **手测 OK**（2026-12-13） |
+| D165 | 复制选中断点址 + 仅未冻且有备注表（★A+B）；批量选址/复合查询 **仍可见**；子集 ≠ 全集 | done | [copyselbpaddr-unfrozendesconly-batch.md](copyselbpaddr-unfrozendesconly-batch.md) · **手测 OK**（2026-12-13） |
+| D166 | 粘贴 HW 执行断 + 复制冻且有指针址（★A+B）；粘贴写断·Mem/复合复制 **仍可见**；子集 ≠ 全集 | done | [pastehwbp-copyfrozenptr-batch.md](pastehwbp-copyfrozenptr-batch.md) · **手测 OK**（2026-12-13） |
+| D167 | 粘贴 HW 写断 + 仅冻且有指针表（★A+B）；可变 size·粘贴 Mem/复合查询 **仍可见**；子集 ≠ 全集 | done | [pastehwwrite-frozenptronly-batch.md](pastehwwrite-frozenptronly-batch.md) · **手测 OK**（2026-12-13） |
+| D168 | 粘贴 Mem 写断 + 复制未冻且有指针址（★A+B）；粘贴读·执行 Mem/复合复制 **仍可见**；子集 ≠ 全集 | done | [pastememwrite-copyunfrozenptr-batch.md](pastememwrite-copyunfrozenptr-batch.md) · **手测 OK**（2026-12-13） |
+| D169 | 粘贴 Mem 读断 + 仅未冻且有指针表（★A+B）；自定义长/复合查询 **仍可见**；子集 ≠ 全集 | done | [pastememread-unfrozenptronly-batch.md](pastememread-unfrozenptronly-batch.md) · **手测 OK**（2026-12-13） |
+| D170 | 粘贴 Mem 执行断 + 复制有组且有指针址（★A+B）；自定义长/复合复制 **仍可见**；子集 ≠ 全集 | done | [pastememexec-copygroupptr-batch.md](pastememexec-copygroupptr-batch.md) · **手测 OK**（2026-12-13） |
+| D171 | 清空 Soft 断点 + 仅有组且有指针表（★A+B）；按类型管理器/复合查询 **仍可见**；子集 ≠ 全集 | done | [clearsoftbp-groupptronly-batch.md](clearsoftbp-groupptronly-batch.md) · **手测 OK**（2026-12-13） |
+| D172 | 清空 HW 断点 + 复制备注且有指针址（★A+B）；按类型管理器/复合复制 **仍可见**；子集 ≠ 全集 | done | [clearhwbp-copydescptr-batch.md](clearhwbp-copydescptr-batch.md) · **手测 OK**（2026-12-13） |
+| D173 | 清空 Mem 断点 + 仅有备注且有指针表（★A+B）；按类型管理器/复合查询 **仍可见**；子集 ≠ 全集 | done | [clearmembp-descptronly-batch.md](clearmembp-descptronly-batch.md) · **手测 OK**（2026-12-13） |
+| D174 | 清除 Soft 条件 + 复制无组且有指针址（★A+B）；按类型条件器/复合复制 **仍可见**；子集 ≠ 全集 | done | [clearsoftcond-copyungroupptr-batch.md](clearsoftcond-copyungroupptr-batch.md) · **手测 OK**（2026-12-13） |
+| D175 | 清除 HW 条件 + 仅无组且有指针表（★A+B）；按类型条件器/复合查询 **仍可见**；子集 ≠ 全集 | done | [clearhwcond-ungroupptronly-batch.md](clearhwcond-ungroupptronly-batch.md) · **手测 OK**（2026-12-13） |
+| D176 | 清除 Mem 条件 + 导出有组且有指针行（★A+B）；按类型条件器/复合导出 **仍可见**；子集 ≠ 全集 | done | [clearmemcond-exportgroupptr-batch.md](clearmemcond-exportgroupptr-batch.md) · **手测 OK**（2026-12-13） |
+| D177 | 复制 Soft 有条件断点址 + 导出无组且有指针行（★A+B）；按类型条件址套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [copysoftcondaddr-exportungroupptr-batch.md](copysoftcondaddr-exportungroupptr-batch.md) · **手测 OK**（2026-12-13） |
+| D178 | 复制 HW 有条件断点址 + 导出有备注且有指针行（★A+B）；按类型条件址套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [copyhwcondaddr-exportdescptr-batch.md](copyhwcondaddr-exportdescptr-batch.md) · **手测 OK**（2026-12-13） |
+| D179 | 复制 Mem 有条件断点址 + 导出冻且有指针行（★A+B）；按类型条件址套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [copymemcondaddr-exportfrozenptr-batch.md](copymemcondaddr-exportfrozenptr-batch.md) · **手测 OK**（2026-12-13） |
+| D180 | 复制 Soft 无条件断点址 + 导出未冻且有指针行（★A+B）；按类型无条件址套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [copysoftuncondaddr-exportunfrozenptr-batch.md](copysoftuncondaddr-exportunfrozenptr-batch.md) · **手测 OK**（2026-12-13） |
+| D181 | 复制 HW 无条件断点址 + 导出冻且有组行（★A+B）；按类型无条件址套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [copyhwuncondaddr-exportfrozengroup-batch.md](copyhwuncondaddr-exportfrozengroup-batch.md) · **手测 OK**（2026-12-13） |
+| D182 | 复制 Mem 无条件断点址 + 导出冻且有备注行（★A+B）；按类型无条件址套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [copymemuncondaddr-exportfrozendesc-batch.md](copymemuncondaddr-exportfrozendesc-batch.md) · **手测 OK**（2026-12-13） |
+| D183 | 导出 Soft 无条件断点址 + 导出未冻且有组行（★A+B）；按类型无条件址套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [exportsoftuncondaddr-exportunfrozengroup-batch.md](exportsoftuncondaddr-exportunfrozengroup-batch.md) · **手测 OK**（2026-12-13） |
+| D184 | 导出 HW 无条件断点址 + 导出未冻且有备注行（★A+B）；按类型无条件址套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [exporthwuncondaddr-exportunfrozendesc-batch.md](exporthwuncondaddr-exportunfrozendesc-batch.md) · **手测 OK**（2026-12-13） |
+| D185 | 导出 Mem 无条件断点址 + 导出未冻且无组行（★A+B）；按类型无条件址套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [exportmemuncondaddr-exportunfrozenungroup-batch.md](exportmemuncondaddr-exportunfrozenungroup-batch.md) · **手测 OK**（2026-12-13） |
+| D186 | 导出 Soft 有条件断点址 + 导出冻且无组行（★A+B）；按类型条件址套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [exportsoftcondaddr-exportfrozenungroup-batch.md](exportsoftcondaddr-exportfrozenungroup-batch.md) · **手测 OK**（2026-12-13） |
+| D187 | 导出 HW 有条件断点址 + 导出未冻且无备注行（★A+B）；按类型条件址套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [exporthwcondaddr-exportunfrozennodesc-batch.md](exporthwcondaddr-exportunfrozennodesc-batch.md) · **手测 OK**（2026-12-13） |
+| D188 | 导出 Mem 有条件断点址 + 导出冻且无备注行（★A+B）；按类型条件址套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [exportmemcondaddr-exportfrozennodesc-batch.md](exportmemcondaddr-exportfrozennodesc-batch.md) · **手测 OK**（2026-12-13） |
+| D189 | 导出 Soft 有条件断点行 + 复制未冻且无备注址（★A+B）；按类型条件行套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [exportsoftcondrows-copyunfrozennodescaddr-batch.md](exportsoftcondrows-copyunfrozennodescaddr-batch.md) · **手测 OK**（2026-12-13） |
+| D190 | 导出 HW 有条件断点行 + 复制冻且无备注址（★A+B）；按类型条件行套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [exporthwcondrows-copyfrozennodescaddr-batch.md](exporthwcondrows-copyfrozennodescaddr-batch.md) · **手测 OK**（2026-12-13） |
+| D191 | 导出 Mem 有条件断点行 + 复制未冻且无组址（★A+B）；按类型条件行套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [exportmemcondrows-copyunfrozenungroupaddr-batch.md](exportmemcondrows-copyunfrozenungroupaddr-batch.md) · **手测 OK**（2026-12-13） |
+| D192 | 导出 Soft 无条件断点行 + 复制冻且无组址（★A+B）；按类型无条件行套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [exportsoftuncondrows-copyfrozenungroupaddr-batch.md](exportsoftuncondrows-copyfrozenungroupaddr-batch.md) · **手测 OK**（2026-12-13） |
+| D193 | 导出 HW 无条件断点行 + 导出未冻且无指针行（★A+B）；按类型无条件行套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [exporthwuncondrows-exportunfrozennoptr-batch.md](exporthwuncondrows-exportunfrozennoptr-batch.md) · **手测 OK**（2026-12-13） |
+| D194 | 导出 Mem 无条件断点行 + 导出冻且无指针行（★A+B）；按类型无条件行套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [exportmemuncondrows-exportfrozennoptr-batch.md](exportmemuncondrows-exportfrozennoptr-batch.md) · **手测 OK**（2026-12-13） |
+| D195 | 复制 Soft 无条件断点行 + 复制未冻且无指针址（★A+B）；按类型无条件行套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [copysoftuncondrows-copyunfrozennoptraddr-batch.md](copysoftuncondrows-copyunfrozennoptraddr-batch.md) · **手测 OK**（2026-12-13） |
+| D196 | 复制 HW 无条件断点行 + 复制冻且无指针址（★A+B）；按类型无条件行套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [copyhwuncondrows-copyfrozennoptraddr-batch.md](copyhwuncondrows-copyfrozennoptraddr-batch.md) · **手测 OK**（2026-12-13） |
+| D197 | 复制 Mem 无条件断点行 + 仅未冻且无指针（★A+B）；按类型无条件行套件/复合筛选 **仍可见**；子集 ≠ 全集 | done | [copymemuncondrows-unfrozennoptronly-batch.md](copymemuncondrows-unfrozennoptronly-batch.md) · **手测 OK**（2026-12-13） |
+| D198 | 复制 Soft 有条件断点行 + 仅冻且无指针（★A+B）；按类型条件行套件/复合筛选 **仍可见**；子集 ≠ 全集 | done | [copysoftcondrows-frozennoptronly-batch.md](copysoftcondrows-frozennoptronly-batch.md) · **手测 OK**（2026-12-13） |
+| D199 | 复制 HW 有条件断点行 + 仅无组且无指针（★A+B）；按类型条件行套件/复合筛选 **仍可见**；子集 ≠ 全集 | done | [copyhwcondrows-ungroupnoptronly-batch.md](copyhwcondrows-ungroupnoptronly-batch.md) · **手测 OK**（2026-12-13） |
+| D200 | 复制 Mem 有条件断点行 + 仅有组且无指针（★A+B）；按类型条件行套件/复合筛选 **仍可见**；子集 ≠ 全集 | done | [copymemcondrows-groupnoptronly-batch.md](copymemcondrows-groupnoptronly-batch.md) · **手测 OK**（2026-12-13） |
+| D201 | 导出 Soft 断点条件 + 仅有备注且无指针（★A+B）；按类型条件表达式套件/复合筛选 **仍可见**；子集 ≠ 全集 | done | [exportsoftcondexpr-descnoptronly-batch.md](exportsoftcondexpr-descnoptronly-batch.md) · **手测 OK**（2026-12-13） |
+| D202 | 导出 HW 断点条件 + 仅无备注且无指针（★A+B）；按类型条件表达式套件/复合筛选 **仍可见**；子集 ≠ 全集 | done | [exporthwcondexpr-nodescnoptronly-batch.md](exporthwcondexpr-nodescnoptronly-batch.md) · **手测 OK**（2026-12-13） |
+| D203 | 导出 Mem 断点条件 + 导出有备注且无指针行（★A+B）；按类型条件表达式套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [exportmemcondexpr-exportdescnoptr-batch.md](exportmemcondexpr-exportdescnoptr-batch.md) · **手测 OK**（2026-12-13） |
+| D204 | 复制 Soft 断点条件 + 导出无备注且无指针行（★A+B）；按类型条件表达式套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [copysoftcondexpr-exportnodescnoptr-batch.md](copysoftcondexpr-exportnodescnoptr-batch.md) · **手测 OK**（2026-12-13） |
+| D205 | 复制 HW 断点条件 + 复制备注且无指针址（★A+B）；按类型条件表达式套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [copyhwcondexpr-copydescnoptraddr-batch.md](copyhwcondexpr-copydescnoptraddr-batch.md) · **手测 OK**（2026-12-13） |
+| D206 | 复制 Mem 断点条件 + 复制无备注且无指针址（★A+B）；按类型条件表达式套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [copymemcondexpr-copynodescnoptraddr-batch.md](copymemcondexpr-copynodescnoptraddr-batch.md) · **手测 OK**（2026-12-13） |
+| D207 | Soft 条件统计 + 导出无组且无指针行（★A+B）；按类型条件统计套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [softcondstats-exportungroupnoptr-batch.md](softcondstats-exportungroupnoptr-batch.md) · **手测 OK**（2026-12-13） |
+| D208 | HW 条件统计 + 导出有组且无指针行（★A+B）；按类型条件统计套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [hwcondstats-exportgroupnoptr-batch.md](hwcondstats-exportgroupnoptr-batch.md) · **手测 OK**（2026-12-13） |
+| D209 | Mem 条件统计 + 复制无组且无指针址（★A+B）；按类型条件统计套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [memcondstats-copyungroupnoptraddr-batch.md](memcondstats-copyungroupnoptraddr-batch.md) · **手测 OK**（2026-12-13） |
+| D210 | 导出 Soft 条件带址 + 复制有组且无指针址（★A+B）；按类型条件带址套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [exportsoftcondaddrpair-copygroupnoptraddr-batch.md](exportsoftcondaddrpair-copygroupnoptraddr-batch.md) · **手测 OK**（2026-12-13） |
+| D211 | 导出 HW 条件带址 + 仅无备注且有指针（★A+B）；按类型条件带址套件/复合筛选 **仍可见**；子集 ≠ 全集 | done | [exporthwcondaddrpair-nodescptronly-batch.md](exporthwcondaddrpair-nodescptronly-batch.md) · **手测 OK**（2026-12-13） |
+| D212 | 导出 Mem 条件带址 + 复制无备注且有指针址（★A+B）；按类型条件带址套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [exportmemcondaddrpair-copynodescptraddr-batch.md](exportmemcondaddrpair-copynodescptraddr-batch.md) · **手测 OK**（2026-12-13） |
+| D213 | 复制 Soft 条件带址 + 导出无备注且有指针行（★A+B）；按类型条件带址套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [copysoftcondaddrpair-exportnodescptr-batch.md](copysoftcondaddrpair-exportnodescptr-batch.md) · **手测 OK**（2026-12-13） |
+| D214 | 复制 HW 条件带址 + 仅冻且无备注（★A+B）；按类型条件带址套件/复合筛选 **仍可见**；子集 ≠ 全集 | done | [copyhwcondaddrpair-frozennodesconly-batch.md](copyhwcondaddrpair-frozennodesconly-batch.md) · **手测 OK**（2026-12-13） |
+| D215 | 复制 Mem 条件带址 + 仅未冻且无备注（★A+B）；按类型条件带址套件/复合筛选 **仍可见**；子集 ≠ 全集 | done | [copymemcondaddrpair-unfrozennodesconly-batch.md](copymemcondaddrpair-unfrozennodesconly-batch.md) · **手测 OK**（2026-12-13） |
+| D216 | 粘贴 Soft 条件带址 + 仅冻且无组（★A+B）；按类型条件带址粘贴套件/复合筛选 **仍可见**；子集 ≠ 全集 | done | [pastesoftcondaddrpair-frozenungrouponly-batch.md](pastesoftcondaddrpair-frozenungrouponly-batch.md) · **手测 OK**（2026-12-13） |
+| D217 | 粘贴 HW 条件带址 + 仅未冻且无组（★A+B）；按类型条件带址粘贴套件/复合筛选 **仍可见**；子集 ≠ 全集 | done | [pastehwcondaddrpair-unfrozenungrouponly-batch.md](pastehwcondaddrpair-unfrozenungrouponly-batch.md) · **手测 OK**（2026-12-13） |
+| D218 | 粘贴 Mem 条件带址 + 仅有备注且有组（★A+B）；按类型条件带址粘贴套件/复合筛选 **仍可见**；子集 ≠ 全集 | done | [pastememcondaddrpair-descgrouponly-batch.md](pastememcondaddrpair-descgrouponly-batch.md) · **手测 OK**（2026-12-13） |
+| D219 | 粘贴并建 Soft 条件带址 + 仅无备注且有组（★A+B）；按类型条件带址粘贴套件/复合筛选 **仍可见**；子集 ≠ 全集 | done | [pastesoftcondaddrpaircreate-nodescgrouponly-batch.md](pastesoftcondaddrpaircreate-nodescgrouponly-batch.md) · **手测 OK**（2026-12-13） |
+| D220 | 粘贴并建 HW 条件带址 + 仅有备注且无组（★A+B）；按类型条件带址粘贴套件/复合筛选 **仍可见**；子集 ≠ 全集 | done | [pastehwcondaddrpaircreate-descungrouponly-batch.md](pastehwcondaddrpaircreate-descungrouponly-batch.md) · **手测 OK**（2026-12-13） |
+| D221 | 粘贴并建 Mem 条件带址 + 仅无备注且无组（★A+B）；按类型条件带址粘贴套件/复合筛选 **仍可见**；子集 ≠ 全集 | done | [pastememcondaddrpaircreate-nodescungrouponly-batch.md](pastememcondaddrpaircreate-nodescungrouponly-batch.md) · **手测 OK**（2026-12-13） |
+| D222 | 清除 Soft 条件带址 + 复制无备注且无组行（★A+B）；按类型条件清除套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [clearsoftcondaddrpair-copyungroupnodescrows-batch.md](clearsoftcondaddrpair-copyungroupnodescrows-batch.md) · **手测 OK**（2026-12-13） |
+| D223 | 清除 HW 条件带址 + 复制有备注且无组行（★A+B）；按类型条件清除套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [clearhwcondaddrpair-copyungroupdescrows-batch.md](clearhwcondaddrpair-copyungroupdescrows-batch.md) · **手测 OK**（2026-12-13） |
+| D224 | 清除 Mem 条件带址 + 复制无备注且有组行（★A+B）；按类型条件清除套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [clearmemcondaddrpair-copygroupnodescrows-batch.md](clearmemcondaddrpair-copygroupnodescrows-batch.md) · **手测 OK**（2026-12-13） |
+| D225 | Soft 条件带址统计 + 复制有备注且有组行（★A+B）；按类型条件带址统计套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [softcondaddrstats-copygroupdescrows-batch.md](softcondaddrstats-copygroupdescrows-batch.md) · **手测 OK**（2026-12-13） |
+| D226 | HW 条件带址统计 + 复制冻且无备注行（★A+B）；按类型条件带址统计套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [hwcondaddrstats-copyfrozennodescrows-batch.md](hwcondaddrstats-copyfrozennodescrows-batch.md) · **手测 OK**（2026-12-13） |
+| D227 | Mem 条件带址统计 + 复制未冻且无备注行（★A+B）；按类型条件带址统计套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [memcondaddrstats-copyunfrozennodescrows-batch.md](memcondaddrstats-copyunfrozennodescrows-batch.md) · **手测 OK**（2026-12-13） |
+| D228 | Soft 无条件带址统计 + 复制冻且有备注行（★A+B）；按类型无条件带址统计套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [softuncondaddrstats-copyfrozendescrows-batch.md](softuncondaddrstats-copyfrozendescrows-batch.md) · **手测 OK**（2026-12-13） |
+| D229 | HW 无条件带址统计 + 复制未冻且有备注行（★A+B）；按类型无条件带址统计套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [hwuncondaddrstats-copyunfrozendescrows-batch.md](hwuncondaddrstats-copyunfrozendescrows-batch.md) · **手测 OK**（2026-12-13） |
+| D230 | Mem 无条件带址统计 + 复制冻且有组行（★A+B）；按类型无条件带址统计套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [memuncondaddrstats-copyfrozengrouprows-batch.md](memuncondaddrstats-copyfrozengrouprows-batch.md) · **手测 OK**（2026-12-13） |
+| D231 | Soft 带址统计 + 复制未冻且有组行（★A+B）；按类型带址统计套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [softaddrstats-copyunfrozengrouprows-batch.md](softaddrstats-copyunfrozengrouprows-batch.md) · **手测 OK**（2026-12-13） |
+| D232 | HW 带址统计 + 复制冻且无组行（★A+B）；按类型带址统计套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [hwaddrstats-copyfrozenungrouprows-batch.md](hwaddrstats-copyfrozenungrouprows-batch.md) · **手测 OK**（2026-12-13） |
+| D233 | Mem 带址统计 + 复制未冻且无组行（★A+B）；按类型带址统计套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [memaddrstats-copyunfrozenungrouprows-batch.md](memaddrstats-copyunfrozenungrouprows-batch.md) · **手测 OK**（2026-12-13） |
+| D234 | Soft 复制有址断点行 + 复制冻且有指针行（★A+B）；按类型有址行套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [softwithaddrrows-copyfrozenptrrows-batch.md](softwithaddrrows-copyfrozenptrrows-batch.md) · **手测 OK**（2026-12-13） |
+| D235 | HW 复制有址断点行 + 复制未冻且有指针行（★A+B）；按类型有址行套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [hwwithaddrrows-copyunfrozenptrrows-batch.md](hwwithaddrrows-copyunfrozenptrrows-batch.md) · **手测 OK**（2026-12-13） |
+| D236 | Mem 复制有址断点行 + 复制有组且有指针行（★A+B）；按类型有址行套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [memwithaddrrows-copygroupptrrows-batch.md](memwithaddrrows-copygroupptrrows-batch.md) · **手测 OK**（2026-12-13） |
+| D237 | Soft 复制无址断点行 + 复制无组且有指针行（★A+B）；按类型无址行套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [softnoaddrrows-copyungroupptrrows-batch.md](softnoaddrrows-copyungroupptrrows-batch.md) · **手测 OK**（2026-12-13） |
+| D238 | HW 复制无址断点行 + 复制有备注且有指针行（★A+B）；按类型无址行套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [hwnoaddrrows-copydescptrrows-batch.md](hwnoaddrrows-copydescptrrows-batch.md) · **手测 OK**（2026-12-13） |
+| D239 | Mem 复制无址断点行 + 复制无备注且有指针行（★A+B）；按类型无址行套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [memnoaddrrows-copynodescptrrows-batch.md](memnoaddrrows-copynodescptrrows-batch.md) · **手测 OK**（2026-12-13） |
+| D240 | Soft 导出有址断点行 + 复制冻且无指针行（★A+B）；按类型有址导出套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [softexportwithaddr-copyfrozennoptrrows-batch.md](softexportwithaddr-copyfrozennoptrrows-batch.md) · **手测 OK**（2026-12-13） |
+| D241 | HW 导出有址断点行 + 复制未冻且无指针行（★A+B）；按类型有址导出套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [hwexportwithaddr-copyunfrozennoptrrows-batch.md](hwexportwithaddr-copyunfrozennoptrrows-batch.md) · **手测 OK**（2026-12-13） |
+| D242 | Mem 导出有址断点行 + 复制有组且无指针行（★A+B）；按类型有址导出套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [memexportwithaddr-copygroupnoptrrows-batch.md](memexportwithaddr-copygroupnoptrrows-batch.md) · **手测 OK**（2026-12-13） |
+| D243 | Soft 导出无址断点行 + 复制无组且无指针行（★A+B）；按类型无址导出套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [softexportnoaddr-copyungroupnoptrrows-batch.md](softexportnoaddr-copyungroupnoptrrows-batch.md) · **手测 OK**（2026-12-13） |
+| D244 | HW 导出无址断点行 + 复制有备注且无指针行（★A+B）；按类型无址导出套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [hwexportnoaddr-copydescnoptrrows-batch.md](hwexportnoaddr-copydescnoptrrows-batch.md) · **手测 OK**（2026-12-13） |
+| D245 | Mem 导出无址断点行 + 复制无备注且无指针行（★A+B）；按类型无址导出套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [memexportnoaddr-copynodescnoptrrows-batch.md](memexportnoaddr-copynodescnoptrrows-batch.md) · **手测 OK**（2026-12-13） |
+| D246 | Soft 粘贴多址 + 复制无指针行（★A+B）；按类型多址粘贴套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [softpastemulti-copynoptrrows-batch.md](softpastemulti-copynoptrrows-batch.md) · **手测 OK**（2026-12-13） |
+| D247 | HW 粘贴多址 + 复制有指针行（★A+B）；按类型多址粘贴套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [hwpastemulti-copyptrrows-batch.md](hwpastemulti-copyptrrows-batch.md) · **手测 OK**（2026-12-13） |
+| D248 | Mem 粘贴多址 + 导出无指针行（★A+B）；按类型多址粘贴套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [mempastemulti-exportnoptrrows-batch.md](mempastemulti-exportnoptrrows-batch.md) · **手测 OK**（2026-12-13） |
+| D249 | HW-W 粘贴多址 + 导出有指针行（★A+B）；按类型多址粘贴套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [hwwritepastemulti-exportptrrows-batch.md](hwwritepastemulti-exportptrrows-batch.md) · **手测 OK**（2026-12-13） |
+| D250 | Mem-R 粘贴多址 + 导出有指针址（★A+B）；按类型多址粘贴套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [memreadpastemulti-exportptraddrs-batch.md](memreadpastemulti-exportptraddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D251 | Mem-X 粘贴多址 + 复制有指针址（★A+B）；按类型多址粘贴套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [memexecpastemulti-copyptraddrs-batch.md](memexecpastemulti-copyptraddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D252 | Soft 清除多址 + 导出无指针址（★A+B）；按类型清除套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [softclearmulti-exportnoptraddrs-batch.md](softclearmulti-exportnoptraddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D253 | HW 清除多址 + 复制无指针址（★A+B）；按类型清除套件/复合复制 **仍可见**；子集 ≠ 全集 | done | [hwclearmulti-copynoptraddrs-batch.md](hwclearmulti-copynoptraddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D254 | Mem 清除多址 + 仅无指针（★A+B）；按类型清除套件/复合滤 **仍可见**；子集 ≠ 全集 | done | [memclearmulti-noptronly-batch.md](memclearmulti-noptronly-batch.md) · **手测 OK**（2026-12-13） |
+| D255 | HW-W 清除多址 + 删除有指针行（★A+B）；按类型清除套件/复合删行 **仍可见**；子集 ≠ 全集 | done | [hwwriteclearmulti-rmptrrows-batch.md](hwwriteclearmulti-rmptrrows-batch.md) · **手测 OK**（2026-12-13） |
+| D256 | Mem-R 清除多址 + 删除无指针行（★A+B）；按类型清除套件/复合删行 **仍可见**；子集 ≠ 全集 | done | [memreadclearmulti-rmnoptrrows-batch.md](memreadclearmulti-rmnoptrrows-batch.md) · **手测 OK**（2026-12-13） |
+| D257 | Mem-X 清除多址 + 清除指针标记（★A+B）；按类型清除套件/复合指针批处理 **仍可见**；子集 ≠ 全集 | done | [memexecclearmulti-clearptrmarks-batch.md](memexecclearmulti-clearptrmarks-batch.md) · **手测 OK**（2026-12-13） |
+| D258 | Soft 按址复制行 + 全部标指针（★A+B）；按类型按址套件/复合指针批处理 **仍可见**；子集 ≠ 全集 | done | [softcopybymulti-setallptr-batch.md](softcopybymulti-setallptr-batch.md) · **手测 OK**（2026-12-13） |
+| D259 | HW 按址复制行 + 全部取消指针（★A+B）；按类型按址套件/复合指针批处理 **仍可见**；子集 ≠ 全集 | done | [hwcopybymulti-clearallptr-batch.md](hwcopybymulti-clearallptr-batch.md) · **手测 OK**（2026-12-13） |
+| D260 | Mem 按址复制行 + 指针统计（★A+B）；按类型按址套件/复合统计 **仍可见**；子集 ≠ 全集 | done | [memcopybymulti-ptrstats-batch.md](memcopybymulti-ptrstats-batch.md) · **手测 OK**（2026-12-13） |
+| D261 | Soft 按址导出行 + 导出全部有效址（★A+B）；按类型按址套件/复合导出 **仍可见**；子集 ≠ 全集 | done | [softexportbymulti-exportalladdrs-batch.md](softexportbymulti-exportalladdrs-batch.md) · **手测 OK**（2026-12-13） |
+| D262 | HW 按址导出行 + 冻全部有指针（★A+B）；按类型按址套件/复合冻批 **仍可见**；子集 ≠ 全集 | done | [hwexportbymulti-freezeptr-batch.md](hwexportbymulti-freezeptr-batch.md) · **手测 OK**（2026-12-13） |
+| D263 | Mem 按址导出行 + 解冻全部有指针（★A+B）；按类型按址套件/复合冻批 **仍可见**；子集 ≠ 全集 | done | [memexportbymulti-unfreezeptr-batch.md](memexportbymulti-unfreezeptr-batch.md) · **手测 OK**（2026-12-13） |
+| D264 | Soft 按址统计 + 冻全部无指针（★A+B）；按类型按址套件/复合冻批 **仍可见**；子集 ≠ 全集 | done | [softstatbymulti-freezenoptr-batch.md](softstatbymulti-freezenoptr-batch.md) · **手测 OK**（2026-12-13） |
+| D265 | HW-W 按址复制行 + 解冻全部无指针（★A+B）；按类型按址套件/复合冻批 **仍可见**；子集 ≠ 全集 | done | [hwwritecopybymulti-unfreezenoptr-batch.md](hwwritecopybymulti-unfreezenoptr-batch.md) · **手测 OK**（2026-12-13） |
+| D266 | Mem-R 按址复制行 + 指针标记取反（★A+B）；按类型按址套件/复合指针批处理 **仍可见**；子集 ≠ 全集 | done | [memreadcopybymulti-invertptr-batch.md](memreadcopybymulti-invertptr-batch.md) · **手测 OK**（2026-12-13） |
+| D267 | Mem-X 按址复制行 + 清除有指针备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexeccopybymulti-cleardescptr-batch.md](memexeccopybymulti-cleardescptr-batch.md) · **手测 OK**（2026-12-13） |
+| D268 | Soft 按址复制址 + 清除无指针备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softcopyaddrbymulti-cleardescnoptr-batch.md](softcopyaddrbymulti-cleardescnoptr-batch.md) · **手测 OK**（2026-12-13） |
+| D269 | HW 按址复制址 + 清除有指针分组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwcopyaddrbymulti-cleargroupptr-batch.md](hwcopyaddrbymulti-cleargroupptr-batch.md) · **手测 OK**（2026-12-13） |
+| D270 | Mem 按址复制址 + 清除无指针分组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memcopyaddrbymulti-cleargroupnoptr-batch.md](memcopyaddrbymulti-cleargroupnoptr-batch.md) · **手测 OK**（2026-12-13） |
+| D271 | Soft 按址导出址 + 有指针备注统计（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softexportaddrbymulti-descptrstats-batch.md](softexportaddrbymulti-descptrstats-batch.md) · **手测 OK**（2026-12-13） |
+| D272 | HW 按址导出址 + 无指针备注统计（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwexportaddrbymulti-descnoptrstats-batch.md](hwexportaddrbymulti-descnoptrstats-batch.md) · **手测 OK**（2026-12-13） |
+| D273 | Mem 按址导出址 + 有指针分组统计（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexportaddrbymulti-groupptrstats-batch.md](memexportaddrbymulti-groupptrstats-batch.md) · **手测 OK**（2026-12-13） |
+| D274 | HW-W 按址导出行 + 无指针分组统计（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwwriteexportbymulti-groupnoptrstats-batch.md](hwwriteexportbymulti-groupnoptrstats-batch.md) · **手测 OK**（2026-12-13） |
+| D275 | Mem-R 按址导出行 + 冻有备注有指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memreadexportbymulti-freezedescptr-batch.md](memreadexportbymulti-freezedescptr-batch.md) · **手测 OK**（2026-12-13） |
+| D276 | Mem-X 按址导出行 + 解冻有备注有指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexecexportbymulti-unfreezedescptr-batch.md](memexecexportbymulti-unfreezedescptr-batch.md) · **手测 OK**（2026-12-13） |
+| D277 | HW-W 按址统计 + 冻无备注无指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwwritestatbymulti-freezenodescnoptr-batch.md](hwwritestatbymulti-freezenodescnoptr-batch.md) · **手测 OK**（2026-12-13） |
+| D278 | Mem-R 按址统计 + 解冻无备注无指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memreadstatbymulti-unfreezenodescnoptr-batch.md](memreadstatbymulti-unfreezenodescnoptr-batch.md) · **手测 OK**（2026-12-13） |
+| D279 | Mem-X 按址统计 + 冻有组有指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexecstatbymulti-freezegroupptr-batch.md](memexecstatbymulti-freezegroupptr-batch.md) · **手测 OK**（2026-12-13） |
+| D280 | HW-W 按址复制址 + 解冻有组有指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwwritecopyaddrbymulti-unfreezegroupptr-batch.md](hwwritecopyaddrbymulti-unfreezegroupptr-batch.md) · **手测 OK**（2026-12-13） |
+| D281 | Mem-R 按址复制址 + 冻无组无指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memreadcopyaddrbymulti-freezeungroupnoptr-batch.md](memreadcopyaddrbymulti-freezeungroupnoptr-batch.md) · **手测 OK**（2026-12-13） |
+| D282 | Mem-X 按址复制址 + 解冻无组无指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexeccopyaddrbymulti-unfreezeungroupnoptr-batch.md](memexeccopyaddrbymulti-unfreezeungroupnoptr-batch.md) · **手测 OK**（2026-12-13） |
+| D283 | Soft 按址复制有条件行 + 有指针统一备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softcopycondbymulti-setdescallptr-batch.md](softcopycondbymulti-setdescallptr-batch.md) · **手测 OK**（2026-12-13） |
+| D284 | HW 按址复制有条件行 + 无指针清空备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwcopycondbymulti-cleardescallnoptr-batch.md](hwcopycondbymulti-cleardescallnoptr-batch.md) · **手测 OK**（2026-12-13） |
+| D285 | Mem 按址复制有条件行 + 导出有指针有备注址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memcopycondbymulti-exportptrdescaddrs-batch.md](memcopycondbymulti-exportptrdescaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D286 | Soft 按址导出有条件行 + 导出无指针无备注址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softexportcondbymulti-exportnoptrnodescaddrs-batch.md](softexportcondbymulti-exportnoptrnodescaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D287 | HW 按址导出有条件行 + 导出有指针无备注址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwexportcondbymulti-exportptrnodescaddrs-batch.md](hwexportcondbymulti-exportptrnodescaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D288 | Mem 按址导出有条件行 + 导出无指针有备注址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexportcondbymulti-exportnoptrdescaddrs-batch.md](memexportcondbymulti-exportnoptrdescaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D289 | HW-W 按址复制有条件行 + 导出有指针有组址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwwritecopycondbymulti-exportptrgroupaddrs-batch.md](hwwritecopycondbymulti-exportptrgroupaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D290 | Mem-R 按址复制有条件行 + 导出有指针无组址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memreadcopycondbymulti-exportptrungroupaddrs-batch.md](memreadcopycondbymulti-exportptrungroupaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D291 | Mem-X 按址复制有条件行 + 导出无指针有组址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexeccopycondbymulti-exportnoptrgroupaddrs-batch.md](memexeccopycondbymulti-exportnoptrgroupaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D292 | Soft 按址复制无条件行 + 导出无指针无组址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softcopyuncondbymulti-exportnoptrungroupaddrs-batch.md](softcopyuncondbymulti-exportnoptrungroupaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D293 | HW 按址复制无条件行 + 有指针统一分组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwcopyuncondbymulti-setgroupallptr-batch.md](hwcopyuncondbymulti-setgroupallptr-batch.md) · **手测 OK**（2026-12-13） |
+| D294 | Mem 按址复制无条件行 + 无指针统一分组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memcopyuncondbymulti-setgroupallnoptr-batch.md](memcopyuncondbymulti-setgroupallnoptr-batch.md) · **手测 OK**（2026-12-13） |
+| D295 | Soft 按址导出无条件行 + 冻有备注无指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softexportuncondbymulti-freezedescnoptr-batch.md](softexportuncondbymulti-freezedescnoptr-batch.md) · **手测 OK**（2026-12-13） |
+| D296 | HW 按址导出无条件行 + 解冻有备注无指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwexportuncondbymulti-unfreezedescnoptr-batch.md](hwexportuncondbymulti-unfreezedescnoptr-batch.md) · **手测 OK**（2026-12-13） |
+| D297 | Mem 按址导出无条件行 + 冻无备注有指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexportuncondbymulti-freezenodescptr-batch.md](memexportuncondbymulti-freezenodescptr-batch.md) · **手测 OK**（2026-12-13） |
+| D298 | Soft 按址统计有条件 + 解冻无备注有指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softstatcondbymulti-unfreezenodescptr-batch.md](softstatcondbymulti-unfreezenodescptr-batch.md) · **手测 OK**（2026-12-13） |
+| D299 | HW 按址统计有条件 + 冻无组有指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwstatcondbymulti-freezeungroupptr-batch.md](hwstatcondbymulti-freezeungroupptr-batch.md) · **手测 OK**（2026-12-13） |
+| D300 | Mem 按址统计有条件 + 解冻无组有指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memstatcondbymulti-unfreezeungroupptr-batch.md](memstatcondbymulti-unfreezeungroupptr-batch.md) · **手测 OK**（2026-12-13） |
+| D301 | Soft 按址统计无条件 + 冻有组无指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softstatuncondbymulti-freezegroupnoptr-batch.md](softstatuncondbymulti-freezegroupnoptr-batch.md) · **手测 OK**（2026-12-13） |
+| D302 | HW-W 按址导出有条件行 + 解冻有组无指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwwriteexportcondbymulti-unfreezegroupnoptr-batch.md](hwwriteexportcondbymulti-unfreezegroupnoptr-batch.md) · **手测 OK**（2026-12-13） |
+| D303 | Mem-R 按址导出有条件行 + 复制有指针无备注址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memreadexportcondbymulti-copyptrnodescaddrs-batch.md](memreadexportcondbymulti-copyptrnodescaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D304 | Mem-X 按址导出有条件行 + 复制无指针有备注址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexecexportcondbymulti-copynoptrdescaddrs-batch.md](memexecexportcondbymulti-copynoptrdescaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D305 | HW-W 按址复制无条件行 + 复制有指针有组址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwwritecopyuncondbymulti-copyptrgroupaddrs-batch.md](hwwritecopyuncondbymulti-copyptrgroupaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D306 | Mem-R 按址复制无条件行 + 复制无指针无组址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memreadcopyuncondbymulti-copynoptrungroupaddrs-batch.md](memreadcopyuncondbymulti-copynoptrungroupaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D307 | Mem-X 按址复制无条件行 + 复制有指针无组址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexeccopyuncondbymulti-copyptrungroupaddrs-batch.md](memexeccopyuncondbymulti-copyptrungroupaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D308 | Soft 按址复制有条件址 + 复制无指针有组址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softcopycondaddrbymulti-copynoptrgroupaddrs-batch.md](softcopycondaddrbymulti-copynoptrgroupaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D309 | HW 按址复制有条件址 + 有指针无备注统计（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwcopycondaddrbymulti-ptrnodescstats-batch.md](hwcopycondaddrbymulti-ptrnodescstats-batch.md) · **手测 OK**（2026-12-13） |
+| D310 | Mem 按址复制有条件址 + 无指针有备注统计（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memcopycondaddrbymulti-noptrdescstats-batch.md](memcopycondaddrbymulti-noptrdescstats-batch.md) · **手测 OK**（2026-12-13） |
+| D311 | Soft 按址导出有条件址 + 有指针无组统计（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softexportcondaddrbymulti-ptrungroupstats-batch.md](softexportcondaddrbymulti-ptrungroupstats-batch.md) · **手测 OK**（2026-12-13） |
+| D312 | 断点组菜单 + 地址表组菜单（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [uigroupmenus-debugscan-batch.md](uigroupmenus-debugscan-batch.md) · **手测 OK**（2026-12-13） |
+| D313 | HW 按址导出有条件址 + 无指针有组统计（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwexportcondaddrbymulti-groupnoptrstats-batch.md](hwexportcondaddrbymulti-groupnoptrstats-batch.md) · **手测 OK**（2026-12-13） |
+| D314 | Mem 按址导出有条件址 + 无指针无组统计（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexportcondaddrbymulti-ungroupnoptrstats-batch.md](memexportcondaddrbymulti-ungroupnoptrstats-batch.md) · **手测 OK**（2026-12-13） |
+| D315 | Soft 按址复制无条件址 + 导出有组有备注址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softcopyuncondaddrbymulti-exportgroupdescaddrs-batch.md](softcopyuncondaddrbymulti-exportgroupdescaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D316 | HW 按址复制无条件址 + 导出无组无备注址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwcopyuncondaddrbymulti-exportungroupnodescaddrs-batch.md](hwcopyuncondaddrbymulti-exportungroupnodescaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D317 | Mem 按址复制无条件址 + 复制有组无备注址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memcopyuncondaddrbymulti-copygroupnodescaddrs-batch.md](memcopyuncondaddrbymulti-copygroupnodescaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D318 | Soft 按址导出无条件址 + 复制无组有备注址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softexportuncondaddrbymulti-copyungroupdescaddrs-batch.md](softexportuncondaddrbymulti-copyungroupdescaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D319 | HW 按址导出无条件址 + 冻有组有备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwexportuncondaddrbymulti-freezegroupdesc-batch.md](hwexportuncondaddrbymulti-freezegroupdesc-batch.md) · **手测 OK**（2026-12-13） |
+| D320 | Mem 按址导出无条件址 + 解冻有组有备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexportuncondaddrbymulti-unfreezegroupdesc-batch.md](memexportuncondaddrbymulti-unfreezegroupdesc-batch.md) · **手测 OK**（2026-12-13） |
+| D321 | Soft 按址统计无条件址 + 冻无组无备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softstatuncondaddrbymulti-freezeungroupnodesc-batch.md](softstatuncondaddrbymulti-freezeungroupnodesc-batch.md) · **手测 OK**（2026-12-13） |
+| D322 | HW 按址统计无条件址 + 解冻无组无备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwstatuncondaddrbymulti-unfreezeungroupnodesc-batch.md](hwstatuncondaddrbymulti-unfreezeungroupnodesc-batch.md) · **手测 OK**（2026-12-13） |
+| D323 | Mem 按址统计无条件址 + 冻无组有备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memstatuncondaddrbymulti-freezeungroupdesc-batch.md](memstatuncondaddrbymulti-freezeungroupdesc-batch.md) · **手测 OK**（2026-12-13） |
+| D324 | HW-W 按址统计有条件 + 解冻无组有备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwwritestatcondbymulti-unfreezeungroupdesc-batch.md](hwwritestatcondbymulti-unfreezeungroupdesc-batch.md) · **手测 OK**（2026-12-13） |
+| D325 | Mem-R 按址统计有条件 + 冻有组无备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memreadstatcondbymulti-freezegroupnodesc-batch.md](memreadstatcondbymulti-freezegroupnodesc-batch.md) · **手测 OK**（2026-12-13） |
+| D326 | Mem-X 按址统计有条件 + 解冻有组无备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexecstatcondbymulti-unfreezegroupnodesc-batch.md](memexecstatcondbymulti-unfreezegroupnodesc-batch.md) · **手测 OK**（2026-12-13） |
+| D327 | HW-W 按址统计无条件 + 导出冻且有组址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwwritestatuncondbymulti-exportfrozengroupaddrs-batch.md](hwwritestatuncondbymulti-exportfrozengroupaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D328 | Mem-R 按址统计无条件 + 导出冻且无备注址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memreadstatuncondbymulti-exportfrozennodescaddrs-batch.md](memreadstatuncondbymulti-exportfrozennodescaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D329 | Mem-X 按址统计无条件 + 导出未冻有备注址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexecstatuncondbymulti-exportunfrozendescaddrs-batch.md](memexecstatuncondbymulti-exportunfrozendescaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D330 | Soft 按址统计有条件址 + 复制冻且有组址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softcountcondaddrbymulti-copyfrozengroupaddrs-batch.md](softcountcondaddrbymulti-copyfrozengroupaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D331 | HW 按址统计有条件址 + 复制冻且无备注址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwcountcondaddrbymulti-copyfrozennodescaddrs-batch.md](hwcountcondaddrbymulti-copyfrozennodescaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D332 | Mem 按址统计有条件址 + 复制未冻有备注址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memcountcondaddrbymulti-copyunfrozendescaddrs-batch.md](memcountcondaddrbymulti-copyunfrozendescaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D333 | HW-W 按址复制有条件址 + 导出未冻无组址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwwritecopycondaddrbymulti-exportunfrozenungroupaddrs-batch.md](hwwritecopycondaddrbymulti-exportunfrozenungroupaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D334 | Mem-R 按址复制有条件址 + 导出冻且无组址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memreadcopycondaddrbymulti-exportfrozenungroupaddrs-batch.md](memreadcopycondaddrbymulti-exportfrozenungroupaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D335 | Mem-X 按址复制有条件址 + 复制未冻无组址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexeccopycondaddrbymulti-copyunfrozenungroupaddrs-batch.md](memexeccopycondaddrbymulti-copyunfrozenungroupaddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D336 | Soft 按址导出有条件行对 + 复制冻且有组行（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softexportcondaddrpairbymulti-copyfrozengrouprows-batch.md](softexportcondaddrpairbymulti-copyfrozengrouprows-batch.md) · **手测 OK**（2026-12-13） |
+| D337 | HW 按址导出有条件行对 + 复制冻且无备注行（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwexportcondaddrpairbymulti-copyfrozennodescrows-batch.md](hwexportcondaddrpairbymulti-copyfrozennodescrows-batch.md) · **手测 OK**（2026-12-13） |
+| D338 | Mem 按址导出有条件行对 + 复制未冻有备注行（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexportcondaddrpairbymulti-copyunfrozendescrows-batch.md](memexportcondaddrpairbymulti-copyunfrozendescrows-batch.md) · **手测 OK**（2026-12-13） |
+| D339 | Soft 按址复制有条件行对 + 导出未冻无组行（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softcopycondaddrpairbymulti-exportunfrozenungrouprows-batch.md](softcopycondaddrpairbymulti-exportunfrozenungrouprows-batch.md) · **手测 OK**（2026-12-13） |
+| D340 | HW 按址复制有条件行对 + 仅无备注有指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwcopycondaddrpairbymulti-nodescptronly-batch.md](hwcopycondaddrpairbymulti-nodescptronly-batch.md) · **手测 OK**（2026-12-13） |
+| D341 | Mem 按址复制有条件行对 + 仅有备注无指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memcopycondaddrpairbymulti-descnoptronly-batch.md](memcopycondaddrpairbymulti-descnoptronly-batch.md) · **手测 OK**（2026-12-13） |
+| D342 | HW-W 按址复制有条件行对 + 导出冻且有指针址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwwritecopycondpairbymulti-exportfrozenptraddrs-batch.md](hwwritecopycondpairbymulti-exportfrozenptraddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D343 | Mem-R 按址复制有条件行对 + 导出未冻有指针址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memreadcopycondpairbymulti-exportunfrozenptraddrs-batch.md](memreadcopycondpairbymulti-exportunfrozenptraddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D344 | Mem-X 按址复制有条件行对 + 复制冻且无指针址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexeccopycondpairbymulti-copyfrozennoptraddrs-batch.md](memexeccopycondpairbymulti-copyfrozennoptraddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D345 | HW-W 按址导出有条件行对 + 复制未冻无指针址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwwriteexportcondpairbymulti-copyunfrozennoptraddrs-batch.md](hwwriteexportcondpairbymulti-copyunfrozennoptraddrs-batch.md) · **手测 OK**（2026-12-13） |
+| D346 | Mem-R 按址导出有条件行对 + 冻全部有组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memreadexportcondpairbymulti-freezefrozengroup-batch.md](memreadexportcondpairbymulti-freezefrozengroup-batch.md) · **手测 OK**（2026-12-13） |
+| D347 | Mem-X 按址导出有条件行对 + 解冻全部有组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexecexportcondpairbymulti-unfreezefrozengroup-batch.md](memexecexportcondpairbymulti-unfreezefrozengroup-batch.md) · **手测 OK**（2026-12-13） |
+| D348 | Soft 按址导出无条件行对 + 冻全部有备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softexportuncondpairbymulti-freezefrozendesc-batch.md](softexportuncondpairbymulti-freezefrozendesc-batch.md) · **手测 OK**（2026-12-13） |
+| D349 | HW 按址导出无条件行对 + 解冻全部有备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwexportuncondpairbymulti-unfreezefrozendesc-batch.md](hwexportuncondpairbymulti-unfreezefrozendesc-batch.md) · **手测 OK**（2026-12-13） |
+| D350 | Mem 按址导出无条件行对 + 冻全部无组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexportuncondpairbymulti-freezeungroupall-batch.md](memexportuncondpairbymulti-freezeungroupall-batch.md) · **手测 OK**（2026-12-13） |
+| D351 | Soft 按址复制无条件行对 + 解冻全部无组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softcopyuncondpairbymulti-unfreezeungroupall-batch.md](softcopyuncondpairbymulti-unfreezeungroupall-batch.md) · **手测 OK**（2026-12-13） |
+| D352 | HW 按址复制无条件行对 + 导出冻且有指针行（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwcopyuncondpairbymulti-exportfrozenptrrows-batch.md](hwcopyuncondpairbymulti-exportfrozenptrrows-batch.md) · **手测 OK**（2026-12-13） |
+| D353 | Mem 按址复制无条件行对 + 导出未冻有指针行（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memcopyuncondpairbymulti-exportunfrozenptrrows-batch.md](memcopyuncondpairbymulti-exportunfrozenptrrows-batch.md) · **手测 OK**（2026-12-13） |
+| D354 | HW-W 按址统计有条件址 + 复制冻且有指针行（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwwritestatcondaddrbymulti-copyfrozenptrrows-batch.md](hwwritestatcondaddrbymulti-copyfrozenptrrows-batch.md) · **手测 OK**（2026-12-13） |
+| D355 | Mem-R 按址统计有条件址 + 复制未冻有指针行（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memreadstatcondaddrbymulti-copyunfrozenptrrows-batch.md](memreadstatcondaddrbymulti-copyunfrozenptrrows-batch.md) · **手测 OK**（2026-12-13） |
+| D356 | Mem-X 按址统计有条件址 + 导出冻且无指针行（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexecstatcondaddrbymulti-exportfrozennoptrrows-batch.md](memexecstatcondaddrbymulti-exportfrozennoptrrows-batch.md) · **手测 OK**（2026-12-13） |
+| D357 | Soft 按址统计有条件址 + 导出未冻无指针行（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softstatcondaddrbymulti-exportunfrozennoptrrows-batch.md](softstatcondaddrbymulti-exportunfrozennoptrrows-batch.md) · **手测 OK**（2026-12-13） |
+| D358 | HW 按址统计有条件址 + 全部统一备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwstatcondaddrbymulti-setalldescnoted-batch.md](hwstatcondaddrbymulti-setalldescnoted-batch.md) · **手测 OK**（2026-12-13） |
+| D359 | Mem 按址统计有条件址 + 清空全部备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memstatcondaddrbymulti-clearalldesc-batch.md](memstatcondaddrbymulti-clearalldesc-batch.md) · **手测 OK**（2026-12-13） |
+| D360 | HW-W 按址导出无条件址 + 全部统一分组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwwriteexportuncondaddrbymulti-setallgroupg2-batch.md](hwwriteexportuncondaddrbymulti-setallgroupg2-batch.md) · **手测 OK**（2026-12-13） |
+| D361 | Mem-R 按址导出无条件址 + 清空全部分组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memreadexportuncondaddrbymulti-clearallgroup-batch.md](memreadexportuncondaddrbymulti-clearallgroup-batch.md) · **手测 OK**（2026-12-13） |
+| D362 | Mem-X 按址导出无条件址 + 反转全部冻结（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexecexportuncondaddrbymulti-invertallfreeze-batch.md](memexecexportuncondaddrbymulti-invertallfreeze-batch.md) · **手测 OK**（2026-12-13） |
+| D363 | Soft 按址复制无条件址 + 导出有组有备注行（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softcopyuncondaddrbymulti2-exportgroupdescrows-batch.md](softcopyuncondaddrbymulti2-exportgroupdescrows-batch.md) · **手测 OK**（2026-12-13） |
+| D364 | HW 按址复制无条件址 + 导出无组无备注行（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwcopyuncondaddrbymulti2-exportungroupnodescrows-batch.md](hwcopyuncondaddrbymulti2-exportungroupnodescrows-batch.md) · **手测 OK**（2026-12-13） |
+| D365 | Mem 按址复制无条件址 + 复制有组无备注行（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memcopyuncondaddrbymulti2-copygroupnodescrows-batch.md](memcopyuncondaddrbymulti2-copygroupnodescrows-batch.md) · **手测 OK**（2026-12-13） |
+| D366 | HW-W 按址复制无条件址 + 复制无组有备注行（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwwritecopyuncondaddrbymulti-copyungroupdescrows-batch.md](hwwritecopyuncondaddrbymulti-copyungroupdescrows-batch.md) · **手测 OK**（2026-12-13） |
+| D367 | Mem-R 按址复制无条件址 + 仅有备注有指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memreadcopyuncondaddrbymulti-descptronly-batch.md](memreadcopyuncondaddrbymulti-descptronly-batch.md) · **手测 OK**（2026-12-13） |
+| D368 | Mem-X 按址复制无条件址 + 仅无备注无指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexeccopyuncondaddrbymulti-nodescnoptronly-batch.md](memexeccopyuncondaddrbymulti-nodescnoptronly-batch.md) · **手测 OK**（2026-12-13） |
+| D369 | Soft 按址导出有条件行对 + 仅无组有指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softexportcondpairbymulti2-ungroupptronly-batch.md](softexportcondpairbymulti2-ungroupptronly-batch.md) · **手测 OK**（2026-12-13） |
+| D370 | HW 按址导出有条件行对 + 仅有组无指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwexportcondpairbymulti2-groupnoptronly-batch.md](hwexportcondpairbymulti2-groupnoptronly-batch.md) · **手测 OK**（2026-12-13） |
+| D371 | Mem 按址导出有条件行对 + 仅冻且无组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexportcondpairbymulti2-frozenungrouponly-batch.md](memexportcondpairbymulti2-frozenungrouponly-batch.md) · **手测 OK**（2026-12-13） |
+| D372 | Soft 按址统计有条件行对 + 导出冻且有备注址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softstatcondpairbymulti-exportfrozendescaddrs-batch.md](softstatcondpairbymulti-exportfrozendescaddrs-batch.md) · 手测 OK |
+| D373 | HW 按址统计有条件行对 + 导出未冻无备注址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwstatcondpairbymulti-exportunfrozennodescaddrs-batch.md](hwstatcondpairbymulti-exportunfrozennodescaddrs-batch.md) · 手测 OK |
+| D374 | Mem 按址统计有条件行对 + 复制冻且有备注址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memstatcondpairbymulti-copyfrozendescaddrs-batch.md](memstatcondpairbymulti-copyfrozendescaddrs-batch.md) · 手测 OK |
+| D375 | Soft 按址统计无条件行对 + 复制未冻无备注址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softstatuncondpairbymulti-copyunfrozennodescaddrs-batch.md](softstatuncondpairbymulti-copyunfrozennodescaddrs-batch.md) · 手测 OK |
+| D376 | HW 按址统计无条件行对 + 冻全部无备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwstatuncondpairbymulti-freezeallnodesc-batch.md](hwstatuncondpairbymulti-freezeallnodesc-batch.md) · 手测 OK |
+| D377 | Mem 按址统计无条件行对 + 解冻全部无备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memstatuncondpairbymulti-unfreezeallnodesc-batch.md](memstatuncondpairbymulti-unfreezeallnodesc-batch.md) · 手测 OK |
+| D378 | HW-W 按址复制无条件行对 + 导出冻且有组行（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwwritecopyuncondpairbymulti-exportfrozengrouprows-batch.md](hwwritecopyuncondpairbymulti-exportfrozengrouprows-batch.md) · 手测 OK |
+| D379 | Mem-R 按址复制无条件行对 + 导出未冻有组行（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memreadcopyuncondpairbymulti-exportunfrozengrouprows-batch.md](memreadcopyuncondpairbymulti-exportunfrozengrouprows-batch.md) · 手测 OK |
+| D380 | Mem-X 按址复制无条件行对 + 复制冻且无组行（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexeccopyuncondpairbymulti-copyfrozenungrouprows-batch.md](memexeccopyuncondpairbymulti-copyfrozenungrouprows-batch.md) · 手测 OK |
+| D381 | HW-W 按址导出无条件行对 + 复制未冻无组行（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwwriteexportuncondpairbymulti-copyunfrozenungrouprows-batch.md](hwwriteexportuncondpairbymulti-copyunfrozenungrouprows-batch.md) · 手测 OK |
+| D382 | Mem-R 按址导出无条件行对 + 删除冻且有指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memreadexportuncondpairbymulti-rmfrozenptr-batch.md](memreadexportuncondpairbymulti-rmfrozenptr-batch.md) · 手测 OK |
+| D383 | Mem-X 按址导出无条件行对 + 删除未冻无指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexecexportuncondpairbymulti-rmunfrozennoptr-batch.md](memexecexportuncondpairbymulti-rmunfrozennoptr-batch.md) · 手测 OK |
+| D384 | Soft 按址计数有条件行对 + 删除有组有备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softcountcondpairbymulti-rmgroupdesc-batch.md](softcountcondpairbymulti-rmgroupdesc-batch.md) · 手测 OK |
+| D385 | HW 按址计数有条件行对 + 删除无组无备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwcountcondpairbymulti-rmungroupnodesc-batch.md](hwcountcondpairbymulti-rmungroupnodesc-batch.md) · 手测 OK |
+| D386 | Mem 按址计数有条件行对 + 有组统一备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memcountcondpairbymulti-setdescgrouped-batch.md](memcountcondpairbymulti-setdescgrouped-batch.md) · 手测 OK |
+| D387 | HW-W 按址统计无条件址 + 无组统一备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwwritestatuncondaddrbymulti-setdescungrouped-batch.md](hwwritestatuncondaddrbymulti-setdescungrouped-batch.md) · 手测 OK |
+| D388 | Mem-R 按址统计无条件址 + 有备注统一分组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memreadstatuncondaddrbymulti-setgroupdescribed-batch.md](memreadstatuncondaddrbymulti-setgroupdescribed-batch.md) · 手测 OK |
+| D389 | Mem-X 按址统计无条件址 + 无备注统一分组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexecstatuncondaddrbymulti-setgroupundescribed-batch.md](memexecstatuncondaddrbymulti-setgroupundescribed-batch.md) · 手测 OK |
+| D390 | Soft 按址复制有条件行对 + 导出冻且有指针址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softcopycondpairbymulti2-exportfrozenptraddrs2-batch.md](softcopycondpairbymulti2-exportfrozenptraddrs2-batch.md) · 手测 OK |
+| D391 | HW 按址复制有条件行对 + 导出未冻无指针址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwcopycondpairbymulti2-exportunfrozennoptraddrs-batch.md](hwcopycondpairbymulti2-exportunfrozennoptraddrs-batch.md) · 手测 OK |
+| D392 | Mem 按址复制有条件行对 + 复制冻且无组址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memcopycondpairbymulti2-copyfrozenungroupaddrs-batch.md](memcopycondpairbymulti2-copyfrozenungroupaddrs-batch.md) · 手测 OK |
+| D393 | HW-W 按址统计有条件行对 + 复制未冻有组址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwwritestatcondpairbymulti-copyunfrozengroupaddrs-batch.md](hwwritestatcondpairbymulti-copyunfrozengroupaddrs-batch.md) · 手测 OK |
+| D394 | Mem-R 按址统计有条件行对 + 仅冻且有组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memreadstatcondpairbymulti-frozengrouponly-batch.md](memreadstatcondpairbymulti-frozengrouponly-batch.md) · 手测 OK |
+| D395 | Mem-X 按址统计有条件行对 + 仅未冻有组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexecstatcondpairbymulti-unfrozengrouponly-batch.md](memexecstatcondpairbymulti-unfrozengrouponly-batch.md) · 手测 OK |
+| D396 | Soft 按址统计无条件址 + 仅冻且有备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [softstatuncondaddrbymulti2-frozendesconly-batch.md](softstatuncondaddrbymulti2-frozendesconly-batch.md) · 手测 OK |
+| D397 | HW 按址统计无条件址 + 仅未冻无备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwstatuncondaddrbymulti2-unfrozennodesconly-batch.md](hwstatuncondaddrbymulti2-unfrozennodesconly-batch.md) · 手测 OK |
+| D398 | Mem 按址统计无条件址 + 仅冻且有指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memstatuncondaddrbymulti2-frozenptronly-batch.md](memstatuncondaddrbymulti2-frozenptronly-batch.md) · 手测 OK |
+| D399 | HW-W 按址复制有条件行对 + 仅未冻有指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [hwwritecopycondpairbymulti2-unfrozenptronly-batch.md](hwwritecopycondpairbymulti2-unfrozenptronly-batch.md) · 手测 OK |
+| D400 | Mem-R 按址复制有条件行对 + 仅冻且无指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memreadcopycondpairbymulti2-frozennoptronly-batch.md](memreadcopycondpairbymulti2-frozennoptronly-batch.md) · 手测 OK |
+| D401 | Mem-X 按址复制有条件行对 + 仅未冻无指针（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | done | [memexeccopycondpairbymulti2-unfrozennoptronly-batch.md](memexeccopycondpairbymulti2-unfrozennoptronly-batch.md) · 手测 OK |
+| D402 | Soft 按址导出有条件行对Ⅲ + 删除冻且有备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [softexportcondpairbymulti3-rmfrozendesc-batch.md](softexportcondpairbymulti3-rmfrozendesc-batch.md) · 手测 OK |
+| D403 | HW 按址导出有条件行对Ⅲ + 删除未冻无备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [hwexportcondpairbymulti3-rmunfrozennodesc-batch.md](hwexportcondpairbymulti3-rmunfrozennodesc-batch.md) · 手测 OK |
+| D404 | Mem 按址导出有条件行对Ⅲ + 删除冻且有组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memexportcondpairbymulti3-rmfrozengroup-batch.md](memexportcondpairbymulti3-rmfrozengroup-batch.md) · 手测 OK |
+| D405 | Soft 按址复制无条件行对Ⅱ + 删除未冻无组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [softcopyuncondpairbymulti2-rmunfrozenungroup-batch.md](softcopyuncondpairbymulti2-rmunfrozenungroup-batch.md) · 手测 OK |
+| D406 | HW 按址复制无条件行对Ⅱ + 删除有指针有备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [hwcopyuncondpairbymulti2-rmptrdesc-batch.md](hwcopyuncondpairbymulti2-rmptrdesc-batch.md) · 手测 OK |
+| D407 | Mem 按址复制无条件行对Ⅱ + 删除无指针无备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memcopyuncondpairbymulti2-rmnoptrnodesc-batch.md](memcopyuncondpairbymulti2-rmnoptrnodesc-batch.md) · 手测 OK |
+| D408 | HW-W 按址统计无条件行对 + 冻行统一备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [hwwritecountuncondpairbymulti-setfrozendesc-batch.md](hwwritecountuncondpairbymulti-setfrozendesc-batch.md) · 手测 OK |
+| D409 | Mem-R 按址统计无条件行对 + 未冻统一备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memreadcountuncondpairbymulti-setunfrozendesc-batch.md](memreadcountuncondpairbymulti-setunfrozendesc-batch.md) · 手测 OK |
+| D410 | Mem-X 按址统计无条件行对 + 冻行统一分组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memexeccountuncondpairbymulti-setfrozengroup-batch.md](memexeccountuncondpairbymulti-setfrozengroup-batch.md) · 手测 OK |
+| D411 | Soft 按址导出无条件行对Ⅱ + 未冻统一分组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [softexportuncondpairbymulti2-setunfrozengroup-batch.md](softexportuncondpairbymulti2-setunfrozengroup-batch.md) · 手测 OK |
+| D412 | HW 按址导出无条件行对Ⅱ + 清空冻行备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [hwexportuncondpairbymulti2-clearfrozendesc-batch.md](hwexportuncondpairbymulti2-clearfrozendesc-batch.md) · 手测 OK |
+| D413 | Mem 按址导出无条件行对Ⅱ + 清空未冻分组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memexportuncondpairbymulti2-clearunfrozengroup-batch.md](memexportuncondpairbymulti2-clearunfrozengroup-batch.md) · 手测 OK |
+| D414 | HW-W 按址导出有条件行对Ⅱ + 删除有指针有组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [hwwriteexportcondpairbymulti2-rmptrgroup-batch.md](hwwriteexportcondpairbymulti2-rmptrgroup-batch.md) · 手测 OK |
+| D415 | Mem-R 按址导出有条件行对Ⅱ + 删除无指针无组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memreadexportcondpairbymulti2-rmnoptrungroup-batch.md](memreadexportcondpairbymulti2-rmnoptrungroup-batch.md) · 手测 OK |
+| D416 | Mem-X 按址导出有条件行对Ⅱ + 导出冻且有备注行Ⅱ（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memexecexportcondpairbymulti2-exportfrozendescrows2-batch.md](memexecexportcondpairbymulti2-exportfrozendescrows2-batch.md) · 手测 OK |
+| D417 | Soft 按址统计无条件行对Ⅱ + 复制未冻无备注行（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [softcountuncondpairbymulti2-copyunfrozennodescrows-batch.md](softcountuncondpairbymulti2-copyunfrozennodescrows-batch.md) · 手测 OK |
+| D418 | HW 按址统计无条件行对Ⅱ + 导出冻且有组址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [hwcountuncondpairbymulti2-exportfrozengroupaddrs-batch.md](hwcountuncondpairbymulti2-exportfrozengroupaddrs-batch.md) · 手测 OK |
+| D419 | Mem 按址统计无条件行对Ⅱ + 复制未冻无组址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memcountuncondpairbymulti2-copyunfrozenungroupaddrs-batch.md](memcountuncondpairbymulti2-copyunfrozenungroupaddrs-batch.md) · 手测 OK |
+| D420 | HW-W 按址复制无条件址Ⅱ + 无指针统一备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [hwwritecopyuncondaddrbymulti2-setnoptrdesc-batch.md](hwwritecopyuncondaddrbymulti2-setnoptrdesc-batch.md) · 手测 OK |
+| D421 | Mem-R 按址复制无条件址Ⅱ + 有指针统一分组Ⅱ（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memreadcopyuncondaddrbymulti2-setptrgroup2-batch.md](memreadcopyuncondaddrbymulti2-setptrgroup2-batch.md) · 手测 OK |
+| D422 | Mem-X 按址复制无条件址Ⅱ + 冻全部有组有备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memexeccopyuncondaddrbymulti2-freezegroupdesc-batch.md](memexeccopyuncondaddrbymulti2-freezegroupdesc-batch.md) · 手测 OK |
+| D423 | Soft 按址导出无条件址Ⅱ + 解冻全部无组无备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [softexportuncondaddrbymulti2-unfreezeungroupnodesc-batch.md](softexportuncondaddrbymulti2-unfreezeungroupnodesc-batch.md) · 手测 OK |
+| D424 | HW 按址导出无条件址Ⅱ + 仅冻且有备注Ⅱ（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [hwexportuncondaddrbymulti2-filterfrozendesc2-batch.md](hwexportuncondaddrbymulti2-filterfrozendesc2-batch.md) · 手测 OK |
+| D425 | Mem 按址导出无条件址Ⅱ + 仅未冻无备注Ⅱ（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memexportuncondaddrbymulti2-filterunfrozennodesc2-batch.md](memexportuncondaddrbymulti2-filterunfrozennodesc2-batch.md) · 手测 OK |
+| D426 | Soft 按址复制有条件行对Ⅲ + 仅冻且有组Ⅱ（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [softcopycondpairbymulti3-filterfrozengroup2-batch.md](softcopycondpairbymulti3-filterfrozengroup2-batch.md) · 手测 OK |
+| D427 | HW 按址复制有条件行对Ⅲ + 仅未冻无组Ⅱ（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [hwcopycondpairbymulti3-filterunfrozenungroup2-batch.md](hwcopycondpairbymulti3-filterunfrozenungroup2-batch.md) · 手测 OK |
+| D428 | Mem 按址复制有条件行对Ⅲ + 仅有备注有指针Ⅱ（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memcopycondpairbymulti3-filterdescptr2-batch.md](memcopycondpairbymulti3-filterdescptr2-batch.md) · 手测 OK |
+| D429 | Soft 按址计数有条件行对Ⅲ + 仅无备注无指针Ⅱ（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [softcountcondpairbymulti3-filternodescnoptr2-batch.md](softcountcondpairbymulti3-filternodescnoptr2-batch.md) · 手测 OK |
+| D430 | HW 按址计数有条件行对Ⅲ + 仅有组有指针Ⅱ（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [hwcountcondpairbymulti3-filtergroupptr2-batch.md](hwcountcondpairbymulti3-filtergroupptr2-batch.md) · 手测 OK |
+| D431 | Mem 按址计数有条件行对Ⅲ + 仅无组无指针Ⅱ（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memcountcondpairbymulti3-filterungroupnoptr2-batch.md](memcountcondpairbymulti3-filterungroupnoptr2-batch.md) · 手测 OK |
+| D432 | Soft 按址复制无条件址Ⅱ + 冻且有组统一备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [softcopyuncondaddrbymulti2-setdescfrozengroup-batch.md](softcopyuncondaddrbymulti2-setdescfrozengroup-batch.md) · 编通待手测 |
+| D433 | HW 按址复制无条件址Ⅱ + 未冻无组统一备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [hwcopyuncondaddrbymulti2-setdescunfrozenungroup-batch.md](hwcopyuncondaddrbymulti2-setdescunfrozenungroup-batch.md) · 编通待手测 |
+| D434 | Mem 按址复制无条件址Ⅱ + 冻且有备注统一分组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memcopyuncondaddrbymulti2-setgroupfrozendesc-batch.md](memcopyuncondaddrbymulti2-setgroupfrozendesc-batch.md) · 编通待手测 |
+| D435 | HW-W 按址复制无条件行对Ⅱ + 未冻无备注统一分组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [hwwritecopyuncondpairbymulti2-setgroupunfrozennodesc-batch.md](hwwritecopyuncondpairbymulti2-setgroupunfrozennodesc-batch.md) · 编通待手测 |
+| D436 | Mem-R 按址复制无条件行对Ⅱ + 清空有指针备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memreadcopyuncondpairbymulti2-cleardescptr-batch.md](memreadcopyuncondpairbymulti2-cleardescptr-batch.md) · 编通待手测 |
+| D437 | Mem-X 按址复制无条件行对Ⅱ + 清空无指针备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memexeccopyuncondpairbymulti2-cleardescnoptr-batch.md](memexeccopyuncondpairbymulti2-cleardescnoptr-batch.md) · 编通待手测 |
+| D438 | Soft 按址统计无条件址Ⅱ + 清空有指针分组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [softcountuncondaddrbymulti2-cleargroupptr-batch.md](softcountuncondaddrbymulti2-cleargroupptr-batch.md) · 编通待手测 |
+| D439 | HW 按址统计无条件址Ⅱ + 清空无指针分组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [hwcountuncondaddrbymulti2-cleargroupnoptr-batch.md](hwcountuncondaddrbymulti2-cleargroupnoptr-batch.md) · 编通待手测 |
+| D440 | Mem 按址统计无条件址Ⅱ + 有指针有组统一备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memcountuncondaddrbymulti2-setdescptrgroup-batch.md](memcountuncondaddrbymulti2-setdescptrgroup-batch.md) · 编通待手测 |
+| D441 | HW-W 按址导出无条件行对Ⅱ + 无指针无组统一备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [hwwriteexportuncondpairbymulti2-setdescnoptrungroup-batch.md](hwwriteexportuncondpairbymulti2-setdescnoptrungroup-batch.md) · 编通待手测 |
+| D442 | Mem-R 按址导出无条件行对Ⅱ + 有指针有备注统一分组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memreadexportuncondpairbymulti2-setgroupptrdesc-batch.md](memreadexportuncondpairbymulti2-setgroupptrdesc-batch.md) · 编通待手测 |
+| D443 | Mem-X 按址导出无条件行对Ⅱ + 无指针无备注统一分组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memexecexportuncondpairbymulti2-setgroupnoptrnodesc-batch.md](memexecexportuncondpairbymulti2-setgroupnoptrnodesc-batch.md) · 编通待手测 |
+| D444 | Soft 按址导出有条件址Ⅱ + 导出冻且无组行Ⅱ（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [softexportcondaddrbymulti2-exportfrozenungrouprows2-batch.md](softexportcondaddrbymulti2-exportfrozenungrouprows2-batch.md) · 编通待手测 |
+| D445 | HW 按址导出有条件址Ⅱ + 复制未冻有备注行（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [hwexportcondaddrbymulti2-copyunfrozendescrows-batch.md](hwexportcondaddrbymulti2-copyunfrozendescrows-batch.md) · 编通待手测 |
+| D446 | Mem 按址导出有条件址Ⅱ + 导出冻且无备注址（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memexportcondaddrbymulti2-exportfrozennodescaddrs-batch.md](memexportcondaddrbymulti2-exportfrozennodescaddrs-batch.md) · 编通待手测 |
+| D447 | Soft 按址统计有条件址Ⅲ + 复制未冻有组址Ⅱ（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [softcountcondaddrbymulti3-copyunfrozengroupaddrs2-batch.md](softcountcondaddrbymulti3-copyunfrozengroupaddrs2-batch.md) · 编通待手测 |
+| D448 | HW 按址统计有条件址Ⅲ + 冻全部有指针有备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [hwcountcondaddrbymulti3-freezeptrdesc-batch.md](hwcountcondaddrbymulti3-freezeptrdesc-batch.md) · 编通待手测 |
+| D449 | Mem 按址统计有条件址Ⅲ + 解冻全部无指针无备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memcountcondaddrbymulti3-unfreezenoptrnodesc-batch.md](memcountcondaddrbymulti3-unfreezenoptrnodesc-batch.md) · 编通待手测 |
+| D450 | Soft 按址复制有条件址Ⅱ + 删除冻且无备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [softcopycondaddrbymulti2-rmfrozennodesc-batch.md](softcopycondaddrbymulti2-rmfrozennodesc-batch.md) · 编通待手测 |
+| D451 | HW 按址复制有条件址Ⅱ + 删除未冻有备注（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [hwcopycondaddrbymulti2-rmunfrozendesc-batch.md](hwcopycondaddrbymulti2-rmunfrozendesc-batch.md) · 编通待手测 |
+| D452 | Mem 按址复制有条件址Ⅱ + 删除冻且无组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memcopycondaddrbymulti2-rmfrozenungroup-batch.md](memcopycondaddrbymulti2-rmfrozenungroup-batch.md) · 编通待手测 |
+| D453 | Soft 按址导出无条件行对Ⅲ + 删除未冻有组（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [softexportuncondpairbymulti3-rmunfrozengroup-batch.md](softexportuncondpairbymulti3-rmunfrozengroup-batch.md) · 编通待手测 |
+| D454 | HW 按址导出无条件行对Ⅲ + 导出冻且有指针行Ⅱ（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [hwexportuncondpairbymulti3-exportfrozenptrrows2-batch.md](hwexportuncondpairbymulti3-exportfrozenptrrows2-batch.md) · 编通待手测 |
+| D455 | Mem 按址导出无条件行对Ⅲ + 复制未冻无指针行（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memexportuncondpairbymulti3-copyunfrozennoptrrows-batch.md](memexportuncondpairbymulti3-copyunfrozennoptrrows-batch.md) · 编通待手测 |
+| D456 | HW-W 按址导出无条件址Ⅱ + 仅冻且无备注Ⅱ（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [hwwriteexportuncondaddrbymulti2-filterfrozennodesc2-batch.md](hwwriteexportuncondaddrbymulti2-filterfrozennodesc2-batch.md) · 编通待手测 |
+| D457 | Mem-R 按址导出无条件址Ⅱ + 仅未冻有备注Ⅱ（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memreadexportuncondaddrbymulti2-filterunfrozendesc2-batch.md](memreadexportuncondaddrbymulti2-filterunfrozendesc2-batch.md) · 编通待手测 |
+| D458 | Mem-X 按址导出无条件址Ⅱ + 仅冻且无组Ⅱ（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memexecexportuncondaddrbymulti2-filterfrozenungroup2-batch.md](memexecexportuncondaddrbymulti2-filterfrozenungroup2-batch.md) · 编通待手测 |
+| D459 | Soft 按址计数有条件行对Ⅳ + 仅未冻有组Ⅱ（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [softcountcondpairbymulti4-filterunfrozengroup2-batch.md](softcountcondpairbymulti4-filterunfrozengroup2-batch.md) · 编通待手测 |
+| D460 | HW-W 按址统计有条件行对Ⅱ + 仅无备注有指针Ⅱ（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [hwwritecountcondpairbymulti2-filternodescptr2-batch.md](hwwritecountcondpairbymulti2-filternodescptr2-batch.md) · 编通待手测 |
+| D461 | Mem-X 按址统计有条件行对Ⅱ + 仅有备注无指针Ⅱ（★A+B）；按类型套件/复合 UI **仍可见**；子集 ≠ 全集 | open | [memexeccountcondpairbymulti2-filterdescnoptr2-batch.md](memexeccountcondpairbymulti2-filterdescnoptr2-batch.md) · 编通待手测 |
+| D402 Soft 按址导出有条件行对Ⅲ+删除冻且有备注：[softexportcondpairbymulti3-rmfrozendesc-batch.md](softexportcondpairbymulti3-rmfrozendesc-batch.md)（**编通待手测** · 子集）  
+D403 HW 按址导出有条件行对Ⅲ+删除未冻无备注：[hwexportcondpairbymulti3-rmunfrozennodesc-batch.md](hwexportcondpairbymulti3-rmunfrozennodesc-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D404 Mem 按址导出有条件行对Ⅲ+删除冻且有组：[memexportcondpairbymulti3-rmfrozengroup-batch.md](memexportcondpairbymulti3-rmfrozengroup-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D405 Soft 按址复制无条件行对Ⅱ+删除未冻无组：[softcopyuncondpairbymulti2-rmunfrozenungroup-batch.md](softcopyuncondpairbymulti2-rmunfrozenungroup-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D406 HW 按址复制无条件行对Ⅱ+删除有指针有备注：[hwcopyuncondpairbymulti2-rmptrdesc-batch.md](hwcopyuncondpairbymulti2-rmptrdesc-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D407 Mem 按址复制无条件行对Ⅱ+删除无指针无备注：[memcopyuncondpairbymulti2-rmnoptrnodesc-batch.md](memcopyuncondpairbymulti2-rmnoptrnodesc-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D408 HW-W 按址统计无条件行对+冻行统一备注：[hwwritecountuncondpairbymulti-setfrozendesc-batch.md](hwwritecountuncondpairbymulti-setfrozendesc-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D409 Mem-R 按址统计无条件行对+未冻统一备注：[memreadcountuncondpairbymulti-setunfrozendesc-batch.md](memreadcountuncondpairbymulti-setunfrozendesc-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D410 Mem-X 按址统计无条件行对+冻行统一分组：[memexeccountuncondpairbymulti-setfrozengroup-batch.md](memexeccountuncondpairbymulti-setfrozengroup-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D411 Soft 按址导出无条件行对Ⅱ+未冻统一分组：[softexportuncondpairbymulti2-setunfrozengroup-batch.md](softexportuncondpairbymulti2-setunfrozengroup-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D412 HW 按址导出无条件行对Ⅱ+清空冻行备注：[hwexportuncondpairbymulti2-clearfrozendesc-batch.md](hwexportuncondpairbymulti2-clearfrozendesc-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D413 Mem 按址导出无条件行对Ⅱ+清空未冻分组：[memexportuncondpairbymulti2-clearunfrozengroup-batch.md](memexportuncondpairbymulti2-clearunfrozengroup-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D414 HW-W 按址导出有条件行对Ⅱ+删除有指针有组：[hwwriteexportcondpairbymulti2-rmptrgroup-batch.md](hwwriteexportcondpairbymulti2-rmptrgroup-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D415 Mem-R 按址导出有条件行对Ⅱ+删除无指针无组：[memreadexportcondpairbymulti2-rmnoptrungroup-batch.md](memreadexportcondpairbymulti2-rmnoptrungroup-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D416 Mem-X 按址导出有条件行对Ⅱ+导出冻且有备注行Ⅱ：[memexecexportcondpairbymulti2-exportfrozendescrows2-batch.md](memexecexportcondpairbymulti2-exportfrozendescrows2-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D417 Soft 按址统计无条件行对Ⅱ+复制未冻无备注行：[softcountuncondpairbymulti2-copyunfrozennodescrows-batch.md](softcountuncondpairbymulti2-copyunfrozennodescrows-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D418 HW 按址统计无条件行对Ⅱ+导出冻且有组址：[hwcountuncondpairbymulti2-exportfrozengroupaddrs-batch.md](hwcountuncondpairbymulti2-exportfrozengroupaddrs-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D419 Mem 按址统计无条件行对Ⅱ+复制未冻无组址：[memcountuncondpairbymulti2-copyunfrozenungroupaddrs-batch.md](memcountuncondpairbymulti2-copyunfrozenungroupaddrs-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D420 HW-W 按址复制无条件址Ⅱ+无指针统一备注：[hwwritecopyuncondaddrbymulti2-setnoptrdesc-batch.md](hwwritecopyuncondaddrbymulti2-setnoptrdesc-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D421 Mem-R 按址复制无条件址Ⅱ+有指针统一分组Ⅱ：[memreadcopyuncondaddrbymulti2-setptrgroup2-batch.md](memreadcopyuncondaddrbymulti2-setptrgroup2-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D422 Mem-X 按址复制无条件址Ⅱ+冻全部有组有备注：[memexeccopyuncondaddrbymulti2-freezegroupdesc-batch.md](memexeccopyuncondaddrbymulti2-freezegroupdesc-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D423 Soft 按址导出无条件址Ⅱ+解冻全部无组无备注：[softexportuncondaddrbymulti2-unfreezeungroupnodesc-batch.md](softexportuncondaddrbymulti2-unfreezeungroupnodesc-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D424 HW 按址导出无条件址Ⅱ+仅冻且有备注Ⅱ：[hwexportuncondaddrbymulti2-filterfrozendesc2-batch.md](hwexportuncondaddrbymulti2-filterfrozendesc2-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D425 Mem 按址导出无条件址Ⅱ+仅未冻无备注Ⅱ：[memexportuncondaddrbymulti2-filterunfrozennodesc2-batch.md](memexportuncondaddrbymulti2-filterunfrozennodesc2-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D426 Soft 按址复制有条件行对Ⅲ+仅冻且有组Ⅱ：[softcopycondpairbymulti3-filterfrozengroup2-batch.md](softcopycondpairbymulti3-filterfrozengroup2-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D427 HW 按址复制有条件行对Ⅲ+仅未冻无组Ⅱ：[hwcopycondpairbymulti3-filterunfrozenungroup2-batch.md](hwcopycondpairbymulti3-filterunfrozenungroup2-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D428 Mem 按址复制有条件行对Ⅲ+仅有备注有指针Ⅱ：[memcopycondpairbymulti3-filterdescptr2-batch.md](memcopycondpairbymulti3-filterdescptr2-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D429 Soft 按址计数有条件行对Ⅲ+仅无备注无指针Ⅱ：[softcountcondpairbymulti3-filternodescnoptr2-batch.md](softcountcondpairbymulti3-filternodescnoptr2-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D430 HW 按址计数有条件行对Ⅲ+仅有组有指针Ⅱ：[hwcountcondpairbymulti3-filtergroupptr2-batch.md](hwcountcondpairbymulti3-filtergroupptr2-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D431 Mem 按址计数有条件行对Ⅲ+仅无组无指针Ⅱ：[memcountcondpairbymulti3-filterungroupnoptr2-batch.md](memcountcondpairbymulti3-filterungroupnoptr2-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+
+D432 Soft 按址复制无条件址Ⅱ+冻且有组统一备注：[softcopyuncondaddrbymulti2-setdescfrozengroup-batch.md](softcopyuncondaddrbymulti2-setdescfrozengroup-batch.md)（**编通待手测** · 子集）  
+D433 HW 按址复制无条件址Ⅱ+未冻无组统一备注：[hwcopyuncondaddrbymulti2-setdescunfrozenungroup-batch.md](hwcopyuncondaddrbymulti2-setdescunfrozenungroup-batch.md)（**编通待手测** · 子集）  
+D434 Mem 按址复制无条件址Ⅱ+冻且有备注统一分组：[memcopyuncondaddrbymulti2-setgroupfrozendesc-batch.md](memcopyuncondaddrbymulti2-setgroupfrozendesc-batch.md)（**编通待手测** · 子集）  
+D435 HW-W 按址复制无条件行对Ⅱ+未冻无备注统一分组：[hwwritecopyuncondpairbymulti2-setgroupunfrozennodesc-batch.md](hwwritecopyuncondpairbymulti2-setgroupunfrozennodesc-batch.md)（**编通待手测** · 子集）  
+D436 Mem-R 按址复制无条件行对Ⅱ+清空有指针备注：[memreadcopyuncondpairbymulti2-cleardescptr-batch.md](memreadcopyuncondpairbymulti2-cleardescptr-batch.md)（**编通待手测** · 子集）  
+D437 Mem-X 按址复制无条件行对Ⅱ+清空无指针备注：[memexeccopyuncondpairbymulti2-cleardescnoptr-batch.md](memexeccopyuncondpairbymulti2-cleardescnoptr-batch.md)（**编通待手测** · 子集）  
+D438 Soft 按址统计无条件址Ⅱ+清空有指针分组：[softcountuncondaddrbymulti2-cleargroupptr-batch.md](softcountuncondaddrbymulti2-cleargroupptr-batch.md)（**编通待手测** · 子集）  
+D439 HW 按址统计无条件址Ⅱ+清空无指针分组：[hwcountuncondaddrbymulti2-cleargroupnoptr-batch.md](hwcountuncondaddrbymulti2-cleargroupnoptr-batch.md)（**编通待手测** · 子集）  
+D440 Mem 按址统计无条件址Ⅱ+有指针有组统一备注：[memcountuncondaddrbymulti2-setdescptrgroup-batch.md](memcountuncondaddrbymulti2-setdescptrgroup-batch.md)（**编通待手测** · 子集）  
+D441 HW-W 按址导出无条件行对Ⅱ+无指针无组统一备注：[hwwriteexportuncondpairbymulti2-setdescnoptrungroup-batch.md](hwwriteexportuncondpairbymulti2-setdescnoptrungroup-batch.md)（**编通待手测** · 子集）  
+D442 Mem-R 按址导出无条件行对Ⅱ+有指针有备注统一分组：[memreadexportuncondpairbymulti2-setgroupptrdesc-batch.md](memreadexportuncondpairbymulti2-setgroupptrdesc-batch.md)（**编通待手测** · 子集）  
+D443 Mem-X 按址导出无条件行对Ⅱ+无指针无备注统一分组：[memexecexportuncondpairbymulti2-setgroupnoptrnodesc-batch.md](memexecexportuncondpairbymulti2-setgroupnoptrnodesc-batch.md)（**编通待手测** · 子集）  
+D444 Soft 按址导出有条件址Ⅱ+导出冻且无组行Ⅱ：[softexportcondaddrbymulti2-exportfrozenungrouprows2-batch.md](softexportcondaddrbymulti2-exportfrozenungrouprows2-batch.md)（**编通待手测** · 子集）  
+D445 HW 按址导出有条件址Ⅱ+复制未冻有备注行：[hwexportcondaddrbymulti2-copyunfrozendescrows-batch.md](hwexportcondaddrbymulti2-copyunfrozendescrows-batch.md)（**编通待手测** · 子集）  
+D446 Mem 按址导出有条件址Ⅱ+导出冻且无备注址：[memexportcondaddrbymulti2-exportfrozennodescaddrs-batch.md](memexportcondaddrbymulti2-exportfrozennodescaddrs-batch.md)（**编通待手测** · 子集）  
+D447 Soft 按址统计有条件址Ⅲ+复制未冻有组址Ⅱ：[softcountcondaddrbymulti3-copyunfrozengroupaddrs2-batch.md](softcountcondaddrbymulti3-copyunfrozengroupaddrs2-batch.md)（**编通待手测** · 子集）  
+D448 HW 按址统计有条件址Ⅲ+冻全部有指针有备注：[hwcountcondaddrbymulti3-freezeptrdesc-batch.md](hwcountcondaddrbymulti3-freezeptrdesc-batch.md)（**编通待手测** · 子集）  
+D449 Mem 按址统计有条件址Ⅲ+解冻全部无指针无备注：[memcountcondaddrbymulti3-unfreezenoptrnodesc-batch.md](memcountcondaddrbymulti3-unfreezenoptrnodesc-batch.md)（**编通待手测** · 子集）  
+D450 Soft 按址复制有条件址Ⅱ+删除冻且无备注：[softcopycondaddrbymulti2-rmfrozennodesc-batch.md](softcopycondaddrbymulti2-rmfrozennodesc-batch.md)（**编通待手测** · 子集）  
+D451 HW 按址复制有条件址Ⅱ+删除未冻有备注：[hwcopycondaddrbymulti2-rmunfrozendesc-batch.md](hwcopycondaddrbymulti2-rmunfrozendesc-batch.md)（**编通待手测** · 子集）  
+D452 Mem 按址复制有条件址Ⅱ+删除冻且无组：[memcopycondaddrbymulti2-rmfrozenungroup-batch.md](memcopycondaddrbymulti2-rmfrozenungroup-batch.md)（**编通待手测** · 子集）  
+D453 Soft 按址导出无条件行对Ⅲ+删除未冻有组：[softexportuncondpairbymulti3-rmunfrozengroup-batch.md](softexportuncondpairbymulti3-rmunfrozengroup-batch.md)（**编通待手测** · 子集）  
+D454 HW 按址导出无条件行对Ⅲ+导出冻且有指针行Ⅱ：[hwexportuncondpairbymulti3-exportfrozenptrrows2-batch.md](hwexportuncondpairbymulti3-exportfrozenptrrows2-batch.md)（**编通待手测** · 子集）  
+D455 Mem 按址导出无条件行对Ⅲ+复制未冻无指针行：[memexportuncondpairbymulti3-copyunfrozennoptrrows-batch.md](memexportuncondpairbymulti3-copyunfrozennoptrrows-batch.md)（**编通待手测** · 子集）  
+D456 HW-W 按址导出无条件址Ⅱ+仅冻且无备注Ⅱ：[hwwriteexportuncondaddrbymulti2-filterfrozennodesc2-batch.md](hwwriteexportuncondaddrbymulti2-filterfrozennodesc2-batch.md)（**编通待手测** · 子集）  
+D457 Mem-R 按址导出无条件址Ⅱ+仅未冻有备注Ⅱ：[memreadexportuncondaddrbymulti2-filterunfrozendesc2-batch.md](memreadexportuncondaddrbymulti2-filterunfrozendesc2-batch.md)（**编通待手测** · 子集）  
+D458 Mem-X 按址导出无条件址Ⅱ+仅冻且无组Ⅱ：[memexecexportuncondaddrbymulti2-filterfrozenungroup2-batch.md](memexecexportuncondaddrbymulti2-filterfrozenungroup2-batch.md)（**编通待手测** · 子集）  
+D459 Soft 按址计数有条件行对Ⅳ+仅未冻有组Ⅱ：[softcountcondpairbymulti4-filterunfrozengroup2-batch.md](softcountcondpairbymulti4-filterunfrozengroup2-batch.md)（**编通待手测** · 子集）  
+D460 HW-W 按址统计有条件行对Ⅱ+仅无备注有指针Ⅱ：[hwwritecountcondpairbymulti2-filternodescptr2-batch.md](hwwritecountcondpairbymulti2-filternodescptr2-batch.md)（**编通待手测** · 子集）  
+D461 Mem-X 按址统计有条件行对Ⅱ+仅有备注无指针Ⅱ：[memexeccountcondpairbymulti2-filterdescnoptr2-batch.md](memexeccountcondpairbymulti2-filterdescnoptr2-batch.md)（**编通待手测** · 子集）  
+
+D-av360 | 360/杀软误报：根因偏 Titan `DLLLoader64_*` + 调试写内存（约 D50/D52/D76）；优化=白名单/签名/误报通道；**低优先 · 不挡加厚** | open · **低优先** | [av-false-positive-360.md](av-false-positive-360.md) · 用户 2026-12-13 |
 | D-doc-rules | 文档规则 SSOT：done≠宿主全集 + 对照表强制；聊天同步须落盘 | done | [doc-writing-rules.md](doc-writing-rules.md) · `.cursor/rules/novuslab-doc-rules.mdc` · 用户 2026-12-13 |
 | P-cond-help | 条件语法帮助（薄窗） | done | 并入 D64 ★C · [debug-next-batch.md](debug-next-batch.md) |
 
@@ -127,7 +575,339 @@ D72 切线程+栈：[debug-thread-stack-batch.md](debug-thread-stack-batch.md)�
 D73 字符串+分组：[scan-string-group-batch.md](scan-string-group-batch.md)（**手测 OK** · 子集）  
 D74 线程挂起+CIP：[debug-thread-ctrl-batch.md](debug-thread-ctrl-batch.md)（**手测 OK** · 子集）  
 D75 区间+Float：[scan-between-float-batch.md](scan-between-float-batch.md)（**手测 OK** · 子集）  
-D76 模糊串+比较：[scan-fuzzy-cmp-batch.md](scan-fuzzy-cmp-batch.md)（编通待手测）  
+D76 模糊串+比较：[scan-fuzzy-cmp-batch.md](scan-fuzzy-cmp-batch.md)（**手测 OK** · 子集）  
+D77 真.CT+分组树：[scan-ct-grouptree-batch.md](scan-ct-grouptree-batch.md)（**手测 OK** · 子集）  
+D78 Double+通配：[scan-double-wildcard-batch.md](scan-double-wildcard-batch.md)（**手测 OK** · 子集）  
+D79 三层指针+增减量：[scan-ptr3-delta-batch.md](scan-ptr3-delta-batch.md)（**手测 OK** · 子集）  
+D80 舍入+分组折叠：[scan-round-fold-batch.md](scan-round-fold-batch.md)（**手测 OK** · 子集）  
+D81 拖拽改组+%增减：[scan-drag-pct-batch.md](scan-drag-pct-batch.md)（**手测 OK** · 子集）  
+D82 薄 exprfunc+Trace regs：[debug-expr-trace-batch.md](debug-expr-trace-batch.md)（**手测 OK** · 子集）  
+D83 字符串正则+薄 dis.*：[scan-regex-dis-batch.md](scan-regex-dis-batch.md)（**手测 OK** · 子集）  
+D84 薄 AA+UTF-16 正则：[scan-aa-utf16re-batch.md](scan-aa-utf16re-batch.md)（**手测 OK** · 子集）  
+D85 四层指针+Trace 导出：[scan-ptr4-trace-batch.md](scan-ptr4-trace-batch.md)（**手测 OK** · 子集）  
+D86 AA+dis 加厚：[scan-aa-dis-batch.md](scan-aa-dis-batch.md)（**手测 OK** · 子集）  
+D87 mem.*+薄 Path：[debug-mem-path-batch.md](debug-mem-path-batch.md)（**手测 OK** · 子集）  
+D88 AA aobscan+dis：[scan-aob-dis-batch.md](scan-aob-dis-batch.md)（**手测 OK** · 子集）  
+D89 AOB模块+Dump：[scan-dump-batch.md](scan-dump-batch.md)（**手测 OK** · 子集）  
+D90 mem串+aobreplace：[mem-aobreplace-batch.md](mem-aobreplace-batch.md)（**手测 OK** · 子集）  
+D91 位数窗+dis.op：[scan-floatdigits-disop-batch.md](scan-floatdigits-disop-batch.md)（**手测 OK** · 子集）  
+D92 表子项+写串：[table-memwrite-batch.md](table-memwrite-batch.md)（**手测 OK** · 子集）  
+D93 指针跟随+aobmod：[table-ptr-aobmod-batch.md](table-ptr-aobmod-batch.md)（**手测 OK** · 子集）  
+D94 指针入表+sym：[ptr-sym-batch.md](ptr-sym-batch.md)（**手测 OK** · 子集）  
+D95 日志导出+Path 薄：[log-path-auto-batch.md](log-path-auto-batch.md)（**手测 OK** · 子集）  
+D96 Dump写回+备注：[dump-desc-batch.md](dump-desc-batch.md)（**手测 OK** · 子集）  
+D97 mem.write+ThinAa：[memwrite-aa-mnem-batch.md](memwrite-aa-mnem-batch.md)（**手测 OK** · 子集）  
+D98 sym.fromname+结果滤：[symfrom-filter-batch.md](symfrom-filter-batch.md)（**手测 OK** · 子集）  
+D99 日志滤+表刷新：[log-table-refresh-batch.md](log-table-refresh-batch.md)（**手测 OK** · 子集）  
+D100 导出表+Dump此址：[exports-tabledump-batch.md](exports-tabledump-batch.md)（**手测 OK** · 子集）  
+D101 改寄存器+指针链：[reg-ptrchain-batch.md](reg-ptrchain-batch.md)（**手测 OK** · 子集）  
+D102 导出BP+表过滤：[exportbp-tablefilter-batch.md](exportbp-tablefilter-batch.md)（**手测 OK** · 子集）  
+D103 Map滤/Dump+复制址：[memmap-copyaddr-batch.md](memmap-copyaddr-batch.md)（**手测 OK** · 子集）  
+D104 BP过滤+全冻/全解：[bpfilter-freezeall-batch.md](bpfilter-freezeall-batch.md)（**手测 OK** · 子集）  
+D105 清空断点+清空表：[clearbp-cleartable-batch.md](clearbp-cleartable-batch.md)（**手测 OK** · 子集）  
+D106 模块过滤+仅冻：[modfilter-frozenonly-batch.md](modfilter-frozenonly-batch.md)（**手测 OK** · 子集）  
+D107 导出断点+导出表文本：[exportbp-exporttable-batch.md](exportbp-exporttable-batch.md)（**手测 OK** · 子集）  
+D108 线程过滤+批量复制址：[thrfilter-copyresults-batch.md](thrfilter-copyresults-batch.md)（**手测 OK** · 子集）  
+D109 复制CIP+全部入表：[copycip-addall-batch.md](copycip-addall-batch.md)（**手测 OK** · 子集）  
+D110 导出栈+粘贴址：[exportstack-pasteaddr-batch.md](exportstack-pasteaddr-batch.md)（**手测 OK** · 子集）  
+D111 导出模块+删冻行：[exportmod-delfrozen-batch.md](exportmod-delfrozen-batch.md)（**手测 OK** · 子集）  
+D112 导出Map+清空结果：[exportmap-clearresults-batch.md](exportmap-clearresults-batch.md)（**手测 OK** · 子集）  
+D113 粘贴SoftBP+导出结果：[pastesoft-exportresults-batch.md](pastesoft-exportresults-batch.md)（**手测 OK** · 子集）  
+D114 导出线程+复制表行：[exportthr-copytablerow-batch.md](exportthr-copytablerow-batch.md)（**手测 OK** · 子集）  
+D115 反汇跳转+再加入：[gotodisasm-duprow-batch.md](gotodisasm-duprow-batch.md)（**手测 OK** · 子集）  
+D116 导出寄存器+删未冻：[exportregs-rmunfrozen-batch.md](exportregs-rmunfrozen-batch.md)（**手测 OK** · 子集）  
+D117 回到CIP+导出冻行：[returncip-exportfrozen-batch.md](returncip-exportfrozen-batch.md)（**手测 OK** · 子集）  
+D118 导出Dump+粘贴备注：[exportdump-pastedesc-batch.md](exportdump-pastedesc-batch.md)（**手测 OK** · 子集）  
+D119 CIP SoftBP+复制冻址：[softcip-copyfrozen-batch.md](softcip-copyfrozen-batch.md)（**手测 OK** · 子集）  
+D120 导出栈+全折/全展：[exportstack-foldall-batch.md](exportstack-foldall-batch.md)（**手测 OK** · 子集）  
+D121 导出Graph+清分组：[exportgraph-cleargroups-batch.md](exportgraph-cleargroups-batch.md)（**手测 OK** · 子集）  
+D122 复制断点址+表统计：[copybpaddr-tablestats-batch.md](copybpaddr-tablestats-batch.md)（**手测 OK** · 子集）  
+D123 导出Source+清备注：[exportsrc-cleardesc-batch.md](exportsrc-cleardesc-batch.md)（**手测 OK** · 子集）  
+D124 复制Graph+导出未冻：[copygraph-exportunfrozen-batch.md](copygraph-exportunfrozen-batch.md)（**手测 OK** · 子集）  
+D125 复制调用栈+复制未冻址：[copycallstack-copyunfrozen-batch.md](copycallstack-copyunfrozen-batch.md)（**手测 OK** · 子集）  
+D126 复制寄存器+复制全部表址：[copyregs-copyalltable-batch.md](copyregs-copyalltable-batch.md)（**手测 OK** · 子集）  
+D127 复制Map+粘贴分组：[copymap-pastegroup-batch.md](copymap-pastegroup-batch.md)（**手测 OK** · 子集）  
+D128 复制模块+导出有备注行：[copymod-exportdesc-batch.md](copymod-exportdesc-batch.md)（**手测 OK** · 子集）  
+D129 复制线程+导出有分组行：[copythr-exportgrouped-batch.md](copythr-exportgrouped-batch.md)（**手测 OK** · 子集）  
+D130 复制Dump+复制分组名：[copydump-copygroups-batch.md](copydump-copygroups-batch.md)（**手测 OK** · 子集）  
+D131 复制栈+导出无分组行：[copystack-exportungrouped-batch.md](copystack-exportungrouped-batch.md)（**手测 OK** · 子集）  
+D132 复制Source+复制有备注址：[copysrc-copydescaddr-batch.md](copysrc-copydescaddr-batch.md)（**手测 OK** · 子集）  
+D133 复制反汇+复制有分组址：[copydisasm-copygroupedaddr-batch.md](copydisasm-copygroupedaddr-batch.md)（**手测 OK** · 子集）  
+D134 复制Trace+复制日志：[copytrace-copylog-batch.md](copytrace-copylog-batch.md)（**手测 OK** · 子集）  
+D135 复制断点列表+删无备注行：[copybp-rmnodesc-batch.md](copybp-rmnodesc-batch.md)（**手测 OK** · 子集）  
+D136 复制导出表+结果统计：[copyexports-resultstats-batch.md](copyexports-resultstats-batch.md)（**手测 OK** · 子集）  
+D137 复制Soft断点+备注统计：[copysoftbp-descstats-batch.md](copysoftbp-descstats-batch.md)（**手测 OK** · 子集）  
+D138 复制HW断点+反转冻结：[copyhwbp-invertfreeze-batch.md](copyhwbp-invertfreeze-batch.md)（**手测 OK** · 子集）  
+D139 复制Mem断点+删无分组行：[copymembp-rmungrouped-batch.md](copymembp-rmungrouped-batch.md)（**手测 OK** · 子集）  
+D140 断点分类统计+分组统计：[bpstats-groupstats-batch.md](bpstats-groupstats-batch.md)（**手测 OK** · 子集）  
+D141 复制有条件断点+复制无分组址：[copycondbp-copyungrouped-batch.md](copycondbp-copyungrouped-batch.md)（**手测 OK** · 子集）  
+D142 条件断点统计+复制有组有备注址：[condbpstats-copyboth-batch.md](condbpstats-copyboth-batch.md)（**手测 OK** · 子集）  
+D143 复制无条件断点+复制无备注址：[copyuncondbp-copynodesc-batch.md](copyuncondbp-copynodesc-batch.md)（**手测 OK** · 子集）  
+D144 仅有条件+仅无分组：[condonly-ungroupedonly-batch.md](condonly-ungroupedonly-batch.md)（**手测 OK** · 子集）  
+D145 导出Soft断点+导出无备注行：[exportsoftbp-exportnodesc-batch.md](exportsoftbp-exportnodesc-batch.md)（**手测 OK** · 子集）  
+D146 仅Soft+仅有备注：[softonly-desconly-batch.md](softonly-desconly-batch.md)（**手测 OK** · 子集）  
+D147 导出HW断点+导出有组有备注行：[exporthwbp-exportboth-batch.md](exporthwbp-exportboth-batch.md)（**手测 OK** · 子集）  
+D148 仅HW+仅有分组：[hwonly-groupedonly-batch.md](hwonly-groupedonly-batch.md)（**手测 OK** · 子集）  
+D149 导出Mem断点+仅未冻：[exportmembp-unfrozenonly-batch.md](exportmembp-unfrozenonly-batch.md)（**手测 OK** · 子集）  
+D150 仅Mem+导出有组无备注行：[memonly-exportgroupnodesc-batch.md](memonly-exportgroupnodesc-batch.md)（**手测 OK** · 子集）  
+D151 清除全部条件+仅无备注：[clearcond-nodesconly-batch.md](clearcond-nodesconly-batch.md)（**手测 OK** · 子集）  
+D152 导出无条件断点+导出无组有备注行：[exportuncond-exportungroupdesc-batch.md](exportuncond-exportungroupdesc-batch.md)（**手测 OK** · 子集）  
+D153 导出有条件断点+导出无组无备注行：[exportcond-exportungroupnodesc-batch.md](exportcond-exportungroupnodesc-batch.md)（**手测 OK** · 子集）  
+D154 仅无条件+复制有组无备注址：[uncondonly-copygroupnodesc-batch.md](uncondonly-copygroupnodesc-batch.md)（**手测 OK** · 子集）  
+D155 复制Soft断点址+复制无组有备注址：[copysoftaddr-copyungroupdesc-batch.md](copysoftaddr-copyungroupdesc-batch.md)（**手测 OK** · 子集）  
+D156 复制HW断点址+复制无组无备注址：[copyhwaddr-copyungroupnodesc-batch.md](copyhwaddr-copyungroupnodesc-batch.md)（**手测 OK** · 子集）  
+D157 复制Mem断点址+复制冻且有组址：[copymemaddr-copyfrozengroup-batch.md](copymemaddr-copyfrozengroup-batch.md)（**手测 OK** · 子集）  
+D158 粘贴条件+仅指针基：[pastecond-ptronly-batch.md](pastecond-ptronly-batch.md)（**手测 OK** · 子集）  
+D159 复制选中条件+复制冻且有备注址：[copycond-copyfrozendesc-batch.md](copycond-copyfrozendesc-batch.md)（**手测 OK** · 子集；断点钮网格）  
+D160 跳转选中断点+仅冻且有组：[gotobp-frozengrouponly-batch.md](gotobp-frozengrouponly-batch.md)（**手测 OK** · 子集）  
+D161 清除选中条件+复制未冻且有组址：[clearselcond-copyunfrozengroup-batch.md](clearselcond-copyunfrozengroup-batch.md)（**手测 OK** · 子集）  
+D162 导出Soft断点址+仅冻且有备注：[exportsoftaddr-frozendesconly-batch.md](exportsoftaddr-frozendesconly-batch.md)（**手测 OK** · 子集）  
+D163 导出HW断点址+复制未冻且有备注址：[exporthwaddr-copyunfrozendesc-batch.md](exporthwaddr-copyunfrozendesc-batch.md)（**手测 OK** · 子集）  
+D164 导出Mem断点址+仅未冻且有组：[exportmemaddr-unfrozengrouponly-batch.md](exportmemaddr-unfrozengrouponly-batch.md)（**手测 OK** · 子集）  
+D165 复制选中断点址+仅未冻且有备注：[copyselbpaddr-unfrozendesconly-batch.md](copyselbpaddr-unfrozendesconly-batch.md)（**手测 OK** · 子集）  
+D166 粘贴HW执行断+复制冻且有指针址：[pastehwbp-copyfrozenptr-batch.md](pastehwbp-copyfrozenptr-batch.md)（**手测 OK** · 子集）  
+D167 粘贴HW写断+仅冻且有指针：[pastehwwrite-frozenptronly-batch.md](pastehwwrite-frozenptronly-batch.md)（**手测 OK** · 子集）  
+D168 粘贴Mem写断+复制未冻且有指针址：[pastememwrite-copyunfrozenptr-batch.md](pastememwrite-copyunfrozenptr-batch.md)（**手测 OK** · 子集）  
+D169 粘贴Mem读断+仅未冻且有指针：[pastememread-unfrozenptronly-batch.md](pastememread-unfrozenptronly-batch.md)（**手测 OK** · 子集）  
+D170 粘贴Mem执行断+复制有组且有指针址：[pastememexec-copygroupptr-batch.md](pastememexec-copygroupptr-batch.md)（**手测 OK** · 子集）  
+D171 清空Soft断点+仅有组且有指针：[clearsoftbp-groupptronly-batch.md](clearsoftbp-groupptronly-batch.md)（**手测 OK** · 子集）  
+D172 清空HW断点+复制备注且有指针址：[clearhwbp-copydescptr-batch.md](clearhwbp-copydescptr-batch.md)（**手测 OK** · 子集）  
+D173 清空Mem断点+仅有备注且有指针：[clearmembp-descptronly-batch.md](clearmembp-descptronly-batch.md)（**手测 OK** · 子集）  
+D174 清除Soft条件+复制无组且有指针址：[clearsoftcond-copyungroupptr-batch.md](clearsoftcond-copyungroupptr-batch.md)（**手测 OK** · 子集）  
+D175 清除HW条件+仅无组且有指针：[clearhwcond-ungroupptronly-batch.md](clearhwcond-ungroupptronly-batch.md)（**手测 OK** · 子集）  
+D176 清除Mem条件+导出有组且有指针行：[clearmemcond-exportgroupptr-batch.md](clearmemcond-exportgroupptr-batch.md)（**手测 OK** · 子集）  
+D177 复制Soft有条件断点址+导出无组且有指针行：[copysoftcondaddr-exportungroupptr-batch.md](copysoftcondaddr-exportungroupptr-batch.md)（**手测 OK** · 子集）  
+D178 复制HW有条件断点址+导出有备注且有指针行：[copyhwcondaddr-exportdescptr-batch.md](copyhwcondaddr-exportdescptr-batch.md)（**手测 OK** · 子集）  
+D179 复制Mem有条件断点址+导出冻且有指针行：[copymemcondaddr-exportfrozenptr-batch.md](copymemcondaddr-exportfrozenptr-batch.md)（**手测 OK** · 子集）  
+D180 复制Soft无条件断点址+导出未冻且有指针行：[copysoftuncondaddr-exportunfrozenptr-batch.md](copysoftuncondaddr-exportunfrozenptr-batch.md)（**手测 OK** · 子集）  
+D181 复制HW无条件断点址+导出冻且有组行：[copyhwuncondaddr-exportfrozengroup-batch.md](copyhwuncondaddr-exportfrozengroup-batch.md)（**手测 OK** · 子集）  
+D182 复制Mem无条件断点址+导出冻且有备注行：[copymemuncondaddr-exportfrozendesc-batch.md](copymemuncondaddr-exportfrozendesc-batch.md)（**手测 OK** · 子集）  
+D183 导出Soft无条件断点址+导出未冻且有组行：[exportsoftuncondaddr-exportunfrozengroup-batch.md](exportsoftuncondaddr-exportunfrozengroup-batch.md)（**手测 OK** · 子集）  
+D184 导出HW无条件断点址+导出未冻且有备注行：[exporthwuncondaddr-exportunfrozendesc-batch.md](exporthwuncondaddr-exportunfrozendesc-batch.md)（**手测 OK** · 子集）  
+D185 导出Mem无条件断点址+导出未冻且无组行：[exportmemuncondaddr-exportunfrozenungroup-batch.md](exportmemuncondaddr-exportunfrozenungroup-batch.md)（**手测 OK** · 子集）  
+D186 导出Soft有条件断点址+导出冻且无组行：[exportsoftcondaddr-exportfrozenungroup-batch.md](exportsoftcondaddr-exportfrozenungroup-batch.md)（**手测 OK** · 子集）  
+D187 导出HW有条件断点址+导出未冻且无备注行：[exporthwcondaddr-exportunfrozennodesc-batch.md](exporthwcondaddr-exportunfrozennodesc-batch.md)（**手测 OK** · 子集）  
+D188 导出Mem有条件断点址+导出冻且无备注行：[exportmemcondaddr-exportfrozennodesc-batch.md](exportmemcondaddr-exportfrozennodesc-batch.md)（**手测 OK** · 子集）  
+D189 导出Soft有条件断点行+复制未冻且无备注址：[exportsoftcondrows-copyunfrozennodescaddr-batch.md](exportsoftcondrows-copyunfrozennodescaddr-batch.md)（**手测 OK** · 子集）  
+D190 导出HW有条件断点行+复制冻且无备注址：[exporthwcondrows-copyfrozennodescaddr-batch.md](exporthwcondrows-copyfrozennodescaddr-batch.md)（**手测 OK** · 子集）  
+D191 导出Mem有条件断点行+复制未冻且无组址：[exportmemcondrows-copyunfrozenungroupaddr-batch.md](exportmemcondrows-copyunfrozenungroupaddr-batch.md)（**手测 OK** · 子集）  
+D192 导出Soft无条件断点行+复制冻且无组址：[exportsoftuncondrows-copyfrozenungroupaddr-batch.md](exportsoftuncondrows-copyfrozenungroupaddr-batch.md)（**手测 OK** · 子集）  
+D193 导出HW无条件断点行+导出未冻且无指针行：[exporthwuncondrows-exportunfrozennoptr-batch.md](exporthwuncondrows-exportunfrozennoptr-batch.md)（**手测 OK** · 子集）  
+D194 导出Mem无条件断点行+导出冻且无指针行：[exportmemuncondrows-exportfrozennoptr-batch.md](exportmemuncondrows-exportfrozennoptr-batch.md)（**手测 OK** · 子集）  
+D195 复制Soft无条件断点行+复制未冻且无指针址：[copysoftuncondrows-copyunfrozennoptraddr-batch.md](copysoftuncondrows-copyunfrozennoptraddr-batch.md)（**手测 OK** · 子集）  
+D196 复制HW无条件断点行+复制冻且无指针址：[copyhwuncondrows-copyfrozennoptraddr-batch.md](copyhwuncondrows-copyfrozennoptraddr-batch.md)（**手测 OK** · 子集）  
+D197 复制Mem无条件断点行+仅未冻且无指针：[copymemuncondrows-unfrozennoptronly-batch.md](copymemuncondrows-unfrozennoptronly-batch.md)（**手测 OK** · 子集）  
+D198 复制Soft有条件断点行+仅冻且无指针：[copysoftcondrows-frozennoptronly-batch.md](copysoftcondrows-frozennoptronly-batch.md)（**手测 OK** · 子集）  
+D199 复制HW有条件断点行+仅无组且无指针：[copyhwcondrows-ungroupnoptronly-batch.md](copyhwcondrows-ungroupnoptronly-batch.md)（**手测 OK** · 子集）  
+D200 复制Mem有条件断点行+仅有组且无指针：[copymemcondrows-groupnoptronly-batch.md](copymemcondrows-groupnoptronly-batch.md)（**手测 OK** · 子集）  
+D201 导出Soft断点条件+仅有备注且无指针：[exportsoftcondexpr-descnoptronly-batch.md](exportsoftcondexpr-descnoptronly-batch.md)（**手测 OK** · 子集）  
+D202 导出HW断点条件+仅无备注且无指针：[exporthwcondexpr-nodescnoptronly-batch.md](exporthwcondexpr-nodescnoptronly-batch.md)（**手测 OK** · 子集）  
+D203 导出Mem断点条件+导出有备注且无指针行：[exportmemcondexpr-exportdescnoptr-batch.md](exportmemcondexpr-exportdescnoptr-batch.md)（**手测 OK** · 子集）  
+D204 复制Soft断点条件+导出无备注且无指针行：[copysoftcondexpr-exportnodescnoptr-batch.md](copysoftcondexpr-exportnodescnoptr-batch.md)（**手测 OK** · 子集）  
+D205 复制HW断点条件+复制备注且无指针址：[copyhwcondexpr-copydescnoptraddr-batch.md](copyhwcondexpr-copydescnoptraddr-batch.md)（**手测 OK** · 子集）  
+D206 复制Mem断点条件+复制无备注且无指针址：[copymemcondexpr-copynodescnoptraddr-batch.md](copymemcondexpr-copynodescnoptraddr-batch.md)（**手测 OK** · 子集）  
+D207 Soft条件统计+导出无组且无指针行：[softcondstats-exportungroupnoptr-batch.md](softcondstats-exportungroupnoptr-batch.md)（**手测 OK** · 子集）  
+D208 HW条件统计+导出有组且无指针行：[hwcondstats-exportgroupnoptr-batch.md](hwcondstats-exportgroupnoptr-batch.md)（**手测 OK** · 子集）  
+D209 Mem条件统计+复制无组且无指针址：[memcondstats-copyungroupnoptraddr-batch.md](memcondstats-copyungroupnoptraddr-batch.md)（**手测 OK** · 子集）  
+D210 导出Soft条件带址+复制有组且无指针址：[exportsoftcondaddrpair-copygroupnoptraddr-batch.md](exportsoftcondaddrpair-copygroupnoptraddr-batch.md)（**手测 OK** · 子集）  
+D211 导出HW条件带址+仅无备注且有指针：[exporthwcondaddrpair-nodescptronly-batch.md](exporthwcondaddrpair-nodescptronly-batch.md)（**手测 OK** · 子集）  
+D212 导出Mem条件带址+复制无备注且有指针址：[exportmemcondaddrpair-copynodescptraddr-batch.md](exportmemcondaddrpair-copynodescptraddr-batch.md)（**手测 OK** · 子集）  
+D213 复制Soft条件带址+导出无备注且有指针行：[copysoftcondaddrpair-exportnodescptr-batch.md](copysoftcondaddrpair-exportnodescptr-batch.md)（**手测 OK** · 子集）  
+D214 复制HW条件带址+仅冻且无备注：[copyhwcondaddrpair-frozennodesconly-batch.md](copyhwcondaddrpair-frozennodesconly-batch.md)（**手测 OK** · 子集）  
+D215 复制Mem条件带址+仅未冻且无备注：[copymemcondaddrpair-unfrozennodesconly-batch.md](copymemcondaddrpair-unfrozennodesconly-batch.md)（**手测 OK** · 子集）  
+D216 粘贴Soft条件带址+仅冻且无组：[pastesoftcondaddrpair-frozenungrouponly-batch.md](pastesoftcondaddrpair-frozenungrouponly-batch.md)（**手测 OK** · 子集）  
+D217 粘贴HW条件带址+仅未冻且无组：[pastehwcondaddrpair-unfrozenungrouponly-batch.md](pastehwcondaddrpair-unfrozenungrouponly-batch.md)（**手测 OK** · 子集）  
+D218 粘贴Mem条件带址+仅有备注且有组：[pastememcondaddrpair-descgrouponly-batch.md](pastememcondaddrpair-descgrouponly-batch.md)（**手测 OK** · 子集）  
+D219 粘贴并建Soft条件带址+仅无备注且有组：[pastesoftcondaddrpaircreate-nodescgrouponly-batch.md](pastesoftcondaddrpaircreate-nodescgrouponly-batch.md)（**手测 OK** · 子集）  
+D220 粘贴并建HW条件带址+仅有备注且无组：[pastehwcondaddrpaircreate-descungrouponly-batch.md](pastehwcondaddrpaircreate-descungrouponly-batch.md)（**手测 OK** · 子集）  
+D221 粘贴并建Mem条件带址+仅无备注且无组：[pastememcondaddrpaircreate-nodescungrouponly-batch.md](pastememcondaddrpaircreate-nodescungrouponly-batch.md)（**手测 OK** · 子集）  
+D222 清除Soft条件带址+复制无备注且无组行：[clearsoftcondaddrpair-copyungroupnodescrows-batch.md](clearsoftcondaddrpair-copyungroupnodescrows-batch.md)（**手测 OK** · 子集）  
+D223 清除HW条件带址+复制有备注且无组行：[clearhwcondaddrpair-copyungroupdescrows-batch.md](clearhwcondaddrpair-copyungroupdescrows-batch.md)（**手测 OK** · 子集）  
+D224 清除Mem条件带址+复制无备注且有组行：[clearmemcondaddrpair-copygroupnodescrows-batch.md](clearmemcondaddrpair-copygroupnodescrows-batch.md)（**手测 OK** · 子集）  
+D225 Soft条件带址统计+复制有备注且有组行：[softcondaddrstats-copygroupdescrows-batch.md](softcondaddrstats-copygroupdescrows-batch.md)（**手测 OK** · 子集）  
+D226 HW条件带址统计+复制冻且无备注行：[hwcondaddrstats-copyfrozennodescrows-batch.md](hwcondaddrstats-copyfrozennodescrows-batch.md)（**手测 OK** · 子集）  
+D227 Mem条件带址统计+复制未冻且无备注行：[memcondaddrstats-copyunfrozennodescrows-batch.md](memcondaddrstats-copyunfrozennodescrows-batch.md)（**手测 OK** · 子集）  
+D228 Soft无条件带址统计+复制冻且有备注行：[softuncondaddrstats-copyfrozendescrows-batch.md](softuncondaddrstats-copyfrozendescrows-batch.md)（**手测 OK** · 子集）  
+D229 HW无条件带址统计+复制未冻且有备注行：[hwuncondaddrstats-copyunfrozendescrows-batch.md](hwuncondaddrstats-copyunfrozendescrows-batch.md)（**手测 OK** · 子集）  
+D230 Mem无条件带址统计+复制冻且有组行：[memuncondaddrstats-copyfrozengrouprows-batch.md](memuncondaddrstats-copyfrozengrouprows-batch.md)（**手测 OK** · 子集）  
+D231 Soft带址统计+复制未冻且有组行：[softaddrstats-copyunfrozengrouprows-batch.md](softaddrstats-copyunfrozengrouprows-batch.md)（**手测 OK** · 子集）  
+D232 HW带址统计+复制冻且无组行：[hwaddrstats-copyfrozenungrouprows-batch.md](hwaddrstats-copyfrozenungrouprows-batch.md)（**手测 OK** · 子集）  
+D233 Mem带址统计+复制未冻且无组行：[memaddrstats-copyunfrozenungrouprows-batch.md](memaddrstats-copyunfrozenungrouprows-batch.md)（**手测 OK** · 子集）  
+D234 Soft复制有址断点行+复制冻且有指针行：[softwithaddrrows-copyfrozenptrrows-batch.md](softwithaddrrows-copyfrozenptrrows-batch.md)（**手测 OK** · 子集）  
+D235 HW复制有址断点行+复制未冻且有指针行：[hwwithaddrrows-copyunfrozenptrrows-batch.md](hwwithaddrrows-copyunfrozenptrrows-batch.md)（**手测 OK** · 子集）  
+D236 Mem复制有址断点行+复制有组且有指针行：[memwithaddrrows-copygroupptrrows-batch.md](memwithaddrrows-copygroupptrrows-batch.md)（**手测 OK** · 子集）  
+D237 Soft复制无址断点行+复制无组且有指针行：[softnoaddrrows-copyungroupptrrows-batch.md](softnoaddrrows-copyungroupptrrows-batch.md)（**手测 OK** · 子集）  
+D238 HW复制无址断点行+复制有备注且有指针行：[hwnoaddrrows-copydescptrrows-batch.md](hwnoaddrrows-copydescptrrows-batch.md)（**手测 OK** · 子集）  
+D239 Mem复制无址断点行+复制无备注且有指针行：[memnoaddrrows-copynodescptrrows-batch.md](memnoaddrrows-copynodescptrrows-batch.md)（**手测 OK** · 子集）  
+D240 Soft导出有址断点行+复制冻且无指针行：[softexportwithaddr-copyfrozennoptrrows-batch.md](softexportwithaddr-copyfrozennoptrrows-batch.md)（**手测 OK** · 子集）  
+D241 HW导出有址断点行+复制未冻且无指针行：[hwexportwithaddr-copyunfrozennoptrrows-batch.md](hwexportwithaddr-copyunfrozennoptrrows-batch.md)（**手测 OK** · 子集）  
+D242 Mem导出有址断点行+复制有组且无指针行：[memexportwithaddr-copygroupnoptrrows-batch.md](memexportwithaddr-copygroupnoptrrows-batch.md)（**手测 OK** · 子集）  
+D243 Soft导出无址断点行+复制无组且无指针行：[softexportnoaddr-copyungroupnoptrrows-batch.md](softexportnoaddr-copyungroupnoptrrows-batch.md)（**手测 OK** · 子集）  
+D244 HW导出无址断点行+复制有备注且无指针行：[hwexportnoaddr-copydescnoptrrows-batch.md](hwexportnoaddr-copydescnoptrrows-batch.md)（**手测 OK** · 子集）  
+D245 Mem导出无址断点行+复制无备注且无指针行：[memexportnoaddr-copynodescnoptrrows-batch.md](memexportnoaddr-copynodescnoptrrows-batch.md)（**手测 OK** · 子集）  
+D246 Soft粘贴多址+复制无指针行：[softpastemulti-copynoptrrows-batch.md](softpastemulti-copynoptrrows-batch.md)（**手测 OK** · 子集）  
+D247 HW粘贴多址+复制有指针行：[hwpastemulti-copyptrrows-batch.md](hwpastemulti-copyptrrows-batch.md)（**手测 OK** · 子集）  
+D248 Mem粘贴多址+导出无指针行：[mempastemulti-exportnoptrrows-batch.md](mempastemulti-exportnoptrrows-batch.md)（**手测 OK** · 子集）  
+D249 HW-W粘贴多址+导出有指针行：[hwwritepastemulti-exportptrrows-batch.md](hwwritepastemulti-exportptrrows-batch.md)（**手测 OK** · 子集）  
+D250 Mem-R粘贴多址+导出有指针址：[memreadpastemulti-exportptraddrs-batch.md](memreadpastemulti-exportptraddrs-batch.md)（**手测 OK** · 子集）  
+D251 Mem-X粘贴多址+复制有指针址：[memexecpastemulti-copyptraddrs-batch.md](memexecpastemulti-copyptraddrs-batch.md)（**手测 OK** · 子集）  
+D252 Soft清除多址+导出无指针址：[softclearmulti-exportnoptraddrs-batch.md](softclearmulti-exportnoptraddrs-batch.md)（**手测 OK** · 子集）  
+D253 HW清除多址+复制无指针址：[hwclearmulti-copynoptraddrs-batch.md](hwclearmulti-copynoptraddrs-batch.md)（**手测 OK** · 子集）  
+D254 Mem清除多址+仅无指针：[memclearmulti-noptronly-batch.md](memclearmulti-noptronly-batch.md)（**手测 OK** · 子集）  
+D255 HW-W清除多址+删除有指针行：[hwwriteclearmulti-rmptrrows-batch.md](hwwriteclearmulti-rmptrrows-batch.md)（**手测 OK** · 子集）  
+D256 Mem-R清除多址+删除无指针行：[memreadclearmulti-rmnoptrrows-batch.md](memreadclearmulti-rmnoptrrows-batch.md)（**手测 OK** · 子集）  
+D257 Mem-X清除多址+清除指针标记：[memexecclearmulti-clearptrmarks-batch.md](memexecclearmulti-clearptrmarks-batch.md)（**手测 OK** · 子集）  
+D258 Soft按址复制行+全部标指针：[softcopybymulti-setallptr-batch.md](softcopybymulti-setallptr-batch.md)（**手测 OK** · 子集）  
+D259 HW按址复制行+全部取消指针：[hwcopybymulti-clearallptr-batch.md](hwcopybymulti-clearallptr-batch.md)（**手测 OK** · 子集）  
+D260 Mem按址复制行+指针统计：[memcopybymulti-ptrstats-batch.md](memcopybymulti-ptrstats-batch.md)（**手测 OK** · 子集）  
+D261 Soft按址导出行+导出全部有效址：[softexportbymulti-exportalladdrs-batch.md](softexportbymulti-exportalladdrs-batch.md)（**手测 OK** · 子集）  
+D262 HW按址导出行+冻全部有指针：[hwexportbymulti-freezeptr-batch.md](hwexportbymulti-freezeptr-batch.md)（**手测 OK** · 子集）  
+D263 Mem按址导出行+解冻全部有指针：[memexportbymulti-unfreezeptr-batch.md](memexportbymulti-unfreezeptr-batch.md)（**手测 OK** · 子集）  
+D264 Soft按址统计+冻全部无指针：[softstatbymulti-freezenoptr-batch.md](softstatbymulti-freezenoptr-batch.md)（**手测 OK** · 子集）  
+D265 HW-W按址复制行+解冻全部无指针：[hwwritecopybymulti-unfreezenoptr-batch.md](hwwritecopybymulti-unfreezenoptr-batch.md)（**手测 OK** · 子集）  
+D266 Mem-R按址复制行+指针标记取反：[memreadcopybymulti-invertptr-batch.md](memreadcopybymulti-invertptr-batch.md)（**手测 OK** · 子集）  
+D267 Mem-X 按址复制行+清除有指针备注：[memexeccopybymulti-cleardescptr-batch.md](memexeccopybymulti-cleardescptr-batch.md)（**编通待手测** · 子集）  
+D268 Soft 按址复制址+清除无指针备注：[softcopyaddrbymulti-cleardescnoptr-batch.md](softcopyaddrbymulti-cleardescnoptr-batch.md)（**编通待手测** · 子集）  
+D269 HW 按址复制址+清除有指针分组：[hwcopyaddrbymulti-cleargroupptr-batch.md](hwcopyaddrbymulti-cleargroupptr-batch.md)（**编通待手测** · 子集）  
+D270 Mem 按址复制址+清除无指针分组：[memcopyaddrbymulti-cleargroupnoptr-batch.md](memcopyaddrbymulti-cleargroupnoptr-batch.md)（**编通待手测** · 子集）  
+D271 Soft 按址导出址+有指针备注统计：[softexportaddrbymulti-descptrstats-batch.md](softexportaddrbymulti-descptrstats-batch.md)（**编通待手测** · 子集）  
+D272 HW 按址导出址+无指针备注统计：[hwexportaddrbymulti-descnoptrstats-batch.md](hwexportaddrbymulti-descnoptrstats-batch.md)（**编通待手测** · 子集）  
+D273 Mem 按址导出址+有指针分组统计：[memexportaddrbymulti-groupptrstats-batch.md](memexportaddrbymulti-groupptrstats-batch.md)（**编通待手测** · 子集）  
+D274 HW-W 按址导出行+无指针分组统计：[hwwriteexportbymulti-groupnoptrstats-batch.md](hwwriteexportbymulti-groupnoptrstats-batch.md)（**编通待手测** · 子集）  
+D275 Mem-R 按址导出行+冻有备注有指针：[memreadexportbymulti-freezedescptr-batch.md](memreadexportbymulti-freezedescptr-batch.md)（**编通待手测** · 子集）  
+D276 Mem-X 按址导出行+解冻有备注有指针：[memexecexportbymulti-unfreezedescptr-batch.md](memexecexportbymulti-unfreezedescptr-batch.md)（**编通待手测** · 子集）  
+D277 HW-W 按址统计+冻无备注无指针：[hwwritestatbymulti-freezenodescnoptr-batch.md](hwwritestatbymulti-freezenodescnoptr-batch.md)（**编通待手测** · 子集）  
+D278 Mem-R 按址统计+解冻无备注无指针：[memreadstatbymulti-unfreezenodescnoptr-batch.md](memreadstatbymulti-unfreezenodescnoptr-batch.md)（**编通待手测** · 子集）  
+D279 Mem-X 按址统计+冻有组有指针：[memexecstatbymulti-freezegroupptr-batch.md](memexecstatbymulti-freezegroupptr-batch.md)（**编通待手测** · 子集）  
+D280 HW-W 按址复制址+解冻有组有指针：[hwwritecopyaddrbymulti-unfreezegroupptr-batch.md](hwwritecopyaddrbymulti-unfreezegroupptr-batch.md)（**编通待手测** · 子集）  
+D281 Mem-R 按址复制址+冻无组无指针：[memreadcopyaddrbymulti-freezeungroupnoptr-batch.md](memreadcopyaddrbymulti-freezeungroupnoptr-batch.md)（**编通待手测** · 子集）  
+D282 Mem-X 按址复制址+解冻无组无指针：[memexeccopyaddrbymulti-unfreezeungroupnoptr-batch.md](memexeccopyaddrbymulti-unfreezeungroupnoptr-batch.md)（**编通待手测** · 子集）  
+D283 Soft 按址复制有条件行+有指针统一备注：[softcopycondbymulti-setdescallptr-batch.md](softcopycondbymulti-setdescallptr-batch.md)（**编通待手测** · 子集）  
+D284 HW 按址复制有条件行+无指针清空备注：[hwcopycondbymulti-cleardescallnoptr-batch.md](hwcopycondbymulti-cleardescallnoptr-batch.md)（**编通待手测** · 子集）  
+D285 Mem 按址复制有条件行+导出有指针有备注址：[memcopycondbymulti-exportptrdescaddrs-batch.md](memcopycondbymulti-exportptrdescaddrs-batch.md)（**编通待手测** · 子集）  
+D286 Soft 按址导出有条件行+导出无指针无备注址：[softexportcondbymulti-exportnoptrnodescaddrs-batch.md](softexportcondbymulti-exportnoptrnodescaddrs-batch.md)（**编通待手测** · 子集）  
+
+
+D287 HW 按址导出有条件行+导出有指针无备注址：[hwexportcondbymulti-exportptrnodescaddrs-batch.md](hwexportcondbymulti-exportptrnodescaddrs-batch.md)（**编通待手测** · 子集）  
+D288 Mem 按址导出有条件行+导出无指针有备注址：[memexportcondbymulti-exportnoptrdescaddrs-batch.md](memexportcondbymulti-exportnoptrdescaddrs-batch.md)（**编通待手测** · 子集）  
+D289 HW-W 按址复制有条件行+导出有指针有组址：[hwwritecopycondbymulti-exportptrgroupaddrs-batch.md](hwwritecopycondbymulti-exportptrgroupaddrs-batch.md)（**编通待手测** · 子集）  
+D290 Mem-R 按址复制有条件行+导出有指针无组址：[memreadcopycondbymulti-exportptrungroupaddrs-batch.md](memreadcopycondbymulti-exportptrungroupaddrs-batch.md)（**编通待手测** · 子集）  
+D291 Mem-X 按址复制有条件行+导出无指针有组址：[memexeccopycondbymulti-exportnoptrgroupaddrs-batch.md](memexeccopycondbymulti-exportnoptrgroupaddrs-batch.md)（**编通待手测** · 子集）  
+D292 Soft 按址复制无条件行+导出无指针无组址：[softcopyuncondbymulti-exportnoptrungroupaddrs-batch.md](softcopyuncondbymulti-exportnoptrungroupaddrs-batch.md)（**编通待手测** · 子集）  
+D293 HW 按址复制无条件行+有指针统一分组：[hwcopyuncondbymulti-setgroupallptr-batch.md](hwcopyuncondbymulti-setgroupallptr-batch.md)（**编通待手测** · 子集）  
+D294 Mem 按址复制无条件行+无指针统一分组：[memcopyuncondbymulti-setgroupallnoptr-batch.md](memcopyuncondbymulti-setgroupallnoptr-batch.md)（**编通待手测** · 子集）  
+D295 Soft 按址导出无条件行+冻有备注无指针：[softexportuncondbymulti-freezedescnoptr-batch.md](softexportuncondbymulti-freezedescnoptr-batch.md)（**编通待手测** · 子集）  
+D296 HW 按址导出无条件行+解冻有备注无指针：[hwexportuncondbymulti-unfreezedescnoptr-batch.md](hwexportuncondbymulti-unfreezedescnoptr-batch.md)（**编通待手测** · 子集）  
+D297 Mem 按址导出无条件行+冻无备注有指针：[memexportuncondbymulti-freezenodescptr-batch.md](memexportuncondbymulti-freezenodescptr-batch.md)（**编通待手测** · 子集）  
+D298 Soft 按址统计有条件+解冻无备注有指针：[softstatcondbymulti-unfreezenodescptr-batch.md](softstatcondbymulti-unfreezenodescptr-batch.md)（**编通待手测** · 子集）  
+D299 HW 按址统计有条件+冻无组有指针：[hwstatcondbymulti-freezeungroupptr-batch.md](hwstatcondbymulti-freezeungroupptr-batch.md)（**编通待手测** · 子集）  
+D300 Mem 按址统计有条件+解冻无组有指针：[memstatcondbymulti-unfreezeungroupptr-batch.md](memstatcondbymulti-unfreezeungroupptr-batch.md)（**编通待手测** · 子集）  
+D301 Soft 按址统计无条件+冻有组无指针：[softstatuncondbymulti-freezegroupnoptr-batch.md](softstatuncondbymulti-freezegroupnoptr-batch.md)（**编通待手测** · 子集）  
+D302 HW-W 按址导出有条件行+解冻有组无指针：[hwwriteexportcondbymulti-unfreezegroupnoptr-batch.md](hwwriteexportcondbymulti-unfreezegroupnoptr-batch.md)（**编通待手测** · 子集）  
+D303 Mem-R 按址导出有条件行+复制有指针无备注址：[memreadexportcondbymulti-copyptrnodescaddrs-batch.md](memreadexportcondbymulti-copyptrnodescaddrs-batch.md)（**编通待手测** · 子集）  
+D304 Mem-X 按址导出有条件行+复制无指针有备注址：[memexecexportcondbymulti-copynoptrdescaddrs-batch.md](memexecexportcondbymulti-copynoptrdescaddrs-batch.md)（**编通待手测** · 子集）  
+D305 HW-W 按址复制无条件行+复制有指针有组址：[hwwritecopyuncondbymulti-copyptrgroupaddrs-batch.md](hwwritecopyuncondbymulti-copyptrgroupaddrs-batch.md)（**编通待手测** · 子集）  
+D306 Mem-R 按址复制无条件行+复制无指针无组址：[memreadcopyuncondbymulti-copynoptrungroupaddrs-batch.md](memreadcopyuncondbymulti-copynoptrungroupaddrs-batch.md)（**编通待手测** · 子集）  
+D307 Mem-X 按址复制无条件行+复制有指针无组址：[memexeccopyuncondbymulti-copyptrungroupaddrs-batch.md](memexeccopyuncondbymulti-copyptrungroupaddrs-batch.md)（**编通待手测** · 子集）  
+D308 Soft 按址复制有条件址+复制无指针有组址：[softcopycondaddrbymulti-copynoptrgroupaddrs-batch.md](softcopycondaddrbymulti-copynoptrgroupaddrs-batch.md)（**编通待手测** · 子集）  
+D309 HW 按址复制有条件址+有指针无备注统计：[hwcopycondaddrbymulti-ptrnodescstats-batch.md](hwcopycondaddrbymulti-ptrnodescstats-batch.md)（**编通待手测** · 子集）  
+D310 Mem 按址复制有条件址+无指针有备注统计：[memcopycondaddrbymulti-noptrdescstats-batch.md](memcopycondaddrbymulti-noptrdescstats-batch.md)（**编通待手测** · 子集）  
+D311 Soft 按址导出有条件址+有指针无组统计：[softexportcondaddrbymulti-ptrungroupstats-batch.md](softexportcondaddrbymulti-ptrungroupstats-batch.md)（**编通待手测** · 子集）  
+
+D312 断点组菜单+地址表组菜单：[uigroupmenus-debugscan-batch.md](uigroupmenus-debugscan-batch.md)（**编通待手测** · 子集）  
+D313 HW 按址导出有条件址+无指针有组统计：[hwexportcondaddrbymulti-groupnoptrstats-batch.md](hwexportcondaddrbymulti-groupnoptrstats-batch.md)（**编通待手测** · 子集）  
+D314 Mem 按址导出有条件址+无指针无组统计：[memexportcondaddrbymulti-ungroupnoptrstats-batch.md](memexportcondaddrbymulti-ungroupnoptrstats-batch.md)（**编通待手测** · 子集）  
+D315 Soft 按址复制无条件址+导出有组有备注址：[softcopyuncondaddrbymulti-exportgroupdescaddrs-batch.md](softcopyuncondaddrbymulti-exportgroupdescaddrs-batch.md)（**编通待手测** · 子集）  
+D316 HW 按址复制无条件址+导出无组无备注址：[hwcopyuncondaddrbymulti-exportungroupnodescaddrs-batch.md](hwcopyuncondaddrbymulti-exportungroupnodescaddrs-batch.md)（**编通待手测** · 子集）  
+D317 Mem 按址复制无条件址+复制有组无备注址：[memcopyuncondaddrbymulti-copygroupnodescaddrs-batch.md](memcopyuncondaddrbymulti-copygroupnodescaddrs-batch.md)（**编通待手测** · 子集）  
+D318 Soft 按址导出无条件址+复制无组有备注址：[softexportuncondaddrbymulti-copyungroupdescaddrs-batch.md](softexportuncondaddrbymulti-copyungroupdescaddrs-batch.md)（**编通待手测** · 子集）  
+D319 HW 按址导出无条件址+冻有组有备注：[hwexportuncondaddrbymulti-freezegroupdesc-batch.md](hwexportuncondaddrbymulti-freezegroupdesc-batch.md)（**编通待手测** · 子集）  
+D320 Mem 按址导出无条件址+解冻有组有备注：[memexportuncondaddrbymulti-unfreezegroupdesc-batch.md](memexportuncondaddrbymulti-unfreezegroupdesc-batch.md)（**编通待手测** · 子集）  
+D321 Soft 按址统计无条件址+冻无组无备注：[softstatuncondaddrbymulti-freezeungroupnodesc-batch.md](softstatuncondaddrbymulti-freezeungroupnodesc-batch.md)（**编通待手测** · 子集）  
+D322 HW 按址统计无条件址+解冻无组无备注：[hwstatuncondaddrbymulti-unfreezeungroupnodesc-batch.md](hwstatuncondaddrbymulti-unfreezeungroupnodesc-batch.md)（**编通待手测** · 子集）  
+D323 Mem 按址统计无条件址+冻无组有备注：[memstatuncondaddrbymulti-freezeungroupdesc-batch.md](memstatuncondaddrbymulti-freezeungroupdesc-batch.md)（**编通待手测** · 子集）  
+D324 HW-W 按址统计有条件+解冻无组有备注：[hwwritestatcondbymulti-unfreezeungroupdesc-batch.md](hwwritestatcondbymulti-unfreezeungroupdesc-batch.md)（**编通待手测** · 子集）  
+D325 Mem-R 按址统计有条件+冻有组无备注：[memreadstatcondbymulti-freezegroupnodesc-batch.md](memreadstatcondbymulti-freezegroupnodesc-batch.md)（**编通待手测** · 子集）  
+D326 Mem-X 按址统计有条件+解冻有组无备注：[memexecstatcondbymulti-unfreezegroupnodesc-batch.md](memexecstatcondbymulti-unfreezegroupnodesc-batch.md)（**编通待手测** · 子集）  
+D327 HW-W 按址统计无条件+导出冻且有组址：[hwwritestatuncondbymulti-exportfrozengroupaddrs-batch.md](hwwritestatuncondbymulti-exportfrozengroupaddrs-batch.md)（**编通待手测** · 子集）  
+D328 Mem-R 按址统计无条件+导出冻且无备注址：[memreadstatuncondbymulti-exportfrozennodescaddrs-batch.md](memreadstatuncondbymulti-exportfrozennodescaddrs-batch.md)（**编通待手测** · 子集）  
+D329 Mem-X 按址统计无条件+导出未冻有备注址：[memexecstatuncondbymulti-exportunfrozendescaddrs-batch.md](memexecstatuncondbymulti-exportunfrozendescaddrs-batch.md)（**编通待手测** · 子集）  
+D330 Soft 按址统计有条件址+复制冻且有组址：[softcountcondaddrbymulti-copyfrozengroupaddrs-batch.md](softcountcondaddrbymulti-copyfrozengroupaddrs-batch.md)（**编通待手测** · 子集）  
+D331 HW 按址统计有条件址+复制冻且无备注址：[hwcountcondaddrbymulti-copyfrozennodescaddrs-batch.md](hwcountcondaddrbymulti-copyfrozennodescaddrs-batch.md)（**编通待手测** · 子集）  
+D332 Mem 按址统计有条件址+复制未冻有备注址：[memcountcondaddrbymulti-copyunfrozendescaddrs-batch.md](memcountcondaddrbymulti-copyunfrozendescaddrs-batch.md)（**编通待手测** · 子集）  
+D333 HW-W 按址复制有条件址+导出未冻无组址：[hwwritecopycondaddrbymulti-exportunfrozenungroupaddrs-batch.md](hwwritecopycondaddrbymulti-exportunfrozenungroupaddrs-batch.md)（**编通待手测** · 子集）  
+D334 Mem-R 按址复制有条件址+导出冻且无组址：[memreadcopycondaddrbymulti-exportfrozenungroupaddrs-batch.md](memreadcopycondaddrbymulti-exportfrozenungroupaddrs-batch.md)（**编通待手测** · 子集）  
+D335 Mem-X 按址复制有条件址+复制未冻无组址：[memexeccopycondaddrbymulti-copyunfrozenungroupaddrs-batch.md](memexeccopycondaddrbymulti-copyunfrozenungroupaddrs-batch.md)（**编通待手测** · 子集）  
+D336 Soft 按址导出有条件行对+复制冻且有组行：[softexportcondaddrpairbymulti-copyfrozengrouprows-batch.md](softexportcondaddrpairbymulti-copyfrozengrouprows-batch.md)（**编通待手测** · 子集）  
+D337 HW 按址导出有条件行对+复制冻且无备注行：[hwexportcondaddrpairbymulti-copyfrozennodescrows-batch.md](hwexportcondaddrpairbymulti-copyfrozennodescrows-batch.md)（**编通待手测** · 子集）  
+D338 Mem 按址导出有条件行对+复制未冻有备注行：[memexportcondaddrpairbymulti-copyunfrozendescrows-batch.md](memexportcondaddrpairbymulti-copyunfrozendescrows-batch.md)（**编通待手测** · 子集）  
+D339 Soft 按址复制有条件行对+导出未冻无组行：[softcopycondaddrpairbymulti-exportunfrozenungrouprows-batch.md](softcopycondaddrpairbymulti-exportunfrozenungrouprows-batch.md)（**编通待手测** · 子集）  
+D340 HW 按址复制有条件行对+仅无备注有指针：[hwcopycondaddrpairbymulti-nodescptronly-batch.md](hwcopycondaddrpairbymulti-nodescptronly-batch.md)（**编通待手测** · 子集）  
+D341 Mem 按址复制有条件行对+仅有备注无指针：[memcopycondaddrpairbymulti-descnoptronly-batch.md](memcopycondaddrpairbymulti-descnoptronly-batch.md)（**编通待手测** · 子集）  
+
+D342 HW-W 按址复制有条件行对+导出冻且有指针址：[hwwritecopycondpairbymulti-exportfrozenptraddrs-batch.md](hwwritecopycondpairbymulti-exportfrozenptraddrs-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D343 Mem-R 按址复制有条件行对+导出未冻有指针址：[memreadcopycondpairbymulti-exportunfrozenptraddrs-batch.md](memreadcopycondpairbymulti-exportunfrozenptraddrs-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D344 Mem-X 按址复制有条件行对+复制冻且无指针址：[memexeccopycondpairbymulti-copyfrozennoptraddrs-batch.md](memexeccopycondpairbymulti-copyfrozennoptraddrs-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D345 HW-W 按址导出有条件行对+复制未冻无指针址：[hwwriteexportcondpairbymulti-copyunfrozennoptraddrs-batch.md](hwwriteexportcondpairbymulti-copyunfrozennoptraddrs-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D346 Mem-R 按址导出有条件行对+冻全部有组：[memreadexportcondpairbymulti-freezefrozengroup-batch.md](memreadexportcondpairbymulti-freezefrozengroup-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D347 Mem-X 按址导出有条件行对+解冻全部有组：[memexecexportcondpairbymulti-unfreezefrozengroup-batch.md](memexecexportcondpairbymulti-unfreezefrozengroup-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D348 Soft 按址导出无条件行对+冻全部有备注：[softexportuncondpairbymulti-freezefrozendesc-batch.md](softexportuncondpairbymulti-freezefrozendesc-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D349 HW 按址导出无条件行对+解冻全部有备注：[hwexportuncondpairbymulti-unfreezefrozendesc-batch.md](hwexportuncondpairbymulti-unfreezefrozendesc-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D350 Mem 按址导出无条件行对+冻全部无组：[memexportuncondpairbymulti-freezeungroupall-batch.md](memexportuncondpairbymulti-freezeungroupall-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D351 Soft 按址复制无条件行对+解冻全部无组：[softcopyuncondpairbymulti-unfreezeungroupall-batch.md](softcopyuncondpairbymulti-unfreezeungroupall-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D352 HW 按址复制无条件行对+导出冻且有指针行：[hwcopyuncondpairbymulti-exportfrozenptrrows-batch.md](hwcopyuncondpairbymulti-exportfrozenptrrows-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D353 Mem 按址复制无条件行对+导出未冻有指针行：[memcopyuncondpairbymulti-exportunfrozenptrrows-batch.md](memcopyuncondpairbymulti-exportunfrozenptrrows-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D354 HW-W 按址统计有条件址+复制冻且有指针行：[hwwritestatcondaddrbymulti-copyfrozenptrrows-batch.md](hwwritestatcondaddrbymulti-copyfrozenptrrows-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D355 Mem-R 按址统计有条件址+复制未冻有指针行：[memreadstatcondaddrbymulti-copyunfrozenptrrows-batch.md](memreadstatcondaddrbymulti-copyunfrozenptrrows-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D356 Mem-X 按址统计有条件址+导出冻且无指针行：[memexecstatcondaddrbymulti-exportfrozennoptrrows-batch.md](memexecstatcondaddrbymulti-exportfrozennoptrrows-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D357 Soft 按址统计有条件址+导出未冻无指针行：[softstatcondaddrbymulti-exportunfrozennoptrrows-batch.md](softstatcondaddrbymulti-exportunfrozennoptrrows-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D358 HW 按址统计有条件址+全部统一备注：[hwstatcondaddrbymulti-setalldescnoted-batch.md](hwstatcondaddrbymulti-setalldescnoted-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D359 Mem 按址统计有条件址+清空全部备注：[memstatcondaddrbymulti-clearalldesc-batch.md](memstatcondaddrbymulti-clearalldesc-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D360 HW-W 按址导出无条件址+全部统一分组：[hwwriteexportuncondaddrbymulti-setallgroupg2-batch.md](hwwriteexportuncondaddrbymulti-setallgroupg2-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D361 Mem-R 按址导出无条件址+清空全部分组：[memreadexportuncondaddrbymulti-clearallgroup-batch.md](memreadexportuncondaddrbymulti-clearallgroup-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D362 Mem-X 按址导出无条件址+反转全部冻结：[memexecexportuncondaddrbymulti-invertallfreeze-batch.md](memexecexportuncondaddrbymulti-invertallfreeze-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D363 Soft 按址复制无条件址+导出有组有备注行：[softcopyuncondaddrbymulti2-exportgroupdescrows-batch.md](softcopyuncondaddrbymulti2-exportgroupdescrows-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D364 HW 按址复制无条件址+导出无组无备注行：[hwcopyuncondaddrbymulti2-exportungroupnodescrows-batch.md](hwcopyuncondaddrbymulti2-exportungroupnodescrows-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D365 Mem 按址复制无条件址+复制有组无备注行：[memcopyuncondaddrbymulti2-copygroupnodescrows-batch.md](memcopyuncondaddrbymulti2-copygroupnodescrows-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D366 HW-W 按址复制无条件址+复制无组有备注行：[hwwritecopyuncondaddrbymulti-copyungroupdescrows-batch.md](hwwritecopyuncondaddrbymulti-copyungroupdescrows-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D367 Mem-R 按址复制无条件址+仅有备注有指针：[memreadcopyuncondaddrbymulti-descptronly-batch.md](memreadcopyuncondaddrbymulti-descptronly-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D368 Mem-X 按址复制无条件址+仅无备注无指针：[memexeccopyuncondaddrbymulti-nodescnoptronly-batch.md](memexeccopyuncondaddrbymulti-nodescnoptronly-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D369 Soft 按址导出有条件行对+仅无组有指针：[softexportcondpairbymulti2-ungroupptronly-batch.md](softexportcondpairbymulti2-ungroupptronly-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D370 HW 按址导出有条件行对+仅有组无指针：[hwexportcondpairbymulti2-groupnoptronly-batch.md](hwexportcondpairbymulti2-groupnoptronly-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D371 Mem 按址导出有条件行对+仅冻且无组：[memexportcondpairbymulti2-frozenungrouponly-batch.md](memexportcondpairbymulti2-frozenungrouponly-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+
+D372 Soft 按址统计有条件行对+导出冻且有备注址：[softstatcondpairbymulti-exportfrozendescaddrs-batch.md](softstatcondpairbymulti-exportfrozendescaddrs-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D373 HW 按址统计有条件行对+导出未冻无备注址：[hwstatcondpairbymulti-exportunfrozennodescaddrs-batch.md](hwstatcondpairbymulti-exportunfrozennodescaddrs-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D374 Mem 按址统计有条件行对+复制冻且有备注址：[memstatcondpairbymulti-copyfrozendescaddrs-batch.md](memstatcondpairbymulti-copyfrozendescaddrs-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D375 Soft 按址统计无条件行对+复制未冻无备注址：[softstatuncondpairbymulti-copyunfrozennodescaddrs-batch.md](softstatuncondpairbymulti-copyunfrozennodescaddrs-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D376 HW 按址统计无条件行对+冻全部无备注：[hwstatuncondpairbymulti-freezeallnodesc-batch.md](hwstatuncondpairbymulti-freezeallnodesc-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D377 Mem 按址统计无条件行对+解冻全部无备注：[memstatuncondpairbymulti-unfreezeallnodesc-batch.md](memstatuncondpairbymulti-unfreezeallnodesc-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D378 HW-W 按址复制无条件行对+导出冻且有组行：[hwwritecopyuncondpairbymulti-exportfrozengrouprows-batch.md](hwwritecopyuncondpairbymulti-exportfrozengrouprows-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D379 Mem-R 按址复制无条件行对+导出未冻有组行：[memreadcopyuncondpairbymulti-exportunfrozengrouprows-batch.md](memreadcopyuncondpairbymulti-exportunfrozengrouprows-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D380 Mem-X 按址复制无条件行对+复制冻且无组行：[memexeccopyuncondpairbymulti-copyfrozenungrouprows-batch.md](memexeccopyuncondpairbymulti-copyfrozenungrouprows-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D381 HW-W 按址导出无条件行对+复制未冻无组行：[hwwriteexportuncondpairbymulti-copyunfrozenungrouprows-batch.md](hwwriteexportuncondpairbymulti-copyunfrozenungrouprows-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D382 Mem-R 按址导出无条件行对+删除冻且有指针：[memreadexportuncondpairbymulti-rmfrozenptr-batch.md](memreadexportuncondpairbymulti-rmfrozenptr-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D383 Mem-X 按址导出无条件行对+删除未冻无指针：[memexecexportuncondpairbymulti-rmunfrozennoptr-batch.md](memexecexportuncondpairbymulti-rmunfrozennoptr-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D384 Soft 按址计数有条件行对+删除有组有备注：[softcountcondpairbymulti-rmgroupdesc-batch.md](softcountcondpairbymulti-rmgroupdesc-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D385 HW 按址计数有条件行对+删除无组无备注：[hwcountcondpairbymulti-rmungroupnodesc-batch.md](hwcountcondpairbymulti-rmungroupnodesc-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D386 Mem 按址计数有条件行对+有组统一备注：[memcountcondpairbymulti-setdescgrouped-batch.md](memcountcondpairbymulti-setdescgrouped-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D387 HW-W 按址统计无条件址+无组统一备注：[hwwritestatuncondaddrbymulti-setdescungrouped-batch.md](hwwritestatuncondaddrbymulti-setdescungrouped-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D388 Mem-R 按址统计无条件址+有备注统一分组：[memreadstatuncondaddrbymulti-setgroupdescribed-batch.md](memreadstatuncondaddrbymulti-setgroupdescribed-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D389 Mem-X 按址统计无条件址+无备注统一分组：[memexecstatuncondaddrbymulti-setgroupundescribed-batch.md](memexecstatuncondaddrbymulti-setgroupundescribed-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D390 Soft 按址复制有条件行对+导出冻且有指针址：[softcopycondpairbymulti2-exportfrozenptraddrs2-batch.md](softcopycondpairbymulti2-exportfrozenptraddrs2-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D391 HW 按址复制有条件行对+导出未冻无指针址：[hwcopycondpairbymulti2-exportunfrozennoptraddrs-batch.md](hwcopycondpairbymulti2-exportunfrozennoptraddrs-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D392 Mem 按址复制有条件行对+复制冻且无组址：[memcopycondpairbymulti2-copyfrozenungroupaddrs-batch.md](memcopycondpairbymulti2-copyfrozenungroupaddrs-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D393 HW-W 按址统计有条件行对+复制未冻有组址：[hwwritestatcondpairbymulti-copyunfrozengroupaddrs-batch.md](hwwritestatcondpairbymulti-copyunfrozengroupaddrs-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D394 Mem-R 按址统计有条件行对+仅冻且有组：[memreadstatcondpairbymulti-frozengrouponly-batch.md](memreadstatcondpairbymulti-frozengrouponly-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D395 Mem-X 按址统计有条件行对+仅未冻有组：[memexecstatcondpairbymulti-unfrozengrouponly-batch.md](memexecstatcondpairbymulti-unfrozengrouponly-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D396 Soft 按址统计无条件址+仅冻且有备注：[softstatuncondaddrbymulti2-frozendesconly-batch.md](softstatuncondaddrbymulti2-frozendesconly-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D397 HW 按址统计无条件址+仅未冻无备注：[hwstatuncondaddrbymulti2-unfrozennodesconly-batch.md](hwstatuncondaddrbymulti2-unfrozennodesconly-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D398 Mem 按址统计无条件址+仅冻且有指针：[memstatuncondaddrbymulti2-frozenptronly-batch.md](memstatuncondaddrbymulti2-frozenptronly-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D399 HW-W 按址复制有条件行对+仅未冻有指针：[hwwritecopycondpairbymulti2-unfrozenptronly-batch.md](hwwritecopycondpairbymulti2-unfrozenptronly-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D400 Mem-R 按址复制有条件行对+仅冻且无指针：[memreadcopycondpairbymulti2-frozennoptronly-batch.md](memreadcopycondpairbymulti2-frozennoptronly-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+D401 Mem-X 按址复制有条件行对+仅未冻无指针：[memexeccopycondpairbymulti2-unfrozennoptronly-batch.md](memexeccopycondpairbymulti2-unfrozennoptronly-batch.md)（**手测 OK · 非宿主全集** · 子集）  
+
+D-av360 360误报后置：[av-false-positive-360.md](av-false-positive-360.md)（**open · 低优先**）  
 文档规则 SSOT：[doc-writing-rules.md](doc-writing-rules.md)  
 
 引擎拷贝：[engine-vendor-copy.md](engine-vendor-copy.md)（D42）  

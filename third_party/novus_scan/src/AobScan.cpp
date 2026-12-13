@@ -2,8 +2,10 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <psapi.h>
 
 #include <cctype>
+#include <cstring>
 #include <vector>
 
 namespace novus_scan {
@@ -100,6 +102,61 @@ bool matchAt(const std::uint8_t* data, std::size_t n, const std::vector<PatByte>
   return true;
 }
 
+bool moduleNameMatch(const char* pathOrName, const std::string& want) {
+  if (!pathOrName || want.empty()) return false;
+  const char* base = pathOrName;
+  for (const char* p = pathOrName; *p; ++p) {
+    if (*p == '\\' || *p == '/') base = p + 1;
+  }
+  auto ieq = [](char a, char b) {
+    if (a >= 'A' && a <= 'Z') a = static_cast<char>(a + 32);
+    if (b >= 'A' && b <= 'Z') b = static_cast<char>(b + 32);
+    return a == b;
+  };
+  const std::size_t n = want.size();
+  const std::size_t m = std::strlen(base);
+  if (m == n) {
+    for (std::size_t i = 0; i < n; ++i) {
+      if (!ieq(base[i], want[i])) return false;
+    }
+    return true;
+  }
+  // allow "kernel32" matching "kernel32.dll"
+  if (m > n && base[n] == '.' && ieq(base[0], want[0])) {
+    for (std::size_t i = 0; i < n; ++i) {
+      if (!ieq(base[i], want[i])) return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+bool resolveModuleRange(HANDLE h, const std::string& moduleName, std::uint8_t** outBase,
+                        SIZE_T* outSize, std::string* error) {
+  HMODULE mods[1024] = {};
+  DWORD needed = 0;
+  if (!EnumProcessModules(h, mods, sizeof(mods), &needed) || needed == 0) {
+    *error = "EnumProcessModules failed: " + winErrorMessage(GetLastError());
+    return false;
+  }
+  const DWORD count = needed / sizeof(HMODULE);
+  for (DWORD i = 0; i < count; ++i) {
+    char name[MAX_PATH] = {};
+    if (!GetModuleFileNameExA(h, mods[i], name, MAX_PATH)) continue;
+    if (!moduleNameMatch(name, moduleName)) continue;
+    MODULEINFO mi{};
+    if (!GetModuleInformation(h, mods[i], &mi, sizeof(mi))) {
+      *error = "GetModuleInformation failed: " + winErrorMessage(GetLastError());
+      return false;
+    }
+    *outBase = reinterpret_cast<std::uint8_t*>(mi.lpBaseOfDll);
+    *outSize = mi.SizeOfImage;
+    return true;
+  }
+  *error = "module not found: " + moduleName;
+  return false;
+}
+
 }  // namespace
 
 void AobScanner::requestCancel() { cancel_.store(true); }
@@ -128,6 +185,20 @@ ExactDwordScanResult AobScanner::scan(const AobScanRequest& req) {
   GetSystemInfo(&si);
   auto* addr = reinterpret_cast<std::uint8_t*>(si.lpMinimumApplicationAddress);
   auto* maxAddr = reinterpret_cast<std::uint8_t*>(si.lpMaximumApplicationAddress);
+
+  if (!req.moduleName.empty()) {
+    std::uint8_t* modBase = nullptr;
+    SIZE_T modSize = 0;
+    std::string merr;
+    if (!resolveModuleRange(h, req.moduleName, &modBase, &modSize, &merr)) {
+      CloseHandle(h);
+      out.error = merr;
+      return out;
+    }
+    addr = modBase;
+    maxAddr = modBase + modSize;
+  }
+
   const std::size_t patLen = pat.size();
 
   while (addr < maxAddr && !cancel_.load()) {
@@ -136,15 +207,31 @@ ExactDwordScanResult AobScanner::scan(const AobScanRequest& req) {
     auto* base = reinterpret_cast<std::uint8_t*>(mbi.BaseAddress);
     const SIZE_T regionSize = mbi.RegionSize;
     auto* next = base + regionSize;
-    if (mbi.State == MEM_COMMIT && regionReadable(mbi.Protect) && regionSize >= patLen) {
-      std::vector<std::uint8_t> buf(regionSize);
+    // D89：模块窗裁剪 region 与 [addr,maxAddr) 相交部分
+    auto* scanFrom = base;
+    SIZE_T scanSize = regionSize;
+    if (scanFrom < addr) {
+      const SIZE_T skip = static_cast<SIZE_T>(addr - scanFrom);
+      if (skip >= scanSize) {
+        if (next <= addr) break;
+        addr = next;
+        continue;
+      }
+      scanFrom = addr;
+      scanSize -= skip;
+    }
+    if (scanFrom + scanSize > maxAddr) {
+      scanSize = static_cast<SIZE_T>(maxAddr - scanFrom);
+    }
+    if (mbi.State == MEM_COMMIT && regionReadable(mbi.Protect) && scanSize >= patLen) {
+      std::vector<std::uint8_t> buf(scanSize);
       SIZE_T got = 0;
-      if (ReadProcessMemory(h, base, buf.data(), regionSize, &got) && got >= patLen) {
+      if (ReadProcessMemory(h, scanFrom, buf.data(), scanSize, &got) && got >= patLen) {
         out.progress.bytesTotal += got;
         for (SIZE_T off = 0; off + patLen <= got && !cancel_.load(); ++off) {
           if (matchAt(buf.data() + off, got - off, pat)) {
             ScanHit hit;
-            hit.address = reinterpret_cast<std::uint64_t>(base + off);
+            hit.address = reinterpret_cast<std::uint64_t>(scanFrom + off);
             hit.value = buf[off];
             out.hits.push_back(hit);
             if (out.hits.size() >= req.maxHits) {
@@ -160,7 +247,7 @@ ExactDwordScanResult AobScanner::scan(const AobScanRequest& req) {
       }
     }
     if (next <= addr) break;
-    addr = next;
+    addr = next < addr ? maxAddr : next;
   }
 
   CloseHandle(h);

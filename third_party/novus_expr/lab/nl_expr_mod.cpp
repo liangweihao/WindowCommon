@@ -2,6 +2,7 @@
 
 #include "TitanEngine.h"
 
+#include <DbgHelp.h>
 #include <Psapi.h>
 
 #include <cstring>
@@ -172,4 +173,187 @@ bool NlResolveModuleExport(const char* atom, duint* out) {
     return true;
   }
   return false;
+}
+
+duint NlMemValid(duint addr) {
+  HANDLE h = debugProcess();
+  if (!h || addr == 0) return 0;
+  MEMORY_BASIC_INFORMATION mbi{};
+  if (VirtualQueryEx(h, reinterpret_cast<LPCVOID>(addr), &mbi, sizeof(mbi)) == 0) return 0;
+  if (mbi.State != MEM_COMMIT) return 0;
+  const DWORD p = mbi.Protect & 0xFF;
+  switch (p) {
+    case PAGE_READONLY:
+    case PAGE_READWRITE:
+    case PAGE_WRITECOPY:
+    case PAGE_EXECUTE_READ:
+    case PAGE_EXECUTE_READWRITE:
+    case PAGE_EXECUTE_WRITECOPY:
+      return 1;
+    default:
+      return 0;
+  }
+}
+
+namespace {
+
+duint memReadWidth(duint addr, size_t nbytes) {
+  HANDLE h = debugProcess();
+  if (!h || addr == 0 || nbytes == 0 || nbytes > sizeof(duint)) return 0;
+  unsigned char buf[8] = {};
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(addr), buf, nbytes, &got) || got < nbytes) return 0;
+  duint result = 0;
+  std::memcpy(&result, buf, nbytes);
+  return result;
+}
+
+}  // namespace
+
+duint NlMemByte(duint addr) { return memReadWidth(addr, 1); }
+duint NlMemWord(duint addr) { return memReadWidth(addr, 2); }
+duint NlMemDword(duint addr) { return memReadWidth(addr, 4); }
+duint NlMemQword(duint addr) {
+#if defined(_WIN64)
+  return memReadWidth(addr, 8);
+#else
+  return memReadWidth(addr, 4);
+#endif
+}
+
+namespace {
+
+duint memWriteWidth(duint addr, duint value, size_t nbytes) {
+  HANDLE h = debugProcess();
+  if (!h || addr == 0 || nbytes == 0 || nbytes > sizeof(duint)) return 0;
+  unsigned char buf[8] = {};
+  for (size_t i = 0; i < nbytes; ++i) {
+    buf[i] = static_cast<unsigned char>((value >> (8 * i)) & 0xFFu);
+  }
+  SIZE_T written = 0;
+  if (!MemoryWriteSafe(h, reinterpret_cast<LPVOID>(addr), buf, nbytes, &written) ||
+      written != nbytes) {
+    return 0;
+  }
+  return 1;
+}
+
+}  // namespace
+
+duint NlMemWriteByte(duint addr, duint value) { return memWriteWidth(addr, value, 1); }
+duint NlMemWriteWord(duint addr, duint value) { return memWriteWidth(addr, value, 2); }
+duint NlMemWriteDword(duint addr, duint value) { return memWriteWidth(addr, value, 4); }
+duint NlMemWriteQword(duint addr, duint value) {
+#if defined(_WIN64)
+  return memWriteWidth(addr, value, 8);
+#else
+  return memWriteWidth(addr, value, 4);
+#endif
+}
+
+String NlMemReadString(duint addr, duint maxLen) {
+  HANDLE h = debugProcess();
+  if (!h || addr == 0) return {};
+  if (maxLen == 0 || maxLen > 4096) maxLen = 256;
+  String out;
+  out.reserve(static_cast<size_t>(maxLen));
+  for (duint i = 0; i < maxLen; ++i) {
+    unsigned char b = 0;
+    SIZE_T got = 0;
+    if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(addr + i), &b, 1, &got) || got != 1) break;
+    if (b == 0) break;
+    if (b < 32 || b > 126) {
+      out.push_back('.');
+    } else {
+      out.push_back(static_cast<char>(b));
+    }
+  }
+  return out;
+}
+
+String NlSymName(duint addr) {
+  HANDLE h = debugProcess();
+  if (!h || addr == 0) return {};
+  if (!SymInitialize(h, nullptr, TRUE)) return {};
+  char nameBuf[sizeof(SYMBOL_INFO) + 512] = {};
+  auto* sym = reinterpret_cast<SYMBOL_INFO*>(nameBuf);
+  sym->SizeOfStruct = sizeof(SYMBOL_INFO);
+  sym->MaxNameLen = 511;
+  DWORD64 disp = 0;
+  String out;
+  if (SymFromAddr(h, addr, &disp, sym) && sym->Name[0] != '\0') {
+    out = sym->Name;
+  }
+  SymCleanup(h);
+  return out;
+}
+
+duint NlSymFromName(const char* name) {
+  HANDLE h = debugProcess();
+  if (!h || !name || name[0] == '\0') return 0;
+  if (!SymInitialize(h, nullptr, TRUE)) return 0;
+  char nameBuf[sizeof(SYMBOL_INFO) + 512] = {};
+  auto* sym = reinterpret_cast<SYMBOL_INFO*>(nameBuf);
+  sym->SizeOfStruct = sizeof(SYMBOL_INFO);
+  sym->MaxNameLen = 511;
+  duint out = 0;
+  if (SymFromName(h, name, sym) && sym->Address != 0) {
+    out = static_cast<duint>(sym->Address);
+  }
+  SymCleanup(h);
+  return out;
+}
+
+duint NlMemWriteString(duint addr, const char* utf8) {
+  HANDLE h = debugProcess();
+  if (!h || addr == 0 || !utf8) return 0;
+  const size_t n = std::strlen(utf8);
+  if (n > 4095) return 0;
+  SIZE_T written = 0;
+  if (!MemoryWriteSafe(h, reinterpret_cast<LPVOID>(addr), utf8, n + 1, &written) ||
+      written < n + 1) {
+    return 0;
+  }
+  return 1;
+}
+
+duint NlMemWriteUtf16(duint addr, const char* utf8) {
+  HANDLE h = debugProcess();
+  if (!h || addr == 0 || !utf8) return 0;
+  const int wlen = MultiByteToWideChar(CP_UTF8, 0, utf8, -1, nullptr, 0);
+  if (wlen <= 0 || wlen > 2048) return 0;
+  std::vector<wchar_t> wbuf(static_cast<size_t>(wlen), 0);
+  if (MultiByteToWideChar(CP_UTF8, 0, utf8, -1, wbuf.data(), wlen) <= 0) return 0;
+  SIZE_T written = 0;
+  const SIZE_T bytes = static_cast<SIZE_T>(wlen) * sizeof(wchar_t);
+  if (!MemoryWriteSafe(h, reinterpret_cast<LPVOID>(addr), wbuf.data(), bytes, &written) ||
+      written < bytes) {
+    return 0;
+  }
+  return 1;
+}
+
+String NlMemUtf16(duint addr, duint maxChars) {
+  HANDLE h = debugProcess();
+  if (!h || addr == 0) return {};
+  if (maxChars == 0 || maxChars > 2048) maxChars = 256;
+  std::vector<wchar_t> wbuf(static_cast<size_t>(maxChars) + 1, 0);
+  SIZE_T got = 0;
+  const SIZE_T want = static_cast<SIZE_T>(maxChars) * sizeof(wchar_t);
+  if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(addr), wbuf.data(), want, &got) || got < 2) {
+    return {};
+  }
+  const size_t nChars = got / sizeof(wchar_t);
+  size_t len = 0;
+  for (; len < nChars; ++len) {
+    if (wbuf[len] == 0) break;
+  }
+  if (len == 0) return {};
+  const int need = WideCharToMultiByte(CP_UTF8, 0, wbuf.data(), static_cast<int>(len), nullptr, 0,
+                                       nullptr, nullptr);
+  if (need <= 0) return {};
+  String out(static_cast<size_t>(need), '\0');
+  WideCharToMultiByte(CP_UTF8, 0, wbuf.data(), static_cast<int>(len), out.data(), need, nullptr,
+                      nullptr);
+  return out;
 }

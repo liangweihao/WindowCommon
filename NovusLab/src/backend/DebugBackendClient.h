@@ -108,6 +108,11 @@ public slots:
   QString buildSourceHint() const;
   /** D67 ★A：【NovusDbg】N-09 模块列表子集（EnumProcessModules）。 */
   QStringList buildModuleRows() const;
+  /**
+   * D100 ★A：远程 PE 导出表（名 + 址）；moduleBase=映像基。
+   * 上限截断；无导出/非 PE 诚实说明行。
+   */
+  QStringList buildModuleExportRows(quint64 moduleBase) const;
   /** D67 ★B：【NovusDbg】N-11 线程 TID 子集；当前线程带 *。 */
   QStringList buildThreadRows() const;
   /** D67 ★C：【NovusDbg】N-13 调用栈子集（StackWalk64 薄列表）。 */
@@ -120,6 +125,11 @@ public slots:
    * @param byteCount 读取字节数（默认 256）。
    */
   QString buildMemoryDump(quint64 addr = 0, quint32 byteCount = 256) const;
+  /**
+   * D96 ★A：Dump 写回（MemoryWriteSafe）。
+   * @param data 原始字节；上限 4096。
+   */
+  bool writeMemoryBytes(quint64 addr, const QByteArray& data, QString* errorOut = nullptr);
   /** 当前 CIP（未调试则 0；可随 D72 视图线程）。 */
   quint64 currentCip() const;
   /** D72：当前视图线程 CSP（栈顶）；0=失败。 */
@@ -137,6 +147,10 @@ public slots:
   bool isTraceRecording() const { return traceOn_.load(); }
   void clearTraceLog();
   QStringList traceLogRows() const;
+  /** D95 ★B：Path ticnd 剩余自动步过次数（闸上消费；上限由调用方钳制）。 */
+  void setPathAutoSteps(int n);
+  int pathAutoSteps() const { return pathAutoSteps_.load(); }
+  void clearPathAutoSteps() { pathAutoSteps_.store(0); }
   void deleteUserBreakpoint(quint64 addr);
   void clearUserBreakpoints();
   /** UI 线程：条件为假穿过时记日志。 */
@@ -150,6 +164,17 @@ public slots:
 
   bool isAtEventGate() const { return atGate_.load(); }
   bool isSoftPaused() const { return softPaused_.load(); }
+  /**
+   * D101 ★A：闸上改寄存器（【NovusDbg】N-12 子集）。
+   * name：rax/rbx/…/rip/rsp（大小写不敏感）；成功后刷新停住快照。
+   */
+  bool setRegisterValue(const QString& name, quint64 value, QString* errorOut = nullptr);
+  /**
+   * D115 ★A：视图反汇跳转（不改 CIP）；填 disasm + 当前寄存器文本。
+   */
+  bool viewDisasmAt(quint64 addr, QStringList* disasmOut, QString* regsOut, QString* errorOut = nullptr);
+  /** D116 ★A：当前寄存器快照文本（未调试则空）。 */
+  QString currentRegsText() const;
 
 signals:
   void connectedChanged(bool on);
@@ -238,6 +263,9 @@ private:
   mutable std::mutex traceMu_;
   QStringList traceLog_;
   static constexpr int kMaxTraceRows = 2000;
+
+  /** D95 ★B：Path ticnd 自动 StepOver 剩余次数。 */
+  std::atomic<int> pathAutoSteps_{0};
 
   /** D72：视图线程（0=跟随 Titan 当前调试线程）。 */
   mutable std::atomic<quint32> viewThreadId_{0};

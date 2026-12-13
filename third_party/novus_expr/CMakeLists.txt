@@ -16,6 +16,7 @@ add_library(novus_expr STATIC
   lab/expressionfunctions.cpp
   lab/value.cpp
   lab/nl_expr_mod.cpp
+  lab/nl_expr_dis.cpp
   lab/nl_break_condition.cpp
 )
 
@@ -27,14 +28,21 @@ target_include_directories(novus_expr
     "${CMAKE_CURRENT_SOURCE_DIR}/vendor"
 )
 
-# Titan for GetContextDataEx / MemoryReadSafe / TitanGetProcessInformation
+# Titan + Zydis for GetContextDataEx / MemoryReadSafe / dis.*
 if(NOT TARGET TitanEngine)
   message(FATAL_ERROR "novus_expr requires TitanEngine (add novus_engine before novus_expr)")
 endif()
+if(NOT TARGET zydis_wrapper)
+  message(FATAL_ERROR "novus_expr requires zydis_wrapper (for D83 dis.*)")
+endif()
 
-target_link_libraries(novus_expr PUBLIC TitanEngine Psapi)
+target_link_libraries(novus_expr PUBLIC TitanEngine Psapi zydis_wrapper)
+if(WIN32)
+  target_link_libraries(novus_expr PUBLIC Dbghelp)
+endif()
 target_include_directories(novus_expr PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/../novus_engine/include"
+  "${CMAKE_CURRENT_SOURCE_DIR}/../novus_engine/zydis_wrapper"
 )
 
 if(MSVC)

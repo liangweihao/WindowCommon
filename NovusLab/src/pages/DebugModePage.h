@@ -19,6 +19,9 @@ public:
   void showDisconnectedReadonly(bool on);
   void setEnterDebugEnabled(bool on);
   void setStoppedSnapshot(const QStringList& disasmLines, const QString& regsText);
+  /** FB-CPU：滚底/滚顶续解追加/前置行。 */
+  void appendDisasmLines(const QStringList& disasmLines);
+  void prependDisasmLines(const QStringList& disasmLines);
   void setBreakpointRows(const QStringList& rows);
   void setBreakpointUiEnabled(bool on);
   /** D67 ★A/★B：闸停刷新模块/线程。 */
@@ -556,6 +559,9 @@ signals:
   void copySourceRequested();
   /** D133 ★A：复制反汇面板文本到剪贴板。 */
   void copyDisasmRequested(const QString& text);
+  /** FB-CPU：列表近底 → 续解 known 行之后；近顶 → 向前补。 */
+  void disasmExtendForwardRequested(quint64 lastInstrAddr);
+  void disasmExtendBackwardRequested(quint64 firstInstrAddr);
   /** D134 ★A：复制 Trace 记录到剪贴板。 */
   void copyTraceRequested();
   /** D135 ★A：复制断点列表全文到剪贴板。 */
@@ -614,8 +620,10 @@ private:
   static bool parseHexAddr(const QString& token, quint64* out);
   bool parseAddrFromDisasmLine(const QString& line, quint64* out) const;
   bool parseAddrFromBpRow(const QString& row, quint64* out) const;
-  /** 反汇光标行地址；失败返回 false。 */
+  /** 反汇当前行地址；失败返回 false。 */
   bool currentDisasmAddr(quint64* out) const;
+  void fillDisasmList(const QStringList& disasmLines);
+  void onDisasmScroll(int value);
   /** D104 ★A：按 bpFilterEdit_ 重刷断点列表。 */
   void applyBreakpointFilter();
   /** D106 ★A：按 moduleFilterEdit_ 重刷模块列表。 */
@@ -646,8 +654,11 @@ private:
   QCheckBox* bpMemOnlyBox_ = nullptr;     // D150 ★A
   QListWidget* breakpoints_ = nullptr;
   QStringList allBreakpointRows_;  // D104：过滤源
-  QPlainTextEdit* disasm_ = nullptr;
+  QListWidget* disasm_ = nullptr;  // FB-CPU：虚拟续解列表（非固定文本窗）
   QPlainTextEdit* regs_ = nullptr;
   QLabel* status_ = nullptr;
   bool bpUiEnabled_ = false;
+  bool disasmLoading_ = false;
+  bool disasmBottomLatch_ = false;
+  bool disasmTopLatch_ = false;
 };

@@ -1031,43 +1031,144 @@ void DebugBackendClient::finishDebugWorker(bool ok, bool targetAliveHint) {
       Qt::QueuedConnection);
 }
 
-QStringList DebugBackendClient::buildDisasm(quintptr hProcess, quint64 cip) const {
-  QStringList lines;
-  if (!hProcess || cip == 0) {
-    lines << QStringLiteral("; 无有效 CIP");
-    return lines;
+namespace {
+bool disassembleWindowHp(quintptr hProcess, quint64 start, int maxInstr, QStringList* out) {
+  if (!out) return false;
+  out->clear();
+  if (!hProcess || start == 0 || maxInstr < 1) {
+    out->append(QStringLiteral("; 无有效反汇窗口"));
+    return false;
   }
-
-  // N-04 CPU 面：原先 256B/16 条只够「停住快照」冒烟，观感像几十条封顶。
-  // 仍是线性窗口（非虚拟列表/跟跳栈）；读失败则退回更小块。
-  constexpr size_t kReadBytes = 4096;
-  constexpr int kMaxInstr = 256;
-  unsigned char mem[kReadBytes] = {};
+  // 页越大读越多；x86 单条 ≤15B，给余量
+  const size_t kReadBytes = static_cast<size_t>(maxInstr) * 16u + 64u;
+  std::vector<unsigned char> mem(kReadBytes, 0);
   SIZE_T got = 0;
-  if (!MemoryReadSafe(reinterpret_cast<HANDLE>(hProcess), reinterpret_cast<LPVOID>(cip), mem,
-                      sizeof(mem), &got) ||
+  if (!MemoryReadSafe(reinterpret_cast<HANDLE>(hProcess), reinterpret_cast<LPVOID>(start), mem.data(),
+                      mem.size(), &got) ||
       got < 1) {
-    lines << QStringLiteral("; MemoryReadSafe 失败 @ 0x%1").arg(cip, 0, 16);
-    return lines;
+    out->append(QStringLiteral("; MemoryReadSafe 失败 @ 0x%1").arg(start, 0, 16));
+    return false;
   }
-
   Zydis zy;
-  quint64 addr = cip;
+  quint64 addr = start;
   size_t offset = 0;
-  for (int i = 0; i < kMaxInstr && offset + 1 < got; ++i) {
-    if (!zy.Disassemble(addr, mem + offset, got - offset)) {
-      lines << QStringLiteral("%1  ???").arg(addr, 16, 16, QLatin1Char('0'));
+  for (int i = 0; i < maxInstr && offset + 1 < got; ++i) {
+    if (!zy.Disassemble(addr, mem.data() + offset, got - offset)) {
+      out->append(QStringLiteral("%1  ???").arg(addr, 16, 16, QLatin1Char('0')));
       break;
     }
-    lines << QStringLiteral("%1  %2")
-                 .arg(addr, 16, 16, QLatin1Char('0'))
-                 .arg(QString::fromStdString(zy.InstructionText()));
+    out->append(QStringLiteral("%1  %2")
+                    .arg(addr, 16, 16, QLatin1Char('0'))
+                    .arg(QString::fromStdString(zy.InstructionText())));
     const auto sz = zy.Size();
     if (sz == 0) break;
     offset += sz;
     addr += sz;
   }
+  return !out->isEmpty();
+}
+
+bool instrSizeAt(quintptr hProcess, quint64 addr, unsigned* sizeOut) {
+  if (!hProcess || addr == 0 || !sizeOut) return false;
+  unsigned char buf[32] = {};
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(reinterpret_cast<HANDLE>(hProcess), reinterpret_cast<LPVOID>(addr), buf,
+                      sizeof(buf), &got) ||
+      got < 1)
+    return false;
+  Zydis zy;
+  if (!zy.Disassemble(addr, buf, got) || zy.Size() == 0) return false;
+  *sizeOut = static_cast<unsigned>(zy.Size());
+  return true;
+}
+}  // namespace
+
+QStringList DebugBackendClient::buildDisasm(quintptr hProcess, quint64 cip) const {
+  QStringList lines;
+  if (!disassembleWindowHp(hProcess, cip, 128, &lines)) {
+    if (lines.isEmpty()) lines << QStringLiteral("; 无有效 CIP");
+  }
   return lines;
+}
+
+bool DebugBackendClient::disassembleWindow(quint64 addr, int maxInstr, QStringList* out,
+                                           QString* errorOut) const {
+  auto fail = [&](const QString& m) {
+    if (errorOut) *errorOut = m;
+    return false;
+  };
+  if (!debugging_.load()) return fail(QStringLiteral("未在调试"));
+  if (!out) return fail(QStringLiteral("out=null"));
+  if (addr == 0) return fail(QStringLiteral("地址为 0"));
+  if (maxInstr < 1) maxInstr = 64;
+  if (maxInstr > 512) maxInstr = 512;
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) return fail(QStringLiteral("无进程句柄"));
+  const auto hp = static_cast<quintptr>(reinterpret_cast<uintptr_t>(pi->hProcess));
+  if (!disassembleWindowHp(hp, addr, maxInstr, out)) {
+    return fail(out->isEmpty() ? QStringLiteral("反汇失败") : out->first());
+  }
+  if (errorOut) errorOut->clear();
+  return true;
+}
+
+bool DebugBackendClient::disassembleAfter(quint64 knownInstrAddr, int maxInstr, QStringList* out,
+                                          QString* errorOut) const {
+  auto fail = [&](const QString& m) {
+    if (errorOut) *errorOut = m;
+    return false;
+  };
+  if (!debugging_.load()) return fail(QStringLiteral("未在调试"));
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) return fail(QStringLiteral("无进程句柄"));
+  const auto hp = static_cast<quintptr>(reinterpret_cast<uintptr_t>(pi->hProcess));
+  unsigned sz = 0;
+  if (!instrSizeAt(hp, knownInstrAddr, &sz)) return fail(QStringLiteral("无法解析当前行长度"));
+  return disassembleWindow(knownInstrAddr + sz, maxInstr, out, errorOut);
+}
+
+bool DebugBackendClient::disassembleBefore(quint64 firstVisibleAddr, int maxInstr, QStringList* out,
+                                           QString* errorOut) const {
+  auto fail = [&](const QString& m) {
+    if (errorOut) *errorOut = m;
+    return false;
+  };
+  if (!debugging_.load()) return fail(QStringLiteral("未在调试"));
+  if (!out) return fail(QStringLiteral("out=null"));
+  if (firstVisibleAddr == 0) return fail(QStringLiteral("地址为 0"));
+  if (maxInstr < 1) maxInstr = 64;
+  if (maxInstr > 512) maxInstr = 512;
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) return fail(QStringLiteral("无进程句柄"));
+  const auto hp = static_cast<quintptr>(reinterpret_cast<uintptr_t>(pi->hProcess));
+  // x86 向前：从更低探测点线性解到 firstVisible，取末尾 maxInstr 条
+  constexpr quint64 kProbe = 1024;
+  const quint64 probe =
+      (firstVisibleAddr > kProbe) ? (firstVisibleAddr - kProbe) : 0;
+  QStringList all;
+  if (!disassembleWindowHp(hp, probe == 0 ? firstVisibleAddr : probe, 512, &all)) {
+    return fail(QStringLiteral("向前反汇失败"));
+  }
+  QStringList kept;
+  for (const QString& line : all) {
+    quint64 a = 0;
+    const QString token = line.trimmed().section(QLatin1Char(' '), 0, 0, QString::SectionSkipEmpty);
+    QString t = token;
+    if (t.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) t = t.mid(2);
+    bool ok = false;
+    a = t.toULongLong(&ok, 16);
+    if (!ok) continue;
+    if (a >= firstVisibleAddr) break;
+    kept.append(line);
+  }
+  if (kept.isEmpty()) {
+    if (errorOut) *errorOut = QStringLiteral("无可向前指令");
+    return false;
+  }
+  if (kept.size() > maxInstr) kept = kept.mid(kept.size() - maxInstr);
+  *out = kept;
+  if (errorOut) errorOut->clear();
+  return true;
 }
 
 QString DebugBackendClient::buildRegs(quintptr hThread) const {

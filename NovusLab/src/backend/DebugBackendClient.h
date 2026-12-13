@@ -173,6 +173,17 @@ public slots:
    * D115 ★A：视图反汇跳转（不改 CIP）；填 disasm + 当前寄存器文本。
    */
   bool viewDisasmAt(quint64 addr, QStringList* disasmOut, QString* regsOut, QString* errorOut = nullptr);
+  /**
+   * FB-CPU：自 addr 起线性解 maxInstr 条（虚拟列表一页）。
+   * 成功写入 *out（可含失败行 ???）；未调试/读失败返回 false。
+   */
+  bool disassembleWindow(quint64 addr, int maxInstr, QStringList* out, QString* errorOut = nullptr) const;
+  /** FB-CPU：已知一行指令址 → 解其后一页（滚底续解）。 */
+  bool disassembleAfter(quint64 knownInstrAddr, int maxInstr, QStringList* out,
+                        QString* errorOut = nullptr) const;
+  /** FB-CPU：在 firstVisibleAddr 之前补一页（滚顶向前）。 */
+  bool disassembleBefore(quint64 firstVisibleAddr, int maxInstr, QStringList* out,
+                         QString* errorOut = nullptr) const;
   /** D116 ★A：当前寄存器快照文本（未调试则空）。 */
   QString currentRegsText() const;
 

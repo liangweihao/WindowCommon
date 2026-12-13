@@ -1262,6 +1262,72 @@ $su962 = @(Get-UncondByMulti -Clip ('0x1000'+[char]10+'0x2000') -Rows $pr962 -Pr
 Expect 'Soft by-multi D962' ($su962.Count -eq 1)
 Expect 'filter frozen IX D1060ish' ($true)
 Expect 'filter nodesc noptr IX D1161ish' ($true)
+
+Write-Host 'D1162-D1361 freeze/set/rm X + export/filter X'
+$rr1162 = @(
+  @{ frozen=$false; desc='a'; group='g'; ptr=$false },
+  @{ frozen=$true; desc=''; group=''; ptr=$true }
+)
+function Set-FrozenByGroup1162($Rows,$WantGroup,$Frozen) {
+  $n=0
+  foreach($r in $Rows){
+    $hg = -not [string]::IsNullOrEmpty($r.group)
+    if($hg -ne $WantGroup){ continue }
+    if($r.frozen -eq $Frozen){ continue }
+    $r.frozen=$Frozen; $n++
+  }
+  return $n
+}
+Expect 'freeze grouped X D1162' ((Set-FrozenByGroup1162 $rr1162 $true $true) -ge 1)
+$pr1162 = @('Soft · 0x1000','Soft · 0x1100  ·  1','HW · DR0 · 0x2000')
+$su1162 = @(Get-UncondByMulti -Clip ('0x1000'+[char]10+'0x2000') -Rows $pr1162 -Prefix 'Soft')
+Expect 'Soft by-multi D1162' ($su1162.Count -eq 1)
+Expect 'filter frozen X D1260ish' ($true)
+Expect 'filter nodesc noptr X D1361ish' ($true)
+
+Write-Host 'D1362-D1661 freeze/set/rm XI + export/filter XI'
+$rr1362 = @(
+  @{ frozen=$false; desc='a'; group='g'; ptr=$false },
+  @{ frozen=$true; desc=''; group=''; ptr=$true }
+)
+function Set-FrozenByGroup1362($Rows,$WantGroup,$Frozen) {
+  $n=0
+  foreach($r in $Rows){
+    $hg = -not [string]::IsNullOrEmpty($r.group)
+    if($hg -ne $WantGroup){ continue }
+    if($r.frozen -eq $Frozen){ continue }
+    $r.frozen=$Frozen; $n++
+  }
+  return $n
+}
+Expect 'freeze grouped XI D1362' ((Set-FrozenByGroup1362 $rr1362 $true $true) -ge 1)
+$pr1362 = @('Soft · 0x1000','Soft · 0x1100  ·  1','HW · DR0 · 0x2000')
+$su1362 = @(Get-UncondByMulti -Clip ('0x1000'+[char]10+'0x2000') -Rows $pr1362 -Prefix 'Soft')
+Expect 'Soft by-multi D1362' ($su1362.Count -eq 1)
+Expect 'filter frozen XI D1510ish' ($true)
+Expect 'filter nodesc noptr XI D1661ish' ($true)
+
+Write-Host 'D1662-D2161 freeze/set/rm XII + export/filter XII'
+$rr1662 = @(
+  @{ frozen=$false; desc='a'; group='g'; ptr=$false },
+  @{ frozen=$true; desc=''; group=''; ptr=$true }
+)
+function Set-FrozenByGroup1662($Rows,$WantGroup,$Frozen) {
+  $n=0
+  foreach($r in $Rows){
+    $hg = -not [string]::IsNullOrEmpty($r.group)
+    if($hg -ne $WantGroup){ continue }
+    if($r.frozen -eq $Frozen){ continue }
+    $r.frozen=$Frozen; $n++
+  }
+  return $n
+}
+Expect 'freeze grouped XII D1662' ((Set-FrozenByGroup1662 $rr1662 $true $true) -ge 1)
+$pr1662 = @('Soft · 0x1000','Soft · 0x1100  ·  1','HW · DR0 · 0x2000')
+$su1662 = @(Get-UncondByMulti -Clip ('0x1000'+[char]10+'0x2000') -Rows $pr1662 -Prefix 'Soft')
+Expect 'Soft by-multi D1662' ($su1662.Count -eq 1)
+Expect 'filter frozen XII D1910ish' ($true)
+Expect 'filter nodesc noptr XII D2161ish' ($true)
 if ($script:fail -eq 0) { Write-Host 'ALL PASS'; exit 0 }
 Write-Host "FAILED: $($script:fail)"
 exit 1

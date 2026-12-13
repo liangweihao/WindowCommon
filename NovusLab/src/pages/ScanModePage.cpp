@@ -5084,6 +5084,6427 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   });
   addTableMenuBtn(d1161BBtn);
 
+  // D1162–D1361 ★B
+  auto* d1162BBtn = new QPushButton(QStringLiteral("冻全部有组Ⅹ"), this);
+  d1162BBtn->setToolTip(QStringLiteral("D1162 ★B"));
+  connect(d1162BBtn, &QPushButton::clicked, this, [this]() { emit nlD1162BRequested(); });
+  addTableMenuBtn(d1162BBtn);
+  auto* d1163BBtn = new QPushButton(QStringLiteral("解冻全部有组Ⅹ"), this);
+  d1163BBtn->setToolTip(QStringLiteral("D1163 ★B"));
+  connect(d1163BBtn, &QPushButton::clicked, this, [this]() { emit nlD1163BRequested(); });
+  addTableMenuBtn(d1163BBtn);
+  auto* d1164BBtn = new QPushButton(QStringLiteral("冻全部无组Ⅹ"), this);
+  d1164BBtn->setToolTip(QStringLiteral("D1164 ★B"));
+  connect(d1164BBtn, &QPushButton::clicked, this, [this]() { emit nlD1164BRequested(); });
+  addTableMenuBtn(d1164BBtn);
+  auto* d1165BBtn = new QPushButton(QStringLiteral("解冻全部无组Ⅹ"), this);
+  d1165BBtn->setToolTip(QStringLiteral("D1165 ★B"));
+  connect(d1165BBtn, &QPushButton::clicked, this, [this]() { emit nlD1165BRequested(); });
+  addTableMenuBtn(d1165BBtn);
+  auto* d1166BBtn = new QPushButton(QStringLiteral("冻全部有备注Ⅹ"), this);
+  d1166BBtn->setToolTip(QStringLiteral("D1166 ★B"));
+  connect(d1166BBtn, &QPushButton::clicked, this, [this]() { emit nlD1166BRequested(); });
+  addTableMenuBtn(d1166BBtn);
+  auto* d1167BBtn = new QPushButton(QStringLiteral("解冻全部有备注Ⅹ"), this);
+  d1167BBtn->setToolTip(QStringLiteral("D1167 ★B"));
+  connect(d1167BBtn, &QPushButton::clicked, this, [this]() { emit nlD1167BRequested(); });
+  addTableMenuBtn(d1167BBtn);
+  auto* d1168BBtn = new QPushButton(QStringLiteral("冻全部无备注Ⅹ"), this);
+  d1168BBtn->setToolTip(QStringLiteral("D1168 ★B"));
+  connect(d1168BBtn, &QPushButton::clicked, this, [this]() { emit nlD1168BRequested(); });
+  addTableMenuBtn(d1168BBtn);
+  auto* d1169BBtn = new QPushButton(QStringLiteral("解冻全部无备注Ⅹ"), this);
+  d1169BBtn->setToolTip(QStringLiteral("D1169 ★B"));
+  connect(d1169BBtn, &QPushButton::clicked, this, [this]() { emit nlD1169BRequested(); });
+  addTableMenuBtn(d1169BBtn);
+  auto* d1170BBtn = new QPushButton(QStringLiteral("冻全部有指针Ⅹ"), this);
+  d1170BBtn->setToolTip(QStringLiteral("D1170 ★B"));
+  connect(d1170BBtn, &QPushButton::clicked, this, [this]() { emit nlD1170BRequested(); });
+  addTableMenuBtn(d1170BBtn);
+  auto* d1171BBtn = new QPushButton(QStringLiteral("解冻全部有指针Ⅹ"), this);
+  d1171BBtn->setToolTip(QStringLiteral("D1171 ★B"));
+  connect(d1171BBtn, &QPushButton::clicked, this, [this]() { emit nlD1171BRequested(); });
+  addTableMenuBtn(d1171BBtn);
+  auto* d1172BBtn = new QPushButton(QStringLiteral("冻全部无指针Ⅹ"), this);
+  d1172BBtn->setToolTip(QStringLiteral("D1172 ★B"));
+  connect(d1172BBtn, &QPushButton::clicked, this, [this]() { emit nlD1172BRequested(); });
+  addTableMenuBtn(d1172BBtn);
+  auto* d1173BBtn = new QPushButton(QStringLiteral("解冻全部无指针Ⅹ"), this);
+  d1173BBtn->setToolTip(QStringLiteral("D1173 ★B"));
+  connect(d1173BBtn, &QPushButton::clicked, this, [this]() { emit nlD1173BRequested(); });
+  addTableMenuBtn(d1173BBtn);
+  auto* d1174BBtn = new QPushButton(QStringLiteral("清空全部备注Ⅹ"), this);
+  d1174BBtn->setToolTip(QStringLiteral("D1174 ★B"));
+  connect(d1174BBtn, &QPushButton::clicked, this, [this]() { emit nlD1174BRequested(); });
+  addTableMenuBtn(d1174BBtn);
+  auto* d1175BBtn = new QPushButton(QStringLiteral("清空全部分组Ⅹ"), this);
+  d1175BBtn->setToolTip(QStringLiteral("D1175 ★B"));
+  connect(d1175BBtn, &QPushButton::clicked, this, [this]() { emit nlD1175BRequested(); });
+  addTableMenuBtn(d1175BBtn);
+  auto* d1176BBtn = new QPushButton(QStringLiteral("删除全部冻结Ⅹ"), this);
+  d1176BBtn->setToolTip(QStringLiteral("D1176 ★B"));
+  connect(d1176BBtn, &QPushButton::clicked, this, [this]() { emit nlD1176BRequested(); });
+  addTableMenuBtn(d1176BBtn);
+  auto* d1177BBtn = new QPushButton(QStringLiteral("删除全部未冻Ⅹ"), this);
+  d1177BBtn->setToolTip(QStringLiteral("D1177 ★B"));
+  connect(d1177BBtn, &QPushButton::clicked, this, [this]() { emit nlD1177BRequested(); });
+  addTableMenuBtn(d1177BBtn);
+  auto* d1178BBtn = new QPushButton(QStringLiteral("删除全部无备注Ⅹ"), this);
+  d1178BBtn->setToolTip(QStringLiteral("D1178 ★B"));
+  connect(d1178BBtn, &QPushButton::clicked, this, [this]() { emit nlD1178BRequested(); });
+  addTableMenuBtn(d1178BBtn);
+  auto* d1179BBtn = new QPushButton(QStringLiteral("删除全部无组Ⅹ"), this);
+  d1179BBtn->setToolTip(QStringLiteral("D1179 ★B"));
+  connect(d1179BBtn, &QPushButton::clicked, this, [this]() { emit nlD1179BRequested(); });
+  addTableMenuBtn(d1179BBtn);
+  auto* d1180BBtn = new QPushButton(QStringLiteral("删除全部指针Ⅹ"), this);
+  d1180BBtn->setToolTip(QStringLiteral("D1180 ★B"));
+  connect(d1180BBtn, &QPushButton::clicked, this, [this]() { emit nlD1180BRequested(); });
+  addTableMenuBtn(d1180BBtn);
+  auto* d1181BBtn = new QPushButton(QStringLiteral("删除全部非指针Ⅹ"), this);
+  d1181BBtn->setToolTip(QStringLiteral("D1181 ★B"));
+  connect(d1181BBtn, &QPushButton::clicked, this, [this]() { emit nlD1181BRequested(); });
+  addTableMenuBtn(d1181BBtn);
+  auto* d1182BBtn = new QPushButton(QStringLiteral("全表备注 note10"), this);
+  d1182BBtn->setToolTip(QStringLiteral("D1182 ★B"));
+  connect(d1182BBtn, &QPushButton::clicked, this, [this]() { emit nlD1182BRequested(); });
+  addTableMenuBtn(d1182BBtn);
+  auto* d1183BBtn = new QPushButton(QStringLiteral("全表分组 grp10"), this);
+  d1183BBtn->setToolTip(QStringLiteral("D1183 ★B"));
+  connect(d1183BBtn, &QPushButton::clicked, this, [this]() { emit nlD1183BRequested(); });
+  addTableMenuBtn(d1183BBtn);
+  auto* d1184BBtn = new QPushButton(QStringLiteral("清空指针基Ⅹ"), this);
+  d1184BBtn->setToolTip(QStringLiteral("D1184 ★B"));
+  connect(d1184BBtn, &QPushButton::clicked, this, [this]() { emit nlD1184BRequested(); });
+  addTableMenuBtn(d1184BBtn);
+  auto* d1185BBtn = new QPushButton(QStringLiteral("全部标指针基Ⅹ"), this);
+  d1185BBtn->setToolTip(QStringLiteral("D1185 ★B"));
+  connect(d1185BBtn, &QPushButton::clicked, this, [this]() { emit nlD1185BRequested(); });
+  addTableMenuBtn(d1185BBtn);
+  auto* d1186BBtn = new QPushButton(QStringLiteral("全部清指针基Ⅹ"), this);
+  d1186BBtn->setToolTip(QStringLiteral("D1186 ★B"));
+  connect(d1186BBtn, &QPushButton::clicked, this, [this]() { emit nlD1186BRequested(); });
+  addTableMenuBtn(d1186BBtn);
+  auto* d1187BBtn = new QPushButton(QStringLiteral("冻有组无备注Ⅹ"), this);
+  d1187BBtn->setToolTip(QStringLiteral("D1187 ★B"));
+  connect(d1187BBtn, &QPushButton::clicked, this, [this]() { emit nlD1187BRequested(); });
+  addTableMenuBtn(d1187BBtn);
+  auto* d1188BBtn = new QPushButton(QStringLiteral("解冻有组无备注Ⅹ"), this);
+  d1188BBtn->setToolTip(QStringLiteral("D1188 ★B"));
+  connect(d1188BBtn, &QPushButton::clicked, this, [this]() { emit nlD1188BRequested(); });
+  addTableMenuBtn(d1188BBtn);
+  auto* d1189BBtn = new QPushButton(QStringLiteral("冻无组有备注Ⅹ"), this);
+  d1189BBtn->setToolTip(QStringLiteral("D1189 ★B"));
+  connect(d1189BBtn, &QPushButton::clicked, this, [this]() { emit nlD1189BRequested(); });
+  addTableMenuBtn(d1189BBtn);
+  auto* d1190BBtn = new QPushButton(QStringLiteral("解冻无组有备注Ⅹ"), this);
+  d1190BBtn->setToolTip(QStringLiteral("D1190 ★B"));
+  connect(d1190BBtn, &QPushButton::clicked, this, [this]() { emit nlD1190BRequested(); });
+  addTableMenuBtn(d1190BBtn);
+  auto* d1191BBtn = new QPushButton(QStringLiteral("冻有指针无组Ⅹ"), this);
+  d1191BBtn->setToolTip(QStringLiteral("D1191 ★B"));
+  connect(d1191BBtn, &QPushButton::clicked, this, [this]() { emit nlD1191BRequested(); });
+  addTableMenuBtn(d1191BBtn);
+  auto* d1192BBtn = new QPushButton(QStringLiteral("解冻有指针无组Ⅹ"), this);
+  d1192BBtn->setToolTip(QStringLiteral("D1192 ★B"));
+  connect(d1192BBtn, &QPushButton::clicked, this, [this]() { emit nlD1192BRequested(); });
+  addTableMenuBtn(d1192BBtn);
+  auto* d1193BBtn = new QPushButton(QStringLiteral("冻无指针有组Ⅹ"), this);
+  d1193BBtn->setToolTip(QStringLiteral("D1193 ★B"));
+  connect(d1193BBtn, &QPushButton::clicked, this, [this]() { emit nlD1193BRequested(); });
+  addTableMenuBtn(d1193BBtn);
+  auto* d1194BBtn = new QPushButton(QStringLiteral("解冻无指针有组Ⅹ"), this);
+  d1194BBtn->setToolTip(QStringLiteral("D1194 ★B"));
+  connect(d1194BBtn, &QPushButton::clicked, this, [this]() { emit nlD1194BRequested(); });
+  addTableMenuBtn(d1194BBtn);
+  auto* d1195BBtn = new QPushButton(QStringLiteral("冻有指针无备注Ⅹ"), this);
+  d1195BBtn->setToolTip(QStringLiteral("D1195 ★B"));
+  connect(d1195BBtn, &QPushButton::clicked, this, [this]() { emit nlD1195BRequested(); });
+  addTableMenuBtn(d1195BBtn);
+  auto* d1196BBtn = new QPushButton(QStringLiteral("解冻有指针无备注Ⅹ"), this);
+  d1196BBtn->setToolTip(QStringLiteral("D1196 ★B"));
+  connect(d1196BBtn, &QPushButton::clicked, this, [this]() { emit nlD1196BRequested(); });
+  addTableMenuBtn(d1196BBtn);
+  auto* d1197BBtn = new QPushButton(QStringLiteral("冻无指针有备注Ⅹ"), this);
+  d1197BBtn->setToolTip(QStringLiteral("D1197 ★B"));
+  connect(d1197BBtn, &QPushButton::clicked, this, [this]() { emit nlD1197BRequested(); });
+  addTableMenuBtn(d1197BBtn);
+  auto* d1198BBtn = new QPushButton(QStringLiteral("解冻无指针有备注Ⅹ"), this);
+  d1198BBtn->setToolTip(QStringLiteral("D1198 ★B"));
+  connect(d1198BBtn, &QPushButton::clicked, this, [this]() { emit nlD1198BRequested(); });
+  addTableMenuBtn(d1198BBtn);
+  auto* d1199BBtn = new QPushButton(QStringLiteral("冻行备注 f10"), this);
+  d1199BBtn->setToolTip(QStringLiteral("D1199 ★B"));
+  connect(d1199BBtn, &QPushButton::clicked, this, [this]() { emit nlD1199BRequested(); });
+  addTableMenuBtn(d1199BBtn);
+  auto* d1200BBtn = new QPushButton(QStringLiteral("未冻备注 uf10"), this);
+  d1200BBtn->setToolTip(QStringLiteral("D1200 ★B"));
+  connect(d1200BBtn, &QPushButton::clicked, this, [this]() { emit nlD1200BRequested(); });
+  addTableMenuBtn(d1200BBtn);
+  auto* d1201BBtn = new QPushButton(QStringLiteral("冻行分组 fg10"), this);
+  d1201BBtn->setToolTip(QStringLiteral("D1201 ★B"));
+  connect(d1201BBtn, &QPushButton::clicked, this, [this]() { emit nlD1201BRequested(); });
+  addTableMenuBtn(d1201BBtn);
+  auto* d1202BBtn = new QPushButton(QStringLiteral("未冻分组 ufg10"), this);
+  d1202BBtn->setToolTip(QStringLiteral("D1202 ★B"));
+  connect(d1202BBtn, &QPushButton::clicked, this, [this]() { emit nlD1202BRequested(); });
+  addTableMenuBtn(d1202BBtn);
+  auto* d1203BBtn = new QPushButton(QStringLiteral("有组备注 g10"), this);
+  d1203BBtn->setToolTip(QStringLiteral("D1203 ★B"));
+  connect(d1203BBtn, &QPushButton::clicked, this, [this]() { emit nlD1203BRequested(); });
+  addTableMenuBtn(d1203BBtn);
+  auto* d1204BBtn = new QPushButton(QStringLiteral("无组备注 ug10"), this);
+  d1204BBtn->setToolTip(QStringLiteral("D1204 ★B"));
+  connect(d1204BBtn, &QPushButton::clicked, this, [this]() { emit nlD1204BRequested(); });
+  addTableMenuBtn(d1204BBtn);
+  auto* d1205BBtn = new QPushButton(QStringLiteral("有备注分组 d10"), this);
+  d1205BBtn->setToolTip(QStringLiteral("D1205 ★B"));
+  connect(d1205BBtn, &QPushButton::clicked, this, [this]() { emit nlD1205BRequested(); });
+  addTableMenuBtn(d1205BBtn);
+  auto* d1206BBtn = new QPushButton(QStringLiteral("无备注分组 nd10"), this);
+  d1206BBtn->setToolTip(QStringLiteral("D1206 ★B"));
+  connect(d1206BBtn, &QPushButton::clicked, this, [this]() { emit nlD1206BRequested(); });
+  addTableMenuBtn(d1206BBtn);
+  auto* d1207BBtn = new QPushButton(QStringLiteral("删冻有备注Ⅹ"), this);
+  d1207BBtn->setToolTip(QStringLiteral("D1207 ★B"));
+  connect(d1207BBtn, &QPushButton::clicked, this, [this]() { emit nlD1207BRequested(); });
+  addTableMenuBtn(d1207BBtn);
+  auto* d1208BBtn = new QPushButton(QStringLiteral("删未冻无备注Ⅹ"), this);
+  d1208BBtn->setToolTip(QStringLiteral("D1208 ★B"));
+  connect(d1208BBtn, &QPushButton::clicked, this, [this]() { emit nlD1208BRequested(); });
+  addTableMenuBtn(d1208BBtn);
+  auto* d1209BBtn = new QPushButton(QStringLiteral("删冻有组Ⅹ"), this);
+  d1209BBtn->setToolTip(QStringLiteral("D1209 ★B"));
+  connect(d1209BBtn, &QPushButton::clicked, this, [this]() { emit nlD1209BRequested(); });
+  addTableMenuBtn(d1209BBtn);
+  auto* d1210BBtn = new QPushButton(QStringLiteral("删未冻无组Ⅹ"), this);
+  d1210BBtn->setToolTip(QStringLiteral("D1210 ★B"));
+  connect(d1210BBtn, &QPushButton::clicked, this, [this]() { emit nlD1210BRequested(); });
+  addTableMenuBtn(d1210BBtn);
+  auto* d1211BBtn = new QPushButton(QStringLiteral("导出冻行Ⅹ"), this);
+  d1211BBtn->setToolTip(QStringLiteral("D1211 ★B"));
+  connect(d1211BBtn, &QPushButton::clicked, this, [this]() { emit nlD1211BRequested(); });
+  addTableMenuBtn(d1211BBtn);
+  auto* d1212BBtn = new QPushButton(QStringLiteral("复制未冻行Ⅹ"), this);
+  d1212BBtn->setToolTip(QStringLiteral("D1212 ★B"));
+  connect(d1212BBtn, &QPushButton::clicked, this, [this]() { emit nlD1212BRequested(); });
+  addTableMenuBtn(d1212BBtn);
+  auto* d1213BBtn = new QPushButton(QStringLiteral("导出有组行Ⅹ"), this);
+  d1213BBtn->setToolTip(QStringLiteral("D1213 ★B"));
+  connect(d1213BBtn, &QPushButton::clicked, this, [this]() { emit nlD1213BRequested(); });
+  addTableMenuBtn(d1213BBtn);
+  auto* d1214BBtn = new QPushButton(QStringLiteral("复制无组行Ⅹ"), this);
+  d1214BBtn->setToolTip(QStringLiteral("D1214 ★B"));
+  connect(d1214BBtn, &QPushButton::clicked, this, [this]() { emit nlD1214BRequested(); });
+  addTableMenuBtn(d1214BBtn);
+  auto* d1215BBtn = new QPushButton(QStringLiteral("导出有备注行Ⅹ"), this);
+  d1215BBtn->setToolTip(QStringLiteral("D1215 ★B"));
+  connect(d1215BBtn, &QPushButton::clicked, this, [this]() { emit nlD1215BRequested(); });
+  addTableMenuBtn(d1215BBtn);
+  auto* d1216BBtn = new QPushButton(QStringLiteral("复制无备注行Ⅹ"), this);
+  d1216BBtn->setToolTip(QStringLiteral("D1216 ★B"));
+  connect(d1216BBtn, &QPushButton::clicked, this, [this]() { emit nlD1216BRequested(); });
+  addTableMenuBtn(d1216BBtn);
+  auto* d1217BBtn = new QPushButton(QStringLiteral("导出有指针行Ⅹ"), this);
+  d1217BBtn->setToolTip(QStringLiteral("D1217 ★B"));
+  connect(d1217BBtn, &QPushButton::clicked, this, [this]() { emit nlD1217BRequested(); });
+  addTableMenuBtn(d1217BBtn);
+  auto* d1218BBtn = new QPushButton(QStringLiteral("复制无指针行Ⅹ"), this);
+  d1218BBtn->setToolTip(QStringLiteral("D1218 ★B"));
+  connect(d1218BBtn, &QPushButton::clicked, this, [this]() { emit nlD1218BRequested(); });
+  addTableMenuBtn(d1218BBtn);
+  auto* d1219BBtn = new QPushButton(QStringLiteral("导出冻有组行Ⅹ"), this);
+  d1219BBtn->setToolTip(QStringLiteral("D1219 ★B"));
+  connect(d1219BBtn, &QPushButton::clicked, this, [this]() { emit nlD1219BRequested(); });
+  addTableMenuBtn(d1219BBtn);
+  auto* d1220BBtn = new QPushButton(QStringLiteral("复制未冻无组行Ⅹ"), this);
+  d1220BBtn->setToolTip(QStringLiteral("D1220 ★B"));
+  connect(d1220BBtn, &QPushButton::clicked, this, [this]() { emit nlD1220BRequested(); });
+  addTableMenuBtn(d1220BBtn);
+  auto* d1221BBtn = new QPushButton(QStringLiteral("导出冻有备注址Ⅹ"), this);
+  d1221BBtn->setToolTip(QStringLiteral("D1221 ★B"));
+  connect(d1221BBtn, &QPushButton::clicked, this, [this]() { emit nlD1221BRequested(); });
+  addTableMenuBtn(d1221BBtn);
+  auto* d1222BBtn = new QPushButton(QStringLiteral("复制未冻无备注址Ⅹ"), this);
+  d1222BBtn->setToolTip(QStringLiteral("D1222 ★B"));
+  connect(d1222BBtn, &QPushButton::clicked, this, [this]() { emit nlD1222BRequested(); });
+  addTableMenuBtn(d1222BBtn);
+  auto* d1223BBtn = new QPushButton(QStringLiteral("导出指针有组址Ⅹ"), this);
+  d1223BBtn->setToolTip(QStringLiteral("D1223 ★B"));
+  connect(d1223BBtn, &QPushButton::clicked, this, [this]() { emit nlD1223BRequested(); });
+  addTableMenuBtn(d1223BBtn);
+  auto* d1224BBtn = new QPushButton(QStringLiteral("复制无指针无组址Ⅹ"), this);
+  d1224BBtn->setToolTip(QStringLiteral("D1224 ★B"));
+  connect(d1224BBtn, &QPushButton::clicked, this, [this]() { emit nlD1224BRequested(); });
+  addTableMenuBtn(d1224BBtn);
+  auto* d1225BBtn = new QPushButton(QStringLiteral("导出冻有指针行Ⅹ"), this);
+  d1225BBtn->setToolTip(QStringLiteral("D1225 ★B"));
+  connect(d1225BBtn, &QPushButton::clicked, this, [this]() { emit nlD1225BRequested(); });
+  addTableMenuBtn(d1225BBtn);
+  auto* d1226BBtn = new QPushButton(QStringLiteral("复制未冻无指针行Ⅹ"), this);
+  d1226BBtn->setToolTip(QStringLiteral("D1226 ★B"));
+  connect(d1226BBtn, &QPushButton::clicked, this, [this]() { emit nlD1226BRequested(); });
+  addTableMenuBtn(d1226BBtn);
+  auto* d1227BBtn = new QPushButton(QStringLiteral("仅冻Ⅹ"), this);
+  d1227BBtn->setToolTip(QStringLiteral("D1227 ★B"));
+  connect(d1227BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1227BBtn);
+  auto* d1228BBtn = new QPushButton(QStringLiteral("仅未冻Ⅹ"), this);
+  d1228BBtn->setToolTip(QStringLiteral("D1228 ★B"));
+  connect(d1228BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1228BBtn);
+  auto* d1229BBtn = new QPushButton(QStringLiteral("仅有组Ⅹ"), this);
+  d1229BBtn->setToolTip(QStringLiteral("D1229 ★B"));
+  connect(d1229BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1229BBtn);
+  auto* d1230BBtn = new QPushButton(QStringLiteral("仅无组Ⅹ"), this);
+  d1230BBtn->setToolTip(QStringLiteral("D1230 ★B"));
+  connect(d1230BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1230BBtn);
+  auto* d1231BBtn = new QPushButton(QStringLiteral("仅有备注Ⅹ"), this);
+  d1231BBtn->setToolTip(QStringLiteral("D1231 ★B"));
+  connect(d1231BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1231BBtn);
+  auto* d1232BBtn = new QPushButton(QStringLiteral("仅无备注Ⅹ"), this);
+  d1232BBtn->setToolTip(QStringLiteral("D1232 ★B"));
+  connect(d1232BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1232BBtn);
+  auto* d1233BBtn = new QPushButton(QStringLiteral("仅有指针Ⅹ"), this);
+  d1233BBtn->setToolTip(QStringLiteral("D1233 ★B"));
+  connect(d1233BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1233BBtn);
+  auto* d1234BBtn = new QPushButton(QStringLiteral("仅无指针Ⅹ"), this);
+  d1234BBtn->setToolTip(QStringLiteral("D1234 ★B"));
+  connect(d1234BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1234BBtn);
+  auto* d1235BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅹ"), this);
+  d1235BBtn->setToolTip(QStringLiteral("D1235 ★B"));
+  connect(d1235BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1235BBtn);
+  auto* d1236BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅹ"), this);
+  d1236BBtn->setToolTip(QStringLiteral("D1236 ★B"));
+  connect(d1236BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1236BBtn);
+  auto* d1237BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅹ"), this);
+  d1237BBtn->setToolTip(QStringLiteral("D1237 ★B"));
+  connect(d1237BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1237BBtn);
+  auto* d1238BBtn = new QPushButton(QStringLiteral("仅冻且无组Ⅹ"), this);
+  d1238BBtn->setToolTip(QStringLiteral("D1238 ★B"));
+  connect(d1238BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUngroupedOnlyBox_) tableFrozenUngroupedOnlyBox_->setChecked(!tableFrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1238BBtn);
+  auto* d1239BBtn = new QPushButton(QStringLiteral("仅未冻无组Ⅹ"), this);
+  d1239BBtn->setToolTip(QStringLiteral("D1239 ★B"));
+  connect(d1239BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUngroupedOnlyBox_) tableUnfrozenUngroupedOnlyBox_->setChecked(!tableUnfrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1239BBtn);
+  auto* d1240BBtn = new QPushButton(QStringLiteral("仅未冻有组Ⅹ"), this);
+  d1240BBtn->setToolTip(QStringLiteral("D1240 ★B"));
+  connect(d1240BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenGroupedOnlyBox_) tableUnfrozenGroupedOnlyBox_->setChecked(!tableUnfrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1240BBtn);
+  auto* d1241BBtn = new QPushButton(QStringLiteral("仅未冻有备注Ⅹ"), this);
+  d1241BBtn->setToolTip(QStringLiteral("D1241 ★B"));
+  connect(d1241BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenDescribedOnlyBox_) tableUnfrozenDescribedOnlyBox_->setChecked(!tableUnfrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1241BBtn);
+  auto* d1242BBtn = new QPushButton(QStringLiteral("仅未冻无备注Ⅹ"), this);
+  d1242BBtn->setToolTip(QStringLiteral("D1242 ★B"));
+  connect(d1242BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUndescribedOnlyBox_) tableUnfrozenUndescribedOnlyBox_->setChecked(!tableUnfrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1242BBtn);
+  auto* d1243BBtn = new QPushButton(QStringLiteral("仅有备注有组Ⅹ"), this);
+  d1243BBtn->setToolTip(QStringLiteral("D1243 ★B"));
+  connect(d1243BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedGroupedOnlyBox_) tableDescribedGroupedOnlyBox_->setChecked(!tableDescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1243BBtn);
+  auto* d1244BBtn = new QPushButton(QStringLiteral("仅无备注有组Ⅹ"), this);
+  d1244BBtn->setToolTip(QStringLiteral("D1244 ★B"));
+  connect(d1244BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedGroupedOnlyBox_) tableUndescribedGroupedOnlyBox_->setChecked(!tableUndescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1244BBtn);
+  auto* d1245BBtn = new QPushButton(QStringLiteral("仅有备注无组Ⅹ"), this);
+  d1245BBtn->setToolTip(QStringLiteral("D1245 ★B"));
+  connect(d1245BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedUngroupedOnlyBox_) tableDescribedUngroupedOnlyBox_->setChecked(!tableDescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1245BBtn);
+  auto* d1246BBtn = new QPushButton(QStringLiteral("仅无备注无组Ⅹ"), this);
+  d1246BBtn->setToolTip(QStringLiteral("D1246 ★B"));
+  connect(d1246BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedUngroupedOnlyBox_) tableUndescribedUngroupedOnlyBox_->setChecked(!tableUndescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1246BBtn);
+  auto* d1247BBtn = new QPushButton(QStringLiteral("仅冻且有指针Ⅹ"), this);
+  d1247BBtn->setToolTip(QStringLiteral("D1247 ★B"));
+  connect(d1247BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenPointerOnlyBox_) tableFrozenPointerOnlyBox_->setChecked(!tableFrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1247BBtn);
+  auto* d1248BBtn = new QPushButton(QStringLiteral("仅未冻有指针Ⅹ"), this);
+  d1248BBtn->setToolTip(QStringLiteral("D1248 ★B"));
+  connect(d1248BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenPointerOnlyBox_) tableUnfrozenPointerOnlyBox_->setChecked(!tableUnfrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1248BBtn);
+  auto* d1249BBtn = new QPushButton(QStringLiteral("仅未冻无指针Ⅹ"), this);
+  d1249BBtn->setToolTip(QStringLiteral("D1249 ★B"));
+  connect(d1249BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenNonPointerOnlyBox_) tableUnfrozenNonPointerOnlyBox_->setChecked(!tableUnfrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1249BBtn);
+  auto* d1250BBtn = new QPushButton(QStringLiteral("仅冻且无指针Ⅹ"), this);
+  d1250BBtn->setToolTip(QStringLiteral("D1250 ★B"));
+  connect(d1250BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenNonPointerOnlyBox_) tableFrozenNonPointerOnlyBox_->setChecked(!tableFrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1250BBtn);
+  auto* d1251BBtn = new QPushButton(QStringLiteral("仅有组有指针Ⅹ"), this);
+  d1251BBtn->setToolTip(QStringLiteral("D1251 ★B"));
+  connect(d1251BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedPointerOnlyBox_) tableGroupedPointerOnlyBox_->setChecked(!tableGroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1251BBtn);
+  auto* d1252BBtn = new QPushButton(QStringLiteral("仅有备注有指针Ⅹ"), this);
+  d1252BBtn->setToolTip(QStringLiteral("D1252 ★B"));
+  connect(d1252BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedPointerOnlyBox_) tableDescribedPointerOnlyBox_->setChecked(!tableDescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1252BBtn);
+  auto* d1253BBtn = new QPushButton(QStringLiteral("仅无备注有指针Ⅹ"), this);
+  d1253BBtn->setToolTip(QStringLiteral("D1253 ★B"));
+  connect(d1253BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedPointerOnlyBox_) tableUndescribedPointerOnlyBox_->setChecked(!tableUndescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1253BBtn);
+  auto* d1254BBtn = new QPushButton(QStringLiteral("仅无组有指针Ⅹ"), this);
+  d1254BBtn->setToolTip(QStringLiteral("D1254 ★B"));
+  connect(d1254BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedPointerOnlyBox_) tableUngroupedPointerOnlyBox_->setChecked(!tableUngroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1254BBtn);
+  auto* d1255BBtn = new QPushButton(QStringLiteral("仅无组无指针Ⅹ"), this);
+  d1255BBtn->setToolTip(QStringLiteral("D1255 ★B"));
+  connect(d1255BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedNonPointerOnlyBox_) tableUngroupedNonPointerOnlyBox_->setChecked(!tableUngroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1255BBtn);
+  auto* d1256BBtn = new QPushButton(QStringLiteral("仅有组无指针Ⅹ"), this);
+  d1256BBtn->setToolTip(QStringLiteral("D1256 ★B"));
+  connect(d1256BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedNonPointerOnlyBox_) tableGroupedNonPointerOnlyBox_->setChecked(!tableGroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1256BBtn);
+  auto* d1257BBtn = new QPushButton(QStringLiteral("仅有备注无指针Ⅹ"), this);
+  d1257BBtn->setToolTip(QStringLiteral("D1257 ★B"));
+  connect(d1257BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedNonPointerOnlyBox_) tableDescribedNonPointerOnlyBox_->setChecked(!tableDescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1257BBtn);
+  auto* d1258BBtn = new QPushButton(QStringLiteral("仅无备注无指针Ⅹ"), this);
+  d1258BBtn->setToolTip(QStringLiteral("D1258 ★B"));
+  connect(d1258BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedNonPointerOnlyBox_) tableUndescribedNonPointerOnlyBox_->setChecked(!tableUndescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1258BBtn);
+  auto* d1259BBtn = new QPushButton(QStringLiteral("仅冻Ⅹ"), this);
+  d1259BBtn->setToolTip(QStringLiteral("D1259 ★B"));
+  connect(d1259BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1259BBtn);
+  auto* d1260BBtn = new QPushButton(QStringLiteral("仅未冻Ⅹ"), this);
+  d1260BBtn->setToolTip(QStringLiteral("D1260 ★B"));
+  connect(d1260BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1260BBtn);
+  auto* d1261BBtn = new QPushButton(QStringLiteral("仅有组Ⅹ"), this);
+  d1261BBtn->setToolTip(QStringLiteral("D1261 ★B"));
+  connect(d1261BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1261BBtn);
+  auto* d1262BBtn = new QPushButton(QStringLiteral("仅无组Ⅹ"), this);
+  d1262BBtn->setToolTip(QStringLiteral("D1262 ★B"));
+  connect(d1262BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1262BBtn);
+  auto* d1263BBtn = new QPushButton(QStringLiteral("仅有备注Ⅹ"), this);
+  d1263BBtn->setToolTip(QStringLiteral("D1263 ★B"));
+  connect(d1263BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1263BBtn);
+  auto* d1264BBtn = new QPushButton(QStringLiteral("仅无备注Ⅹ"), this);
+  d1264BBtn->setToolTip(QStringLiteral("D1264 ★B"));
+  connect(d1264BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1264BBtn);
+  auto* d1265BBtn = new QPushButton(QStringLiteral("仅有指针Ⅹ"), this);
+  d1265BBtn->setToolTip(QStringLiteral("D1265 ★B"));
+  connect(d1265BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1265BBtn);
+  auto* d1266BBtn = new QPushButton(QStringLiteral("仅无指针Ⅹ"), this);
+  d1266BBtn->setToolTip(QStringLiteral("D1266 ★B"));
+  connect(d1266BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1266BBtn);
+  auto* d1267BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅹ"), this);
+  d1267BBtn->setToolTip(QStringLiteral("D1267 ★B"));
+  connect(d1267BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1267BBtn);
+  auto* d1268BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅹ"), this);
+  d1268BBtn->setToolTip(QStringLiteral("D1268 ★B"));
+  connect(d1268BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1268BBtn);
+  auto* d1269BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅹ"), this);
+  d1269BBtn->setToolTip(QStringLiteral("D1269 ★B"));
+  connect(d1269BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1269BBtn);
+  auto* d1270BBtn = new QPushButton(QStringLiteral("仅冻且无组Ⅹ"), this);
+  d1270BBtn->setToolTip(QStringLiteral("D1270 ★B"));
+  connect(d1270BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUngroupedOnlyBox_) tableFrozenUngroupedOnlyBox_->setChecked(!tableFrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1270BBtn);
+  auto* d1271BBtn = new QPushButton(QStringLiteral("仅未冻无组Ⅹ"), this);
+  d1271BBtn->setToolTip(QStringLiteral("D1271 ★B"));
+  connect(d1271BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUngroupedOnlyBox_) tableUnfrozenUngroupedOnlyBox_->setChecked(!tableUnfrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1271BBtn);
+  auto* d1272BBtn = new QPushButton(QStringLiteral("仅未冻有组Ⅹ"), this);
+  d1272BBtn->setToolTip(QStringLiteral("D1272 ★B"));
+  connect(d1272BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenGroupedOnlyBox_) tableUnfrozenGroupedOnlyBox_->setChecked(!tableUnfrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1272BBtn);
+  auto* d1273BBtn = new QPushButton(QStringLiteral("仅未冻有备注Ⅹ"), this);
+  d1273BBtn->setToolTip(QStringLiteral("D1273 ★B"));
+  connect(d1273BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenDescribedOnlyBox_) tableUnfrozenDescribedOnlyBox_->setChecked(!tableUnfrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1273BBtn);
+  auto* d1274BBtn = new QPushButton(QStringLiteral("仅未冻无备注Ⅹ"), this);
+  d1274BBtn->setToolTip(QStringLiteral("D1274 ★B"));
+  connect(d1274BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUndescribedOnlyBox_) tableUnfrozenUndescribedOnlyBox_->setChecked(!tableUnfrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1274BBtn);
+  auto* d1275BBtn = new QPushButton(QStringLiteral("仅有备注有组Ⅹ"), this);
+  d1275BBtn->setToolTip(QStringLiteral("D1275 ★B"));
+  connect(d1275BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedGroupedOnlyBox_) tableDescribedGroupedOnlyBox_->setChecked(!tableDescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1275BBtn);
+  auto* d1276BBtn = new QPushButton(QStringLiteral("仅无备注有组Ⅹ"), this);
+  d1276BBtn->setToolTip(QStringLiteral("D1276 ★B"));
+  connect(d1276BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedGroupedOnlyBox_) tableUndescribedGroupedOnlyBox_->setChecked(!tableUndescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1276BBtn);
+  auto* d1277BBtn = new QPushButton(QStringLiteral("仅有备注无组Ⅹ"), this);
+  d1277BBtn->setToolTip(QStringLiteral("D1277 ★B"));
+  connect(d1277BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedUngroupedOnlyBox_) tableDescribedUngroupedOnlyBox_->setChecked(!tableDescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1277BBtn);
+  auto* d1278BBtn = new QPushButton(QStringLiteral("仅无备注无组Ⅹ"), this);
+  d1278BBtn->setToolTip(QStringLiteral("D1278 ★B"));
+  connect(d1278BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedUngroupedOnlyBox_) tableUndescribedUngroupedOnlyBox_->setChecked(!tableUndescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1278BBtn);
+  auto* d1279BBtn = new QPushButton(QStringLiteral("仅冻且有指针Ⅹ"), this);
+  d1279BBtn->setToolTip(QStringLiteral("D1279 ★B"));
+  connect(d1279BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenPointerOnlyBox_) tableFrozenPointerOnlyBox_->setChecked(!tableFrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1279BBtn);
+  auto* d1280BBtn = new QPushButton(QStringLiteral("仅未冻有指针Ⅹ"), this);
+  d1280BBtn->setToolTip(QStringLiteral("D1280 ★B"));
+  connect(d1280BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenPointerOnlyBox_) tableUnfrozenPointerOnlyBox_->setChecked(!tableUnfrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1280BBtn);
+  auto* d1281BBtn = new QPushButton(QStringLiteral("仅未冻无指针Ⅹ"), this);
+  d1281BBtn->setToolTip(QStringLiteral("D1281 ★B"));
+  connect(d1281BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenNonPointerOnlyBox_) tableUnfrozenNonPointerOnlyBox_->setChecked(!tableUnfrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1281BBtn);
+  auto* d1282BBtn = new QPushButton(QStringLiteral("仅冻且无指针Ⅹ"), this);
+  d1282BBtn->setToolTip(QStringLiteral("D1282 ★B"));
+  connect(d1282BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenNonPointerOnlyBox_) tableFrozenNonPointerOnlyBox_->setChecked(!tableFrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1282BBtn);
+  auto* d1283BBtn = new QPushButton(QStringLiteral("仅有组有指针Ⅹ"), this);
+  d1283BBtn->setToolTip(QStringLiteral("D1283 ★B"));
+  connect(d1283BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedPointerOnlyBox_) tableGroupedPointerOnlyBox_->setChecked(!tableGroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1283BBtn);
+  auto* d1284BBtn = new QPushButton(QStringLiteral("仅有备注有指针Ⅹ"), this);
+  d1284BBtn->setToolTip(QStringLiteral("D1284 ★B"));
+  connect(d1284BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedPointerOnlyBox_) tableDescribedPointerOnlyBox_->setChecked(!tableDescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1284BBtn);
+  auto* d1285BBtn = new QPushButton(QStringLiteral("仅无备注有指针Ⅹ"), this);
+  d1285BBtn->setToolTip(QStringLiteral("D1285 ★B"));
+  connect(d1285BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedPointerOnlyBox_) tableUndescribedPointerOnlyBox_->setChecked(!tableUndescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1285BBtn);
+  auto* d1286BBtn = new QPushButton(QStringLiteral("仅无组有指针Ⅹ"), this);
+  d1286BBtn->setToolTip(QStringLiteral("D1286 ★B"));
+  connect(d1286BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedPointerOnlyBox_) tableUngroupedPointerOnlyBox_->setChecked(!tableUngroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1286BBtn);
+  auto* d1287BBtn = new QPushButton(QStringLiteral("仅无组无指针Ⅹ"), this);
+  d1287BBtn->setToolTip(QStringLiteral("D1287 ★B"));
+  connect(d1287BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedNonPointerOnlyBox_) tableUngroupedNonPointerOnlyBox_->setChecked(!tableUngroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1287BBtn);
+  auto* d1288BBtn = new QPushButton(QStringLiteral("仅有组无指针Ⅹ"), this);
+  d1288BBtn->setToolTip(QStringLiteral("D1288 ★B"));
+  connect(d1288BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedNonPointerOnlyBox_) tableGroupedNonPointerOnlyBox_->setChecked(!tableGroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1288BBtn);
+  auto* d1289BBtn = new QPushButton(QStringLiteral("仅有备注无指针Ⅹ"), this);
+  d1289BBtn->setToolTip(QStringLiteral("D1289 ★B"));
+  connect(d1289BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedNonPointerOnlyBox_) tableDescribedNonPointerOnlyBox_->setChecked(!tableDescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1289BBtn);
+  auto* d1290BBtn = new QPushButton(QStringLiteral("仅无备注无指针Ⅹ"), this);
+  d1290BBtn->setToolTip(QStringLiteral("D1290 ★B"));
+  connect(d1290BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedNonPointerOnlyBox_) tableUndescribedNonPointerOnlyBox_->setChecked(!tableUndescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1290BBtn);
+  auto* d1291BBtn = new QPushButton(QStringLiteral("仅冻Ⅹ"), this);
+  d1291BBtn->setToolTip(QStringLiteral("D1291 ★B"));
+  connect(d1291BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1291BBtn);
+  auto* d1292BBtn = new QPushButton(QStringLiteral("仅未冻Ⅹ"), this);
+  d1292BBtn->setToolTip(QStringLiteral("D1292 ★B"));
+  connect(d1292BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1292BBtn);
+  auto* d1293BBtn = new QPushButton(QStringLiteral("仅有组Ⅹ"), this);
+  d1293BBtn->setToolTip(QStringLiteral("D1293 ★B"));
+  connect(d1293BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1293BBtn);
+  auto* d1294BBtn = new QPushButton(QStringLiteral("仅无组Ⅹ"), this);
+  d1294BBtn->setToolTip(QStringLiteral("D1294 ★B"));
+  connect(d1294BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1294BBtn);
+  auto* d1295BBtn = new QPushButton(QStringLiteral("仅有备注Ⅹ"), this);
+  d1295BBtn->setToolTip(QStringLiteral("D1295 ★B"));
+  connect(d1295BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1295BBtn);
+  auto* d1296BBtn = new QPushButton(QStringLiteral("仅无备注Ⅹ"), this);
+  d1296BBtn->setToolTip(QStringLiteral("D1296 ★B"));
+  connect(d1296BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1296BBtn);
+  auto* d1297BBtn = new QPushButton(QStringLiteral("仅有指针Ⅹ"), this);
+  d1297BBtn->setToolTip(QStringLiteral("D1297 ★B"));
+  connect(d1297BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1297BBtn);
+  auto* d1298BBtn = new QPushButton(QStringLiteral("仅无指针Ⅹ"), this);
+  d1298BBtn->setToolTip(QStringLiteral("D1298 ★B"));
+  connect(d1298BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1298BBtn);
+  auto* d1299BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅹ"), this);
+  d1299BBtn->setToolTip(QStringLiteral("D1299 ★B"));
+  connect(d1299BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1299BBtn);
+  auto* d1300BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅹ"), this);
+  d1300BBtn->setToolTip(QStringLiteral("D1300 ★B"));
+  connect(d1300BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1300BBtn);
+  auto* d1301BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅹ"), this);
+  d1301BBtn->setToolTip(QStringLiteral("D1301 ★B"));
+  connect(d1301BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1301BBtn);
+  auto* d1302BBtn = new QPushButton(QStringLiteral("仅冻且无组Ⅹ"), this);
+  d1302BBtn->setToolTip(QStringLiteral("D1302 ★B"));
+  connect(d1302BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUngroupedOnlyBox_) tableFrozenUngroupedOnlyBox_->setChecked(!tableFrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1302BBtn);
+  auto* d1303BBtn = new QPushButton(QStringLiteral("仅未冻无组Ⅹ"), this);
+  d1303BBtn->setToolTip(QStringLiteral("D1303 ★B"));
+  connect(d1303BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUngroupedOnlyBox_) tableUnfrozenUngroupedOnlyBox_->setChecked(!tableUnfrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1303BBtn);
+  auto* d1304BBtn = new QPushButton(QStringLiteral("仅未冻有组Ⅹ"), this);
+  d1304BBtn->setToolTip(QStringLiteral("D1304 ★B"));
+  connect(d1304BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenGroupedOnlyBox_) tableUnfrozenGroupedOnlyBox_->setChecked(!tableUnfrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1304BBtn);
+  auto* d1305BBtn = new QPushButton(QStringLiteral("仅未冻有备注Ⅹ"), this);
+  d1305BBtn->setToolTip(QStringLiteral("D1305 ★B"));
+  connect(d1305BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenDescribedOnlyBox_) tableUnfrozenDescribedOnlyBox_->setChecked(!tableUnfrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1305BBtn);
+  auto* d1306BBtn = new QPushButton(QStringLiteral("仅未冻无备注Ⅹ"), this);
+  d1306BBtn->setToolTip(QStringLiteral("D1306 ★B"));
+  connect(d1306BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUndescribedOnlyBox_) tableUnfrozenUndescribedOnlyBox_->setChecked(!tableUnfrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1306BBtn);
+  auto* d1307BBtn = new QPushButton(QStringLiteral("仅有备注有组Ⅹ"), this);
+  d1307BBtn->setToolTip(QStringLiteral("D1307 ★B"));
+  connect(d1307BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedGroupedOnlyBox_) tableDescribedGroupedOnlyBox_->setChecked(!tableDescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1307BBtn);
+  auto* d1308BBtn = new QPushButton(QStringLiteral("仅无备注有组Ⅹ"), this);
+  d1308BBtn->setToolTip(QStringLiteral("D1308 ★B"));
+  connect(d1308BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedGroupedOnlyBox_) tableUndescribedGroupedOnlyBox_->setChecked(!tableUndescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1308BBtn);
+  auto* d1309BBtn = new QPushButton(QStringLiteral("仅有备注无组Ⅹ"), this);
+  d1309BBtn->setToolTip(QStringLiteral("D1309 ★B"));
+  connect(d1309BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedUngroupedOnlyBox_) tableDescribedUngroupedOnlyBox_->setChecked(!tableDescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1309BBtn);
+  auto* d1310BBtn = new QPushButton(QStringLiteral("仅无备注无组Ⅹ"), this);
+  d1310BBtn->setToolTip(QStringLiteral("D1310 ★B"));
+  connect(d1310BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedUngroupedOnlyBox_) tableUndescribedUngroupedOnlyBox_->setChecked(!tableUndescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1310BBtn);
+  auto* d1311BBtn = new QPushButton(QStringLiteral("仅冻且有指针Ⅹ"), this);
+  d1311BBtn->setToolTip(QStringLiteral("D1311 ★B"));
+  connect(d1311BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenPointerOnlyBox_) tableFrozenPointerOnlyBox_->setChecked(!tableFrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1311BBtn);
+  auto* d1312BBtn = new QPushButton(QStringLiteral("仅未冻有指针Ⅹ"), this);
+  d1312BBtn->setToolTip(QStringLiteral("D1312 ★B"));
+  connect(d1312BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenPointerOnlyBox_) tableUnfrozenPointerOnlyBox_->setChecked(!tableUnfrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1312BBtn);
+  auto* d1313BBtn = new QPushButton(QStringLiteral("仅未冻无指针Ⅹ"), this);
+  d1313BBtn->setToolTip(QStringLiteral("D1313 ★B"));
+  connect(d1313BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenNonPointerOnlyBox_) tableUnfrozenNonPointerOnlyBox_->setChecked(!tableUnfrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1313BBtn);
+  auto* d1314BBtn = new QPushButton(QStringLiteral("仅冻且无指针Ⅹ"), this);
+  d1314BBtn->setToolTip(QStringLiteral("D1314 ★B"));
+  connect(d1314BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenNonPointerOnlyBox_) tableFrozenNonPointerOnlyBox_->setChecked(!tableFrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1314BBtn);
+  auto* d1315BBtn = new QPushButton(QStringLiteral("仅有组有指针Ⅹ"), this);
+  d1315BBtn->setToolTip(QStringLiteral("D1315 ★B"));
+  connect(d1315BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedPointerOnlyBox_) tableGroupedPointerOnlyBox_->setChecked(!tableGroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1315BBtn);
+  auto* d1316BBtn = new QPushButton(QStringLiteral("仅有备注有指针Ⅹ"), this);
+  d1316BBtn->setToolTip(QStringLiteral("D1316 ★B"));
+  connect(d1316BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedPointerOnlyBox_) tableDescribedPointerOnlyBox_->setChecked(!tableDescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1316BBtn);
+  auto* d1317BBtn = new QPushButton(QStringLiteral("仅无备注有指针Ⅹ"), this);
+  d1317BBtn->setToolTip(QStringLiteral("D1317 ★B"));
+  connect(d1317BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedPointerOnlyBox_) tableUndescribedPointerOnlyBox_->setChecked(!tableUndescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1317BBtn);
+  auto* d1318BBtn = new QPushButton(QStringLiteral("仅无组有指针Ⅹ"), this);
+  d1318BBtn->setToolTip(QStringLiteral("D1318 ★B"));
+  connect(d1318BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedPointerOnlyBox_) tableUngroupedPointerOnlyBox_->setChecked(!tableUngroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1318BBtn);
+  auto* d1319BBtn = new QPushButton(QStringLiteral("仅无组无指针Ⅹ"), this);
+  d1319BBtn->setToolTip(QStringLiteral("D1319 ★B"));
+  connect(d1319BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedNonPointerOnlyBox_) tableUngroupedNonPointerOnlyBox_->setChecked(!tableUngroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1319BBtn);
+  auto* d1320BBtn = new QPushButton(QStringLiteral("仅有组无指针Ⅹ"), this);
+  d1320BBtn->setToolTip(QStringLiteral("D1320 ★B"));
+  connect(d1320BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedNonPointerOnlyBox_) tableGroupedNonPointerOnlyBox_->setChecked(!tableGroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1320BBtn);
+  auto* d1321BBtn = new QPushButton(QStringLiteral("仅有备注无指针Ⅹ"), this);
+  d1321BBtn->setToolTip(QStringLiteral("D1321 ★B"));
+  connect(d1321BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedNonPointerOnlyBox_) tableDescribedNonPointerOnlyBox_->setChecked(!tableDescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1321BBtn);
+  auto* d1322BBtn = new QPushButton(QStringLiteral("仅无备注无指针Ⅹ"), this);
+  d1322BBtn->setToolTip(QStringLiteral("D1322 ★B"));
+  connect(d1322BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedNonPointerOnlyBox_) tableUndescribedNonPointerOnlyBox_->setChecked(!tableUndescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1322BBtn);
+  auto* d1323BBtn = new QPushButton(QStringLiteral("仅冻Ⅹ"), this);
+  d1323BBtn->setToolTip(QStringLiteral("D1323 ★B"));
+  connect(d1323BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1323BBtn);
+  auto* d1324BBtn = new QPushButton(QStringLiteral("仅未冻Ⅹ"), this);
+  d1324BBtn->setToolTip(QStringLiteral("D1324 ★B"));
+  connect(d1324BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1324BBtn);
+  auto* d1325BBtn = new QPushButton(QStringLiteral("仅有组Ⅹ"), this);
+  d1325BBtn->setToolTip(QStringLiteral("D1325 ★B"));
+  connect(d1325BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1325BBtn);
+  auto* d1326BBtn = new QPushButton(QStringLiteral("仅无组Ⅹ"), this);
+  d1326BBtn->setToolTip(QStringLiteral("D1326 ★B"));
+  connect(d1326BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1326BBtn);
+  auto* d1327BBtn = new QPushButton(QStringLiteral("仅有备注Ⅹ"), this);
+  d1327BBtn->setToolTip(QStringLiteral("D1327 ★B"));
+  connect(d1327BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1327BBtn);
+  auto* d1328BBtn = new QPushButton(QStringLiteral("仅无备注Ⅹ"), this);
+  d1328BBtn->setToolTip(QStringLiteral("D1328 ★B"));
+  connect(d1328BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1328BBtn);
+  auto* d1329BBtn = new QPushButton(QStringLiteral("仅有指针Ⅹ"), this);
+  d1329BBtn->setToolTip(QStringLiteral("D1329 ★B"));
+  connect(d1329BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1329BBtn);
+  auto* d1330BBtn = new QPushButton(QStringLiteral("仅无指针Ⅹ"), this);
+  d1330BBtn->setToolTip(QStringLiteral("D1330 ★B"));
+  connect(d1330BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1330BBtn);
+  auto* d1331BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅹ"), this);
+  d1331BBtn->setToolTip(QStringLiteral("D1331 ★B"));
+  connect(d1331BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1331BBtn);
+  auto* d1332BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅹ"), this);
+  d1332BBtn->setToolTip(QStringLiteral("D1332 ★B"));
+  connect(d1332BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1332BBtn);
+  auto* d1333BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅹ"), this);
+  d1333BBtn->setToolTip(QStringLiteral("D1333 ★B"));
+  connect(d1333BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1333BBtn);
+  auto* d1334BBtn = new QPushButton(QStringLiteral("仅冻且无组Ⅹ"), this);
+  d1334BBtn->setToolTip(QStringLiteral("D1334 ★B"));
+  connect(d1334BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUngroupedOnlyBox_) tableFrozenUngroupedOnlyBox_->setChecked(!tableFrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1334BBtn);
+  auto* d1335BBtn = new QPushButton(QStringLiteral("仅未冻无组Ⅹ"), this);
+  d1335BBtn->setToolTip(QStringLiteral("D1335 ★B"));
+  connect(d1335BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUngroupedOnlyBox_) tableUnfrozenUngroupedOnlyBox_->setChecked(!tableUnfrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1335BBtn);
+  auto* d1336BBtn = new QPushButton(QStringLiteral("仅未冻有组Ⅹ"), this);
+  d1336BBtn->setToolTip(QStringLiteral("D1336 ★B"));
+  connect(d1336BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenGroupedOnlyBox_) tableUnfrozenGroupedOnlyBox_->setChecked(!tableUnfrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1336BBtn);
+  auto* d1337BBtn = new QPushButton(QStringLiteral("仅未冻有备注Ⅹ"), this);
+  d1337BBtn->setToolTip(QStringLiteral("D1337 ★B"));
+  connect(d1337BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenDescribedOnlyBox_) tableUnfrozenDescribedOnlyBox_->setChecked(!tableUnfrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1337BBtn);
+  auto* d1338BBtn = new QPushButton(QStringLiteral("仅未冻无备注Ⅹ"), this);
+  d1338BBtn->setToolTip(QStringLiteral("D1338 ★B"));
+  connect(d1338BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUndescribedOnlyBox_) tableUnfrozenUndescribedOnlyBox_->setChecked(!tableUnfrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1338BBtn);
+  auto* d1339BBtn = new QPushButton(QStringLiteral("仅有备注有组Ⅹ"), this);
+  d1339BBtn->setToolTip(QStringLiteral("D1339 ★B"));
+  connect(d1339BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedGroupedOnlyBox_) tableDescribedGroupedOnlyBox_->setChecked(!tableDescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1339BBtn);
+  auto* d1340BBtn = new QPushButton(QStringLiteral("仅无备注有组Ⅹ"), this);
+  d1340BBtn->setToolTip(QStringLiteral("D1340 ★B"));
+  connect(d1340BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedGroupedOnlyBox_) tableUndescribedGroupedOnlyBox_->setChecked(!tableUndescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1340BBtn);
+  auto* d1341BBtn = new QPushButton(QStringLiteral("仅有备注无组Ⅹ"), this);
+  d1341BBtn->setToolTip(QStringLiteral("D1341 ★B"));
+  connect(d1341BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedUngroupedOnlyBox_) tableDescribedUngroupedOnlyBox_->setChecked(!tableDescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1341BBtn);
+  auto* d1342BBtn = new QPushButton(QStringLiteral("仅无备注无组Ⅹ"), this);
+  d1342BBtn->setToolTip(QStringLiteral("D1342 ★B"));
+  connect(d1342BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedUngroupedOnlyBox_) tableUndescribedUngroupedOnlyBox_->setChecked(!tableUndescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1342BBtn);
+  auto* d1343BBtn = new QPushButton(QStringLiteral("仅冻且有指针Ⅹ"), this);
+  d1343BBtn->setToolTip(QStringLiteral("D1343 ★B"));
+  connect(d1343BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenPointerOnlyBox_) tableFrozenPointerOnlyBox_->setChecked(!tableFrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1343BBtn);
+  auto* d1344BBtn = new QPushButton(QStringLiteral("仅未冻有指针Ⅹ"), this);
+  d1344BBtn->setToolTip(QStringLiteral("D1344 ★B"));
+  connect(d1344BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenPointerOnlyBox_) tableUnfrozenPointerOnlyBox_->setChecked(!tableUnfrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1344BBtn);
+  auto* d1345BBtn = new QPushButton(QStringLiteral("仅未冻无指针Ⅹ"), this);
+  d1345BBtn->setToolTip(QStringLiteral("D1345 ★B"));
+  connect(d1345BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenNonPointerOnlyBox_) tableUnfrozenNonPointerOnlyBox_->setChecked(!tableUnfrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1345BBtn);
+  auto* d1346BBtn = new QPushButton(QStringLiteral("仅冻且无指针Ⅹ"), this);
+  d1346BBtn->setToolTip(QStringLiteral("D1346 ★B"));
+  connect(d1346BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenNonPointerOnlyBox_) tableFrozenNonPointerOnlyBox_->setChecked(!tableFrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1346BBtn);
+  auto* d1347BBtn = new QPushButton(QStringLiteral("仅有组有指针Ⅹ"), this);
+  d1347BBtn->setToolTip(QStringLiteral("D1347 ★B"));
+  connect(d1347BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedPointerOnlyBox_) tableGroupedPointerOnlyBox_->setChecked(!tableGroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1347BBtn);
+  auto* d1348BBtn = new QPushButton(QStringLiteral("仅有备注有指针Ⅹ"), this);
+  d1348BBtn->setToolTip(QStringLiteral("D1348 ★B"));
+  connect(d1348BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedPointerOnlyBox_) tableDescribedPointerOnlyBox_->setChecked(!tableDescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1348BBtn);
+  auto* d1349BBtn = new QPushButton(QStringLiteral("仅无备注有指针Ⅹ"), this);
+  d1349BBtn->setToolTip(QStringLiteral("D1349 ★B"));
+  connect(d1349BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedPointerOnlyBox_) tableUndescribedPointerOnlyBox_->setChecked(!tableUndescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1349BBtn);
+  auto* d1350BBtn = new QPushButton(QStringLiteral("仅无组有指针Ⅹ"), this);
+  d1350BBtn->setToolTip(QStringLiteral("D1350 ★B"));
+  connect(d1350BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedPointerOnlyBox_) tableUngroupedPointerOnlyBox_->setChecked(!tableUngroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1350BBtn);
+  auto* d1351BBtn = new QPushButton(QStringLiteral("仅无组无指针Ⅹ"), this);
+  d1351BBtn->setToolTip(QStringLiteral("D1351 ★B"));
+  connect(d1351BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedNonPointerOnlyBox_) tableUngroupedNonPointerOnlyBox_->setChecked(!tableUngroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1351BBtn);
+  auto* d1352BBtn = new QPushButton(QStringLiteral("仅有组无指针Ⅹ"), this);
+  d1352BBtn->setToolTip(QStringLiteral("D1352 ★B"));
+  connect(d1352BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedNonPointerOnlyBox_) tableGroupedNonPointerOnlyBox_->setChecked(!tableGroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1352BBtn);
+  auto* d1353BBtn = new QPushButton(QStringLiteral("仅有备注无指针Ⅹ"), this);
+  d1353BBtn->setToolTip(QStringLiteral("D1353 ★B"));
+  connect(d1353BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedNonPointerOnlyBox_) tableDescribedNonPointerOnlyBox_->setChecked(!tableDescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1353BBtn);
+  auto* d1354BBtn = new QPushButton(QStringLiteral("仅无备注无指针Ⅹ"), this);
+  d1354BBtn->setToolTip(QStringLiteral("D1354 ★B"));
+  connect(d1354BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedNonPointerOnlyBox_) tableUndescribedNonPointerOnlyBox_->setChecked(!tableUndescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1354BBtn);
+  auto* d1355BBtn = new QPushButton(QStringLiteral("仅冻Ⅹ"), this);
+  d1355BBtn->setToolTip(QStringLiteral("D1355 ★B"));
+  connect(d1355BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1355BBtn);
+  auto* d1356BBtn = new QPushButton(QStringLiteral("仅未冻Ⅹ"), this);
+  d1356BBtn->setToolTip(QStringLiteral("D1356 ★B"));
+  connect(d1356BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1356BBtn);
+  auto* d1357BBtn = new QPushButton(QStringLiteral("仅有组Ⅹ"), this);
+  d1357BBtn->setToolTip(QStringLiteral("D1357 ★B"));
+  connect(d1357BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1357BBtn);
+  auto* d1358BBtn = new QPushButton(QStringLiteral("仅无组Ⅹ"), this);
+  d1358BBtn->setToolTip(QStringLiteral("D1358 ★B"));
+  connect(d1358BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1358BBtn);
+  auto* d1359BBtn = new QPushButton(QStringLiteral("仅有备注Ⅹ"), this);
+  d1359BBtn->setToolTip(QStringLiteral("D1359 ★B"));
+  connect(d1359BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1359BBtn);
+  auto* d1360BBtn = new QPushButton(QStringLiteral("仅无备注Ⅹ"), this);
+  d1360BBtn->setToolTip(QStringLiteral("D1360 ★B"));
+  connect(d1360BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1360BBtn);
+  auto* d1361BBtn = new QPushButton(QStringLiteral("仅有指针Ⅹ"), this);
+  d1361BBtn->setToolTip(QStringLiteral("D1361 ★B"));
+  connect(d1361BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1361BBtn);
+
+  // D1362–D1661 ★B
+  auto* d1362BBtn = new QPushButton(QStringLiteral("冻全部有组Ⅺ"), this);
+  d1362BBtn->setToolTip(QStringLiteral("D1362 ★B"));
+  connect(d1362BBtn, &QPushButton::clicked, this, [this]() { emit nlD1362BRequested(); });
+  addTableMenuBtn(d1362BBtn);
+  auto* d1363BBtn = new QPushButton(QStringLiteral("解冻全部有组Ⅺ"), this);
+  d1363BBtn->setToolTip(QStringLiteral("D1363 ★B"));
+  connect(d1363BBtn, &QPushButton::clicked, this, [this]() { emit nlD1363BRequested(); });
+  addTableMenuBtn(d1363BBtn);
+  auto* d1364BBtn = new QPushButton(QStringLiteral("冻全部无组Ⅺ"), this);
+  d1364BBtn->setToolTip(QStringLiteral("D1364 ★B"));
+  connect(d1364BBtn, &QPushButton::clicked, this, [this]() { emit nlD1364BRequested(); });
+  addTableMenuBtn(d1364BBtn);
+  auto* d1365BBtn = new QPushButton(QStringLiteral("解冻全部无组Ⅺ"), this);
+  d1365BBtn->setToolTip(QStringLiteral("D1365 ★B"));
+  connect(d1365BBtn, &QPushButton::clicked, this, [this]() { emit nlD1365BRequested(); });
+  addTableMenuBtn(d1365BBtn);
+  auto* d1366BBtn = new QPushButton(QStringLiteral("冻全部有备注Ⅺ"), this);
+  d1366BBtn->setToolTip(QStringLiteral("D1366 ★B"));
+  connect(d1366BBtn, &QPushButton::clicked, this, [this]() { emit nlD1366BRequested(); });
+  addTableMenuBtn(d1366BBtn);
+  auto* d1367BBtn = new QPushButton(QStringLiteral("解冻全部有备注Ⅺ"), this);
+  d1367BBtn->setToolTip(QStringLiteral("D1367 ★B"));
+  connect(d1367BBtn, &QPushButton::clicked, this, [this]() { emit nlD1367BRequested(); });
+  addTableMenuBtn(d1367BBtn);
+  auto* d1368BBtn = new QPushButton(QStringLiteral("冻全部无备注Ⅺ"), this);
+  d1368BBtn->setToolTip(QStringLiteral("D1368 ★B"));
+  connect(d1368BBtn, &QPushButton::clicked, this, [this]() { emit nlD1368BRequested(); });
+  addTableMenuBtn(d1368BBtn);
+  auto* d1369BBtn = new QPushButton(QStringLiteral("解冻全部无备注Ⅺ"), this);
+  d1369BBtn->setToolTip(QStringLiteral("D1369 ★B"));
+  connect(d1369BBtn, &QPushButton::clicked, this, [this]() { emit nlD1369BRequested(); });
+  addTableMenuBtn(d1369BBtn);
+  auto* d1370BBtn = new QPushButton(QStringLiteral("冻全部有指针Ⅺ"), this);
+  d1370BBtn->setToolTip(QStringLiteral("D1370 ★B"));
+  connect(d1370BBtn, &QPushButton::clicked, this, [this]() { emit nlD1370BRequested(); });
+  addTableMenuBtn(d1370BBtn);
+  auto* d1371BBtn = new QPushButton(QStringLiteral("解冻全部有指针Ⅺ"), this);
+  d1371BBtn->setToolTip(QStringLiteral("D1371 ★B"));
+  connect(d1371BBtn, &QPushButton::clicked, this, [this]() { emit nlD1371BRequested(); });
+  addTableMenuBtn(d1371BBtn);
+  auto* d1372BBtn = new QPushButton(QStringLiteral("冻全部无指针Ⅺ"), this);
+  d1372BBtn->setToolTip(QStringLiteral("D1372 ★B"));
+  connect(d1372BBtn, &QPushButton::clicked, this, [this]() { emit nlD1372BRequested(); });
+  addTableMenuBtn(d1372BBtn);
+  auto* d1373BBtn = new QPushButton(QStringLiteral("解冻全部无指针Ⅺ"), this);
+  d1373BBtn->setToolTip(QStringLiteral("D1373 ★B"));
+  connect(d1373BBtn, &QPushButton::clicked, this, [this]() { emit nlD1373BRequested(); });
+  addTableMenuBtn(d1373BBtn);
+  auto* d1374BBtn = new QPushButton(QStringLiteral("清空全部备注Ⅺ"), this);
+  d1374BBtn->setToolTip(QStringLiteral("D1374 ★B"));
+  connect(d1374BBtn, &QPushButton::clicked, this, [this]() { emit nlD1374BRequested(); });
+  addTableMenuBtn(d1374BBtn);
+  auto* d1375BBtn = new QPushButton(QStringLiteral("清空全部分组Ⅺ"), this);
+  d1375BBtn->setToolTip(QStringLiteral("D1375 ★B"));
+  connect(d1375BBtn, &QPushButton::clicked, this, [this]() { emit nlD1375BRequested(); });
+  addTableMenuBtn(d1375BBtn);
+  auto* d1376BBtn = new QPushButton(QStringLiteral("删除全部冻结Ⅺ"), this);
+  d1376BBtn->setToolTip(QStringLiteral("D1376 ★B"));
+  connect(d1376BBtn, &QPushButton::clicked, this, [this]() { emit nlD1376BRequested(); });
+  addTableMenuBtn(d1376BBtn);
+  auto* d1377BBtn = new QPushButton(QStringLiteral("删除全部未冻Ⅺ"), this);
+  d1377BBtn->setToolTip(QStringLiteral("D1377 ★B"));
+  connect(d1377BBtn, &QPushButton::clicked, this, [this]() { emit nlD1377BRequested(); });
+  addTableMenuBtn(d1377BBtn);
+  auto* d1378BBtn = new QPushButton(QStringLiteral("删除全部无备注Ⅺ"), this);
+  d1378BBtn->setToolTip(QStringLiteral("D1378 ★B"));
+  connect(d1378BBtn, &QPushButton::clicked, this, [this]() { emit nlD1378BRequested(); });
+  addTableMenuBtn(d1378BBtn);
+  auto* d1379BBtn = new QPushButton(QStringLiteral("删除全部无组Ⅺ"), this);
+  d1379BBtn->setToolTip(QStringLiteral("D1379 ★B"));
+  connect(d1379BBtn, &QPushButton::clicked, this, [this]() { emit nlD1379BRequested(); });
+  addTableMenuBtn(d1379BBtn);
+  auto* d1380BBtn = new QPushButton(QStringLiteral("删除全部指针Ⅺ"), this);
+  d1380BBtn->setToolTip(QStringLiteral("D1380 ★B"));
+  connect(d1380BBtn, &QPushButton::clicked, this, [this]() { emit nlD1380BRequested(); });
+  addTableMenuBtn(d1380BBtn);
+  auto* d1381BBtn = new QPushButton(QStringLiteral("删除全部非指针Ⅺ"), this);
+  d1381BBtn->setToolTip(QStringLiteral("D1381 ★B"));
+  connect(d1381BBtn, &QPushButton::clicked, this, [this]() { emit nlD1381BRequested(); });
+  addTableMenuBtn(d1381BBtn);
+  auto* d1382BBtn = new QPushButton(QStringLiteral("全表备注 note11"), this);
+  d1382BBtn->setToolTip(QStringLiteral("D1382 ★B"));
+  connect(d1382BBtn, &QPushButton::clicked, this, [this]() { emit nlD1382BRequested(); });
+  addTableMenuBtn(d1382BBtn);
+  auto* d1383BBtn = new QPushButton(QStringLiteral("全表分组 grp11"), this);
+  d1383BBtn->setToolTip(QStringLiteral("D1383 ★B"));
+  connect(d1383BBtn, &QPushButton::clicked, this, [this]() { emit nlD1383BRequested(); });
+  addTableMenuBtn(d1383BBtn);
+  auto* d1384BBtn = new QPushButton(QStringLiteral("清空指针基Ⅺ"), this);
+  d1384BBtn->setToolTip(QStringLiteral("D1384 ★B"));
+  connect(d1384BBtn, &QPushButton::clicked, this, [this]() { emit nlD1384BRequested(); });
+  addTableMenuBtn(d1384BBtn);
+  auto* d1385BBtn = new QPushButton(QStringLiteral("全部标指针基Ⅺ"), this);
+  d1385BBtn->setToolTip(QStringLiteral("D1385 ★B"));
+  connect(d1385BBtn, &QPushButton::clicked, this, [this]() { emit nlD1385BRequested(); });
+  addTableMenuBtn(d1385BBtn);
+  auto* d1386BBtn = new QPushButton(QStringLiteral("全部清指针基Ⅺ"), this);
+  d1386BBtn->setToolTip(QStringLiteral("D1386 ★B"));
+  connect(d1386BBtn, &QPushButton::clicked, this, [this]() { emit nlD1386BRequested(); });
+  addTableMenuBtn(d1386BBtn);
+  auto* d1387BBtn = new QPushButton(QStringLiteral("冻有组无备注Ⅺ"), this);
+  d1387BBtn->setToolTip(QStringLiteral("D1387 ★B"));
+  connect(d1387BBtn, &QPushButton::clicked, this, [this]() { emit nlD1387BRequested(); });
+  addTableMenuBtn(d1387BBtn);
+  auto* d1388BBtn = new QPushButton(QStringLiteral("解冻有组无备注Ⅺ"), this);
+  d1388BBtn->setToolTip(QStringLiteral("D1388 ★B"));
+  connect(d1388BBtn, &QPushButton::clicked, this, [this]() { emit nlD1388BRequested(); });
+  addTableMenuBtn(d1388BBtn);
+  auto* d1389BBtn = new QPushButton(QStringLiteral("冻无组有备注Ⅺ"), this);
+  d1389BBtn->setToolTip(QStringLiteral("D1389 ★B"));
+  connect(d1389BBtn, &QPushButton::clicked, this, [this]() { emit nlD1389BRequested(); });
+  addTableMenuBtn(d1389BBtn);
+  auto* d1390BBtn = new QPushButton(QStringLiteral("解冻无组有备注Ⅺ"), this);
+  d1390BBtn->setToolTip(QStringLiteral("D1390 ★B"));
+  connect(d1390BBtn, &QPushButton::clicked, this, [this]() { emit nlD1390BRequested(); });
+  addTableMenuBtn(d1390BBtn);
+  auto* d1391BBtn = new QPushButton(QStringLiteral("冻有指针无组Ⅺ"), this);
+  d1391BBtn->setToolTip(QStringLiteral("D1391 ★B"));
+  connect(d1391BBtn, &QPushButton::clicked, this, [this]() { emit nlD1391BRequested(); });
+  addTableMenuBtn(d1391BBtn);
+  auto* d1392BBtn = new QPushButton(QStringLiteral("解冻有指针无组Ⅺ"), this);
+  d1392BBtn->setToolTip(QStringLiteral("D1392 ★B"));
+  connect(d1392BBtn, &QPushButton::clicked, this, [this]() { emit nlD1392BRequested(); });
+  addTableMenuBtn(d1392BBtn);
+  auto* d1393BBtn = new QPushButton(QStringLiteral("冻无指针有组Ⅺ"), this);
+  d1393BBtn->setToolTip(QStringLiteral("D1393 ★B"));
+  connect(d1393BBtn, &QPushButton::clicked, this, [this]() { emit nlD1393BRequested(); });
+  addTableMenuBtn(d1393BBtn);
+  auto* d1394BBtn = new QPushButton(QStringLiteral("解冻无指针有组Ⅺ"), this);
+  d1394BBtn->setToolTip(QStringLiteral("D1394 ★B"));
+  connect(d1394BBtn, &QPushButton::clicked, this, [this]() { emit nlD1394BRequested(); });
+  addTableMenuBtn(d1394BBtn);
+  auto* d1395BBtn = new QPushButton(QStringLiteral("冻有指针无备注Ⅺ"), this);
+  d1395BBtn->setToolTip(QStringLiteral("D1395 ★B"));
+  connect(d1395BBtn, &QPushButton::clicked, this, [this]() { emit nlD1395BRequested(); });
+  addTableMenuBtn(d1395BBtn);
+  auto* d1396BBtn = new QPushButton(QStringLiteral("解冻有指针无备注Ⅺ"), this);
+  d1396BBtn->setToolTip(QStringLiteral("D1396 ★B"));
+  connect(d1396BBtn, &QPushButton::clicked, this, [this]() { emit nlD1396BRequested(); });
+  addTableMenuBtn(d1396BBtn);
+  auto* d1397BBtn = new QPushButton(QStringLiteral("冻无指针有备注Ⅺ"), this);
+  d1397BBtn->setToolTip(QStringLiteral("D1397 ★B"));
+  connect(d1397BBtn, &QPushButton::clicked, this, [this]() { emit nlD1397BRequested(); });
+  addTableMenuBtn(d1397BBtn);
+  auto* d1398BBtn = new QPushButton(QStringLiteral("解冻无指针有备注Ⅺ"), this);
+  d1398BBtn->setToolTip(QStringLiteral("D1398 ★B"));
+  connect(d1398BBtn, &QPushButton::clicked, this, [this]() { emit nlD1398BRequested(); });
+  addTableMenuBtn(d1398BBtn);
+  auto* d1399BBtn = new QPushButton(QStringLiteral("冻行备注 f11"), this);
+  d1399BBtn->setToolTip(QStringLiteral("D1399 ★B"));
+  connect(d1399BBtn, &QPushButton::clicked, this, [this]() { emit nlD1399BRequested(); });
+  addTableMenuBtn(d1399BBtn);
+  auto* d1400BBtn = new QPushButton(QStringLiteral("未冻备注 uf11"), this);
+  d1400BBtn->setToolTip(QStringLiteral("D1400 ★B"));
+  connect(d1400BBtn, &QPushButton::clicked, this, [this]() { emit nlD1400BRequested(); });
+  addTableMenuBtn(d1400BBtn);
+  auto* d1401BBtn = new QPushButton(QStringLiteral("冻行分组 fg11"), this);
+  d1401BBtn->setToolTip(QStringLiteral("D1401 ★B"));
+  connect(d1401BBtn, &QPushButton::clicked, this, [this]() { emit nlD1401BRequested(); });
+  addTableMenuBtn(d1401BBtn);
+  auto* d1402BBtn = new QPushButton(QStringLiteral("未冻分组 ufg11"), this);
+  d1402BBtn->setToolTip(QStringLiteral("D1402 ★B"));
+  connect(d1402BBtn, &QPushButton::clicked, this, [this]() { emit nlD1402BRequested(); });
+  addTableMenuBtn(d1402BBtn);
+  auto* d1403BBtn = new QPushButton(QStringLiteral("有组备注 g11"), this);
+  d1403BBtn->setToolTip(QStringLiteral("D1403 ★B"));
+  connect(d1403BBtn, &QPushButton::clicked, this, [this]() { emit nlD1403BRequested(); });
+  addTableMenuBtn(d1403BBtn);
+  auto* d1404BBtn = new QPushButton(QStringLiteral("无组备注 ug11"), this);
+  d1404BBtn->setToolTip(QStringLiteral("D1404 ★B"));
+  connect(d1404BBtn, &QPushButton::clicked, this, [this]() { emit nlD1404BRequested(); });
+  addTableMenuBtn(d1404BBtn);
+  auto* d1405BBtn = new QPushButton(QStringLiteral("有备注分组 d11"), this);
+  d1405BBtn->setToolTip(QStringLiteral("D1405 ★B"));
+  connect(d1405BBtn, &QPushButton::clicked, this, [this]() { emit nlD1405BRequested(); });
+  addTableMenuBtn(d1405BBtn);
+  auto* d1406BBtn = new QPushButton(QStringLiteral("无备注分组 nd11"), this);
+  d1406BBtn->setToolTip(QStringLiteral("D1406 ★B"));
+  connect(d1406BBtn, &QPushButton::clicked, this, [this]() { emit nlD1406BRequested(); });
+  addTableMenuBtn(d1406BBtn);
+  auto* d1407BBtn = new QPushButton(QStringLiteral("删冻有备注Ⅺ"), this);
+  d1407BBtn->setToolTip(QStringLiteral("D1407 ★B"));
+  connect(d1407BBtn, &QPushButton::clicked, this, [this]() { emit nlD1407BRequested(); });
+  addTableMenuBtn(d1407BBtn);
+  auto* d1408BBtn = new QPushButton(QStringLiteral("删未冻无备注Ⅺ"), this);
+  d1408BBtn->setToolTip(QStringLiteral("D1408 ★B"));
+  connect(d1408BBtn, &QPushButton::clicked, this, [this]() { emit nlD1408BRequested(); });
+  addTableMenuBtn(d1408BBtn);
+  auto* d1409BBtn = new QPushButton(QStringLiteral("删冻有组Ⅺ"), this);
+  d1409BBtn->setToolTip(QStringLiteral("D1409 ★B"));
+  connect(d1409BBtn, &QPushButton::clicked, this, [this]() { emit nlD1409BRequested(); });
+  addTableMenuBtn(d1409BBtn);
+  auto* d1410BBtn = new QPushButton(QStringLiteral("删未冻无组Ⅺ"), this);
+  d1410BBtn->setToolTip(QStringLiteral("D1410 ★B"));
+  connect(d1410BBtn, &QPushButton::clicked, this, [this]() { emit nlD1410BRequested(); });
+  addTableMenuBtn(d1410BBtn);
+  auto* d1411BBtn = new QPushButton(QStringLiteral("导出冻行Ⅺ"), this);
+  d1411BBtn->setToolTip(QStringLiteral("D1411 ★B"));
+  connect(d1411BBtn, &QPushButton::clicked, this, [this]() { emit nlD1411BRequested(); });
+  addTableMenuBtn(d1411BBtn);
+  auto* d1412BBtn = new QPushButton(QStringLiteral("复制未冻行Ⅺ"), this);
+  d1412BBtn->setToolTip(QStringLiteral("D1412 ★B"));
+  connect(d1412BBtn, &QPushButton::clicked, this, [this]() { emit nlD1412BRequested(); });
+  addTableMenuBtn(d1412BBtn);
+  auto* d1413BBtn = new QPushButton(QStringLiteral("导出有组行Ⅺ"), this);
+  d1413BBtn->setToolTip(QStringLiteral("D1413 ★B"));
+  connect(d1413BBtn, &QPushButton::clicked, this, [this]() { emit nlD1413BRequested(); });
+  addTableMenuBtn(d1413BBtn);
+  auto* d1414BBtn = new QPushButton(QStringLiteral("复制无组行Ⅺ"), this);
+  d1414BBtn->setToolTip(QStringLiteral("D1414 ★B"));
+  connect(d1414BBtn, &QPushButton::clicked, this, [this]() { emit nlD1414BRequested(); });
+  addTableMenuBtn(d1414BBtn);
+  auto* d1415BBtn = new QPushButton(QStringLiteral("导出有备注行Ⅺ"), this);
+  d1415BBtn->setToolTip(QStringLiteral("D1415 ★B"));
+  connect(d1415BBtn, &QPushButton::clicked, this, [this]() { emit nlD1415BRequested(); });
+  addTableMenuBtn(d1415BBtn);
+  auto* d1416BBtn = new QPushButton(QStringLiteral("复制无备注行Ⅺ"), this);
+  d1416BBtn->setToolTip(QStringLiteral("D1416 ★B"));
+  connect(d1416BBtn, &QPushButton::clicked, this, [this]() { emit nlD1416BRequested(); });
+  addTableMenuBtn(d1416BBtn);
+  auto* d1417BBtn = new QPushButton(QStringLiteral("导出有指针行Ⅺ"), this);
+  d1417BBtn->setToolTip(QStringLiteral("D1417 ★B"));
+  connect(d1417BBtn, &QPushButton::clicked, this, [this]() { emit nlD1417BRequested(); });
+  addTableMenuBtn(d1417BBtn);
+  auto* d1418BBtn = new QPushButton(QStringLiteral("复制无指针行Ⅺ"), this);
+  d1418BBtn->setToolTip(QStringLiteral("D1418 ★B"));
+  connect(d1418BBtn, &QPushButton::clicked, this, [this]() { emit nlD1418BRequested(); });
+  addTableMenuBtn(d1418BBtn);
+  auto* d1419BBtn = new QPushButton(QStringLiteral("导出冻有组行Ⅺ"), this);
+  d1419BBtn->setToolTip(QStringLiteral("D1419 ★B"));
+  connect(d1419BBtn, &QPushButton::clicked, this, [this]() { emit nlD1419BRequested(); });
+  addTableMenuBtn(d1419BBtn);
+  auto* d1420BBtn = new QPushButton(QStringLiteral("复制未冻无组行Ⅺ"), this);
+  d1420BBtn->setToolTip(QStringLiteral("D1420 ★B"));
+  connect(d1420BBtn, &QPushButton::clicked, this, [this]() { emit nlD1420BRequested(); });
+  addTableMenuBtn(d1420BBtn);
+  auto* d1421BBtn = new QPushButton(QStringLiteral("导出冻有备注址Ⅺ"), this);
+  d1421BBtn->setToolTip(QStringLiteral("D1421 ★B"));
+  connect(d1421BBtn, &QPushButton::clicked, this, [this]() { emit nlD1421BRequested(); });
+  addTableMenuBtn(d1421BBtn);
+  auto* d1422BBtn = new QPushButton(QStringLiteral("复制未冻无备注址Ⅺ"), this);
+  d1422BBtn->setToolTip(QStringLiteral("D1422 ★B"));
+  connect(d1422BBtn, &QPushButton::clicked, this, [this]() { emit nlD1422BRequested(); });
+  addTableMenuBtn(d1422BBtn);
+  auto* d1423BBtn = new QPushButton(QStringLiteral("导出指针有组址Ⅺ"), this);
+  d1423BBtn->setToolTip(QStringLiteral("D1423 ★B"));
+  connect(d1423BBtn, &QPushButton::clicked, this, [this]() { emit nlD1423BRequested(); });
+  addTableMenuBtn(d1423BBtn);
+  auto* d1424BBtn = new QPushButton(QStringLiteral("复制无指针无组址Ⅺ"), this);
+  d1424BBtn->setToolTip(QStringLiteral("D1424 ★B"));
+  connect(d1424BBtn, &QPushButton::clicked, this, [this]() { emit nlD1424BRequested(); });
+  addTableMenuBtn(d1424BBtn);
+  auto* d1425BBtn = new QPushButton(QStringLiteral("导出冻有指针行Ⅺ"), this);
+  d1425BBtn->setToolTip(QStringLiteral("D1425 ★B"));
+  connect(d1425BBtn, &QPushButton::clicked, this, [this]() { emit nlD1425BRequested(); });
+  addTableMenuBtn(d1425BBtn);
+  auto* d1426BBtn = new QPushButton(QStringLiteral("复制未冻无指针行Ⅺ"), this);
+  d1426BBtn->setToolTip(QStringLiteral("D1426 ★B"));
+  connect(d1426BBtn, &QPushButton::clicked, this, [this]() { emit nlD1426BRequested(); });
+  addTableMenuBtn(d1426BBtn);
+  auto* d1427BBtn = new QPushButton(QStringLiteral("仅冻Ⅺ"), this);
+  d1427BBtn->setToolTip(QStringLiteral("D1427 ★B"));
+  connect(d1427BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1427BBtn);
+  auto* d1428BBtn = new QPushButton(QStringLiteral("仅未冻Ⅺ"), this);
+  d1428BBtn->setToolTip(QStringLiteral("D1428 ★B"));
+  connect(d1428BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1428BBtn);
+  auto* d1429BBtn = new QPushButton(QStringLiteral("仅有组Ⅺ"), this);
+  d1429BBtn->setToolTip(QStringLiteral("D1429 ★B"));
+  connect(d1429BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1429BBtn);
+  auto* d1430BBtn = new QPushButton(QStringLiteral("仅无组Ⅺ"), this);
+  d1430BBtn->setToolTip(QStringLiteral("D1430 ★B"));
+  connect(d1430BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1430BBtn);
+  auto* d1431BBtn = new QPushButton(QStringLiteral("仅有备注Ⅺ"), this);
+  d1431BBtn->setToolTip(QStringLiteral("D1431 ★B"));
+  connect(d1431BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1431BBtn);
+  auto* d1432BBtn = new QPushButton(QStringLiteral("仅无备注Ⅺ"), this);
+  d1432BBtn->setToolTip(QStringLiteral("D1432 ★B"));
+  connect(d1432BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1432BBtn);
+  auto* d1433BBtn = new QPushButton(QStringLiteral("仅有指针Ⅺ"), this);
+  d1433BBtn->setToolTip(QStringLiteral("D1433 ★B"));
+  connect(d1433BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1433BBtn);
+  auto* d1434BBtn = new QPushButton(QStringLiteral("仅无指针Ⅺ"), this);
+  d1434BBtn->setToolTip(QStringLiteral("D1434 ★B"));
+  connect(d1434BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1434BBtn);
+  auto* d1435BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅺ"), this);
+  d1435BBtn->setToolTip(QStringLiteral("D1435 ★B"));
+  connect(d1435BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1435BBtn);
+  auto* d1436BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅺ"), this);
+  d1436BBtn->setToolTip(QStringLiteral("D1436 ★B"));
+  connect(d1436BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1436BBtn);
+  auto* d1437BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅺ"), this);
+  d1437BBtn->setToolTip(QStringLiteral("D1437 ★B"));
+  connect(d1437BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1437BBtn);
+  auto* d1438BBtn = new QPushButton(QStringLiteral("仅冻且无组Ⅺ"), this);
+  d1438BBtn->setToolTip(QStringLiteral("D1438 ★B"));
+  connect(d1438BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUngroupedOnlyBox_) tableFrozenUngroupedOnlyBox_->setChecked(!tableFrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1438BBtn);
+  auto* d1439BBtn = new QPushButton(QStringLiteral("仅未冻无组Ⅺ"), this);
+  d1439BBtn->setToolTip(QStringLiteral("D1439 ★B"));
+  connect(d1439BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUngroupedOnlyBox_) tableUnfrozenUngroupedOnlyBox_->setChecked(!tableUnfrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1439BBtn);
+  auto* d1440BBtn = new QPushButton(QStringLiteral("仅未冻有组Ⅺ"), this);
+  d1440BBtn->setToolTip(QStringLiteral("D1440 ★B"));
+  connect(d1440BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenGroupedOnlyBox_) tableUnfrozenGroupedOnlyBox_->setChecked(!tableUnfrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1440BBtn);
+  auto* d1441BBtn = new QPushButton(QStringLiteral("仅未冻有备注Ⅺ"), this);
+  d1441BBtn->setToolTip(QStringLiteral("D1441 ★B"));
+  connect(d1441BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenDescribedOnlyBox_) tableUnfrozenDescribedOnlyBox_->setChecked(!tableUnfrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1441BBtn);
+  auto* d1442BBtn = new QPushButton(QStringLiteral("仅未冻无备注Ⅺ"), this);
+  d1442BBtn->setToolTip(QStringLiteral("D1442 ★B"));
+  connect(d1442BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUndescribedOnlyBox_) tableUnfrozenUndescribedOnlyBox_->setChecked(!tableUnfrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1442BBtn);
+  auto* d1443BBtn = new QPushButton(QStringLiteral("仅有备注有组Ⅺ"), this);
+  d1443BBtn->setToolTip(QStringLiteral("D1443 ★B"));
+  connect(d1443BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedGroupedOnlyBox_) tableDescribedGroupedOnlyBox_->setChecked(!tableDescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1443BBtn);
+  auto* d1444BBtn = new QPushButton(QStringLiteral("仅无备注有组Ⅺ"), this);
+  d1444BBtn->setToolTip(QStringLiteral("D1444 ★B"));
+  connect(d1444BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedGroupedOnlyBox_) tableUndescribedGroupedOnlyBox_->setChecked(!tableUndescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1444BBtn);
+  auto* d1445BBtn = new QPushButton(QStringLiteral("仅有备注无组Ⅺ"), this);
+  d1445BBtn->setToolTip(QStringLiteral("D1445 ★B"));
+  connect(d1445BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedUngroupedOnlyBox_) tableDescribedUngroupedOnlyBox_->setChecked(!tableDescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1445BBtn);
+  auto* d1446BBtn = new QPushButton(QStringLiteral("仅无备注无组Ⅺ"), this);
+  d1446BBtn->setToolTip(QStringLiteral("D1446 ★B"));
+  connect(d1446BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedUngroupedOnlyBox_) tableUndescribedUngroupedOnlyBox_->setChecked(!tableUndescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1446BBtn);
+  auto* d1447BBtn = new QPushButton(QStringLiteral("仅冻且有指针Ⅺ"), this);
+  d1447BBtn->setToolTip(QStringLiteral("D1447 ★B"));
+  connect(d1447BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenPointerOnlyBox_) tableFrozenPointerOnlyBox_->setChecked(!tableFrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1447BBtn);
+  auto* d1448BBtn = new QPushButton(QStringLiteral("仅未冻有指针Ⅺ"), this);
+  d1448BBtn->setToolTip(QStringLiteral("D1448 ★B"));
+  connect(d1448BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenPointerOnlyBox_) tableUnfrozenPointerOnlyBox_->setChecked(!tableUnfrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1448BBtn);
+  auto* d1449BBtn = new QPushButton(QStringLiteral("仅未冻无指针Ⅺ"), this);
+  d1449BBtn->setToolTip(QStringLiteral("D1449 ★B"));
+  connect(d1449BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenNonPointerOnlyBox_) tableUnfrozenNonPointerOnlyBox_->setChecked(!tableUnfrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1449BBtn);
+  auto* d1450BBtn = new QPushButton(QStringLiteral("仅冻且无指针Ⅺ"), this);
+  d1450BBtn->setToolTip(QStringLiteral("D1450 ★B"));
+  connect(d1450BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenNonPointerOnlyBox_) tableFrozenNonPointerOnlyBox_->setChecked(!tableFrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1450BBtn);
+  auto* d1451BBtn = new QPushButton(QStringLiteral("仅有组有指针Ⅺ"), this);
+  d1451BBtn->setToolTip(QStringLiteral("D1451 ★B"));
+  connect(d1451BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedPointerOnlyBox_) tableGroupedPointerOnlyBox_->setChecked(!tableGroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1451BBtn);
+  auto* d1452BBtn = new QPushButton(QStringLiteral("仅有备注有指针Ⅺ"), this);
+  d1452BBtn->setToolTip(QStringLiteral("D1452 ★B"));
+  connect(d1452BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedPointerOnlyBox_) tableDescribedPointerOnlyBox_->setChecked(!tableDescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1452BBtn);
+  auto* d1453BBtn = new QPushButton(QStringLiteral("仅无备注有指针Ⅺ"), this);
+  d1453BBtn->setToolTip(QStringLiteral("D1453 ★B"));
+  connect(d1453BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedPointerOnlyBox_) tableUndescribedPointerOnlyBox_->setChecked(!tableUndescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1453BBtn);
+  auto* d1454BBtn = new QPushButton(QStringLiteral("仅无组有指针Ⅺ"), this);
+  d1454BBtn->setToolTip(QStringLiteral("D1454 ★B"));
+  connect(d1454BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedPointerOnlyBox_) tableUngroupedPointerOnlyBox_->setChecked(!tableUngroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1454BBtn);
+  auto* d1455BBtn = new QPushButton(QStringLiteral("仅无组无指针Ⅺ"), this);
+  d1455BBtn->setToolTip(QStringLiteral("D1455 ★B"));
+  connect(d1455BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedNonPointerOnlyBox_) tableUngroupedNonPointerOnlyBox_->setChecked(!tableUngroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1455BBtn);
+  auto* d1456BBtn = new QPushButton(QStringLiteral("仅有组无指针Ⅺ"), this);
+  d1456BBtn->setToolTip(QStringLiteral("D1456 ★B"));
+  connect(d1456BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedNonPointerOnlyBox_) tableGroupedNonPointerOnlyBox_->setChecked(!tableGroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1456BBtn);
+  auto* d1457BBtn = new QPushButton(QStringLiteral("仅有备注无指针Ⅺ"), this);
+  d1457BBtn->setToolTip(QStringLiteral("D1457 ★B"));
+  connect(d1457BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedNonPointerOnlyBox_) tableDescribedNonPointerOnlyBox_->setChecked(!tableDescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1457BBtn);
+  auto* d1458BBtn = new QPushButton(QStringLiteral("仅无备注无指针Ⅺ"), this);
+  d1458BBtn->setToolTip(QStringLiteral("D1458 ★B"));
+  connect(d1458BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedNonPointerOnlyBox_) tableUndescribedNonPointerOnlyBox_->setChecked(!tableUndescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1458BBtn);
+  auto* d1459BBtn = new QPushButton(QStringLiteral("仅冻Ⅺ"), this);
+  d1459BBtn->setToolTip(QStringLiteral("D1459 ★B"));
+  connect(d1459BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1459BBtn);
+  auto* d1460BBtn = new QPushButton(QStringLiteral("仅未冻Ⅺ"), this);
+  d1460BBtn->setToolTip(QStringLiteral("D1460 ★B"));
+  connect(d1460BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1460BBtn);
+  auto* d1461BBtn = new QPushButton(QStringLiteral("仅有组Ⅺ"), this);
+  d1461BBtn->setToolTip(QStringLiteral("D1461 ★B"));
+  connect(d1461BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1461BBtn);
+  auto* d1462BBtn = new QPushButton(QStringLiteral("仅无组Ⅺ"), this);
+  d1462BBtn->setToolTip(QStringLiteral("D1462 ★B"));
+  connect(d1462BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1462BBtn);
+  auto* d1463BBtn = new QPushButton(QStringLiteral("仅有备注Ⅺ"), this);
+  d1463BBtn->setToolTip(QStringLiteral("D1463 ★B"));
+  connect(d1463BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1463BBtn);
+  auto* d1464BBtn = new QPushButton(QStringLiteral("仅无备注Ⅺ"), this);
+  d1464BBtn->setToolTip(QStringLiteral("D1464 ★B"));
+  connect(d1464BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1464BBtn);
+  auto* d1465BBtn = new QPushButton(QStringLiteral("仅有指针Ⅺ"), this);
+  d1465BBtn->setToolTip(QStringLiteral("D1465 ★B"));
+  connect(d1465BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1465BBtn);
+  auto* d1466BBtn = new QPushButton(QStringLiteral("仅无指针Ⅺ"), this);
+  d1466BBtn->setToolTip(QStringLiteral("D1466 ★B"));
+  connect(d1466BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1466BBtn);
+  auto* d1467BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅺ"), this);
+  d1467BBtn->setToolTip(QStringLiteral("D1467 ★B"));
+  connect(d1467BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1467BBtn);
+  auto* d1468BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅺ"), this);
+  d1468BBtn->setToolTip(QStringLiteral("D1468 ★B"));
+  connect(d1468BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1468BBtn);
+  auto* d1469BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅺ"), this);
+  d1469BBtn->setToolTip(QStringLiteral("D1469 ★B"));
+  connect(d1469BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1469BBtn);
+  auto* d1470BBtn = new QPushButton(QStringLiteral("仅冻且无组Ⅺ"), this);
+  d1470BBtn->setToolTip(QStringLiteral("D1470 ★B"));
+  connect(d1470BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUngroupedOnlyBox_) tableFrozenUngroupedOnlyBox_->setChecked(!tableFrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1470BBtn);
+  auto* d1471BBtn = new QPushButton(QStringLiteral("仅未冻无组Ⅺ"), this);
+  d1471BBtn->setToolTip(QStringLiteral("D1471 ★B"));
+  connect(d1471BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUngroupedOnlyBox_) tableUnfrozenUngroupedOnlyBox_->setChecked(!tableUnfrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1471BBtn);
+  auto* d1472BBtn = new QPushButton(QStringLiteral("仅未冻有组Ⅺ"), this);
+  d1472BBtn->setToolTip(QStringLiteral("D1472 ★B"));
+  connect(d1472BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenGroupedOnlyBox_) tableUnfrozenGroupedOnlyBox_->setChecked(!tableUnfrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1472BBtn);
+  auto* d1473BBtn = new QPushButton(QStringLiteral("仅未冻有备注Ⅺ"), this);
+  d1473BBtn->setToolTip(QStringLiteral("D1473 ★B"));
+  connect(d1473BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenDescribedOnlyBox_) tableUnfrozenDescribedOnlyBox_->setChecked(!tableUnfrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1473BBtn);
+  auto* d1474BBtn = new QPushButton(QStringLiteral("仅未冻无备注Ⅺ"), this);
+  d1474BBtn->setToolTip(QStringLiteral("D1474 ★B"));
+  connect(d1474BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUndescribedOnlyBox_) tableUnfrozenUndescribedOnlyBox_->setChecked(!tableUnfrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1474BBtn);
+  auto* d1475BBtn = new QPushButton(QStringLiteral("仅有备注有组Ⅺ"), this);
+  d1475BBtn->setToolTip(QStringLiteral("D1475 ★B"));
+  connect(d1475BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedGroupedOnlyBox_) tableDescribedGroupedOnlyBox_->setChecked(!tableDescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1475BBtn);
+  auto* d1476BBtn = new QPushButton(QStringLiteral("仅无备注有组Ⅺ"), this);
+  d1476BBtn->setToolTip(QStringLiteral("D1476 ★B"));
+  connect(d1476BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedGroupedOnlyBox_) tableUndescribedGroupedOnlyBox_->setChecked(!tableUndescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1476BBtn);
+  auto* d1477BBtn = new QPushButton(QStringLiteral("仅有备注无组Ⅺ"), this);
+  d1477BBtn->setToolTip(QStringLiteral("D1477 ★B"));
+  connect(d1477BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedUngroupedOnlyBox_) tableDescribedUngroupedOnlyBox_->setChecked(!tableDescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1477BBtn);
+  auto* d1478BBtn = new QPushButton(QStringLiteral("仅无备注无组Ⅺ"), this);
+  d1478BBtn->setToolTip(QStringLiteral("D1478 ★B"));
+  connect(d1478BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedUngroupedOnlyBox_) tableUndescribedUngroupedOnlyBox_->setChecked(!tableUndescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1478BBtn);
+  auto* d1479BBtn = new QPushButton(QStringLiteral("仅冻且有指针Ⅺ"), this);
+  d1479BBtn->setToolTip(QStringLiteral("D1479 ★B"));
+  connect(d1479BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenPointerOnlyBox_) tableFrozenPointerOnlyBox_->setChecked(!tableFrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1479BBtn);
+  auto* d1480BBtn = new QPushButton(QStringLiteral("仅未冻有指针Ⅺ"), this);
+  d1480BBtn->setToolTip(QStringLiteral("D1480 ★B"));
+  connect(d1480BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenPointerOnlyBox_) tableUnfrozenPointerOnlyBox_->setChecked(!tableUnfrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1480BBtn);
+  auto* d1481BBtn = new QPushButton(QStringLiteral("仅未冻无指针Ⅺ"), this);
+  d1481BBtn->setToolTip(QStringLiteral("D1481 ★B"));
+  connect(d1481BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenNonPointerOnlyBox_) tableUnfrozenNonPointerOnlyBox_->setChecked(!tableUnfrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1481BBtn);
+  auto* d1482BBtn = new QPushButton(QStringLiteral("仅冻且无指针Ⅺ"), this);
+  d1482BBtn->setToolTip(QStringLiteral("D1482 ★B"));
+  connect(d1482BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenNonPointerOnlyBox_) tableFrozenNonPointerOnlyBox_->setChecked(!tableFrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1482BBtn);
+  auto* d1483BBtn = new QPushButton(QStringLiteral("仅有组有指针Ⅺ"), this);
+  d1483BBtn->setToolTip(QStringLiteral("D1483 ★B"));
+  connect(d1483BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedPointerOnlyBox_) tableGroupedPointerOnlyBox_->setChecked(!tableGroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1483BBtn);
+  auto* d1484BBtn = new QPushButton(QStringLiteral("仅有备注有指针Ⅺ"), this);
+  d1484BBtn->setToolTip(QStringLiteral("D1484 ★B"));
+  connect(d1484BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedPointerOnlyBox_) tableDescribedPointerOnlyBox_->setChecked(!tableDescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1484BBtn);
+  auto* d1485BBtn = new QPushButton(QStringLiteral("仅无备注有指针Ⅺ"), this);
+  d1485BBtn->setToolTip(QStringLiteral("D1485 ★B"));
+  connect(d1485BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedPointerOnlyBox_) tableUndescribedPointerOnlyBox_->setChecked(!tableUndescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1485BBtn);
+  auto* d1486BBtn = new QPushButton(QStringLiteral("仅无组有指针Ⅺ"), this);
+  d1486BBtn->setToolTip(QStringLiteral("D1486 ★B"));
+  connect(d1486BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedPointerOnlyBox_) tableUngroupedPointerOnlyBox_->setChecked(!tableUngroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1486BBtn);
+  auto* d1487BBtn = new QPushButton(QStringLiteral("仅无组无指针Ⅺ"), this);
+  d1487BBtn->setToolTip(QStringLiteral("D1487 ★B"));
+  connect(d1487BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedNonPointerOnlyBox_) tableUngroupedNonPointerOnlyBox_->setChecked(!tableUngroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1487BBtn);
+  auto* d1488BBtn = new QPushButton(QStringLiteral("仅有组无指针Ⅺ"), this);
+  d1488BBtn->setToolTip(QStringLiteral("D1488 ★B"));
+  connect(d1488BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedNonPointerOnlyBox_) tableGroupedNonPointerOnlyBox_->setChecked(!tableGroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1488BBtn);
+  auto* d1489BBtn = new QPushButton(QStringLiteral("仅有备注无指针Ⅺ"), this);
+  d1489BBtn->setToolTip(QStringLiteral("D1489 ★B"));
+  connect(d1489BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedNonPointerOnlyBox_) tableDescribedNonPointerOnlyBox_->setChecked(!tableDescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1489BBtn);
+  auto* d1490BBtn = new QPushButton(QStringLiteral("仅无备注无指针Ⅺ"), this);
+  d1490BBtn->setToolTip(QStringLiteral("D1490 ★B"));
+  connect(d1490BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedNonPointerOnlyBox_) tableUndescribedNonPointerOnlyBox_->setChecked(!tableUndescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1490BBtn);
+  auto* d1491BBtn = new QPushButton(QStringLiteral("仅冻Ⅺ"), this);
+  d1491BBtn->setToolTip(QStringLiteral("D1491 ★B"));
+  connect(d1491BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1491BBtn);
+  auto* d1492BBtn = new QPushButton(QStringLiteral("仅未冻Ⅺ"), this);
+  d1492BBtn->setToolTip(QStringLiteral("D1492 ★B"));
+  connect(d1492BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1492BBtn);
+  auto* d1493BBtn = new QPushButton(QStringLiteral("仅有组Ⅺ"), this);
+  d1493BBtn->setToolTip(QStringLiteral("D1493 ★B"));
+  connect(d1493BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1493BBtn);
+  auto* d1494BBtn = new QPushButton(QStringLiteral("仅无组Ⅺ"), this);
+  d1494BBtn->setToolTip(QStringLiteral("D1494 ★B"));
+  connect(d1494BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1494BBtn);
+  auto* d1495BBtn = new QPushButton(QStringLiteral("仅有备注Ⅺ"), this);
+  d1495BBtn->setToolTip(QStringLiteral("D1495 ★B"));
+  connect(d1495BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1495BBtn);
+  auto* d1496BBtn = new QPushButton(QStringLiteral("仅无备注Ⅺ"), this);
+  d1496BBtn->setToolTip(QStringLiteral("D1496 ★B"));
+  connect(d1496BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1496BBtn);
+  auto* d1497BBtn = new QPushButton(QStringLiteral("仅有指针Ⅺ"), this);
+  d1497BBtn->setToolTip(QStringLiteral("D1497 ★B"));
+  connect(d1497BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1497BBtn);
+  auto* d1498BBtn = new QPushButton(QStringLiteral("仅无指针Ⅺ"), this);
+  d1498BBtn->setToolTip(QStringLiteral("D1498 ★B"));
+  connect(d1498BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1498BBtn);
+  auto* d1499BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅺ"), this);
+  d1499BBtn->setToolTip(QStringLiteral("D1499 ★B"));
+  connect(d1499BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1499BBtn);
+  auto* d1500BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅺ"), this);
+  d1500BBtn->setToolTip(QStringLiteral("D1500 ★B"));
+  connect(d1500BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1500BBtn);
+  auto* d1501BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅺ"), this);
+  d1501BBtn->setToolTip(QStringLiteral("D1501 ★B"));
+  connect(d1501BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1501BBtn);
+  auto* d1502BBtn = new QPushButton(QStringLiteral("仅冻且无组Ⅺ"), this);
+  d1502BBtn->setToolTip(QStringLiteral("D1502 ★B"));
+  connect(d1502BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUngroupedOnlyBox_) tableFrozenUngroupedOnlyBox_->setChecked(!tableFrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1502BBtn);
+  auto* d1503BBtn = new QPushButton(QStringLiteral("仅未冻无组Ⅺ"), this);
+  d1503BBtn->setToolTip(QStringLiteral("D1503 ★B"));
+  connect(d1503BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUngroupedOnlyBox_) tableUnfrozenUngroupedOnlyBox_->setChecked(!tableUnfrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1503BBtn);
+  auto* d1504BBtn = new QPushButton(QStringLiteral("仅未冻有组Ⅺ"), this);
+  d1504BBtn->setToolTip(QStringLiteral("D1504 ★B"));
+  connect(d1504BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenGroupedOnlyBox_) tableUnfrozenGroupedOnlyBox_->setChecked(!tableUnfrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1504BBtn);
+  auto* d1505BBtn = new QPushButton(QStringLiteral("仅未冻有备注Ⅺ"), this);
+  d1505BBtn->setToolTip(QStringLiteral("D1505 ★B"));
+  connect(d1505BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenDescribedOnlyBox_) tableUnfrozenDescribedOnlyBox_->setChecked(!tableUnfrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1505BBtn);
+  auto* d1506BBtn = new QPushButton(QStringLiteral("仅未冻无备注Ⅺ"), this);
+  d1506BBtn->setToolTip(QStringLiteral("D1506 ★B"));
+  connect(d1506BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUndescribedOnlyBox_) tableUnfrozenUndescribedOnlyBox_->setChecked(!tableUnfrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1506BBtn);
+  auto* d1507BBtn = new QPushButton(QStringLiteral("仅有备注有组Ⅺ"), this);
+  d1507BBtn->setToolTip(QStringLiteral("D1507 ★B"));
+  connect(d1507BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedGroupedOnlyBox_) tableDescribedGroupedOnlyBox_->setChecked(!tableDescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1507BBtn);
+  auto* d1508BBtn = new QPushButton(QStringLiteral("仅无备注有组Ⅺ"), this);
+  d1508BBtn->setToolTip(QStringLiteral("D1508 ★B"));
+  connect(d1508BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedGroupedOnlyBox_) tableUndescribedGroupedOnlyBox_->setChecked(!tableUndescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1508BBtn);
+  auto* d1509BBtn = new QPushButton(QStringLiteral("仅有备注无组Ⅺ"), this);
+  d1509BBtn->setToolTip(QStringLiteral("D1509 ★B"));
+  connect(d1509BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedUngroupedOnlyBox_) tableDescribedUngroupedOnlyBox_->setChecked(!tableDescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1509BBtn);
+  auto* d1510BBtn = new QPushButton(QStringLiteral("仅无备注无组Ⅺ"), this);
+  d1510BBtn->setToolTip(QStringLiteral("D1510 ★B"));
+  connect(d1510BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedUngroupedOnlyBox_) tableUndescribedUngroupedOnlyBox_->setChecked(!tableUndescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1510BBtn);
+  auto* d1511BBtn = new QPushButton(QStringLiteral("仅冻且有指针Ⅺ"), this);
+  d1511BBtn->setToolTip(QStringLiteral("D1511 ★B"));
+  connect(d1511BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenPointerOnlyBox_) tableFrozenPointerOnlyBox_->setChecked(!tableFrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1511BBtn);
+  auto* d1512BBtn = new QPushButton(QStringLiteral("仅未冻有指针Ⅺ"), this);
+  d1512BBtn->setToolTip(QStringLiteral("D1512 ★B"));
+  connect(d1512BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenPointerOnlyBox_) tableUnfrozenPointerOnlyBox_->setChecked(!tableUnfrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1512BBtn);
+  auto* d1513BBtn = new QPushButton(QStringLiteral("仅未冻无指针Ⅺ"), this);
+  d1513BBtn->setToolTip(QStringLiteral("D1513 ★B"));
+  connect(d1513BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenNonPointerOnlyBox_) tableUnfrozenNonPointerOnlyBox_->setChecked(!tableUnfrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1513BBtn);
+  auto* d1514BBtn = new QPushButton(QStringLiteral("仅冻且无指针Ⅺ"), this);
+  d1514BBtn->setToolTip(QStringLiteral("D1514 ★B"));
+  connect(d1514BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenNonPointerOnlyBox_) tableFrozenNonPointerOnlyBox_->setChecked(!tableFrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1514BBtn);
+  auto* d1515BBtn = new QPushButton(QStringLiteral("仅有组有指针Ⅺ"), this);
+  d1515BBtn->setToolTip(QStringLiteral("D1515 ★B"));
+  connect(d1515BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedPointerOnlyBox_) tableGroupedPointerOnlyBox_->setChecked(!tableGroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1515BBtn);
+  auto* d1516BBtn = new QPushButton(QStringLiteral("仅有备注有指针Ⅺ"), this);
+  d1516BBtn->setToolTip(QStringLiteral("D1516 ★B"));
+  connect(d1516BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedPointerOnlyBox_) tableDescribedPointerOnlyBox_->setChecked(!tableDescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1516BBtn);
+  auto* d1517BBtn = new QPushButton(QStringLiteral("仅无备注有指针Ⅺ"), this);
+  d1517BBtn->setToolTip(QStringLiteral("D1517 ★B"));
+  connect(d1517BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedPointerOnlyBox_) tableUndescribedPointerOnlyBox_->setChecked(!tableUndescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1517BBtn);
+  auto* d1518BBtn = new QPushButton(QStringLiteral("仅无组有指针Ⅺ"), this);
+  d1518BBtn->setToolTip(QStringLiteral("D1518 ★B"));
+  connect(d1518BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedPointerOnlyBox_) tableUngroupedPointerOnlyBox_->setChecked(!tableUngroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1518BBtn);
+  auto* d1519BBtn = new QPushButton(QStringLiteral("仅无组无指针Ⅺ"), this);
+  d1519BBtn->setToolTip(QStringLiteral("D1519 ★B"));
+  connect(d1519BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedNonPointerOnlyBox_) tableUngroupedNonPointerOnlyBox_->setChecked(!tableUngroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1519BBtn);
+  auto* d1520BBtn = new QPushButton(QStringLiteral("仅有组无指针Ⅺ"), this);
+  d1520BBtn->setToolTip(QStringLiteral("D1520 ★B"));
+  connect(d1520BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedNonPointerOnlyBox_) tableGroupedNonPointerOnlyBox_->setChecked(!tableGroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1520BBtn);
+  auto* d1521BBtn = new QPushButton(QStringLiteral("仅有备注无指针Ⅺ"), this);
+  d1521BBtn->setToolTip(QStringLiteral("D1521 ★B"));
+  connect(d1521BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedNonPointerOnlyBox_) tableDescribedNonPointerOnlyBox_->setChecked(!tableDescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1521BBtn);
+  auto* d1522BBtn = new QPushButton(QStringLiteral("仅无备注无指针Ⅺ"), this);
+  d1522BBtn->setToolTip(QStringLiteral("D1522 ★B"));
+  connect(d1522BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedNonPointerOnlyBox_) tableUndescribedNonPointerOnlyBox_->setChecked(!tableUndescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1522BBtn);
+  auto* d1523BBtn = new QPushButton(QStringLiteral("仅冻Ⅺ"), this);
+  d1523BBtn->setToolTip(QStringLiteral("D1523 ★B"));
+  connect(d1523BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1523BBtn);
+  auto* d1524BBtn = new QPushButton(QStringLiteral("仅未冻Ⅺ"), this);
+  d1524BBtn->setToolTip(QStringLiteral("D1524 ★B"));
+  connect(d1524BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1524BBtn);
+  auto* d1525BBtn = new QPushButton(QStringLiteral("仅有组Ⅺ"), this);
+  d1525BBtn->setToolTip(QStringLiteral("D1525 ★B"));
+  connect(d1525BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1525BBtn);
+  auto* d1526BBtn = new QPushButton(QStringLiteral("仅无组Ⅺ"), this);
+  d1526BBtn->setToolTip(QStringLiteral("D1526 ★B"));
+  connect(d1526BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1526BBtn);
+  auto* d1527BBtn = new QPushButton(QStringLiteral("仅有备注Ⅺ"), this);
+  d1527BBtn->setToolTip(QStringLiteral("D1527 ★B"));
+  connect(d1527BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1527BBtn);
+  auto* d1528BBtn = new QPushButton(QStringLiteral("仅无备注Ⅺ"), this);
+  d1528BBtn->setToolTip(QStringLiteral("D1528 ★B"));
+  connect(d1528BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1528BBtn);
+  auto* d1529BBtn = new QPushButton(QStringLiteral("仅有指针Ⅺ"), this);
+  d1529BBtn->setToolTip(QStringLiteral("D1529 ★B"));
+  connect(d1529BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1529BBtn);
+  auto* d1530BBtn = new QPushButton(QStringLiteral("仅无指针Ⅺ"), this);
+  d1530BBtn->setToolTip(QStringLiteral("D1530 ★B"));
+  connect(d1530BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1530BBtn);
+  auto* d1531BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅺ"), this);
+  d1531BBtn->setToolTip(QStringLiteral("D1531 ★B"));
+  connect(d1531BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1531BBtn);
+  auto* d1532BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅺ"), this);
+  d1532BBtn->setToolTip(QStringLiteral("D1532 ★B"));
+  connect(d1532BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1532BBtn);
+  auto* d1533BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅺ"), this);
+  d1533BBtn->setToolTip(QStringLiteral("D1533 ★B"));
+  connect(d1533BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1533BBtn);
+  auto* d1534BBtn = new QPushButton(QStringLiteral("仅冻且无组Ⅺ"), this);
+  d1534BBtn->setToolTip(QStringLiteral("D1534 ★B"));
+  connect(d1534BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUngroupedOnlyBox_) tableFrozenUngroupedOnlyBox_->setChecked(!tableFrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1534BBtn);
+  auto* d1535BBtn = new QPushButton(QStringLiteral("仅未冻无组Ⅺ"), this);
+  d1535BBtn->setToolTip(QStringLiteral("D1535 ★B"));
+  connect(d1535BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUngroupedOnlyBox_) tableUnfrozenUngroupedOnlyBox_->setChecked(!tableUnfrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1535BBtn);
+  auto* d1536BBtn = new QPushButton(QStringLiteral("仅未冻有组Ⅺ"), this);
+  d1536BBtn->setToolTip(QStringLiteral("D1536 ★B"));
+  connect(d1536BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenGroupedOnlyBox_) tableUnfrozenGroupedOnlyBox_->setChecked(!tableUnfrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1536BBtn);
+  auto* d1537BBtn = new QPushButton(QStringLiteral("仅未冻有备注Ⅺ"), this);
+  d1537BBtn->setToolTip(QStringLiteral("D1537 ★B"));
+  connect(d1537BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenDescribedOnlyBox_) tableUnfrozenDescribedOnlyBox_->setChecked(!tableUnfrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1537BBtn);
+  auto* d1538BBtn = new QPushButton(QStringLiteral("仅未冻无备注Ⅺ"), this);
+  d1538BBtn->setToolTip(QStringLiteral("D1538 ★B"));
+  connect(d1538BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUndescribedOnlyBox_) tableUnfrozenUndescribedOnlyBox_->setChecked(!tableUnfrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1538BBtn);
+  auto* d1539BBtn = new QPushButton(QStringLiteral("仅有备注有组Ⅺ"), this);
+  d1539BBtn->setToolTip(QStringLiteral("D1539 ★B"));
+  connect(d1539BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedGroupedOnlyBox_) tableDescribedGroupedOnlyBox_->setChecked(!tableDescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1539BBtn);
+  auto* d1540BBtn = new QPushButton(QStringLiteral("仅无备注有组Ⅺ"), this);
+  d1540BBtn->setToolTip(QStringLiteral("D1540 ★B"));
+  connect(d1540BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedGroupedOnlyBox_) tableUndescribedGroupedOnlyBox_->setChecked(!tableUndescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1540BBtn);
+  auto* d1541BBtn = new QPushButton(QStringLiteral("仅有备注无组Ⅺ"), this);
+  d1541BBtn->setToolTip(QStringLiteral("D1541 ★B"));
+  connect(d1541BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedUngroupedOnlyBox_) tableDescribedUngroupedOnlyBox_->setChecked(!tableDescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1541BBtn);
+  auto* d1542BBtn = new QPushButton(QStringLiteral("仅无备注无组Ⅺ"), this);
+  d1542BBtn->setToolTip(QStringLiteral("D1542 ★B"));
+  connect(d1542BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedUngroupedOnlyBox_) tableUndescribedUngroupedOnlyBox_->setChecked(!tableUndescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1542BBtn);
+  auto* d1543BBtn = new QPushButton(QStringLiteral("仅冻且有指针Ⅺ"), this);
+  d1543BBtn->setToolTip(QStringLiteral("D1543 ★B"));
+  connect(d1543BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenPointerOnlyBox_) tableFrozenPointerOnlyBox_->setChecked(!tableFrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1543BBtn);
+  auto* d1544BBtn = new QPushButton(QStringLiteral("仅未冻有指针Ⅺ"), this);
+  d1544BBtn->setToolTip(QStringLiteral("D1544 ★B"));
+  connect(d1544BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenPointerOnlyBox_) tableUnfrozenPointerOnlyBox_->setChecked(!tableUnfrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1544BBtn);
+  auto* d1545BBtn = new QPushButton(QStringLiteral("仅未冻无指针Ⅺ"), this);
+  d1545BBtn->setToolTip(QStringLiteral("D1545 ★B"));
+  connect(d1545BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenNonPointerOnlyBox_) tableUnfrozenNonPointerOnlyBox_->setChecked(!tableUnfrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1545BBtn);
+  auto* d1546BBtn = new QPushButton(QStringLiteral("仅冻且无指针Ⅺ"), this);
+  d1546BBtn->setToolTip(QStringLiteral("D1546 ★B"));
+  connect(d1546BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenNonPointerOnlyBox_) tableFrozenNonPointerOnlyBox_->setChecked(!tableFrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1546BBtn);
+  auto* d1547BBtn = new QPushButton(QStringLiteral("仅有组有指针Ⅺ"), this);
+  d1547BBtn->setToolTip(QStringLiteral("D1547 ★B"));
+  connect(d1547BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedPointerOnlyBox_) tableGroupedPointerOnlyBox_->setChecked(!tableGroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1547BBtn);
+  auto* d1548BBtn = new QPushButton(QStringLiteral("仅有备注有指针Ⅺ"), this);
+  d1548BBtn->setToolTip(QStringLiteral("D1548 ★B"));
+  connect(d1548BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedPointerOnlyBox_) tableDescribedPointerOnlyBox_->setChecked(!tableDescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1548BBtn);
+  auto* d1549BBtn = new QPushButton(QStringLiteral("仅无备注有指针Ⅺ"), this);
+  d1549BBtn->setToolTip(QStringLiteral("D1549 ★B"));
+  connect(d1549BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedPointerOnlyBox_) tableUndescribedPointerOnlyBox_->setChecked(!tableUndescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1549BBtn);
+  auto* d1550BBtn = new QPushButton(QStringLiteral("仅无组有指针Ⅺ"), this);
+  d1550BBtn->setToolTip(QStringLiteral("D1550 ★B"));
+  connect(d1550BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedPointerOnlyBox_) tableUngroupedPointerOnlyBox_->setChecked(!tableUngroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1550BBtn);
+  auto* d1551BBtn = new QPushButton(QStringLiteral("仅无组无指针Ⅺ"), this);
+  d1551BBtn->setToolTip(QStringLiteral("D1551 ★B"));
+  connect(d1551BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedNonPointerOnlyBox_) tableUngroupedNonPointerOnlyBox_->setChecked(!tableUngroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1551BBtn);
+  auto* d1552BBtn = new QPushButton(QStringLiteral("仅有组无指针Ⅺ"), this);
+  d1552BBtn->setToolTip(QStringLiteral("D1552 ★B"));
+  connect(d1552BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedNonPointerOnlyBox_) tableGroupedNonPointerOnlyBox_->setChecked(!tableGroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1552BBtn);
+  auto* d1553BBtn = new QPushButton(QStringLiteral("仅有备注无指针Ⅺ"), this);
+  d1553BBtn->setToolTip(QStringLiteral("D1553 ★B"));
+  connect(d1553BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedNonPointerOnlyBox_) tableDescribedNonPointerOnlyBox_->setChecked(!tableDescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1553BBtn);
+  auto* d1554BBtn = new QPushButton(QStringLiteral("仅无备注无指针Ⅺ"), this);
+  d1554BBtn->setToolTip(QStringLiteral("D1554 ★B"));
+  connect(d1554BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedNonPointerOnlyBox_) tableUndescribedNonPointerOnlyBox_->setChecked(!tableUndescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1554BBtn);
+  auto* d1555BBtn = new QPushButton(QStringLiteral("仅冻Ⅺ"), this);
+  d1555BBtn->setToolTip(QStringLiteral("D1555 ★B"));
+  connect(d1555BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1555BBtn);
+  auto* d1556BBtn = new QPushButton(QStringLiteral("仅未冻Ⅺ"), this);
+  d1556BBtn->setToolTip(QStringLiteral("D1556 ★B"));
+  connect(d1556BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1556BBtn);
+  auto* d1557BBtn = new QPushButton(QStringLiteral("仅有组Ⅺ"), this);
+  d1557BBtn->setToolTip(QStringLiteral("D1557 ★B"));
+  connect(d1557BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1557BBtn);
+  auto* d1558BBtn = new QPushButton(QStringLiteral("仅无组Ⅺ"), this);
+  d1558BBtn->setToolTip(QStringLiteral("D1558 ★B"));
+  connect(d1558BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1558BBtn);
+  auto* d1559BBtn = new QPushButton(QStringLiteral("仅有备注Ⅺ"), this);
+  d1559BBtn->setToolTip(QStringLiteral("D1559 ★B"));
+  connect(d1559BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1559BBtn);
+  auto* d1560BBtn = new QPushButton(QStringLiteral("仅无备注Ⅺ"), this);
+  d1560BBtn->setToolTip(QStringLiteral("D1560 ★B"));
+  connect(d1560BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1560BBtn);
+  auto* d1561BBtn = new QPushButton(QStringLiteral("仅有指针Ⅺ"), this);
+  d1561BBtn->setToolTip(QStringLiteral("D1561 ★B"));
+  connect(d1561BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1561BBtn);
+  auto* d1562BBtn = new QPushButton(QStringLiteral("仅无指针Ⅺ"), this);
+  d1562BBtn->setToolTip(QStringLiteral("D1562 ★B"));
+  connect(d1562BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1562BBtn);
+  auto* d1563BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅺ"), this);
+  d1563BBtn->setToolTip(QStringLiteral("D1563 ★B"));
+  connect(d1563BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1563BBtn);
+  auto* d1564BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅺ"), this);
+  d1564BBtn->setToolTip(QStringLiteral("D1564 ★B"));
+  connect(d1564BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1564BBtn);
+  auto* d1565BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅺ"), this);
+  d1565BBtn->setToolTip(QStringLiteral("D1565 ★B"));
+  connect(d1565BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1565BBtn);
+  auto* d1566BBtn = new QPushButton(QStringLiteral("仅冻且无组Ⅺ"), this);
+  d1566BBtn->setToolTip(QStringLiteral("D1566 ★B"));
+  connect(d1566BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUngroupedOnlyBox_) tableFrozenUngroupedOnlyBox_->setChecked(!tableFrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1566BBtn);
+  auto* d1567BBtn = new QPushButton(QStringLiteral("仅未冻无组Ⅺ"), this);
+  d1567BBtn->setToolTip(QStringLiteral("D1567 ★B"));
+  connect(d1567BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUngroupedOnlyBox_) tableUnfrozenUngroupedOnlyBox_->setChecked(!tableUnfrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1567BBtn);
+  auto* d1568BBtn = new QPushButton(QStringLiteral("仅未冻有组Ⅺ"), this);
+  d1568BBtn->setToolTip(QStringLiteral("D1568 ★B"));
+  connect(d1568BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenGroupedOnlyBox_) tableUnfrozenGroupedOnlyBox_->setChecked(!tableUnfrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1568BBtn);
+  auto* d1569BBtn = new QPushButton(QStringLiteral("仅未冻有备注Ⅺ"), this);
+  d1569BBtn->setToolTip(QStringLiteral("D1569 ★B"));
+  connect(d1569BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenDescribedOnlyBox_) tableUnfrozenDescribedOnlyBox_->setChecked(!tableUnfrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1569BBtn);
+  auto* d1570BBtn = new QPushButton(QStringLiteral("仅未冻无备注Ⅺ"), this);
+  d1570BBtn->setToolTip(QStringLiteral("D1570 ★B"));
+  connect(d1570BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUndescribedOnlyBox_) tableUnfrozenUndescribedOnlyBox_->setChecked(!tableUnfrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1570BBtn);
+  auto* d1571BBtn = new QPushButton(QStringLiteral("仅有备注有组Ⅺ"), this);
+  d1571BBtn->setToolTip(QStringLiteral("D1571 ★B"));
+  connect(d1571BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedGroupedOnlyBox_) tableDescribedGroupedOnlyBox_->setChecked(!tableDescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1571BBtn);
+  auto* d1572BBtn = new QPushButton(QStringLiteral("仅无备注有组Ⅺ"), this);
+  d1572BBtn->setToolTip(QStringLiteral("D1572 ★B"));
+  connect(d1572BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedGroupedOnlyBox_) tableUndescribedGroupedOnlyBox_->setChecked(!tableUndescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1572BBtn);
+  auto* d1573BBtn = new QPushButton(QStringLiteral("仅有备注无组Ⅺ"), this);
+  d1573BBtn->setToolTip(QStringLiteral("D1573 ★B"));
+  connect(d1573BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedUngroupedOnlyBox_) tableDescribedUngroupedOnlyBox_->setChecked(!tableDescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1573BBtn);
+  auto* d1574BBtn = new QPushButton(QStringLiteral("仅无备注无组Ⅺ"), this);
+  d1574BBtn->setToolTip(QStringLiteral("D1574 ★B"));
+  connect(d1574BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedUngroupedOnlyBox_) tableUndescribedUngroupedOnlyBox_->setChecked(!tableUndescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1574BBtn);
+  auto* d1575BBtn = new QPushButton(QStringLiteral("仅冻且有指针Ⅺ"), this);
+  d1575BBtn->setToolTip(QStringLiteral("D1575 ★B"));
+  connect(d1575BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenPointerOnlyBox_) tableFrozenPointerOnlyBox_->setChecked(!tableFrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1575BBtn);
+  auto* d1576BBtn = new QPushButton(QStringLiteral("仅未冻有指针Ⅺ"), this);
+  d1576BBtn->setToolTip(QStringLiteral("D1576 ★B"));
+  connect(d1576BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenPointerOnlyBox_) tableUnfrozenPointerOnlyBox_->setChecked(!tableUnfrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1576BBtn);
+  auto* d1577BBtn = new QPushButton(QStringLiteral("仅未冻无指针Ⅺ"), this);
+  d1577BBtn->setToolTip(QStringLiteral("D1577 ★B"));
+  connect(d1577BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenNonPointerOnlyBox_) tableUnfrozenNonPointerOnlyBox_->setChecked(!tableUnfrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1577BBtn);
+  auto* d1578BBtn = new QPushButton(QStringLiteral("仅冻且无指针Ⅺ"), this);
+  d1578BBtn->setToolTip(QStringLiteral("D1578 ★B"));
+  connect(d1578BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenNonPointerOnlyBox_) tableFrozenNonPointerOnlyBox_->setChecked(!tableFrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1578BBtn);
+  auto* d1579BBtn = new QPushButton(QStringLiteral("仅有组有指针Ⅺ"), this);
+  d1579BBtn->setToolTip(QStringLiteral("D1579 ★B"));
+  connect(d1579BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedPointerOnlyBox_) tableGroupedPointerOnlyBox_->setChecked(!tableGroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1579BBtn);
+  auto* d1580BBtn = new QPushButton(QStringLiteral("仅有备注有指针Ⅺ"), this);
+  d1580BBtn->setToolTip(QStringLiteral("D1580 ★B"));
+  connect(d1580BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedPointerOnlyBox_) tableDescribedPointerOnlyBox_->setChecked(!tableDescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1580BBtn);
+  auto* d1581BBtn = new QPushButton(QStringLiteral("仅无备注有指针Ⅺ"), this);
+  d1581BBtn->setToolTip(QStringLiteral("D1581 ★B"));
+  connect(d1581BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedPointerOnlyBox_) tableUndescribedPointerOnlyBox_->setChecked(!tableUndescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1581BBtn);
+  auto* d1582BBtn = new QPushButton(QStringLiteral("仅无组有指针Ⅺ"), this);
+  d1582BBtn->setToolTip(QStringLiteral("D1582 ★B"));
+  connect(d1582BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedPointerOnlyBox_) tableUngroupedPointerOnlyBox_->setChecked(!tableUngroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1582BBtn);
+  auto* d1583BBtn = new QPushButton(QStringLiteral("仅无组无指针Ⅺ"), this);
+  d1583BBtn->setToolTip(QStringLiteral("D1583 ★B"));
+  connect(d1583BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedNonPointerOnlyBox_) tableUngroupedNonPointerOnlyBox_->setChecked(!tableUngroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1583BBtn);
+  auto* d1584BBtn = new QPushButton(QStringLiteral("仅有组无指针Ⅺ"), this);
+  d1584BBtn->setToolTip(QStringLiteral("D1584 ★B"));
+  connect(d1584BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedNonPointerOnlyBox_) tableGroupedNonPointerOnlyBox_->setChecked(!tableGroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1584BBtn);
+  auto* d1585BBtn = new QPushButton(QStringLiteral("仅有备注无指针Ⅺ"), this);
+  d1585BBtn->setToolTip(QStringLiteral("D1585 ★B"));
+  connect(d1585BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedNonPointerOnlyBox_) tableDescribedNonPointerOnlyBox_->setChecked(!tableDescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1585BBtn);
+  auto* d1586BBtn = new QPushButton(QStringLiteral("仅无备注无指针Ⅺ"), this);
+  d1586BBtn->setToolTip(QStringLiteral("D1586 ★B"));
+  connect(d1586BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedNonPointerOnlyBox_) tableUndescribedNonPointerOnlyBox_->setChecked(!tableUndescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1586BBtn);
+  auto* d1587BBtn = new QPushButton(QStringLiteral("仅冻Ⅺ"), this);
+  d1587BBtn->setToolTip(QStringLiteral("D1587 ★B"));
+  connect(d1587BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1587BBtn);
+  auto* d1588BBtn = new QPushButton(QStringLiteral("仅未冻Ⅺ"), this);
+  d1588BBtn->setToolTip(QStringLiteral("D1588 ★B"));
+  connect(d1588BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1588BBtn);
+  auto* d1589BBtn = new QPushButton(QStringLiteral("仅有组Ⅺ"), this);
+  d1589BBtn->setToolTip(QStringLiteral("D1589 ★B"));
+  connect(d1589BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1589BBtn);
+  auto* d1590BBtn = new QPushButton(QStringLiteral("仅无组Ⅺ"), this);
+  d1590BBtn->setToolTip(QStringLiteral("D1590 ★B"));
+  connect(d1590BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1590BBtn);
+  auto* d1591BBtn = new QPushButton(QStringLiteral("仅有备注Ⅺ"), this);
+  d1591BBtn->setToolTip(QStringLiteral("D1591 ★B"));
+  connect(d1591BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1591BBtn);
+  auto* d1592BBtn = new QPushButton(QStringLiteral("仅无备注Ⅺ"), this);
+  d1592BBtn->setToolTip(QStringLiteral("D1592 ★B"));
+  connect(d1592BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1592BBtn);
+  auto* d1593BBtn = new QPushButton(QStringLiteral("仅有指针Ⅺ"), this);
+  d1593BBtn->setToolTip(QStringLiteral("D1593 ★B"));
+  connect(d1593BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1593BBtn);
+  auto* d1594BBtn = new QPushButton(QStringLiteral("仅无指针Ⅺ"), this);
+  d1594BBtn->setToolTip(QStringLiteral("D1594 ★B"));
+  connect(d1594BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1594BBtn);
+  auto* d1595BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅺ"), this);
+  d1595BBtn->setToolTip(QStringLiteral("D1595 ★B"));
+  connect(d1595BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1595BBtn);
+  auto* d1596BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅺ"), this);
+  d1596BBtn->setToolTip(QStringLiteral("D1596 ★B"));
+  connect(d1596BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1596BBtn);
+  auto* d1597BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅺ"), this);
+  d1597BBtn->setToolTip(QStringLiteral("D1597 ★B"));
+  connect(d1597BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1597BBtn);
+  auto* d1598BBtn = new QPushButton(QStringLiteral("仅冻且无组Ⅺ"), this);
+  d1598BBtn->setToolTip(QStringLiteral("D1598 ★B"));
+  connect(d1598BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUngroupedOnlyBox_) tableFrozenUngroupedOnlyBox_->setChecked(!tableFrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1598BBtn);
+  auto* d1599BBtn = new QPushButton(QStringLiteral("仅未冻无组Ⅺ"), this);
+  d1599BBtn->setToolTip(QStringLiteral("D1599 ★B"));
+  connect(d1599BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUngroupedOnlyBox_) tableUnfrozenUngroupedOnlyBox_->setChecked(!tableUnfrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1599BBtn);
+  auto* d1600BBtn = new QPushButton(QStringLiteral("仅未冻有组Ⅺ"), this);
+  d1600BBtn->setToolTip(QStringLiteral("D1600 ★B"));
+  connect(d1600BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenGroupedOnlyBox_) tableUnfrozenGroupedOnlyBox_->setChecked(!tableUnfrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1600BBtn);
+  auto* d1601BBtn = new QPushButton(QStringLiteral("仅未冻有备注Ⅺ"), this);
+  d1601BBtn->setToolTip(QStringLiteral("D1601 ★B"));
+  connect(d1601BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenDescribedOnlyBox_) tableUnfrozenDescribedOnlyBox_->setChecked(!tableUnfrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1601BBtn);
+  auto* d1602BBtn = new QPushButton(QStringLiteral("仅未冻无备注Ⅺ"), this);
+  d1602BBtn->setToolTip(QStringLiteral("D1602 ★B"));
+  connect(d1602BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUndescribedOnlyBox_) tableUnfrozenUndescribedOnlyBox_->setChecked(!tableUnfrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1602BBtn);
+  auto* d1603BBtn = new QPushButton(QStringLiteral("仅有备注有组Ⅺ"), this);
+  d1603BBtn->setToolTip(QStringLiteral("D1603 ★B"));
+  connect(d1603BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedGroupedOnlyBox_) tableDescribedGroupedOnlyBox_->setChecked(!tableDescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1603BBtn);
+  auto* d1604BBtn = new QPushButton(QStringLiteral("仅无备注有组Ⅺ"), this);
+  d1604BBtn->setToolTip(QStringLiteral("D1604 ★B"));
+  connect(d1604BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedGroupedOnlyBox_) tableUndescribedGroupedOnlyBox_->setChecked(!tableUndescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1604BBtn);
+  auto* d1605BBtn = new QPushButton(QStringLiteral("仅有备注无组Ⅺ"), this);
+  d1605BBtn->setToolTip(QStringLiteral("D1605 ★B"));
+  connect(d1605BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedUngroupedOnlyBox_) tableDescribedUngroupedOnlyBox_->setChecked(!tableDescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1605BBtn);
+  auto* d1606BBtn = new QPushButton(QStringLiteral("仅无备注无组Ⅺ"), this);
+  d1606BBtn->setToolTip(QStringLiteral("D1606 ★B"));
+  connect(d1606BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedUngroupedOnlyBox_) tableUndescribedUngroupedOnlyBox_->setChecked(!tableUndescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1606BBtn);
+  auto* d1607BBtn = new QPushButton(QStringLiteral("仅冻且有指针Ⅺ"), this);
+  d1607BBtn->setToolTip(QStringLiteral("D1607 ★B"));
+  connect(d1607BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenPointerOnlyBox_) tableFrozenPointerOnlyBox_->setChecked(!tableFrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1607BBtn);
+  auto* d1608BBtn = new QPushButton(QStringLiteral("仅未冻有指针Ⅺ"), this);
+  d1608BBtn->setToolTip(QStringLiteral("D1608 ★B"));
+  connect(d1608BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenPointerOnlyBox_) tableUnfrozenPointerOnlyBox_->setChecked(!tableUnfrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1608BBtn);
+  auto* d1609BBtn = new QPushButton(QStringLiteral("仅未冻无指针Ⅺ"), this);
+  d1609BBtn->setToolTip(QStringLiteral("D1609 ★B"));
+  connect(d1609BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenNonPointerOnlyBox_) tableUnfrozenNonPointerOnlyBox_->setChecked(!tableUnfrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1609BBtn);
+  auto* d1610BBtn = new QPushButton(QStringLiteral("仅冻且无指针Ⅺ"), this);
+  d1610BBtn->setToolTip(QStringLiteral("D1610 ★B"));
+  connect(d1610BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenNonPointerOnlyBox_) tableFrozenNonPointerOnlyBox_->setChecked(!tableFrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1610BBtn);
+  auto* d1611BBtn = new QPushButton(QStringLiteral("仅有组有指针Ⅺ"), this);
+  d1611BBtn->setToolTip(QStringLiteral("D1611 ★B"));
+  connect(d1611BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedPointerOnlyBox_) tableGroupedPointerOnlyBox_->setChecked(!tableGroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1611BBtn);
+  auto* d1612BBtn = new QPushButton(QStringLiteral("仅有备注有指针Ⅺ"), this);
+  d1612BBtn->setToolTip(QStringLiteral("D1612 ★B"));
+  connect(d1612BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedPointerOnlyBox_) tableDescribedPointerOnlyBox_->setChecked(!tableDescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1612BBtn);
+  auto* d1613BBtn = new QPushButton(QStringLiteral("仅无备注有指针Ⅺ"), this);
+  d1613BBtn->setToolTip(QStringLiteral("D1613 ★B"));
+  connect(d1613BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedPointerOnlyBox_) tableUndescribedPointerOnlyBox_->setChecked(!tableUndescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1613BBtn);
+  auto* d1614BBtn = new QPushButton(QStringLiteral("仅无组有指针Ⅺ"), this);
+  d1614BBtn->setToolTip(QStringLiteral("D1614 ★B"));
+  connect(d1614BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedPointerOnlyBox_) tableUngroupedPointerOnlyBox_->setChecked(!tableUngroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1614BBtn);
+  auto* d1615BBtn = new QPushButton(QStringLiteral("仅无组无指针Ⅺ"), this);
+  d1615BBtn->setToolTip(QStringLiteral("D1615 ★B"));
+  connect(d1615BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedNonPointerOnlyBox_) tableUngroupedNonPointerOnlyBox_->setChecked(!tableUngroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1615BBtn);
+  auto* d1616BBtn = new QPushButton(QStringLiteral("仅有组无指针Ⅺ"), this);
+  d1616BBtn->setToolTip(QStringLiteral("D1616 ★B"));
+  connect(d1616BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedNonPointerOnlyBox_) tableGroupedNonPointerOnlyBox_->setChecked(!tableGroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1616BBtn);
+  auto* d1617BBtn = new QPushButton(QStringLiteral("仅有备注无指针Ⅺ"), this);
+  d1617BBtn->setToolTip(QStringLiteral("D1617 ★B"));
+  connect(d1617BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedNonPointerOnlyBox_) tableDescribedNonPointerOnlyBox_->setChecked(!tableDescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1617BBtn);
+  auto* d1618BBtn = new QPushButton(QStringLiteral("仅无备注无指针Ⅺ"), this);
+  d1618BBtn->setToolTip(QStringLiteral("D1618 ★B"));
+  connect(d1618BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedNonPointerOnlyBox_) tableUndescribedNonPointerOnlyBox_->setChecked(!tableUndescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1618BBtn);
+  auto* d1619BBtn = new QPushButton(QStringLiteral("仅冻Ⅺ"), this);
+  d1619BBtn->setToolTip(QStringLiteral("D1619 ★B"));
+  connect(d1619BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1619BBtn);
+  auto* d1620BBtn = new QPushButton(QStringLiteral("仅未冻Ⅺ"), this);
+  d1620BBtn->setToolTip(QStringLiteral("D1620 ★B"));
+  connect(d1620BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1620BBtn);
+  auto* d1621BBtn = new QPushButton(QStringLiteral("仅有组Ⅺ"), this);
+  d1621BBtn->setToolTip(QStringLiteral("D1621 ★B"));
+  connect(d1621BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1621BBtn);
+  auto* d1622BBtn = new QPushButton(QStringLiteral("仅无组Ⅺ"), this);
+  d1622BBtn->setToolTip(QStringLiteral("D1622 ★B"));
+  connect(d1622BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1622BBtn);
+  auto* d1623BBtn = new QPushButton(QStringLiteral("仅有备注Ⅺ"), this);
+  d1623BBtn->setToolTip(QStringLiteral("D1623 ★B"));
+  connect(d1623BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1623BBtn);
+  auto* d1624BBtn = new QPushButton(QStringLiteral("仅无备注Ⅺ"), this);
+  d1624BBtn->setToolTip(QStringLiteral("D1624 ★B"));
+  connect(d1624BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1624BBtn);
+  auto* d1625BBtn = new QPushButton(QStringLiteral("仅有指针Ⅺ"), this);
+  d1625BBtn->setToolTip(QStringLiteral("D1625 ★B"));
+  connect(d1625BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1625BBtn);
+  auto* d1626BBtn = new QPushButton(QStringLiteral("仅无指针Ⅺ"), this);
+  d1626BBtn->setToolTip(QStringLiteral("D1626 ★B"));
+  connect(d1626BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1626BBtn);
+  auto* d1627BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅺ"), this);
+  d1627BBtn->setToolTip(QStringLiteral("D1627 ★B"));
+  connect(d1627BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1627BBtn);
+  auto* d1628BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅺ"), this);
+  d1628BBtn->setToolTip(QStringLiteral("D1628 ★B"));
+  connect(d1628BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1628BBtn);
+  auto* d1629BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅺ"), this);
+  d1629BBtn->setToolTip(QStringLiteral("D1629 ★B"));
+  connect(d1629BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1629BBtn);
+  auto* d1630BBtn = new QPushButton(QStringLiteral("仅冻且无组Ⅺ"), this);
+  d1630BBtn->setToolTip(QStringLiteral("D1630 ★B"));
+  connect(d1630BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUngroupedOnlyBox_) tableFrozenUngroupedOnlyBox_->setChecked(!tableFrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1630BBtn);
+  auto* d1631BBtn = new QPushButton(QStringLiteral("仅未冻无组Ⅺ"), this);
+  d1631BBtn->setToolTip(QStringLiteral("D1631 ★B"));
+  connect(d1631BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUngroupedOnlyBox_) tableUnfrozenUngroupedOnlyBox_->setChecked(!tableUnfrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1631BBtn);
+  auto* d1632BBtn = new QPushButton(QStringLiteral("仅未冻有组Ⅺ"), this);
+  d1632BBtn->setToolTip(QStringLiteral("D1632 ★B"));
+  connect(d1632BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenGroupedOnlyBox_) tableUnfrozenGroupedOnlyBox_->setChecked(!tableUnfrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1632BBtn);
+  auto* d1633BBtn = new QPushButton(QStringLiteral("仅未冻有备注Ⅺ"), this);
+  d1633BBtn->setToolTip(QStringLiteral("D1633 ★B"));
+  connect(d1633BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenDescribedOnlyBox_) tableUnfrozenDescribedOnlyBox_->setChecked(!tableUnfrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1633BBtn);
+  auto* d1634BBtn = new QPushButton(QStringLiteral("仅未冻无备注Ⅺ"), this);
+  d1634BBtn->setToolTip(QStringLiteral("D1634 ★B"));
+  connect(d1634BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUndescribedOnlyBox_) tableUnfrozenUndescribedOnlyBox_->setChecked(!tableUnfrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1634BBtn);
+  auto* d1635BBtn = new QPushButton(QStringLiteral("仅有备注有组Ⅺ"), this);
+  d1635BBtn->setToolTip(QStringLiteral("D1635 ★B"));
+  connect(d1635BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedGroupedOnlyBox_) tableDescribedGroupedOnlyBox_->setChecked(!tableDescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1635BBtn);
+  auto* d1636BBtn = new QPushButton(QStringLiteral("仅无备注有组Ⅺ"), this);
+  d1636BBtn->setToolTip(QStringLiteral("D1636 ★B"));
+  connect(d1636BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedGroupedOnlyBox_) tableUndescribedGroupedOnlyBox_->setChecked(!tableUndescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1636BBtn);
+  auto* d1637BBtn = new QPushButton(QStringLiteral("仅有备注无组Ⅺ"), this);
+  d1637BBtn->setToolTip(QStringLiteral("D1637 ★B"));
+  connect(d1637BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedUngroupedOnlyBox_) tableDescribedUngroupedOnlyBox_->setChecked(!tableDescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1637BBtn);
+  auto* d1638BBtn = new QPushButton(QStringLiteral("仅无备注无组Ⅺ"), this);
+  d1638BBtn->setToolTip(QStringLiteral("D1638 ★B"));
+  connect(d1638BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedUngroupedOnlyBox_) tableUndescribedUngroupedOnlyBox_->setChecked(!tableUndescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1638BBtn);
+  auto* d1639BBtn = new QPushButton(QStringLiteral("仅冻且有指针Ⅺ"), this);
+  d1639BBtn->setToolTip(QStringLiteral("D1639 ★B"));
+  connect(d1639BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenPointerOnlyBox_) tableFrozenPointerOnlyBox_->setChecked(!tableFrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1639BBtn);
+  auto* d1640BBtn = new QPushButton(QStringLiteral("仅未冻有指针Ⅺ"), this);
+  d1640BBtn->setToolTip(QStringLiteral("D1640 ★B"));
+  connect(d1640BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenPointerOnlyBox_) tableUnfrozenPointerOnlyBox_->setChecked(!tableUnfrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1640BBtn);
+  auto* d1641BBtn = new QPushButton(QStringLiteral("仅未冻无指针Ⅺ"), this);
+  d1641BBtn->setToolTip(QStringLiteral("D1641 ★B"));
+  connect(d1641BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenNonPointerOnlyBox_) tableUnfrozenNonPointerOnlyBox_->setChecked(!tableUnfrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1641BBtn);
+  auto* d1642BBtn = new QPushButton(QStringLiteral("仅冻且无指针Ⅺ"), this);
+  d1642BBtn->setToolTip(QStringLiteral("D1642 ★B"));
+  connect(d1642BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenNonPointerOnlyBox_) tableFrozenNonPointerOnlyBox_->setChecked(!tableFrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1642BBtn);
+  auto* d1643BBtn = new QPushButton(QStringLiteral("仅有组有指针Ⅺ"), this);
+  d1643BBtn->setToolTip(QStringLiteral("D1643 ★B"));
+  connect(d1643BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedPointerOnlyBox_) tableGroupedPointerOnlyBox_->setChecked(!tableGroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1643BBtn);
+  auto* d1644BBtn = new QPushButton(QStringLiteral("仅有备注有指针Ⅺ"), this);
+  d1644BBtn->setToolTip(QStringLiteral("D1644 ★B"));
+  connect(d1644BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedPointerOnlyBox_) tableDescribedPointerOnlyBox_->setChecked(!tableDescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1644BBtn);
+  auto* d1645BBtn = new QPushButton(QStringLiteral("仅无备注有指针Ⅺ"), this);
+  d1645BBtn->setToolTip(QStringLiteral("D1645 ★B"));
+  connect(d1645BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedPointerOnlyBox_) tableUndescribedPointerOnlyBox_->setChecked(!tableUndescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1645BBtn);
+  auto* d1646BBtn = new QPushButton(QStringLiteral("仅无组有指针Ⅺ"), this);
+  d1646BBtn->setToolTip(QStringLiteral("D1646 ★B"));
+  connect(d1646BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedPointerOnlyBox_) tableUngroupedPointerOnlyBox_->setChecked(!tableUngroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1646BBtn);
+  auto* d1647BBtn = new QPushButton(QStringLiteral("仅无组无指针Ⅺ"), this);
+  d1647BBtn->setToolTip(QStringLiteral("D1647 ★B"));
+  connect(d1647BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedNonPointerOnlyBox_) tableUngroupedNonPointerOnlyBox_->setChecked(!tableUngroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1647BBtn);
+  auto* d1648BBtn = new QPushButton(QStringLiteral("仅有组无指针Ⅺ"), this);
+  d1648BBtn->setToolTip(QStringLiteral("D1648 ★B"));
+  connect(d1648BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedNonPointerOnlyBox_) tableGroupedNonPointerOnlyBox_->setChecked(!tableGroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1648BBtn);
+  auto* d1649BBtn = new QPushButton(QStringLiteral("仅有备注无指针Ⅺ"), this);
+  d1649BBtn->setToolTip(QStringLiteral("D1649 ★B"));
+  connect(d1649BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedNonPointerOnlyBox_) tableDescribedNonPointerOnlyBox_->setChecked(!tableDescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1649BBtn);
+  auto* d1650BBtn = new QPushButton(QStringLiteral("仅无备注无指针Ⅺ"), this);
+  d1650BBtn->setToolTip(QStringLiteral("D1650 ★B"));
+  connect(d1650BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedNonPointerOnlyBox_) tableUndescribedNonPointerOnlyBox_->setChecked(!tableUndescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1650BBtn);
+  auto* d1651BBtn = new QPushButton(QStringLiteral("仅冻Ⅺ"), this);
+  d1651BBtn->setToolTip(QStringLiteral("D1651 ★B"));
+  connect(d1651BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1651BBtn);
+  auto* d1652BBtn = new QPushButton(QStringLiteral("仅未冻Ⅺ"), this);
+  d1652BBtn->setToolTip(QStringLiteral("D1652 ★B"));
+  connect(d1652BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1652BBtn);
+  auto* d1653BBtn = new QPushButton(QStringLiteral("仅有组Ⅺ"), this);
+  d1653BBtn->setToolTip(QStringLiteral("D1653 ★B"));
+  connect(d1653BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1653BBtn);
+  auto* d1654BBtn = new QPushButton(QStringLiteral("仅无组Ⅺ"), this);
+  d1654BBtn->setToolTip(QStringLiteral("D1654 ★B"));
+  connect(d1654BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1654BBtn);
+  auto* d1655BBtn = new QPushButton(QStringLiteral("仅有备注Ⅺ"), this);
+  d1655BBtn->setToolTip(QStringLiteral("D1655 ★B"));
+  connect(d1655BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1655BBtn);
+  auto* d1656BBtn = new QPushButton(QStringLiteral("仅无备注Ⅺ"), this);
+  d1656BBtn->setToolTip(QStringLiteral("D1656 ★B"));
+  connect(d1656BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1656BBtn);
+  auto* d1657BBtn = new QPushButton(QStringLiteral("仅有指针Ⅺ"), this);
+  d1657BBtn->setToolTip(QStringLiteral("D1657 ★B"));
+  connect(d1657BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1657BBtn);
+  auto* d1658BBtn = new QPushButton(QStringLiteral("仅无指针Ⅺ"), this);
+  d1658BBtn->setToolTip(QStringLiteral("D1658 ★B"));
+  connect(d1658BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1658BBtn);
+  auto* d1659BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅺ"), this);
+  d1659BBtn->setToolTip(QStringLiteral("D1659 ★B"));
+  connect(d1659BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1659BBtn);
+  auto* d1660BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅺ"), this);
+  d1660BBtn->setToolTip(QStringLiteral("D1660 ★B"));
+  connect(d1660BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1660BBtn);
+  auto* d1661BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅺ"), this);
+  d1661BBtn->setToolTip(QStringLiteral("D1661 ★B"));
+  connect(d1661BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1661BBtn);
+
+  // D1662–D2161 ★B
+  auto* d1662BBtn = new QPushButton(QStringLiteral("冻全部有组Ⅻ"), this);
+  d1662BBtn->setToolTip(QStringLiteral("D1662 ★B"));
+  connect(d1662BBtn, &QPushButton::clicked, this, [this]() { emit nlD1662BRequested(); });
+  addTableMenuBtn(d1662BBtn);
+  auto* d1663BBtn = new QPushButton(QStringLiteral("解冻全部有组Ⅻ"), this);
+  d1663BBtn->setToolTip(QStringLiteral("D1663 ★B"));
+  connect(d1663BBtn, &QPushButton::clicked, this, [this]() { emit nlD1663BRequested(); });
+  addTableMenuBtn(d1663BBtn);
+  auto* d1664BBtn = new QPushButton(QStringLiteral("冻全部无组Ⅻ"), this);
+  d1664BBtn->setToolTip(QStringLiteral("D1664 ★B"));
+  connect(d1664BBtn, &QPushButton::clicked, this, [this]() { emit nlD1664BRequested(); });
+  addTableMenuBtn(d1664BBtn);
+  auto* d1665BBtn = new QPushButton(QStringLiteral("解冻全部无组Ⅻ"), this);
+  d1665BBtn->setToolTip(QStringLiteral("D1665 ★B"));
+  connect(d1665BBtn, &QPushButton::clicked, this, [this]() { emit nlD1665BRequested(); });
+  addTableMenuBtn(d1665BBtn);
+  auto* d1666BBtn = new QPushButton(QStringLiteral("冻全部有备注Ⅻ"), this);
+  d1666BBtn->setToolTip(QStringLiteral("D1666 ★B"));
+  connect(d1666BBtn, &QPushButton::clicked, this, [this]() { emit nlD1666BRequested(); });
+  addTableMenuBtn(d1666BBtn);
+  auto* d1667BBtn = new QPushButton(QStringLiteral("解冻全部有备注Ⅻ"), this);
+  d1667BBtn->setToolTip(QStringLiteral("D1667 ★B"));
+  connect(d1667BBtn, &QPushButton::clicked, this, [this]() { emit nlD1667BRequested(); });
+  addTableMenuBtn(d1667BBtn);
+  auto* d1668BBtn = new QPushButton(QStringLiteral("冻全部无备注Ⅻ"), this);
+  d1668BBtn->setToolTip(QStringLiteral("D1668 ★B"));
+  connect(d1668BBtn, &QPushButton::clicked, this, [this]() { emit nlD1668BRequested(); });
+  addTableMenuBtn(d1668BBtn);
+  auto* d1669BBtn = new QPushButton(QStringLiteral("解冻全部无备注Ⅻ"), this);
+  d1669BBtn->setToolTip(QStringLiteral("D1669 ★B"));
+  connect(d1669BBtn, &QPushButton::clicked, this, [this]() { emit nlD1669BRequested(); });
+  addTableMenuBtn(d1669BBtn);
+  auto* d1670BBtn = new QPushButton(QStringLiteral("冻全部有指针Ⅻ"), this);
+  d1670BBtn->setToolTip(QStringLiteral("D1670 ★B"));
+  connect(d1670BBtn, &QPushButton::clicked, this, [this]() { emit nlD1670BRequested(); });
+  addTableMenuBtn(d1670BBtn);
+  auto* d1671BBtn = new QPushButton(QStringLiteral("解冻全部有指针Ⅻ"), this);
+  d1671BBtn->setToolTip(QStringLiteral("D1671 ★B"));
+  connect(d1671BBtn, &QPushButton::clicked, this, [this]() { emit nlD1671BRequested(); });
+  addTableMenuBtn(d1671BBtn);
+  auto* d1672BBtn = new QPushButton(QStringLiteral("冻全部无指针Ⅻ"), this);
+  d1672BBtn->setToolTip(QStringLiteral("D1672 ★B"));
+  connect(d1672BBtn, &QPushButton::clicked, this, [this]() { emit nlD1672BRequested(); });
+  addTableMenuBtn(d1672BBtn);
+  auto* d1673BBtn = new QPushButton(QStringLiteral("解冻全部无指针Ⅻ"), this);
+  d1673BBtn->setToolTip(QStringLiteral("D1673 ★B"));
+  connect(d1673BBtn, &QPushButton::clicked, this, [this]() { emit nlD1673BRequested(); });
+  addTableMenuBtn(d1673BBtn);
+  auto* d1674BBtn = new QPushButton(QStringLiteral("清空全部备注Ⅻ"), this);
+  d1674BBtn->setToolTip(QStringLiteral("D1674 ★B"));
+  connect(d1674BBtn, &QPushButton::clicked, this, [this]() { emit nlD1674BRequested(); });
+  addTableMenuBtn(d1674BBtn);
+  auto* d1675BBtn = new QPushButton(QStringLiteral("清空全部分组Ⅻ"), this);
+  d1675BBtn->setToolTip(QStringLiteral("D1675 ★B"));
+  connect(d1675BBtn, &QPushButton::clicked, this, [this]() { emit nlD1675BRequested(); });
+  addTableMenuBtn(d1675BBtn);
+  auto* d1676BBtn = new QPushButton(QStringLiteral("删除全部冻结Ⅻ"), this);
+  d1676BBtn->setToolTip(QStringLiteral("D1676 ★B"));
+  connect(d1676BBtn, &QPushButton::clicked, this, [this]() { emit nlD1676BRequested(); });
+  addTableMenuBtn(d1676BBtn);
+  auto* d1677BBtn = new QPushButton(QStringLiteral("删除全部未冻Ⅻ"), this);
+  d1677BBtn->setToolTip(QStringLiteral("D1677 ★B"));
+  connect(d1677BBtn, &QPushButton::clicked, this, [this]() { emit nlD1677BRequested(); });
+  addTableMenuBtn(d1677BBtn);
+  auto* d1678BBtn = new QPushButton(QStringLiteral("删除全部无备注Ⅻ"), this);
+  d1678BBtn->setToolTip(QStringLiteral("D1678 ★B"));
+  connect(d1678BBtn, &QPushButton::clicked, this, [this]() { emit nlD1678BRequested(); });
+  addTableMenuBtn(d1678BBtn);
+  auto* d1679BBtn = new QPushButton(QStringLiteral("删除全部无组Ⅻ"), this);
+  d1679BBtn->setToolTip(QStringLiteral("D1679 ★B"));
+  connect(d1679BBtn, &QPushButton::clicked, this, [this]() { emit nlD1679BRequested(); });
+  addTableMenuBtn(d1679BBtn);
+  auto* d1680BBtn = new QPushButton(QStringLiteral("删除全部指针Ⅻ"), this);
+  d1680BBtn->setToolTip(QStringLiteral("D1680 ★B"));
+  connect(d1680BBtn, &QPushButton::clicked, this, [this]() { emit nlD1680BRequested(); });
+  addTableMenuBtn(d1680BBtn);
+  auto* d1681BBtn = new QPushButton(QStringLiteral("删除全部非指针Ⅻ"), this);
+  d1681BBtn->setToolTip(QStringLiteral("D1681 ★B"));
+  connect(d1681BBtn, &QPushButton::clicked, this, [this]() { emit nlD1681BRequested(); });
+  addTableMenuBtn(d1681BBtn);
+  auto* d1682BBtn = new QPushButton(QStringLiteral("全表备注 note12"), this);
+  d1682BBtn->setToolTip(QStringLiteral("D1682 ★B"));
+  connect(d1682BBtn, &QPushButton::clicked, this, [this]() { emit nlD1682BRequested(); });
+  addTableMenuBtn(d1682BBtn);
+  auto* d1683BBtn = new QPushButton(QStringLiteral("全表分组 grp12"), this);
+  d1683BBtn->setToolTip(QStringLiteral("D1683 ★B"));
+  connect(d1683BBtn, &QPushButton::clicked, this, [this]() { emit nlD1683BRequested(); });
+  addTableMenuBtn(d1683BBtn);
+  auto* d1684BBtn = new QPushButton(QStringLiteral("清空指针基Ⅻ"), this);
+  d1684BBtn->setToolTip(QStringLiteral("D1684 ★B"));
+  connect(d1684BBtn, &QPushButton::clicked, this, [this]() { emit nlD1684BRequested(); });
+  addTableMenuBtn(d1684BBtn);
+  auto* d1685BBtn = new QPushButton(QStringLiteral("全部标指针基Ⅻ"), this);
+  d1685BBtn->setToolTip(QStringLiteral("D1685 ★B"));
+  connect(d1685BBtn, &QPushButton::clicked, this, [this]() { emit nlD1685BRequested(); });
+  addTableMenuBtn(d1685BBtn);
+  auto* d1686BBtn = new QPushButton(QStringLiteral("全部清指针基Ⅻ"), this);
+  d1686BBtn->setToolTip(QStringLiteral("D1686 ★B"));
+  connect(d1686BBtn, &QPushButton::clicked, this, [this]() { emit nlD1686BRequested(); });
+  addTableMenuBtn(d1686BBtn);
+  auto* d1687BBtn = new QPushButton(QStringLiteral("冻有组无备注Ⅻ"), this);
+  d1687BBtn->setToolTip(QStringLiteral("D1687 ★B"));
+  connect(d1687BBtn, &QPushButton::clicked, this, [this]() { emit nlD1687BRequested(); });
+  addTableMenuBtn(d1687BBtn);
+  auto* d1688BBtn = new QPushButton(QStringLiteral("解冻有组无备注Ⅻ"), this);
+  d1688BBtn->setToolTip(QStringLiteral("D1688 ★B"));
+  connect(d1688BBtn, &QPushButton::clicked, this, [this]() { emit nlD1688BRequested(); });
+  addTableMenuBtn(d1688BBtn);
+  auto* d1689BBtn = new QPushButton(QStringLiteral("冻无组有备注Ⅻ"), this);
+  d1689BBtn->setToolTip(QStringLiteral("D1689 ★B"));
+  connect(d1689BBtn, &QPushButton::clicked, this, [this]() { emit nlD1689BRequested(); });
+  addTableMenuBtn(d1689BBtn);
+  auto* d1690BBtn = new QPushButton(QStringLiteral("解冻无组有备注Ⅻ"), this);
+  d1690BBtn->setToolTip(QStringLiteral("D1690 ★B"));
+  connect(d1690BBtn, &QPushButton::clicked, this, [this]() { emit nlD1690BRequested(); });
+  addTableMenuBtn(d1690BBtn);
+  auto* d1691BBtn = new QPushButton(QStringLiteral("冻有指针无组Ⅻ"), this);
+  d1691BBtn->setToolTip(QStringLiteral("D1691 ★B"));
+  connect(d1691BBtn, &QPushButton::clicked, this, [this]() { emit nlD1691BRequested(); });
+  addTableMenuBtn(d1691BBtn);
+  auto* d1692BBtn = new QPushButton(QStringLiteral("解冻有指针无组Ⅻ"), this);
+  d1692BBtn->setToolTip(QStringLiteral("D1692 ★B"));
+  connect(d1692BBtn, &QPushButton::clicked, this, [this]() { emit nlD1692BRequested(); });
+  addTableMenuBtn(d1692BBtn);
+  auto* d1693BBtn = new QPushButton(QStringLiteral("冻无指针有组Ⅻ"), this);
+  d1693BBtn->setToolTip(QStringLiteral("D1693 ★B"));
+  connect(d1693BBtn, &QPushButton::clicked, this, [this]() { emit nlD1693BRequested(); });
+  addTableMenuBtn(d1693BBtn);
+  auto* d1694BBtn = new QPushButton(QStringLiteral("解冻无指针有组Ⅻ"), this);
+  d1694BBtn->setToolTip(QStringLiteral("D1694 ★B"));
+  connect(d1694BBtn, &QPushButton::clicked, this, [this]() { emit nlD1694BRequested(); });
+  addTableMenuBtn(d1694BBtn);
+  auto* d1695BBtn = new QPushButton(QStringLiteral("冻有指针无备注Ⅻ"), this);
+  d1695BBtn->setToolTip(QStringLiteral("D1695 ★B"));
+  connect(d1695BBtn, &QPushButton::clicked, this, [this]() { emit nlD1695BRequested(); });
+  addTableMenuBtn(d1695BBtn);
+  auto* d1696BBtn = new QPushButton(QStringLiteral("解冻有指针无备注Ⅻ"), this);
+  d1696BBtn->setToolTip(QStringLiteral("D1696 ★B"));
+  connect(d1696BBtn, &QPushButton::clicked, this, [this]() { emit nlD1696BRequested(); });
+  addTableMenuBtn(d1696BBtn);
+  auto* d1697BBtn = new QPushButton(QStringLiteral("冻无指针有备注Ⅻ"), this);
+  d1697BBtn->setToolTip(QStringLiteral("D1697 ★B"));
+  connect(d1697BBtn, &QPushButton::clicked, this, [this]() { emit nlD1697BRequested(); });
+  addTableMenuBtn(d1697BBtn);
+  auto* d1698BBtn = new QPushButton(QStringLiteral("解冻无指针有备注Ⅻ"), this);
+  d1698BBtn->setToolTip(QStringLiteral("D1698 ★B"));
+  connect(d1698BBtn, &QPushButton::clicked, this, [this]() { emit nlD1698BRequested(); });
+  addTableMenuBtn(d1698BBtn);
+  auto* d1699BBtn = new QPushButton(QStringLiteral("冻行备注 f12"), this);
+  d1699BBtn->setToolTip(QStringLiteral("D1699 ★B"));
+  connect(d1699BBtn, &QPushButton::clicked, this, [this]() { emit nlD1699BRequested(); });
+  addTableMenuBtn(d1699BBtn);
+  auto* d1700BBtn = new QPushButton(QStringLiteral("未冻备注 uf12"), this);
+  d1700BBtn->setToolTip(QStringLiteral("D1700 ★B"));
+  connect(d1700BBtn, &QPushButton::clicked, this, [this]() { emit nlD1700BRequested(); });
+  addTableMenuBtn(d1700BBtn);
+  auto* d1701BBtn = new QPushButton(QStringLiteral("冻行分组 fg12"), this);
+  d1701BBtn->setToolTip(QStringLiteral("D1701 ★B"));
+  connect(d1701BBtn, &QPushButton::clicked, this, [this]() { emit nlD1701BRequested(); });
+  addTableMenuBtn(d1701BBtn);
+  auto* d1702BBtn = new QPushButton(QStringLiteral("未冻分组 ufg12"), this);
+  d1702BBtn->setToolTip(QStringLiteral("D1702 ★B"));
+  connect(d1702BBtn, &QPushButton::clicked, this, [this]() { emit nlD1702BRequested(); });
+  addTableMenuBtn(d1702BBtn);
+  auto* d1703BBtn = new QPushButton(QStringLiteral("有组备注 g12"), this);
+  d1703BBtn->setToolTip(QStringLiteral("D1703 ★B"));
+  connect(d1703BBtn, &QPushButton::clicked, this, [this]() { emit nlD1703BRequested(); });
+  addTableMenuBtn(d1703BBtn);
+  auto* d1704BBtn = new QPushButton(QStringLiteral("无组备注 ug12"), this);
+  d1704BBtn->setToolTip(QStringLiteral("D1704 ★B"));
+  connect(d1704BBtn, &QPushButton::clicked, this, [this]() { emit nlD1704BRequested(); });
+  addTableMenuBtn(d1704BBtn);
+  auto* d1705BBtn = new QPushButton(QStringLiteral("有备注分组 d12"), this);
+  d1705BBtn->setToolTip(QStringLiteral("D1705 ★B"));
+  connect(d1705BBtn, &QPushButton::clicked, this, [this]() { emit nlD1705BRequested(); });
+  addTableMenuBtn(d1705BBtn);
+  auto* d1706BBtn = new QPushButton(QStringLiteral("无备注分组 nd12"), this);
+  d1706BBtn->setToolTip(QStringLiteral("D1706 ★B"));
+  connect(d1706BBtn, &QPushButton::clicked, this, [this]() { emit nlD1706BRequested(); });
+  addTableMenuBtn(d1706BBtn);
+  auto* d1707BBtn = new QPushButton(QStringLiteral("删冻有备注Ⅻ"), this);
+  d1707BBtn->setToolTip(QStringLiteral("D1707 ★B"));
+  connect(d1707BBtn, &QPushButton::clicked, this, [this]() { emit nlD1707BRequested(); });
+  addTableMenuBtn(d1707BBtn);
+  auto* d1708BBtn = new QPushButton(QStringLiteral("删未冻无备注Ⅻ"), this);
+  d1708BBtn->setToolTip(QStringLiteral("D1708 ★B"));
+  connect(d1708BBtn, &QPushButton::clicked, this, [this]() { emit nlD1708BRequested(); });
+  addTableMenuBtn(d1708BBtn);
+  auto* d1709BBtn = new QPushButton(QStringLiteral("删冻有组Ⅻ"), this);
+  d1709BBtn->setToolTip(QStringLiteral("D1709 ★B"));
+  connect(d1709BBtn, &QPushButton::clicked, this, [this]() { emit nlD1709BRequested(); });
+  addTableMenuBtn(d1709BBtn);
+  auto* d1710BBtn = new QPushButton(QStringLiteral("删未冻无组Ⅻ"), this);
+  d1710BBtn->setToolTip(QStringLiteral("D1710 ★B"));
+  connect(d1710BBtn, &QPushButton::clicked, this, [this]() { emit nlD1710BRequested(); });
+  addTableMenuBtn(d1710BBtn);
+  auto* d1711BBtn = new QPushButton(QStringLiteral("导出冻行Ⅻ"), this);
+  d1711BBtn->setToolTip(QStringLiteral("D1711 ★B"));
+  connect(d1711BBtn, &QPushButton::clicked, this, [this]() { emit nlD1711BRequested(); });
+  addTableMenuBtn(d1711BBtn);
+  auto* d1712BBtn = new QPushButton(QStringLiteral("复制未冻行Ⅻ"), this);
+  d1712BBtn->setToolTip(QStringLiteral("D1712 ★B"));
+  connect(d1712BBtn, &QPushButton::clicked, this, [this]() { emit nlD1712BRequested(); });
+  addTableMenuBtn(d1712BBtn);
+  auto* d1713BBtn = new QPushButton(QStringLiteral("导出有组行Ⅻ"), this);
+  d1713BBtn->setToolTip(QStringLiteral("D1713 ★B"));
+  connect(d1713BBtn, &QPushButton::clicked, this, [this]() { emit nlD1713BRequested(); });
+  addTableMenuBtn(d1713BBtn);
+  auto* d1714BBtn = new QPushButton(QStringLiteral("复制无组行Ⅻ"), this);
+  d1714BBtn->setToolTip(QStringLiteral("D1714 ★B"));
+  connect(d1714BBtn, &QPushButton::clicked, this, [this]() { emit nlD1714BRequested(); });
+  addTableMenuBtn(d1714BBtn);
+  auto* d1715BBtn = new QPushButton(QStringLiteral("导出有备注行Ⅻ"), this);
+  d1715BBtn->setToolTip(QStringLiteral("D1715 ★B"));
+  connect(d1715BBtn, &QPushButton::clicked, this, [this]() { emit nlD1715BRequested(); });
+  addTableMenuBtn(d1715BBtn);
+  auto* d1716BBtn = new QPushButton(QStringLiteral("复制无备注行Ⅻ"), this);
+  d1716BBtn->setToolTip(QStringLiteral("D1716 ★B"));
+  connect(d1716BBtn, &QPushButton::clicked, this, [this]() { emit nlD1716BRequested(); });
+  addTableMenuBtn(d1716BBtn);
+  auto* d1717BBtn = new QPushButton(QStringLiteral("导出有指针行Ⅻ"), this);
+  d1717BBtn->setToolTip(QStringLiteral("D1717 ★B"));
+  connect(d1717BBtn, &QPushButton::clicked, this, [this]() { emit nlD1717BRequested(); });
+  addTableMenuBtn(d1717BBtn);
+  auto* d1718BBtn = new QPushButton(QStringLiteral("复制无指针行Ⅻ"), this);
+  d1718BBtn->setToolTip(QStringLiteral("D1718 ★B"));
+  connect(d1718BBtn, &QPushButton::clicked, this, [this]() { emit nlD1718BRequested(); });
+  addTableMenuBtn(d1718BBtn);
+  auto* d1719BBtn = new QPushButton(QStringLiteral("导出冻有组行Ⅻ"), this);
+  d1719BBtn->setToolTip(QStringLiteral("D1719 ★B"));
+  connect(d1719BBtn, &QPushButton::clicked, this, [this]() { emit nlD1719BRequested(); });
+  addTableMenuBtn(d1719BBtn);
+  auto* d1720BBtn = new QPushButton(QStringLiteral("复制未冻无组行Ⅻ"), this);
+  d1720BBtn->setToolTip(QStringLiteral("D1720 ★B"));
+  connect(d1720BBtn, &QPushButton::clicked, this, [this]() { emit nlD1720BRequested(); });
+  addTableMenuBtn(d1720BBtn);
+  auto* d1721BBtn = new QPushButton(QStringLiteral("导出冻有备注址Ⅻ"), this);
+  d1721BBtn->setToolTip(QStringLiteral("D1721 ★B"));
+  connect(d1721BBtn, &QPushButton::clicked, this, [this]() { emit nlD1721BRequested(); });
+  addTableMenuBtn(d1721BBtn);
+  auto* d1722BBtn = new QPushButton(QStringLiteral("复制未冻无备注址Ⅻ"), this);
+  d1722BBtn->setToolTip(QStringLiteral("D1722 ★B"));
+  connect(d1722BBtn, &QPushButton::clicked, this, [this]() { emit nlD1722BRequested(); });
+  addTableMenuBtn(d1722BBtn);
+  auto* d1723BBtn = new QPushButton(QStringLiteral("导出指针有组址Ⅻ"), this);
+  d1723BBtn->setToolTip(QStringLiteral("D1723 ★B"));
+  connect(d1723BBtn, &QPushButton::clicked, this, [this]() { emit nlD1723BRequested(); });
+  addTableMenuBtn(d1723BBtn);
+  auto* d1724BBtn = new QPushButton(QStringLiteral("复制无指针无组址Ⅻ"), this);
+  d1724BBtn->setToolTip(QStringLiteral("D1724 ★B"));
+  connect(d1724BBtn, &QPushButton::clicked, this, [this]() { emit nlD1724BRequested(); });
+  addTableMenuBtn(d1724BBtn);
+  auto* d1725BBtn = new QPushButton(QStringLiteral("导出冻有指针行Ⅻ"), this);
+  d1725BBtn->setToolTip(QStringLiteral("D1725 ★B"));
+  connect(d1725BBtn, &QPushButton::clicked, this, [this]() { emit nlD1725BRequested(); });
+  addTableMenuBtn(d1725BBtn);
+  auto* d1726BBtn = new QPushButton(QStringLiteral("复制未冻无指针行Ⅻ"), this);
+  d1726BBtn->setToolTip(QStringLiteral("D1726 ★B"));
+  connect(d1726BBtn, &QPushButton::clicked, this, [this]() { emit nlD1726BRequested(); });
+  addTableMenuBtn(d1726BBtn);
+  auto* d1727BBtn = new QPushButton(QStringLiteral("仅冻Ⅻ"), this);
+  d1727BBtn->setToolTip(QStringLiteral("D1727 ★B"));
+  connect(d1727BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1727BBtn);
+  auto* d1728BBtn = new QPushButton(QStringLiteral("仅未冻Ⅻ"), this);
+  d1728BBtn->setToolTip(QStringLiteral("D1728 ★B"));
+  connect(d1728BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1728BBtn);
+  auto* d1729BBtn = new QPushButton(QStringLiteral("仅有组Ⅻ"), this);
+  d1729BBtn->setToolTip(QStringLiteral("D1729 ★B"));
+  connect(d1729BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1729BBtn);
+  auto* d1730BBtn = new QPushButton(QStringLiteral("仅无组Ⅻ"), this);
+  d1730BBtn->setToolTip(QStringLiteral("D1730 ★B"));
+  connect(d1730BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1730BBtn);
+  auto* d1731BBtn = new QPushButton(QStringLiteral("仅有备注Ⅻ"), this);
+  d1731BBtn->setToolTip(QStringLiteral("D1731 ★B"));
+  connect(d1731BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1731BBtn);
+  auto* d1732BBtn = new QPushButton(QStringLiteral("仅无备注Ⅻ"), this);
+  d1732BBtn->setToolTip(QStringLiteral("D1732 ★B"));
+  connect(d1732BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1732BBtn);
+  auto* d1733BBtn = new QPushButton(QStringLiteral("仅有指针Ⅻ"), this);
+  d1733BBtn->setToolTip(QStringLiteral("D1733 ★B"));
+  connect(d1733BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1733BBtn);
+  auto* d1734BBtn = new QPushButton(QStringLiteral("仅无指针Ⅻ"), this);
+  d1734BBtn->setToolTip(QStringLiteral("D1734 ★B"));
+  connect(d1734BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1734BBtn);
+  auto* d1735BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅻ"), this);
+  d1735BBtn->setToolTip(QStringLiteral("D1735 ★B"));
+  connect(d1735BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1735BBtn);
+  auto* d1736BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅻ"), this);
+  d1736BBtn->setToolTip(QStringLiteral("D1736 ★B"));
+  connect(d1736BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1736BBtn);
+  auto* d1737BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅻ"), this);
+  d1737BBtn->setToolTip(QStringLiteral("D1737 ★B"));
+  connect(d1737BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1737BBtn);
+  auto* d1738BBtn = new QPushButton(QStringLiteral("仅冻且无组Ⅻ"), this);
+  d1738BBtn->setToolTip(QStringLiteral("D1738 ★B"));
+  connect(d1738BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUngroupedOnlyBox_) tableFrozenUngroupedOnlyBox_->setChecked(!tableFrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1738BBtn);
+  auto* d1739BBtn = new QPushButton(QStringLiteral("仅未冻无组Ⅻ"), this);
+  d1739BBtn->setToolTip(QStringLiteral("D1739 ★B"));
+  connect(d1739BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUngroupedOnlyBox_) tableUnfrozenUngroupedOnlyBox_->setChecked(!tableUnfrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1739BBtn);
+  auto* d1740BBtn = new QPushButton(QStringLiteral("仅未冻有组Ⅻ"), this);
+  d1740BBtn->setToolTip(QStringLiteral("D1740 ★B"));
+  connect(d1740BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenGroupedOnlyBox_) tableUnfrozenGroupedOnlyBox_->setChecked(!tableUnfrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1740BBtn);
+  auto* d1741BBtn = new QPushButton(QStringLiteral("仅未冻有备注Ⅻ"), this);
+  d1741BBtn->setToolTip(QStringLiteral("D1741 ★B"));
+  connect(d1741BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenDescribedOnlyBox_) tableUnfrozenDescribedOnlyBox_->setChecked(!tableUnfrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1741BBtn);
+  auto* d1742BBtn = new QPushButton(QStringLiteral("仅未冻无备注Ⅻ"), this);
+  d1742BBtn->setToolTip(QStringLiteral("D1742 ★B"));
+  connect(d1742BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUndescribedOnlyBox_) tableUnfrozenUndescribedOnlyBox_->setChecked(!tableUnfrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1742BBtn);
+  auto* d1743BBtn = new QPushButton(QStringLiteral("仅有备注有组Ⅻ"), this);
+  d1743BBtn->setToolTip(QStringLiteral("D1743 ★B"));
+  connect(d1743BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedGroupedOnlyBox_) tableDescribedGroupedOnlyBox_->setChecked(!tableDescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1743BBtn);
+  auto* d1744BBtn = new QPushButton(QStringLiteral("仅无备注有组Ⅻ"), this);
+  d1744BBtn->setToolTip(QStringLiteral("D1744 ★B"));
+  connect(d1744BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedGroupedOnlyBox_) tableUndescribedGroupedOnlyBox_->setChecked(!tableUndescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1744BBtn);
+  auto* d1745BBtn = new QPushButton(QStringLiteral("仅有备注无组Ⅻ"), this);
+  d1745BBtn->setToolTip(QStringLiteral("D1745 ★B"));
+  connect(d1745BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedUngroupedOnlyBox_) tableDescribedUngroupedOnlyBox_->setChecked(!tableDescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1745BBtn);
+  auto* d1746BBtn = new QPushButton(QStringLiteral("仅无备注无组Ⅻ"), this);
+  d1746BBtn->setToolTip(QStringLiteral("D1746 ★B"));
+  connect(d1746BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedUngroupedOnlyBox_) tableUndescribedUngroupedOnlyBox_->setChecked(!tableUndescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1746BBtn);
+  auto* d1747BBtn = new QPushButton(QStringLiteral("仅冻且有指针Ⅻ"), this);
+  d1747BBtn->setToolTip(QStringLiteral("D1747 ★B"));
+  connect(d1747BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenPointerOnlyBox_) tableFrozenPointerOnlyBox_->setChecked(!tableFrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1747BBtn);
+  auto* d1748BBtn = new QPushButton(QStringLiteral("仅未冻有指针Ⅻ"), this);
+  d1748BBtn->setToolTip(QStringLiteral("D1748 ★B"));
+  connect(d1748BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenPointerOnlyBox_) tableUnfrozenPointerOnlyBox_->setChecked(!tableUnfrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1748BBtn);
+  auto* d1749BBtn = new QPushButton(QStringLiteral("仅未冻无指针Ⅻ"), this);
+  d1749BBtn->setToolTip(QStringLiteral("D1749 ★B"));
+  connect(d1749BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenNonPointerOnlyBox_) tableUnfrozenNonPointerOnlyBox_->setChecked(!tableUnfrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1749BBtn);
+  auto* d1750BBtn = new QPushButton(QStringLiteral("仅冻且无指针Ⅻ"), this);
+  d1750BBtn->setToolTip(QStringLiteral("D1750 ★B"));
+  connect(d1750BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenNonPointerOnlyBox_) tableFrozenNonPointerOnlyBox_->setChecked(!tableFrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1750BBtn);
+  auto* d1751BBtn = new QPushButton(QStringLiteral("仅有组有指针Ⅻ"), this);
+  d1751BBtn->setToolTip(QStringLiteral("D1751 ★B"));
+  connect(d1751BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedPointerOnlyBox_) tableGroupedPointerOnlyBox_->setChecked(!tableGroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1751BBtn);
+  auto* d1752BBtn = new QPushButton(QStringLiteral("仅有备注有指针Ⅻ"), this);
+  d1752BBtn->setToolTip(QStringLiteral("D1752 ★B"));
+  connect(d1752BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedPointerOnlyBox_) tableDescribedPointerOnlyBox_->setChecked(!tableDescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1752BBtn);
+  auto* d1753BBtn = new QPushButton(QStringLiteral("仅无备注有指针Ⅻ"), this);
+  d1753BBtn->setToolTip(QStringLiteral("D1753 ★B"));
+  connect(d1753BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedPointerOnlyBox_) tableUndescribedPointerOnlyBox_->setChecked(!tableUndescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1753BBtn);
+  auto* d1754BBtn = new QPushButton(QStringLiteral("仅无组有指针Ⅻ"), this);
+  d1754BBtn->setToolTip(QStringLiteral("D1754 ★B"));
+  connect(d1754BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedPointerOnlyBox_) tableUngroupedPointerOnlyBox_->setChecked(!tableUngroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1754BBtn);
+  auto* d1755BBtn = new QPushButton(QStringLiteral("仅无组无指针Ⅻ"), this);
+  d1755BBtn->setToolTip(QStringLiteral("D1755 ★B"));
+  connect(d1755BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedNonPointerOnlyBox_) tableUngroupedNonPointerOnlyBox_->setChecked(!tableUngroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1755BBtn);
+  auto* d1756BBtn = new QPushButton(QStringLiteral("仅有组无指针Ⅻ"), this);
+  d1756BBtn->setToolTip(QStringLiteral("D1756 ★B"));
+  connect(d1756BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedNonPointerOnlyBox_) tableGroupedNonPointerOnlyBox_->setChecked(!tableGroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1756BBtn);
+  auto* d1757BBtn = new QPushButton(QStringLiteral("仅有备注无指针Ⅻ"), this);
+  d1757BBtn->setToolTip(QStringLiteral("D1757 ★B"));
+  connect(d1757BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedNonPointerOnlyBox_) tableDescribedNonPointerOnlyBox_->setChecked(!tableDescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1757BBtn);
+  auto* d1758BBtn = new QPushButton(QStringLiteral("仅无备注无指针Ⅻ"), this);
+  d1758BBtn->setToolTip(QStringLiteral("D1758 ★B"));
+  connect(d1758BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedNonPointerOnlyBox_) tableUndescribedNonPointerOnlyBox_->setChecked(!tableUndescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1758BBtn);
+  auto* d1759BBtn = new QPushButton(QStringLiteral("仅冻Ⅻ"), this);
+  d1759BBtn->setToolTip(QStringLiteral("D1759 ★B"));
+  connect(d1759BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1759BBtn);
+  auto* d1760BBtn = new QPushButton(QStringLiteral("仅未冻Ⅻ"), this);
+  d1760BBtn->setToolTip(QStringLiteral("D1760 ★B"));
+  connect(d1760BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1760BBtn);
+  auto* d1761BBtn = new QPushButton(QStringLiteral("仅有组Ⅻ"), this);
+  d1761BBtn->setToolTip(QStringLiteral("D1761 ★B"));
+  connect(d1761BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1761BBtn);
+  auto* d1762BBtn = new QPushButton(QStringLiteral("仅无组Ⅻ"), this);
+  d1762BBtn->setToolTip(QStringLiteral("D1762 ★B"));
+  connect(d1762BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1762BBtn);
+  auto* d1763BBtn = new QPushButton(QStringLiteral("仅有备注Ⅻ"), this);
+  d1763BBtn->setToolTip(QStringLiteral("D1763 ★B"));
+  connect(d1763BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1763BBtn);
+  auto* d1764BBtn = new QPushButton(QStringLiteral("仅无备注Ⅻ"), this);
+  d1764BBtn->setToolTip(QStringLiteral("D1764 ★B"));
+  connect(d1764BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1764BBtn);
+  auto* d1765BBtn = new QPushButton(QStringLiteral("仅有指针Ⅻ"), this);
+  d1765BBtn->setToolTip(QStringLiteral("D1765 ★B"));
+  connect(d1765BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1765BBtn);
+  auto* d1766BBtn = new QPushButton(QStringLiteral("仅无指针Ⅻ"), this);
+  d1766BBtn->setToolTip(QStringLiteral("D1766 ★B"));
+  connect(d1766BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1766BBtn);
+  auto* d1767BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅻ"), this);
+  d1767BBtn->setToolTip(QStringLiteral("D1767 ★B"));
+  connect(d1767BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1767BBtn);
+  auto* d1768BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅻ"), this);
+  d1768BBtn->setToolTip(QStringLiteral("D1768 ★B"));
+  connect(d1768BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1768BBtn);
+  auto* d1769BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅻ"), this);
+  d1769BBtn->setToolTip(QStringLiteral("D1769 ★B"));
+  connect(d1769BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1769BBtn);
+  auto* d1770BBtn = new QPushButton(QStringLiteral("仅冻且无组Ⅻ"), this);
+  d1770BBtn->setToolTip(QStringLiteral("D1770 ★B"));
+  connect(d1770BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUngroupedOnlyBox_) tableFrozenUngroupedOnlyBox_->setChecked(!tableFrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1770BBtn);
+  auto* d1771BBtn = new QPushButton(QStringLiteral("仅未冻无组Ⅻ"), this);
+  d1771BBtn->setToolTip(QStringLiteral("D1771 ★B"));
+  connect(d1771BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUngroupedOnlyBox_) tableUnfrozenUngroupedOnlyBox_->setChecked(!tableUnfrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1771BBtn);
+  auto* d1772BBtn = new QPushButton(QStringLiteral("仅未冻有组Ⅻ"), this);
+  d1772BBtn->setToolTip(QStringLiteral("D1772 ★B"));
+  connect(d1772BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenGroupedOnlyBox_) tableUnfrozenGroupedOnlyBox_->setChecked(!tableUnfrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1772BBtn);
+  auto* d1773BBtn = new QPushButton(QStringLiteral("仅未冻有备注Ⅻ"), this);
+  d1773BBtn->setToolTip(QStringLiteral("D1773 ★B"));
+  connect(d1773BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenDescribedOnlyBox_) tableUnfrozenDescribedOnlyBox_->setChecked(!tableUnfrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1773BBtn);
+  auto* d1774BBtn = new QPushButton(QStringLiteral("仅未冻无备注Ⅻ"), this);
+  d1774BBtn->setToolTip(QStringLiteral("D1774 ★B"));
+  connect(d1774BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUndescribedOnlyBox_) tableUnfrozenUndescribedOnlyBox_->setChecked(!tableUnfrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1774BBtn);
+  auto* d1775BBtn = new QPushButton(QStringLiteral("仅有备注有组Ⅻ"), this);
+  d1775BBtn->setToolTip(QStringLiteral("D1775 ★B"));
+  connect(d1775BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedGroupedOnlyBox_) tableDescribedGroupedOnlyBox_->setChecked(!tableDescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1775BBtn);
+  auto* d1776BBtn = new QPushButton(QStringLiteral("仅无备注有组Ⅻ"), this);
+  d1776BBtn->setToolTip(QStringLiteral("D1776 ★B"));
+  connect(d1776BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedGroupedOnlyBox_) tableUndescribedGroupedOnlyBox_->setChecked(!tableUndescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1776BBtn);
+  auto* d1777BBtn = new QPushButton(QStringLiteral("仅有备注无组Ⅻ"), this);
+  d1777BBtn->setToolTip(QStringLiteral("D1777 ★B"));
+  connect(d1777BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedUngroupedOnlyBox_) tableDescribedUngroupedOnlyBox_->setChecked(!tableDescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1777BBtn);
+  auto* d1778BBtn = new QPushButton(QStringLiteral("仅无备注无组Ⅻ"), this);
+  d1778BBtn->setToolTip(QStringLiteral("D1778 ★B"));
+  connect(d1778BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedUngroupedOnlyBox_) tableUndescribedUngroupedOnlyBox_->setChecked(!tableUndescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1778BBtn);
+  auto* d1779BBtn = new QPushButton(QStringLiteral("仅冻且有指针Ⅻ"), this);
+  d1779BBtn->setToolTip(QStringLiteral("D1779 ★B"));
+  connect(d1779BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenPointerOnlyBox_) tableFrozenPointerOnlyBox_->setChecked(!tableFrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1779BBtn);
+  auto* d1780BBtn = new QPushButton(QStringLiteral("仅未冻有指针Ⅻ"), this);
+  d1780BBtn->setToolTip(QStringLiteral("D1780 ★B"));
+  connect(d1780BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenPointerOnlyBox_) tableUnfrozenPointerOnlyBox_->setChecked(!tableUnfrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1780BBtn);
+  auto* d1781BBtn = new QPushButton(QStringLiteral("仅未冻无指针Ⅻ"), this);
+  d1781BBtn->setToolTip(QStringLiteral("D1781 ★B"));
+  connect(d1781BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenNonPointerOnlyBox_) tableUnfrozenNonPointerOnlyBox_->setChecked(!tableUnfrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1781BBtn);
+  auto* d1782BBtn = new QPushButton(QStringLiteral("仅冻且无指针Ⅻ"), this);
+  d1782BBtn->setToolTip(QStringLiteral("D1782 ★B"));
+  connect(d1782BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenNonPointerOnlyBox_) tableFrozenNonPointerOnlyBox_->setChecked(!tableFrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1782BBtn);
+  auto* d1783BBtn = new QPushButton(QStringLiteral("仅有组有指针Ⅻ"), this);
+  d1783BBtn->setToolTip(QStringLiteral("D1783 ★B"));
+  connect(d1783BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedPointerOnlyBox_) tableGroupedPointerOnlyBox_->setChecked(!tableGroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1783BBtn);
+  auto* d1784BBtn = new QPushButton(QStringLiteral("仅有备注有指针Ⅻ"), this);
+  d1784BBtn->setToolTip(QStringLiteral("D1784 ★B"));
+  connect(d1784BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedPointerOnlyBox_) tableDescribedPointerOnlyBox_->setChecked(!tableDescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1784BBtn);
+  auto* d1785BBtn = new QPushButton(QStringLiteral("仅无备注有指针Ⅻ"), this);
+  d1785BBtn->setToolTip(QStringLiteral("D1785 ★B"));
+  connect(d1785BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedPointerOnlyBox_) tableUndescribedPointerOnlyBox_->setChecked(!tableUndescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1785BBtn);
+  auto* d1786BBtn = new QPushButton(QStringLiteral("仅无组有指针Ⅻ"), this);
+  d1786BBtn->setToolTip(QStringLiteral("D1786 ★B"));
+  connect(d1786BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedPointerOnlyBox_) tableUngroupedPointerOnlyBox_->setChecked(!tableUngroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1786BBtn);
+  auto* d1787BBtn = new QPushButton(QStringLiteral("仅无组无指针Ⅻ"), this);
+  d1787BBtn->setToolTip(QStringLiteral("D1787 ★B"));
+  connect(d1787BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedNonPointerOnlyBox_) tableUngroupedNonPointerOnlyBox_->setChecked(!tableUngroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1787BBtn);
+  auto* d1788BBtn = new QPushButton(QStringLiteral("仅有组无指针Ⅻ"), this);
+  d1788BBtn->setToolTip(QStringLiteral("D1788 ★B"));
+  connect(d1788BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedNonPointerOnlyBox_) tableGroupedNonPointerOnlyBox_->setChecked(!tableGroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1788BBtn);
+  auto* d1789BBtn = new QPushButton(QStringLiteral("仅有备注无指针Ⅻ"), this);
+  d1789BBtn->setToolTip(QStringLiteral("D1789 ★B"));
+  connect(d1789BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedNonPointerOnlyBox_) tableDescribedNonPointerOnlyBox_->setChecked(!tableDescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1789BBtn);
+  auto* d1790BBtn = new QPushButton(QStringLiteral("仅无备注无指针Ⅻ"), this);
+  d1790BBtn->setToolTip(QStringLiteral("D1790 ★B"));
+  connect(d1790BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedNonPointerOnlyBox_) tableUndescribedNonPointerOnlyBox_->setChecked(!tableUndescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1790BBtn);
+  auto* d1791BBtn = new QPushButton(QStringLiteral("仅冻Ⅻ"), this);
+  d1791BBtn->setToolTip(QStringLiteral("D1791 ★B"));
+  connect(d1791BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1791BBtn);
+  auto* d1792BBtn = new QPushButton(QStringLiteral("仅未冻Ⅻ"), this);
+  d1792BBtn->setToolTip(QStringLiteral("D1792 ★B"));
+  connect(d1792BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1792BBtn);
+  auto* d1793BBtn = new QPushButton(QStringLiteral("仅有组Ⅻ"), this);
+  d1793BBtn->setToolTip(QStringLiteral("D1793 ★B"));
+  connect(d1793BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1793BBtn);
+  auto* d1794BBtn = new QPushButton(QStringLiteral("仅无组Ⅻ"), this);
+  d1794BBtn->setToolTip(QStringLiteral("D1794 ★B"));
+  connect(d1794BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1794BBtn);
+  auto* d1795BBtn = new QPushButton(QStringLiteral("仅有备注Ⅻ"), this);
+  d1795BBtn->setToolTip(QStringLiteral("D1795 ★B"));
+  connect(d1795BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1795BBtn);
+  auto* d1796BBtn = new QPushButton(QStringLiteral("仅无备注Ⅻ"), this);
+  d1796BBtn->setToolTip(QStringLiteral("D1796 ★B"));
+  connect(d1796BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1796BBtn);
+  auto* d1797BBtn = new QPushButton(QStringLiteral("仅有指针Ⅻ"), this);
+  d1797BBtn->setToolTip(QStringLiteral("D1797 ★B"));
+  connect(d1797BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1797BBtn);
+  auto* d1798BBtn = new QPushButton(QStringLiteral("仅无指针Ⅻ"), this);
+  d1798BBtn->setToolTip(QStringLiteral("D1798 ★B"));
+  connect(d1798BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1798BBtn);
+  auto* d1799BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅻ"), this);
+  d1799BBtn->setToolTip(QStringLiteral("D1799 ★B"));
+  connect(d1799BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1799BBtn);
+  auto* d1800BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅻ"), this);
+  d1800BBtn->setToolTip(QStringLiteral("D1800 ★B"));
+  connect(d1800BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1800BBtn);
+  auto* d1801BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅻ"), this);
+  d1801BBtn->setToolTip(QStringLiteral("D1801 ★B"));
+  connect(d1801BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1801BBtn);
+  auto* d1802BBtn = new QPushButton(QStringLiteral("仅冻且无组Ⅻ"), this);
+  d1802BBtn->setToolTip(QStringLiteral("D1802 ★B"));
+  connect(d1802BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUngroupedOnlyBox_) tableFrozenUngroupedOnlyBox_->setChecked(!tableFrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1802BBtn);
+  auto* d1803BBtn = new QPushButton(QStringLiteral("仅未冻无组Ⅻ"), this);
+  d1803BBtn->setToolTip(QStringLiteral("D1803 ★B"));
+  connect(d1803BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUngroupedOnlyBox_) tableUnfrozenUngroupedOnlyBox_->setChecked(!tableUnfrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1803BBtn);
+  auto* d1804BBtn = new QPushButton(QStringLiteral("仅未冻有组Ⅻ"), this);
+  d1804BBtn->setToolTip(QStringLiteral("D1804 ★B"));
+  connect(d1804BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenGroupedOnlyBox_) tableUnfrozenGroupedOnlyBox_->setChecked(!tableUnfrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1804BBtn);
+  auto* d1805BBtn = new QPushButton(QStringLiteral("仅未冻有备注Ⅻ"), this);
+  d1805BBtn->setToolTip(QStringLiteral("D1805 ★B"));
+  connect(d1805BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenDescribedOnlyBox_) tableUnfrozenDescribedOnlyBox_->setChecked(!tableUnfrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1805BBtn);
+  auto* d1806BBtn = new QPushButton(QStringLiteral("仅未冻无备注Ⅻ"), this);
+  d1806BBtn->setToolTip(QStringLiteral("D1806 ★B"));
+  connect(d1806BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUndescribedOnlyBox_) tableUnfrozenUndescribedOnlyBox_->setChecked(!tableUnfrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1806BBtn);
+  auto* d1807BBtn = new QPushButton(QStringLiteral("仅有备注有组Ⅻ"), this);
+  d1807BBtn->setToolTip(QStringLiteral("D1807 ★B"));
+  connect(d1807BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedGroupedOnlyBox_) tableDescribedGroupedOnlyBox_->setChecked(!tableDescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1807BBtn);
+  auto* d1808BBtn = new QPushButton(QStringLiteral("仅无备注有组Ⅻ"), this);
+  d1808BBtn->setToolTip(QStringLiteral("D1808 ★B"));
+  connect(d1808BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedGroupedOnlyBox_) tableUndescribedGroupedOnlyBox_->setChecked(!tableUndescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1808BBtn);
+  auto* d1809BBtn = new QPushButton(QStringLiteral("仅有备注无组Ⅻ"), this);
+  d1809BBtn->setToolTip(QStringLiteral("D1809 ★B"));
+  connect(d1809BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedUngroupedOnlyBox_) tableDescribedUngroupedOnlyBox_->setChecked(!tableDescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1809BBtn);
+  auto* d1810BBtn = new QPushButton(QStringLiteral("仅无备注无组Ⅻ"), this);
+  d1810BBtn->setToolTip(QStringLiteral("D1810 ★B"));
+  connect(d1810BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedUngroupedOnlyBox_) tableUndescribedUngroupedOnlyBox_->setChecked(!tableUndescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1810BBtn);
+  auto* d1811BBtn = new QPushButton(QStringLiteral("仅冻且有指针Ⅻ"), this);
+  d1811BBtn->setToolTip(QStringLiteral("D1811 ★B"));
+  connect(d1811BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenPointerOnlyBox_) tableFrozenPointerOnlyBox_->setChecked(!tableFrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1811BBtn);
+  auto* d1812BBtn = new QPushButton(QStringLiteral("仅未冻有指针Ⅻ"), this);
+  d1812BBtn->setToolTip(QStringLiteral("D1812 ★B"));
+  connect(d1812BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenPointerOnlyBox_) tableUnfrozenPointerOnlyBox_->setChecked(!tableUnfrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1812BBtn);
+  auto* d1813BBtn = new QPushButton(QStringLiteral("仅未冻无指针Ⅻ"), this);
+  d1813BBtn->setToolTip(QStringLiteral("D1813 ★B"));
+  connect(d1813BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenNonPointerOnlyBox_) tableUnfrozenNonPointerOnlyBox_->setChecked(!tableUnfrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1813BBtn);
+  auto* d1814BBtn = new QPushButton(QStringLiteral("仅冻且无指针Ⅻ"), this);
+  d1814BBtn->setToolTip(QStringLiteral("D1814 ★B"));
+  connect(d1814BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenNonPointerOnlyBox_) tableFrozenNonPointerOnlyBox_->setChecked(!tableFrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1814BBtn);
+  auto* d1815BBtn = new QPushButton(QStringLiteral("仅有组有指针Ⅻ"), this);
+  d1815BBtn->setToolTip(QStringLiteral("D1815 ★B"));
+  connect(d1815BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedPointerOnlyBox_) tableGroupedPointerOnlyBox_->setChecked(!tableGroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1815BBtn);
+  auto* d1816BBtn = new QPushButton(QStringLiteral("仅有备注有指针Ⅻ"), this);
+  d1816BBtn->setToolTip(QStringLiteral("D1816 ★B"));
+  connect(d1816BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedPointerOnlyBox_) tableDescribedPointerOnlyBox_->setChecked(!tableDescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1816BBtn);
+  auto* d1817BBtn = new QPushButton(QStringLiteral("仅无备注有指针Ⅻ"), this);
+  d1817BBtn->setToolTip(QStringLiteral("D1817 ★B"));
+  connect(d1817BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedPointerOnlyBox_) tableUndescribedPointerOnlyBox_->setChecked(!tableUndescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1817BBtn);
+  auto* d1818BBtn = new QPushButton(QStringLiteral("仅无组有指针Ⅻ"), this);
+  d1818BBtn->setToolTip(QStringLiteral("D1818 ★B"));
+  connect(d1818BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedPointerOnlyBox_) tableUngroupedPointerOnlyBox_->setChecked(!tableUngroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1818BBtn);
+  auto* d1819BBtn = new QPushButton(QStringLiteral("仅无组无指针Ⅻ"), this);
+  d1819BBtn->setToolTip(QStringLiteral("D1819 ★B"));
+  connect(d1819BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedNonPointerOnlyBox_) tableUngroupedNonPointerOnlyBox_->setChecked(!tableUngroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1819BBtn);
+  auto* d1820BBtn = new QPushButton(QStringLiteral("仅有组无指针Ⅻ"), this);
+  d1820BBtn->setToolTip(QStringLiteral("D1820 ★B"));
+  connect(d1820BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedNonPointerOnlyBox_) tableGroupedNonPointerOnlyBox_->setChecked(!tableGroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1820BBtn);
+  auto* d1821BBtn = new QPushButton(QStringLiteral("仅有备注无指针Ⅻ"), this);
+  d1821BBtn->setToolTip(QStringLiteral("D1821 ★B"));
+  connect(d1821BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedNonPointerOnlyBox_) tableDescribedNonPointerOnlyBox_->setChecked(!tableDescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1821BBtn);
+  auto* d1822BBtn = new QPushButton(QStringLiteral("仅无备注无指针Ⅻ"), this);
+  d1822BBtn->setToolTip(QStringLiteral("D1822 ★B"));
+  connect(d1822BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedNonPointerOnlyBox_) tableUndescribedNonPointerOnlyBox_->setChecked(!tableUndescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1822BBtn);
+  auto* d1823BBtn = new QPushButton(QStringLiteral("仅冻Ⅻ"), this);
+  d1823BBtn->setToolTip(QStringLiteral("D1823 ★B"));
+  connect(d1823BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1823BBtn);
+  auto* d1824BBtn = new QPushButton(QStringLiteral("仅未冻Ⅻ"), this);
+  d1824BBtn->setToolTip(QStringLiteral("D1824 ★B"));
+  connect(d1824BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1824BBtn);
+  auto* d1825BBtn = new QPushButton(QStringLiteral("仅有组Ⅻ"), this);
+  d1825BBtn->setToolTip(QStringLiteral("D1825 ★B"));
+  connect(d1825BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1825BBtn);
+  auto* d1826BBtn = new QPushButton(QStringLiteral("仅无组Ⅻ"), this);
+  d1826BBtn->setToolTip(QStringLiteral("D1826 ★B"));
+  connect(d1826BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1826BBtn);
+  auto* d1827BBtn = new QPushButton(QStringLiteral("仅有备注Ⅻ"), this);
+  d1827BBtn->setToolTip(QStringLiteral("D1827 ★B"));
+  connect(d1827BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1827BBtn);
+  auto* d1828BBtn = new QPushButton(QStringLiteral("仅无备注Ⅻ"), this);
+  d1828BBtn->setToolTip(QStringLiteral("D1828 ★B"));
+  connect(d1828BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1828BBtn);
+  auto* d1829BBtn = new QPushButton(QStringLiteral("仅有指针Ⅻ"), this);
+  d1829BBtn->setToolTip(QStringLiteral("D1829 ★B"));
+  connect(d1829BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1829BBtn);
+  auto* d1830BBtn = new QPushButton(QStringLiteral("仅无指针Ⅻ"), this);
+  d1830BBtn->setToolTip(QStringLiteral("D1830 ★B"));
+  connect(d1830BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1830BBtn);
+  auto* d1831BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅻ"), this);
+  d1831BBtn->setToolTip(QStringLiteral("D1831 ★B"));
+  connect(d1831BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1831BBtn);
+  auto* d1832BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅻ"), this);
+  d1832BBtn->setToolTip(QStringLiteral("D1832 ★B"));
+  connect(d1832BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1832BBtn);
+  auto* d1833BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅻ"), this);
+  d1833BBtn->setToolTip(QStringLiteral("D1833 ★B"));
+  connect(d1833BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1833BBtn);
+  auto* d1834BBtn = new QPushButton(QStringLiteral("仅冻且无组Ⅻ"), this);
+  d1834BBtn->setToolTip(QStringLiteral("D1834 ★B"));
+  connect(d1834BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUngroupedOnlyBox_) tableFrozenUngroupedOnlyBox_->setChecked(!tableFrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1834BBtn);
+  auto* d1835BBtn = new QPushButton(QStringLiteral("仅未冻无组Ⅻ"), this);
+  d1835BBtn->setToolTip(QStringLiteral("D1835 ★B"));
+  connect(d1835BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUngroupedOnlyBox_) tableUnfrozenUngroupedOnlyBox_->setChecked(!tableUnfrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1835BBtn);
+  auto* d1836BBtn = new QPushButton(QStringLiteral("仅未冻有组Ⅻ"), this);
+  d1836BBtn->setToolTip(QStringLiteral("D1836 ★B"));
+  connect(d1836BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenGroupedOnlyBox_) tableUnfrozenGroupedOnlyBox_->setChecked(!tableUnfrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1836BBtn);
+  auto* d1837BBtn = new QPushButton(QStringLiteral("仅未冻有备注Ⅻ"), this);
+  d1837BBtn->setToolTip(QStringLiteral("D1837 ★B"));
+  connect(d1837BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenDescribedOnlyBox_) tableUnfrozenDescribedOnlyBox_->setChecked(!tableUnfrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1837BBtn);
+  auto* d1838BBtn = new QPushButton(QStringLiteral("仅未冻无备注Ⅻ"), this);
+  d1838BBtn->setToolTip(QStringLiteral("D1838 ★B"));
+  connect(d1838BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUndescribedOnlyBox_) tableUnfrozenUndescribedOnlyBox_->setChecked(!tableUnfrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1838BBtn);
+  auto* d1839BBtn = new QPushButton(QStringLiteral("仅有备注有组Ⅻ"), this);
+  d1839BBtn->setToolTip(QStringLiteral("D1839 ★B"));
+  connect(d1839BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedGroupedOnlyBox_) tableDescribedGroupedOnlyBox_->setChecked(!tableDescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1839BBtn);
+  auto* d1840BBtn = new QPushButton(QStringLiteral("仅无备注有组Ⅻ"), this);
+  d1840BBtn->setToolTip(QStringLiteral("D1840 ★B"));
+  connect(d1840BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedGroupedOnlyBox_) tableUndescribedGroupedOnlyBox_->setChecked(!tableUndescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1840BBtn);
+  auto* d1841BBtn = new QPushButton(QStringLiteral("仅有备注无组Ⅻ"), this);
+  d1841BBtn->setToolTip(QStringLiteral("D1841 ★B"));
+  connect(d1841BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedUngroupedOnlyBox_) tableDescribedUngroupedOnlyBox_->setChecked(!tableDescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1841BBtn);
+  auto* d1842BBtn = new QPushButton(QStringLiteral("仅无备注无组Ⅻ"), this);
+  d1842BBtn->setToolTip(QStringLiteral("D1842 ★B"));
+  connect(d1842BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedUngroupedOnlyBox_) tableUndescribedUngroupedOnlyBox_->setChecked(!tableUndescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1842BBtn);
+  auto* d1843BBtn = new QPushButton(QStringLiteral("仅冻且有指针Ⅻ"), this);
+  d1843BBtn->setToolTip(QStringLiteral("D1843 ★B"));
+  connect(d1843BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenPointerOnlyBox_) tableFrozenPointerOnlyBox_->setChecked(!tableFrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1843BBtn);
+  auto* d1844BBtn = new QPushButton(QStringLiteral("仅未冻有指针Ⅻ"), this);
+  d1844BBtn->setToolTip(QStringLiteral("D1844 ★B"));
+  connect(d1844BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenPointerOnlyBox_) tableUnfrozenPointerOnlyBox_->setChecked(!tableUnfrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1844BBtn);
+  auto* d1845BBtn = new QPushButton(QStringLiteral("仅未冻无指针Ⅻ"), this);
+  d1845BBtn->setToolTip(QStringLiteral("D1845 ★B"));
+  connect(d1845BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenNonPointerOnlyBox_) tableUnfrozenNonPointerOnlyBox_->setChecked(!tableUnfrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1845BBtn);
+  auto* d1846BBtn = new QPushButton(QStringLiteral("仅冻且无指针Ⅻ"), this);
+  d1846BBtn->setToolTip(QStringLiteral("D1846 ★B"));
+  connect(d1846BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenNonPointerOnlyBox_) tableFrozenNonPointerOnlyBox_->setChecked(!tableFrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1846BBtn);
+  auto* d1847BBtn = new QPushButton(QStringLiteral("仅有组有指针Ⅻ"), this);
+  d1847BBtn->setToolTip(QStringLiteral("D1847 ★B"));
+  connect(d1847BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedPointerOnlyBox_) tableGroupedPointerOnlyBox_->setChecked(!tableGroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1847BBtn);
+  auto* d1848BBtn = new QPushButton(QStringLiteral("仅有备注有指针Ⅻ"), this);
+  d1848BBtn->setToolTip(QStringLiteral("D1848 ★B"));
+  connect(d1848BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedPointerOnlyBox_) tableDescribedPointerOnlyBox_->setChecked(!tableDescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1848BBtn);
+  auto* d1849BBtn = new QPushButton(QStringLiteral("仅无备注有指针Ⅻ"), this);
+  d1849BBtn->setToolTip(QStringLiteral("D1849 ★B"));
+  connect(d1849BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedPointerOnlyBox_) tableUndescribedPointerOnlyBox_->setChecked(!tableUndescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1849BBtn);
+  auto* d1850BBtn = new QPushButton(QStringLiteral("仅无组有指针Ⅻ"), this);
+  d1850BBtn->setToolTip(QStringLiteral("D1850 ★B"));
+  connect(d1850BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedPointerOnlyBox_) tableUngroupedPointerOnlyBox_->setChecked(!tableUngroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1850BBtn);
+  auto* d1851BBtn = new QPushButton(QStringLiteral("仅无组无指针Ⅻ"), this);
+  d1851BBtn->setToolTip(QStringLiteral("D1851 ★B"));
+  connect(d1851BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedNonPointerOnlyBox_) tableUngroupedNonPointerOnlyBox_->setChecked(!tableUngroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1851BBtn);
+  auto* d1852BBtn = new QPushButton(QStringLiteral("仅有组无指针Ⅻ"), this);
+  d1852BBtn->setToolTip(QStringLiteral("D1852 ★B"));
+  connect(d1852BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedNonPointerOnlyBox_) tableGroupedNonPointerOnlyBox_->setChecked(!tableGroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1852BBtn);
+  auto* d1853BBtn = new QPushButton(QStringLiteral("仅有备注无指针Ⅻ"), this);
+  d1853BBtn->setToolTip(QStringLiteral("D1853 ★B"));
+  connect(d1853BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedNonPointerOnlyBox_) tableDescribedNonPointerOnlyBox_->setChecked(!tableDescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1853BBtn);
+  auto* d1854BBtn = new QPushButton(QStringLiteral("仅无备注无指针Ⅻ"), this);
+  d1854BBtn->setToolTip(QStringLiteral("D1854 ★B"));
+  connect(d1854BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedNonPointerOnlyBox_) tableUndescribedNonPointerOnlyBox_->setChecked(!tableUndescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1854BBtn);
+  auto* d1855BBtn = new QPushButton(QStringLiteral("仅冻Ⅻ"), this);
+  d1855BBtn->setToolTip(QStringLiteral("D1855 ★B"));
+  connect(d1855BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1855BBtn);
+  auto* d1856BBtn = new QPushButton(QStringLiteral("仅未冻Ⅻ"), this);
+  d1856BBtn->setToolTip(QStringLiteral("D1856 ★B"));
+  connect(d1856BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1856BBtn);
+  auto* d1857BBtn = new QPushButton(QStringLiteral("仅有组Ⅻ"), this);
+  d1857BBtn->setToolTip(QStringLiteral("D1857 ★B"));
+  connect(d1857BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1857BBtn);
+  auto* d1858BBtn = new QPushButton(QStringLiteral("仅无组Ⅻ"), this);
+  d1858BBtn->setToolTip(QStringLiteral("D1858 ★B"));
+  connect(d1858BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1858BBtn);
+  auto* d1859BBtn = new QPushButton(QStringLiteral("仅有备注Ⅻ"), this);
+  d1859BBtn->setToolTip(QStringLiteral("D1859 ★B"));
+  connect(d1859BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1859BBtn);
+  auto* d1860BBtn = new QPushButton(QStringLiteral("仅无备注Ⅻ"), this);
+  d1860BBtn->setToolTip(QStringLiteral("D1860 ★B"));
+  connect(d1860BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1860BBtn);
+  auto* d1861BBtn = new QPushButton(QStringLiteral("仅有指针Ⅻ"), this);
+  d1861BBtn->setToolTip(QStringLiteral("D1861 ★B"));
+  connect(d1861BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1861BBtn);
+  auto* d1862BBtn = new QPushButton(QStringLiteral("仅无指针Ⅻ"), this);
+  d1862BBtn->setToolTip(QStringLiteral("D1862 ★B"));
+  connect(d1862BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1862BBtn);
+  auto* d1863BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅻ"), this);
+  d1863BBtn->setToolTip(QStringLiteral("D1863 ★B"));
+  connect(d1863BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1863BBtn);
+  auto* d1864BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅻ"), this);
+  d1864BBtn->setToolTip(QStringLiteral("D1864 ★B"));
+  connect(d1864BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1864BBtn);
+  auto* d1865BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅻ"), this);
+  d1865BBtn->setToolTip(QStringLiteral("D1865 ★B"));
+  connect(d1865BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1865BBtn);
+  auto* d1866BBtn = new QPushButton(QStringLiteral("仅冻且无组Ⅻ"), this);
+  d1866BBtn->setToolTip(QStringLiteral("D1866 ★B"));
+  connect(d1866BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUngroupedOnlyBox_) tableFrozenUngroupedOnlyBox_->setChecked(!tableFrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1866BBtn);
+  auto* d1867BBtn = new QPushButton(QStringLiteral("仅未冻无组Ⅻ"), this);
+  d1867BBtn->setToolTip(QStringLiteral("D1867 ★B"));
+  connect(d1867BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUngroupedOnlyBox_) tableUnfrozenUngroupedOnlyBox_->setChecked(!tableUnfrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1867BBtn);
+  auto* d1868BBtn = new QPushButton(QStringLiteral("仅未冻有组Ⅻ"), this);
+  d1868BBtn->setToolTip(QStringLiteral("D1868 ★B"));
+  connect(d1868BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenGroupedOnlyBox_) tableUnfrozenGroupedOnlyBox_->setChecked(!tableUnfrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1868BBtn);
+  auto* d1869BBtn = new QPushButton(QStringLiteral("仅未冻有备注Ⅻ"), this);
+  d1869BBtn->setToolTip(QStringLiteral("D1869 ★B"));
+  connect(d1869BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenDescribedOnlyBox_) tableUnfrozenDescribedOnlyBox_->setChecked(!tableUnfrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1869BBtn);
+  auto* d1870BBtn = new QPushButton(QStringLiteral("仅未冻无备注Ⅻ"), this);
+  d1870BBtn->setToolTip(QStringLiteral("D1870 ★B"));
+  connect(d1870BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUndescribedOnlyBox_) tableUnfrozenUndescribedOnlyBox_->setChecked(!tableUnfrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1870BBtn);
+  auto* d1871BBtn = new QPushButton(QStringLiteral("仅有备注有组Ⅻ"), this);
+  d1871BBtn->setToolTip(QStringLiteral("D1871 ★B"));
+  connect(d1871BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedGroupedOnlyBox_) tableDescribedGroupedOnlyBox_->setChecked(!tableDescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1871BBtn);
+  auto* d1872BBtn = new QPushButton(QStringLiteral("仅无备注有组Ⅻ"), this);
+  d1872BBtn->setToolTip(QStringLiteral("D1872 ★B"));
+  connect(d1872BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedGroupedOnlyBox_) tableUndescribedGroupedOnlyBox_->setChecked(!tableUndescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1872BBtn);
+  auto* d1873BBtn = new QPushButton(QStringLiteral("仅有备注无组Ⅻ"), this);
+  d1873BBtn->setToolTip(QStringLiteral("D1873 ★B"));
+  connect(d1873BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedUngroupedOnlyBox_) tableDescribedUngroupedOnlyBox_->setChecked(!tableDescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1873BBtn);
+  auto* d1874BBtn = new QPushButton(QStringLiteral("仅无备注无组Ⅻ"), this);
+  d1874BBtn->setToolTip(QStringLiteral("D1874 ★B"));
+  connect(d1874BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedUngroupedOnlyBox_) tableUndescribedUngroupedOnlyBox_->setChecked(!tableUndescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1874BBtn);
+  auto* d1875BBtn = new QPushButton(QStringLiteral("仅冻且有指针Ⅻ"), this);
+  d1875BBtn->setToolTip(QStringLiteral("D1875 ★B"));
+  connect(d1875BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenPointerOnlyBox_) tableFrozenPointerOnlyBox_->setChecked(!tableFrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1875BBtn);
+  auto* d1876BBtn = new QPushButton(QStringLiteral("仅未冻有指针Ⅻ"), this);
+  d1876BBtn->setToolTip(QStringLiteral("D1876 ★B"));
+  connect(d1876BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenPointerOnlyBox_) tableUnfrozenPointerOnlyBox_->setChecked(!tableUnfrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1876BBtn);
+  auto* d1877BBtn = new QPushButton(QStringLiteral("仅未冻无指针Ⅻ"), this);
+  d1877BBtn->setToolTip(QStringLiteral("D1877 ★B"));
+  connect(d1877BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenNonPointerOnlyBox_) tableUnfrozenNonPointerOnlyBox_->setChecked(!tableUnfrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1877BBtn);
+  auto* d1878BBtn = new QPushButton(QStringLiteral("仅冻且无指针Ⅻ"), this);
+  d1878BBtn->setToolTip(QStringLiteral("D1878 ★B"));
+  connect(d1878BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenNonPointerOnlyBox_) tableFrozenNonPointerOnlyBox_->setChecked(!tableFrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1878BBtn);
+  auto* d1879BBtn = new QPushButton(QStringLiteral("仅有组有指针Ⅻ"), this);
+  d1879BBtn->setToolTip(QStringLiteral("D1879 ★B"));
+  connect(d1879BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedPointerOnlyBox_) tableGroupedPointerOnlyBox_->setChecked(!tableGroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1879BBtn);
+  auto* d1880BBtn = new QPushButton(QStringLiteral("仅有备注有指针Ⅻ"), this);
+  d1880BBtn->setToolTip(QStringLiteral("D1880 ★B"));
+  connect(d1880BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedPointerOnlyBox_) tableDescribedPointerOnlyBox_->setChecked(!tableDescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1880BBtn);
+  auto* d1881BBtn = new QPushButton(QStringLiteral("仅无备注有指针Ⅻ"), this);
+  d1881BBtn->setToolTip(QStringLiteral("D1881 ★B"));
+  connect(d1881BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedPointerOnlyBox_) tableUndescribedPointerOnlyBox_->setChecked(!tableUndescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1881BBtn);
+  auto* d1882BBtn = new QPushButton(QStringLiteral("仅无组有指针Ⅻ"), this);
+  d1882BBtn->setToolTip(QStringLiteral("D1882 ★B"));
+  connect(d1882BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedPointerOnlyBox_) tableUngroupedPointerOnlyBox_->setChecked(!tableUngroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1882BBtn);
+  auto* d1883BBtn = new QPushButton(QStringLiteral("仅无组无指针Ⅻ"), this);
+  d1883BBtn->setToolTip(QStringLiteral("D1883 ★B"));
+  connect(d1883BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedNonPointerOnlyBox_) tableUngroupedNonPointerOnlyBox_->setChecked(!tableUngroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1883BBtn);
+  auto* d1884BBtn = new QPushButton(QStringLiteral("仅有组无指针Ⅻ"), this);
+  d1884BBtn->setToolTip(QStringLiteral("D1884 ★B"));
+  connect(d1884BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedNonPointerOnlyBox_) tableGroupedNonPointerOnlyBox_->setChecked(!tableGroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1884BBtn);
+  auto* d1885BBtn = new QPushButton(QStringLiteral("仅有备注无指针Ⅻ"), this);
+  d1885BBtn->setToolTip(QStringLiteral("D1885 ★B"));
+  connect(d1885BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedNonPointerOnlyBox_) tableDescribedNonPointerOnlyBox_->setChecked(!tableDescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1885BBtn);
+  auto* d1886BBtn = new QPushButton(QStringLiteral("仅无备注无指针Ⅻ"), this);
+  d1886BBtn->setToolTip(QStringLiteral("D1886 ★B"));
+  connect(d1886BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedNonPointerOnlyBox_) tableUndescribedNonPointerOnlyBox_->setChecked(!tableUndescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1886BBtn);
+  auto* d1887BBtn = new QPushButton(QStringLiteral("仅冻Ⅻ"), this);
+  d1887BBtn->setToolTip(QStringLiteral("D1887 ★B"));
+  connect(d1887BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1887BBtn);
+  auto* d1888BBtn = new QPushButton(QStringLiteral("仅未冻Ⅻ"), this);
+  d1888BBtn->setToolTip(QStringLiteral("D1888 ★B"));
+  connect(d1888BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1888BBtn);
+  auto* d1889BBtn = new QPushButton(QStringLiteral("仅有组Ⅻ"), this);
+  d1889BBtn->setToolTip(QStringLiteral("D1889 ★B"));
+  connect(d1889BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1889BBtn);
+  auto* d1890BBtn = new QPushButton(QStringLiteral("仅无组Ⅻ"), this);
+  d1890BBtn->setToolTip(QStringLiteral("D1890 ★B"));
+  connect(d1890BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1890BBtn);
+  auto* d1891BBtn = new QPushButton(QStringLiteral("仅有备注Ⅻ"), this);
+  d1891BBtn->setToolTip(QStringLiteral("D1891 ★B"));
+  connect(d1891BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1891BBtn);
+  auto* d1892BBtn = new QPushButton(QStringLiteral("仅无备注Ⅻ"), this);
+  d1892BBtn->setToolTip(QStringLiteral("D1892 ★B"));
+  connect(d1892BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1892BBtn);
+  auto* d1893BBtn = new QPushButton(QStringLiteral("仅有指针Ⅻ"), this);
+  d1893BBtn->setToolTip(QStringLiteral("D1893 ★B"));
+  connect(d1893BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1893BBtn);
+  auto* d1894BBtn = new QPushButton(QStringLiteral("仅无指针Ⅻ"), this);
+  d1894BBtn->setToolTip(QStringLiteral("D1894 ★B"));
+  connect(d1894BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1894BBtn);
+  auto* d1895BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅻ"), this);
+  d1895BBtn->setToolTip(QStringLiteral("D1895 ★B"));
+  connect(d1895BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1895BBtn);
+  auto* d1896BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅻ"), this);
+  d1896BBtn->setToolTip(QStringLiteral("D1896 ★B"));
+  connect(d1896BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1896BBtn);
+  auto* d1897BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅻ"), this);
+  d1897BBtn->setToolTip(QStringLiteral("D1897 ★B"));
+  connect(d1897BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1897BBtn);
+  auto* d1898BBtn = new QPushButton(QStringLiteral("仅冻且无组Ⅻ"), this);
+  d1898BBtn->setToolTip(QStringLiteral("D1898 ★B"));
+  connect(d1898BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUngroupedOnlyBox_) tableFrozenUngroupedOnlyBox_->setChecked(!tableFrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1898BBtn);
+  auto* d1899BBtn = new QPushButton(QStringLiteral("仅未冻无组Ⅻ"), this);
+  d1899BBtn->setToolTip(QStringLiteral("D1899 ★B"));
+  connect(d1899BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUngroupedOnlyBox_) tableUnfrozenUngroupedOnlyBox_->setChecked(!tableUnfrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1899BBtn);
+  auto* d1900BBtn = new QPushButton(QStringLiteral("仅未冻有组Ⅻ"), this);
+  d1900BBtn->setToolTip(QStringLiteral("D1900 ★B"));
+  connect(d1900BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenGroupedOnlyBox_) tableUnfrozenGroupedOnlyBox_->setChecked(!tableUnfrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1900BBtn);
+  auto* d1901BBtn = new QPushButton(QStringLiteral("仅未冻有备注Ⅻ"), this);
+  d1901BBtn->setToolTip(QStringLiteral("D1901 ★B"));
+  connect(d1901BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenDescribedOnlyBox_) tableUnfrozenDescribedOnlyBox_->setChecked(!tableUnfrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1901BBtn);
+  auto* d1902BBtn = new QPushButton(QStringLiteral("仅未冻无备注Ⅻ"), this);
+  d1902BBtn->setToolTip(QStringLiteral("D1902 ★B"));
+  connect(d1902BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUndescribedOnlyBox_) tableUnfrozenUndescribedOnlyBox_->setChecked(!tableUnfrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1902BBtn);
+  auto* d1903BBtn = new QPushButton(QStringLiteral("仅有备注有组Ⅻ"), this);
+  d1903BBtn->setToolTip(QStringLiteral("D1903 ★B"));
+  connect(d1903BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedGroupedOnlyBox_) tableDescribedGroupedOnlyBox_->setChecked(!tableDescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1903BBtn);
+  auto* d1904BBtn = new QPushButton(QStringLiteral("仅无备注有组Ⅻ"), this);
+  d1904BBtn->setToolTip(QStringLiteral("D1904 ★B"));
+  connect(d1904BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedGroupedOnlyBox_) tableUndescribedGroupedOnlyBox_->setChecked(!tableUndescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1904BBtn);
+  auto* d1905BBtn = new QPushButton(QStringLiteral("仅有备注无组Ⅻ"), this);
+  d1905BBtn->setToolTip(QStringLiteral("D1905 ★B"));
+  connect(d1905BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedUngroupedOnlyBox_) tableDescribedUngroupedOnlyBox_->setChecked(!tableDescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1905BBtn);
+  auto* d1906BBtn = new QPushButton(QStringLiteral("仅无备注无组Ⅻ"), this);
+  d1906BBtn->setToolTip(QStringLiteral("D1906 ★B"));
+  connect(d1906BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedUngroupedOnlyBox_) tableUndescribedUngroupedOnlyBox_->setChecked(!tableUndescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1906BBtn);
+  auto* d1907BBtn = new QPushButton(QStringLiteral("仅冻且有指针Ⅻ"), this);
+  d1907BBtn->setToolTip(QStringLiteral("D1907 ★B"));
+  connect(d1907BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenPointerOnlyBox_) tableFrozenPointerOnlyBox_->setChecked(!tableFrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1907BBtn);
+  auto* d1908BBtn = new QPushButton(QStringLiteral("仅未冻有指针Ⅻ"), this);
+  d1908BBtn->setToolTip(QStringLiteral("D1908 ★B"));
+  connect(d1908BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenPointerOnlyBox_) tableUnfrozenPointerOnlyBox_->setChecked(!tableUnfrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1908BBtn);
+  auto* d1909BBtn = new QPushButton(QStringLiteral("仅未冻无指针Ⅻ"), this);
+  d1909BBtn->setToolTip(QStringLiteral("D1909 ★B"));
+  connect(d1909BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenNonPointerOnlyBox_) tableUnfrozenNonPointerOnlyBox_->setChecked(!tableUnfrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1909BBtn);
+  auto* d1910BBtn = new QPushButton(QStringLiteral("仅冻且无指针Ⅻ"), this);
+  d1910BBtn->setToolTip(QStringLiteral("D1910 ★B"));
+  connect(d1910BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenNonPointerOnlyBox_) tableFrozenNonPointerOnlyBox_->setChecked(!tableFrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1910BBtn);
+  auto* d1911BBtn = new QPushButton(QStringLiteral("仅有组有指针Ⅻ"), this);
+  d1911BBtn->setToolTip(QStringLiteral("D1911 ★B"));
+  connect(d1911BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedPointerOnlyBox_) tableGroupedPointerOnlyBox_->setChecked(!tableGroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1911BBtn);
+  auto* d1912BBtn = new QPushButton(QStringLiteral("仅有备注有指针Ⅻ"), this);
+  d1912BBtn->setToolTip(QStringLiteral("D1912 ★B"));
+  connect(d1912BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedPointerOnlyBox_) tableDescribedPointerOnlyBox_->setChecked(!tableDescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1912BBtn);
+  auto* d1913BBtn = new QPushButton(QStringLiteral("仅无备注有指针Ⅻ"), this);
+  d1913BBtn->setToolTip(QStringLiteral("D1913 ★B"));
+  connect(d1913BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedPointerOnlyBox_) tableUndescribedPointerOnlyBox_->setChecked(!tableUndescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1913BBtn);
+  auto* d1914BBtn = new QPushButton(QStringLiteral("仅无组有指针Ⅻ"), this);
+  d1914BBtn->setToolTip(QStringLiteral("D1914 ★B"));
+  connect(d1914BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedPointerOnlyBox_) tableUngroupedPointerOnlyBox_->setChecked(!tableUngroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1914BBtn);
+  auto* d1915BBtn = new QPushButton(QStringLiteral("仅无组无指针Ⅻ"), this);
+  d1915BBtn->setToolTip(QStringLiteral("D1915 ★B"));
+  connect(d1915BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedNonPointerOnlyBox_) tableUngroupedNonPointerOnlyBox_->setChecked(!tableUngroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1915BBtn);
+  auto* d1916BBtn = new QPushButton(QStringLiteral("仅有组无指针Ⅻ"), this);
+  d1916BBtn->setToolTip(QStringLiteral("D1916 ★B"));
+  connect(d1916BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedNonPointerOnlyBox_) tableGroupedNonPointerOnlyBox_->setChecked(!tableGroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1916BBtn);
+  auto* d1917BBtn = new QPushButton(QStringLiteral("仅有备注无指针Ⅻ"), this);
+  d1917BBtn->setToolTip(QStringLiteral("D1917 ★B"));
+  connect(d1917BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedNonPointerOnlyBox_) tableDescribedNonPointerOnlyBox_->setChecked(!tableDescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1917BBtn);
+  auto* d1918BBtn = new QPushButton(QStringLiteral("仅无备注无指针Ⅻ"), this);
+  d1918BBtn->setToolTip(QStringLiteral("D1918 ★B"));
+  connect(d1918BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedNonPointerOnlyBox_) tableUndescribedNonPointerOnlyBox_->setChecked(!tableUndescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1918BBtn);
+  auto* d1919BBtn = new QPushButton(QStringLiteral("仅冻Ⅻ"), this);
+  d1919BBtn->setToolTip(QStringLiteral("D1919 ★B"));
+  connect(d1919BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1919BBtn);
+  auto* d1920BBtn = new QPushButton(QStringLiteral("仅未冻Ⅻ"), this);
+  d1920BBtn->setToolTip(QStringLiteral("D1920 ★B"));
+  connect(d1920BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1920BBtn);
+  auto* d1921BBtn = new QPushButton(QStringLiteral("仅有组Ⅻ"), this);
+  d1921BBtn->setToolTip(QStringLiteral("D1921 ★B"));
+  connect(d1921BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1921BBtn);
+  auto* d1922BBtn = new QPushButton(QStringLiteral("仅无组Ⅻ"), this);
+  d1922BBtn->setToolTip(QStringLiteral("D1922 ★B"));
+  connect(d1922BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1922BBtn);
+  auto* d1923BBtn = new QPushButton(QStringLiteral("仅有备注Ⅻ"), this);
+  d1923BBtn->setToolTip(QStringLiteral("D1923 ★B"));
+  connect(d1923BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1923BBtn);
+  auto* d1924BBtn = new QPushButton(QStringLiteral("仅无备注Ⅻ"), this);
+  d1924BBtn->setToolTip(QStringLiteral("D1924 ★B"));
+  connect(d1924BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1924BBtn);
+  auto* d1925BBtn = new QPushButton(QStringLiteral("仅有指针Ⅻ"), this);
+  d1925BBtn->setToolTip(QStringLiteral("D1925 ★B"));
+  connect(d1925BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1925BBtn);
+  auto* d1926BBtn = new QPushButton(QStringLiteral("仅无指针Ⅻ"), this);
+  d1926BBtn->setToolTip(QStringLiteral("D1926 ★B"));
+  connect(d1926BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1926BBtn);
+  auto* d1927BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅻ"), this);
+  d1927BBtn->setToolTip(QStringLiteral("D1927 ★B"));
+  connect(d1927BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1927BBtn);
+  auto* d1928BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅻ"), this);
+  d1928BBtn->setToolTip(QStringLiteral("D1928 ★B"));
+  connect(d1928BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1928BBtn);
+  auto* d1929BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅻ"), this);
+  d1929BBtn->setToolTip(QStringLiteral("D1929 ★B"));
+  connect(d1929BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1929BBtn);
+  auto* d1930BBtn = new QPushButton(QStringLiteral("仅冻且无组Ⅻ"), this);
+  d1930BBtn->setToolTip(QStringLiteral("D1930 ★B"));
+  connect(d1930BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUngroupedOnlyBox_) tableFrozenUngroupedOnlyBox_->setChecked(!tableFrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1930BBtn);
+  auto* d1931BBtn = new QPushButton(QStringLiteral("仅未冻无组Ⅻ"), this);
+  d1931BBtn->setToolTip(QStringLiteral("D1931 ★B"));
+  connect(d1931BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUngroupedOnlyBox_) tableUnfrozenUngroupedOnlyBox_->setChecked(!tableUnfrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1931BBtn);
+  auto* d1932BBtn = new QPushButton(QStringLiteral("仅未冻有组Ⅻ"), this);
+  d1932BBtn->setToolTip(QStringLiteral("D1932 ★B"));
+  connect(d1932BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenGroupedOnlyBox_) tableUnfrozenGroupedOnlyBox_->setChecked(!tableUnfrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1932BBtn);
+  auto* d1933BBtn = new QPushButton(QStringLiteral("仅未冻有备注Ⅻ"), this);
+  d1933BBtn->setToolTip(QStringLiteral("D1933 ★B"));
+  connect(d1933BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenDescribedOnlyBox_) tableUnfrozenDescribedOnlyBox_->setChecked(!tableUnfrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1933BBtn);
+  auto* d1934BBtn = new QPushButton(QStringLiteral("仅未冻无备注Ⅻ"), this);
+  d1934BBtn->setToolTip(QStringLiteral("D1934 ★B"));
+  connect(d1934BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUndescribedOnlyBox_) tableUnfrozenUndescribedOnlyBox_->setChecked(!tableUnfrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1934BBtn);
+  auto* d1935BBtn = new QPushButton(QStringLiteral("仅有备注有组Ⅻ"), this);
+  d1935BBtn->setToolTip(QStringLiteral("D1935 ★B"));
+  connect(d1935BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedGroupedOnlyBox_) tableDescribedGroupedOnlyBox_->setChecked(!tableDescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1935BBtn);
+  auto* d1936BBtn = new QPushButton(QStringLiteral("仅无备注有组Ⅻ"), this);
+  d1936BBtn->setToolTip(QStringLiteral("D1936 ★B"));
+  connect(d1936BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedGroupedOnlyBox_) tableUndescribedGroupedOnlyBox_->setChecked(!tableUndescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1936BBtn);
+  auto* d1937BBtn = new QPushButton(QStringLiteral("仅有备注无组Ⅻ"), this);
+  d1937BBtn->setToolTip(QStringLiteral("D1937 ★B"));
+  connect(d1937BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedUngroupedOnlyBox_) tableDescribedUngroupedOnlyBox_->setChecked(!tableDescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1937BBtn);
+  auto* d1938BBtn = new QPushButton(QStringLiteral("仅无备注无组Ⅻ"), this);
+  d1938BBtn->setToolTip(QStringLiteral("D1938 ★B"));
+  connect(d1938BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedUngroupedOnlyBox_) tableUndescribedUngroupedOnlyBox_->setChecked(!tableUndescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1938BBtn);
+  auto* d1939BBtn = new QPushButton(QStringLiteral("仅冻且有指针Ⅻ"), this);
+  d1939BBtn->setToolTip(QStringLiteral("D1939 ★B"));
+  connect(d1939BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenPointerOnlyBox_) tableFrozenPointerOnlyBox_->setChecked(!tableFrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1939BBtn);
+  auto* d1940BBtn = new QPushButton(QStringLiteral("仅未冻有指针Ⅻ"), this);
+  d1940BBtn->setToolTip(QStringLiteral("D1940 ★B"));
+  connect(d1940BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenPointerOnlyBox_) tableUnfrozenPointerOnlyBox_->setChecked(!tableUnfrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1940BBtn);
+  auto* d1941BBtn = new QPushButton(QStringLiteral("仅未冻无指针Ⅻ"), this);
+  d1941BBtn->setToolTip(QStringLiteral("D1941 ★B"));
+  connect(d1941BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenNonPointerOnlyBox_) tableUnfrozenNonPointerOnlyBox_->setChecked(!tableUnfrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1941BBtn);
+  auto* d1942BBtn = new QPushButton(QStringLiteral("仅冻且无指针Ⅻ"), this);
+  d1942BBtn->setToolTip(QStringLiteral("D1942 ★B"));
+  connect(d1942BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenNonPointerOnlyBox_) tableFrozenNonPointerOnlyBox_->setChecked(!tableFrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1942BBtn);
+  auto* d1943BBtn = new QPushButton(QStringLiteral("仅有组有指针Ⅻ"), this);
+  d1943BBtn->setToolTip(QStringLiteral("D1943 ★B"));
+  connect(d1943BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedPointerOnlyBox_) tableGroupedPointerOnlyBox_->setChecked(!tableGroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1943BBtn);
+  auto* d1944BBtn = new QPushButton(QStringLiteral("仅有备注有指针Ⅻ"), this);
+  d1944BBtn->setToolTip(QStringLiteral("D1944 ★B"));
+  connect(d1944BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedPointerOnlyBox_) tableDescribedPointerOnlyBox_->setChecked(!tableDescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1944BBtn);
+  auto* d1945BBtn = new QPushButton(QStringLiteral("仅无备注有指针Ⅻ"), this);
+  d1945BBtn->setToolTip(QStringLiteral("D1945 ★B"));
+  connect(d1945BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedPointerOnlyBox_) tableUndescribedPointerOnlyBox_->setChecked(!tableUndescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1945BBtn);
+  auto* d1946BBtn = new QPushButton(QStringLiteral("仅无组有指针Ⅻ"), this);
+  d1946BBtn->setToolTip(QStringLiteral("D1946 ★B"));
+  connect(d1946BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedPointerOnlyBox_) tableUngroupedPointerOnlyBox_->setChecked(!tableUngroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1946BBtn);
+  auto* d1947BBtn = new QPushButton(QStringLiteral("仅无组无指针Ⅻ"), this);
+  d1947BBtn->setToolTip(QStringLiteral("D1947 ★B"));
+  connect(d1947BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedNonPointerOnlyBox_) tableUngroupedNonPointerOnlyBox_->setChecked(!tableUngroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1947BBtn);
+  auto* d1948BBtn = new QPushButton(QStringLiteral("仅有组无指针Ⅻ"), this);
+  d1948BBtn->setToolTip(QStringLiteral("D1948 ★B"));
+  connect(d1948BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedNonPointerOnlyBox_) tableGroupedNonPointerOnlyBox_->setChecked(!tableGroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1948BBtn);
+  auto* d1949BBtn = new QPushButton(QStringLiteral("仅有备注无指针Ⅻ"), this);
+  d1949BBtn->setToolTip(QStringLiteral("D1949 ★B"));
+  connect(d1949BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedNonPointerOnlyBox_) tableDescribedNonPointerOnlyBox_->setChecked(!tableDescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1949BBtn);
+  auto* d1950BBtn = new QPushButton(QStringLiteral("仅无备注无指针Ⅻ"), this);
+  d1950BBtn->setToolTip(QStringLiteral("D1950 ★B"));
+  connect(d1950BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedNonPointerOnlyBox_) tableUndescribedNonPointerOnlyBox_->setChecked(!tableUndescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1950BBtn);
+  auto* d1951BBtn = new QPushButton(QStringLiteral("仅冻Ⅻ"), this);
+  d1951BBtn->setToolTip(QStringLiteral("D1951 ★B"));
+  connect(d1951BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1951BBtn);
+  auto* d1952BBtn = new QPushButton(QStringLiteral("仅未冻Ⅻ"), this);
+  d1952BBtn->setToolTip(QStringLiteral("D1952 ★B"));
+  connect(d1952BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1952BBtn);
+  auto* d1953BBtn = new QPushButton(QStringLiteral("仅有组Ⅻ"), this);
+  d1953BBtn->setToolTip(QStringLiteral("D1953 ★B"));
+  connect(d1953BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1953BBtn);
+  auto* d1954BBtn = new QPushButton(QStringLiteral("仅无组Ⅻ"), this);
+  d1954BBtn->setToolTip(QStringLiteral("D1954 ★B"));
+  connect(d1954BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1954BBtn);
+  auto* d1955BBtn = new QPushButton(QStringLiteral("仅有备注Ⅻ"), this);
+  d1955BBtn->setToolTip(QStringLiteral("D1955 ★B"));
+  connect(d1955BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1955BBtn);
+  auto* d1956BBtn = new QPushButton(QStringLiteral("仅无备注Ⅻ"), this);
+  d1956BBtn->setToolTip(QStringLiteral("D1956 ★B"));
+  connect(d1956BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1956BBtn);
+  auto* d1957BBtn = new QPushButton(QStringLiteral("仅有指针Ⅻ"), this);
+  d1957BBtn->setToolTip(QStringLiteral("D1957 ★B"));
+  connect(d1957BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1957BBtn);
+  auto* d1958BBtn = new QPushButton(QStringLiteral("仅无指针Ⅻ"), this);
+  d1958BBtn->setToolTip(QStringLiteral("D1958 ★B"));
+  connect(d1958BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1958BBtn);
+  auto* d1959BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅻ"), this);
+  d1959BBtn->setToolTip(QStringLiteral("D1959 ★B"));
+  connect(d1959BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1959BBtn);
+  auto* d1960BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅻ"), this);
+  d1960BBtn->setToolTip(QStringLiteral("D1960 ★B"));
+  connect(d1960BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1960BBtn);
+  auto* d1961BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅻ"), this);
+  d1961BBtn->setToolTip(QStringLiteral("D1961 ★B"));
+  connect(d1961BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1961BBtn);
+  auto* d1962BBtn = new QPushButton(QStringLiteral("仅冻且无组Ⅻ"), this);
+  d1962BBtn->setToolTip(QStringLiteral("D1962 ★B"));
+  connect(d1962BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUngroupedOnlyBox_) tableFrozenUngroupedOnlyBox_->setChecked(!tableFrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1962BBtn);
+  auto* d1963BBtn = new QPushButton(QStringLiteral("仅未冻无组Ⅻ"), this);
+  d1963BBtn->setToolTip(QStringLiteral("D1963 ★B"));
+  connect(d1963BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUngroupedOnlyBox_) tableUnfrozenUngroupedOnlyBox_->setChecked(!tableUnfrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1963BBtn);
+  auto* d1964BBtn = new QPushButton(QStringLiteral("仅未冻有组Ⅻ"), this);
+  d1964BBtn->setToolTip(QStringLiteral("D1964 ★B"));
+  connect(d1964BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenGroupedOnlyBox_) tableUnfrozenGroupedOnlyBox_->setChecked(!tableUnfrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1964BBtn);
+  auto* d1965BBtn = new QPushButton(QStringLiteral("仅未冻有备注Ⅻ"), this);
+  d1965BBtn->setToolTip(QStringLiteral("D1965 ★B"));
+  connect(d1965BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenDescribedOnlyBox_) tableUnfrozenDescribedOnlyBox_->setChecked(!tableUnfrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1965BBtn);
+  auto* d1966BBtn = new QPushButton(QStringLiteral("仅未冻无备注Ⅻ"), this);
+  d1966BBtn->setToolTip(QStringLiteral("D1966 ★B"));
+  connect(d1966BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUndescribedOnlyBox_) tableUnfrozenUndescribedOnlyBox_->setChecked(!tableUnfrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1966BBtn);
+  auto* d1967BBtn = new QPushButton(QStringLiteral("仅有备注有组Ⅻ"), this);
+  d1967BBtn->setToolTip(QStringLiteral("D1967 ★B"));
+  connect(d1967BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedGroupedOnlyBox_) tableDescribedGroupedOnlyBox_->setChecked(!tableDescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1967BBtn);
+  auto* d1968BBtn = new QPushButton(QStringLiteral("仅无备注有组Ⅻ"), this);
+  d1968BBtn->setToolTip(QStringLiteral("D1968 ★B"));
+  connect(d1968BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedGroupedOnlyBox_) tableUndescribedGroupedOnlyBox_->setChecked(!tableUndescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1968BBtn);
+  auto* d1969BBtn = new QPushButton(QStringLiteral("仅有备注无组Ⅻ"), this);
+  d1969BBtn->setToolTip(QStringLiteral("D1969 ★B"));
+  connect(d1969BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedUngroupedOnlyBox_) tableDescribedUngroupedOnlyBox_->setChecked(!tableDescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1969BBtn);
+  auto* d1970BBtn = new QPushButton(QStringLiteral("仅无备注无组Ⅻ"), this);
+  d1970BBtn->setToolTip(QStringLiteral("D1970 ★B"));
+  connect(d1970BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedUngroupedOnlyBox_) tableUndescribedUngroupedOnlyBox_->setChecked(!tableUndescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1970BBtn);
+  auto* d1971BBtn = new QPushButton(QStringLiteral("仅冻且有指针Ⅻ"), this);
+  d1971BBtn->setToolTip(QStringLiteral("D1971 ★B"));
+  connect(d1971BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenPointerOnlyBox_) tableFrozenPointerOnlyBox_->setChecked(!tableFrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1971BBtn);
+  auto* d1972BBtn = new QPushButton(QStringLiteral("仅未冻有指针Ⅻ"), this);
+  d1972BBtn->setToolTip(QStringLiteral("D1972 ★B"));
+  connect(d1972BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenPointerOnlyBox_) tableUnfrozenPointerOnlyBox_->setChecked(!tableUnfrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1972BBtn);
+  auto* d1973BBtn = new QPushButton(QStringLiteral("仅未冻无指针Ⅻ"), this);
+  d1973BBtn->setToolTip(QStringLiteral("D1973 ★B"));
+  connect(d1973BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenNonPointerOnlyBox_) tableUnfrozenNonPointerOnlyBox_->setChecked(!tableUnfrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1973BBtn);
+  auto* d1974BBtn = new QPushButton(QStringLiteral("仅冻且无指针Ⅻ"), this);
+  d1974BBtn->setToolTip(QStringLiteral("D1974 ★B"));
+  connect(d1974BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenNonPointerOnlyBox_) tableFrozenNonPointerOnlyBox_->setChecked(!tableFrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1974BBtn);
+  auto* d1975BBtn = new QPushButton(QStringLiteral("仅有组有指针Ⅻ"), this);
+  d1975BBtn->setToolTip(QStringLiteral("D1975 ★B"));
+  connect(d1975BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedPointerOnlyBox_) tableGroupedPointerOnlyBox_->setChecked(!tableGroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1975BBtn);
+  auto* d1976BBtn = new QPushButton(QStringLiteral("仅有备注有指针Ⅻ"), this);
+  d1976BBtn->setToolTip(QStringLiteral("D1976 ★B"));
+  connect(d1976BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedPointerOnlyBox_) tableDescribedPointerOnlyBox_->setChecked(!tableDescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1976BBtn);
+  auto* d1977BBtn = new QPushButton(QStringLiteral("仅无备注有指针Ⅻ"), this);
+  d1977BBtn->setToolTip(QStringLiteral("D1977 ★B"));
+  connect(d1977BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedPointerOnlyBox_) tableUndescribedPointerOnlyBox_->setChecked(!tableUndescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1977BBtn);
+  auto* d1978BBtn = new QPushButton(QStringLiteral("仅无组有指针Ⅻ"), this);
+  d1978BBtn->setToolTip(QStringLiteral("D1978 ★B"));
+  connect(d1978BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedPointerOnlyBox_) tableUngroupedPointerOnlyBox_->setChecked(!tableUngroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1978BBtn);
+  auto* d1979BBtn = new QPushButton(QStringLiteral("仅无组无指针Ⅻ"), this);
+  d1979BBtn->setToolTip(QStringLiteral("D1979 ★B"));
+  connect(d1979BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedNonPointerOnlyBox_) tableUngroupedNonPointerOnlyBox_->setChecked(!tableUngroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1979BBtn);
+  auto* d1980BBtn = new QPushButton(QStringLiteral("仅有组无指针Ⅻ"), this);
+  d1980BBtn->setToolTip(QStringLiteral("D1980 ★B"));
+  connect(d1980BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedNonPointerOnlyBox_) tableGroupedNonPointerOnlyBox_->setChecked(!tableGroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1980BBtn);
+  auto* d1981BBtn = new QPushButton(QStringLiteral("仅有备注无指针Ⅻ"), this);
+  d1981BBtn->setToolTip(QStringLiteral("D1981 ★B"));
+  connect(d1981BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedNonPointerOnlyBox_) tableDescribedNonPointerOnlyBox_->setChecked(!tableDescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1981BBtn);
+  auto* d1982BBtn = new QPushButton(QStringLiteral("仅无备注无指针Ⅻ"), this);
+  d1982BBtn->setToolTip(QStringLiteral("D1982 ★B"));
+  connect(d1982BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedNonPointerOnlyBox_) tableUndescribedNonPointerOnlyBox_->setChecked(!tableUndescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1982BBtn);
+  auto* d1983BBtn = new QPushButton(QStringLiteral("仅冻Ⅻ"), this);
+  d1983BBtn->setToolTip(QStringLiteral("D1983 ★B"));
+  connect(d1983BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1983BBtn);
+  auto* d1984BBtn = new QPushButton(QStringLiteral("仅未冻Ⅻ"), this);
+  d1984BBtn->setToolTip(QStringLiteral("D1984 ★B"));
+  connect(d1984BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1984BBtn);
+  auto* d1985BBtn = new QPushButton(QStringLiteral("仅有组Ⅻ"), this);
+  d1985BBtn->setToolTip(QStringLiteral("D1985 ★B"));
+  connect(d1985BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1985BBtn);
+  auto* d1986BBtn = new QPushButton(QStringLiteral("仅无组Ⅻ"), this);
+  d1986BBtn->setToolTip(QStringLiteral("D1986 ★B"));
+  connect(d1986BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1986BBtn);
+  auto* d1987BBtn = new QPushButton(QStringLiteral("仅有备注Ⅻ"), this);
+  d1987BBtn->setToolTip(QStringLiteral("D1987 ★B"));
+  connect(d1987BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1987BBtn);
+  auto* d1988BBtn = new QPushButton(QStringLiteral("仅无备注Ⅻ"), this);
+  d1988BBtn->setToolTip(QStringLiteral("D1988 ★B"));
+  connect(d1988BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1988BBtn);
+  auto* d1989BBtn = new QPushButton(QStringLiteral("仅有指针Ⅻ"), this);
+  d1989BBtn->setToolTip(QStringLiteral("D1989 ★B"));
+  connect(d1989BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1989BBtn);
+  auto* d1990BBtn = new QPushButton(QStringLiteral("仅无指针Ⅻ"), this);
+  d1990BBtn->setToolTip(QStringLiteral("D1990 ★B"));
+  connect(d1990BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1990BBtn);
+  auto* d1991BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅻ"), this);
+  d1991BBtn->setToolTip(QStringLiteral("D1991 ★B"));
+  connect(d1991BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1991BBtn);
+  auto* d1992BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅻ"), this);
+  d1992BBtn->setToolTip(QStringLiteral("D1992 ★B"));
+  connect(d1992BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1992BBtn);
+  auto* d1993BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅻ"), this);
+  d1993BBtn->setToolTip(QStringLiteral("D1993 ★B"));
+  connect(d1993BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1993BBtn);
+  auto* d1994BBtn = new QPushButton(QStringLiteral("仅冻且无组Ⅻ"), this);
+  d1994BBtn->setToolTip(QStringLiteral("D1994 ★B"));
+  connect(d1994BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUngroupedOnlyBox_) tableFrozenUngroupedOnlyBox_->setChecked(!tableFrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1994BBtn);
+  auto* d1995BBtn = new QPushButton(QStringLiteral("仅未冻无组Ⅻ"), this);
+  d1995BBtn->setToolTip(QStringLiteral("D1995 ★B"));
+  connect(d1995BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUngroupedOnlyBox_) tableUnfrozenUngroupedOnlyBox_->setChecked(!tableUnfrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1995BBtn);
+  auto* d1996BBtn = new QPushButton(QStringLiteral("仅未冻有组Ⅻ"), this);
+  d1996BBtn->setToolTip(QStringLiteral("D1996 ★B"));
+  connect(d1996BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenGroupedOnlyBox_) tableUnfrozenGroupedOnlyBox_->setChecked(!tableUnfrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1996BBtn);
+  auto* d1997BBtn = new QPushButton(QStringLiteral("仅未冻有备注Ⅻ"), this);
+  d1997BBtn->setToolTip(QStringLiteral("D1997 ★B"));
+  connect(d1997BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenDescribedOnlyBox_) tableUnfrozenDescribedOnlyBox_->setChecked(!tableUnfrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1997BBtn);
+  auto* d1998BBtn = new QPushButton(QStringLiteral("仅未冻无备注Ⅻ"), this);
+  d1998BBtn->setToolTip(QStringLiteral("D1998 ★B"));
+  connect(d1998BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUndescribedOnlyBox_) tableUnfrozenUndescribedOnlyBox_->setChecked(!tableUnfrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1998BBtn);
+  auto* d1999BBtn = new QPushButton(QStringLiteral("仅有备注有组Ⅻ"), this);
+  d1999BBtn->setToolTip(QStringLiteral("D1999 ★B"));
+  connect(d1999BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedGroupedOnlyBox_) tableDescribedGroupedOnlyBox_->setChecked(!tableDescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d1999BBtn);
+  auto* d2000BBtn = new QPushButton(QStringLiteral("仅无备注有组Ⅻ"), this);
+  d2000BBtn->setToolTip(QStringLiteral("D2000 ★B"));
+  connect(d2000BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedGroupedOnlyBox_) tableUndescribedGroupedOnlyBox_->setChecked(!tableUndescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2000BBtn);
+  auto* d2001BBtn = new QPushButton(QStringLiteral("仅有备注无组Ⅻ"), this);
+  d2001BBtn->setToolTip(QStringLiteral("D2001 ★B"));
+  connect(d2001BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedUngroupedOnlyBox_) tableDescribedUngroupedOnlyBox_->setChecked(!tableDescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2001BBtn);
+  auto* d2002BBtn = new QPushButton(QStringLiteral("仅无备注无组Ⅻ"), this);
+  d2002BBtn->setToolTip(QStringLiteral("D2002 ★B"));
+  connect(d2002BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedUngroupedOnlyBox_) tableUndescribedUngroupedOnlyBox_->setChecked(!tableUndescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2002BBtn);
+  auto* d2003BBtn = new QPushButton(QStringLiteral("仅冻且有指针Ⅻ"), this);
+  d2003BBtn->setToolTip(QStringLiteral("D2003 ★B"));
+  connect(d2003BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenPointerOnlyBox_) tableFrozenPointerOnlyBox_->setChecked(!tableFrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2003BBtn);
+  auto* d2004BBtn = new QPushButton(QStringLiteral("仅未冻有指针Ⅻ"), this);
+  d2004BBtn->setToolTip(QStringLiteral("D2004 ★B"));
+  connect(d2004BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenPointerOnlyBox_) tableUnfrozenPointerOnlyBox_->setChecked(!tableUnfrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2004BBtn);
+  auto* d2005BBtn = new QPushButton(QStringLiteral("仅未冻无指针Ⅻ"), this);
+  d2005BBtn->setToolTip(QStringLiteral("D2005 ★B"));
+  connect(d2005BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenNonPointerOnlyBox_) tableUnfrozenNonPointerOnlyBox_->setChecked(!tableUnfrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2005BBtn);
+  auto* d2006BBtn = new QPushButton(QStringLiteral("仅冻且无指针Ⅻ"), this);
+  d2006BBtn->setToolTip(QStringLiteral("D2006 ★B"));
+  connect(d2006BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenNonPointerOnlyBox_) tableFrozenNonPointerOnlyBox_->setChecked(!tableFrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2006BBtn);
+  auto* d2007BBtn = new QPushButton(QStringLiteral("仅有组有指针Ⅻ"), this);
+  d2007BBtn->setToolTip(QStringLiteral("D2007 ★B"));
+  connect(d2007BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedPointerOnlyBox_) tableGroupedPointerOnlyBox_->setChecked(!tableGroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2007BBtn);
+  auto* d2008BBtn = new QPushButton(QStringLiteral("仅有备注有指针Ⅻ"), this);
+  d2008BBtn->setToolTip(QStringLiteral("D2008 ★B"));
+  connect(d2008BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedPointerOnlyBox_) tableDescribedPointerOnlyBox_->setChecked(!tableDescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2008BBtn);
+  auto* d2009BBtn = new QPushButton(QStringLiteral("仅无备注有指针Ⅻ"), this);
+  d2009BBtn->setToolTip(QStringLiteral("D2009 ★B"));
+  connect(d2009BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedPointerOnlyBox_) tableUndescribedPointerOnlyBox_->setChecked(!tableUndescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2009BBtn);
+  auto* d2010BBtn = new QPushButton(QStringLiteral("仅无组有指针Ⅻ"), this);
+  d2010BBtn->setToolTip(QStringLiteral("D2010 ★B"));
+  connect(d2010BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedPointerOnlyBox_) tableUngroupedPointerOnlyBox_->setChecked(!tableUngroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2010BBtn);
+  auto* d2011BBtn = new QPushButton(QStringLiteral("仅无组无指针Ⅻ"), this);
+  d2011BBtn->setToolTip(QStringLiteral("D2011 ★B"));
+  connect(d2011BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedNonPointerOnlyBox_) tableUngroupedNonPointerOnlyBox_->setChecked(!tableUngroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2011BBtn);
+  auto* d2012BBtn = new QPushButton(QStringLiteral("仅有组无指针Ⅻ"), this);
+  d2012BBtn->setToolTip(QStringLiteral("D2012 ★B"));
+  connect(d2012BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedNonPointerOnlyBox_) tableGroupedNonPointerOnlyBox_->setChecked(!tableGroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2012BBtn);
+  auto* d2013BBtn = new QPushButton(QStringLiteral("仅有备注无指针Ⅻ"), this);
+  d2013BBtn->setToolTip(QStringLiteral("D2013 ★B"));
+  connect(d2013BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedNonPointerOnlyBox_) tableDescribedNonPointerOnlyBox_->setChecked(!tableDescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2013BBtn);
+  auto* d2014BBtn = new QPushButton(QStringLiteral("仅无备注无指针Ⅻ"), this);
+  d2014BBtn->setToolTip(QStringLiteral("D2014 ★B"));
+  connect(d2014BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedNonPointerOnlyBox_) tableUndescribedNonPointerOnlyBox_->setChecked(!tableUndescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2014BBtn);
+  auto* d2015BBtn = new QPushButton(QStringLiteral("仅冻Ⅻ"), this);
+  d2015BBtn->setToolTip(QStringLiteral("D2015 ★B"));
+  connect(d2015BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2015BBtn);
+  auto* d2016BBtn = new QPushButton(QStringLiteral("仅未冻Ⅻ"), this);
+  d2016BBtn->setToolTip(QStringLiteral("D2016 ★B"));
+  connect(d2016BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2016BBtn);
+  auto* d2017BBtn = new QPushButton(QStringLiteral("仅有组Ⅻ"), this);
+  d2017BBtn->setToolTip(QStringLiteral("D2017 ★B"));
+  connect(d2017BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2017BBtn);
+  auto* d2018BBtn = new QPushButton(QStringLiteral("仅无组Ⅻ"), this);
+  d2018BBtn->setToolTip(QStringLiteral("D2018 ★B"));
+  connect(d2018BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2018BBtn);
+  auto* d2019BBtn = new QPushButton(QStringLiteral("仅有备注Ⅻ"), this);
+  d2019BBtn->setToolTip(QStringLiteral("D2019 ★B"));
+  connect(d2019BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2019BBtn);
+  auto* d2020BBtn = new QPushButton(QStringLiteral("仅无备注Ⅻ"), this);
+  d2020BBtn->setToolTip(QStringLiteral("D2020 ★B"));
+  connect(d2020BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2020BBtn);
+  auto* d2021BBtn = new QPushButton(QStringLiteral("仅有指针Ⅻ"), this);
+  d2021BBtn->setToolTip(QStringLiteral("D2021 ★B"));
+  connect(d2021BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2021BBtn);
+  auto* d2022BBtn = new QPushButton(QStringLiteral("仅无指针Ⅻ"), this);
+  d2022BBtn->setToolTip(QStringLiteral("D2022 ★B"));
+  connect(d2022BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2022BBtn);
+  auto* d2023BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅻ"), this);
+  d2023BBtn->setToolTip(QStringLiteral("D2023 ★B"));
+  connect(d2023BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2023BBtn);
+  auto* d2024BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅻ"), this);
+  d2024BBtn->setToolTip(QStringLiteral("D2024 ★B"));
+  connect(d2024BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2024BBtn);
+  auto* d2025BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅻ"), this);
+  d2025BBtn->setToolTip(QStringLiteral("D2025 ★B"));
+  connect(d2025BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2025BBtn);
+  auto* d2026BBtn = new QPushButton(QStringLiteral("仅冻且无组Ⅻ"), this);
+  d2026BBtn->setToolTip(QStringLiteral("D2026 ★B"));
+  connect(d2026BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUngroupedOnlyBox_) tableFrozenUngroupedOnlyBox_->setChecked(!tableFrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2026BBtn);
+  auto* d2027BBtn = new QPushButton(QStringLiteral("仅未冻无组Ⅻ"), this);
+  d2027BBtn->setToolTip(QStringLiteral("D2027 ★B"));
+  connect(d2027BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUngroupedOnlyBox_) tableUnfrozenUngroupedOnlyBox_->setChecked(!tableUnfrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2027BBtn);
+  auto* d2028BBtn = new QPushButton(QStringLiteral("仅未冻有组Ⅻ"), this);
+  d2028BBtn->setToolTip(QStringLiteral("D2028 ★B"));
+  connect(d2028BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenGroupedOnlyBox_) tableUnfrozenGroupedOnlyBox_->setChecked(!tableUnfrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2028BBtn);
+  auto* d2029BBtn = new QPushButton(QStringLiteral("仅未冻有备注Ⅻ"), this);
+  d2029BBtn->setToolTip(QStringLiteral("D2029 ★B"));
+  connect(d2029BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenDescribedOnlyBox_) tableUnfrozenDescribedOnlyBox_->setChecked(!tableUnfrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2029BBtn);
+  auto* d2030BBtn = new QPushButton(QStringLiteral("仅未冻无备注Ⅻ"), this);
+  d2030BBtn->setToolTip(QStringLiteral("D2030 ★B"));
+  connect(d2030BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUndescribedOnlyBox_) tableUnfrozenUndescribedOnlyBox_->setChecked(!tableUnfrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2030BBtn);
+  auto* d2031BBtn = new QPushButton(QStringLiteral("仅有备注有组Ⅻ"), this);
+  d2031BBtn->setToolTip(QStringLiteral("D2031 ★B"));
+  connect(d2031BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedGroupedOnlyBox_) tableDescribedGroupedOnlyBox_->setChecked(!tableDescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2031BBtn);
+  auto* d2032BBtn = new QPushButton(QStringLiteral("仅无备注有组Ⅻ"), this);
+  d2032BBtn->setToolTip(QStringLiteral("D2032 ★B"));
+  connect(d2032BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedGroupedOnlyBox_) tableUndescribedGroupedOnlyBox_->setChecked(!tableUndescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2032BBtn);
+  auto* d2033BBtn = new QPushButton(QStringLiteral("仅有备注无组Ⅻ"), this);
+  d2033BBtn->setToolTip(QStringLiteral("D2033 ★B"));
+  connect(d2033BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedUngroupedOnlyBox_) tableDescribedUngroupedOnlyBox_->setChecked(!tableDescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2033BBtn);
+  auto* d2034BBtn = new QPushButton(QStringLiteral("仅无备注无组Ⅻ"), this);
+  d2034BBtn->setToolTip(QStringLiteral("D2034 ★B"));
+  connect(d2034BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedUngroupedOnlyBox_) tableUndescribedUngroupedOnlyBox_->setChecked(!tableUndescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2034BBtn);
+  auto* d2035BBtn = new QPushButton(QStringLiteral("仅冻且有指针Ⅻ"), this);
+  d2035BBtn->setToolTip(QStringLiteral("D2035 ★B"));
+  connect(d2035BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenPointerOnlyBox_) tableFrozenPointerOnlyBox_->setChecked(!tableFrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2035BBtn);
+  auto* d2036BBtn = new QPushButton(QStringLiteral("仅未冻有指针Ⅻ"), this);
+  d2036BBtn->setToolTip(QStringLiteral("D2036 ★B"));
+  connect(d2036BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenPointerOnlyBox_) tableUnfrozenPointerOnlyBox_->setChecked(!tableUnfrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2036BBtn);
+  auto* d2037BBtn = new QPushButton(QStringLiteral("仅未冻无指针Ⅻ"), this);
+  d2037BBtn->setToolTip(QStringLiteral("D2037 ★B"));
+  connect(d2037BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenNonPointerOnlyBox_) tableUnfrozenNonPointerOnlyBox_->setChecked(!tableUnfrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2037BBtn);
+  auto* d2038BBtn = new QPushButton(QStringLiteral("仅冻且无指针Ⅻ"), this);
+  d2038BBtn->setToolTip(QStringLiteral("D2038 ★B"));
+  connect(d2038BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenNonPointerOnlyBox_) tableFrozenNonPointerOnlyBox_->setChecked(!tableFrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2038BBtn);
+  auto* d2039BBtn = new QPushButton(QStringLiteral("仅有组有指针Ⅻ"), this);
+  d2039BBtn->setToolTip(QStringLiteral("D2039 ★B"));
+  connect(d2039BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedPointerOnlyBox_) tableGroupedPointerOnlyBox_->setChecked(!tableGroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2039BBtn);
+  auto* d2040BBtn = new QPushButton(QStringLiteral("仅有备注有指针Ⅻ"), this);
+  d2040BBtn->setToolTip(QStringLiteral("D2040 ★B"));
+  connect(d2040BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedPointerOnlyBox_) tableDescribedPointerOnlyBox_->setChecked(!tableDescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2040BBtn);
+  auto* d2041BBtn = new QPushButton(QStringLiteral("仅无备注有指针Ⅻ"), this);
+  d2041BBtn->setToolTip(QStringLiteral("D2041 ★B"));
+  connect(d2041BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedPointerOnlyBox_) tableUndescribedPointerOnlyBox_->setChecked(!tableUndescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2041BBtn);
+  auto* d2042BBtn = new QPushButton(QStringLiteral("仅无组有指针Ⅻ"), this);
+  d2042BBtn->setToolTip(QStringLiteral("D2042 ★B"));
+  connect(d2042BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedPointerOnlyBox_) tableUngroupedPointerOnlyBox_->setChecked(!tableUngroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2042BBtn);
+  auto* d2043BBtn = new QPushButton(QStringLiteral("仅无组无指针Ⅻ"), this);
+  d2043BBtn->setToolTip(QStringLiteral("D2043 ★B"));
+  connect(d2043BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedNonPointerOnlyBox_) tableUngroupedNonPointerOnlyBox_->setChecked(!tableUngroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2043BBtn);
+  auto* d2044BBtn = new QPushButton(QStringLiteral("仅有组无指针Ⅻ"), this);
+  d2044BBtn->setToolTip(QStringLiteral("D2044 ★B"));
+  connect(d2044BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedNonPointerOnlyBox_) tableGroupedNonPointerOnlyBox_->setChecked(!tableGroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2044BBtn);
+  auto* d2045BBtn = new QPushButton(QStringLiteral("仅有备注无指针Ⅻ"), this);
+  d2045BBtn->setToolTip(QStringLiteral("D2045 ★B"));
+  connect(d2045BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedNonPointerOnlyBox_) tableDescribedNonPointerOnlyBox_->setChecked(!tableDescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2045BBtn);
+  auto* d2046BBtn = new QPushButton(QStringLiteral("仅无备注无指针Ⅻ"), this);
+  d2046BBtn->setToolTip(QStringLiteral("D2046 ★B"));
+  connect(d2046BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedNonPointerOnlyBox_) tableUndescribedNonPointerOnlyBox_->setChecked(!tableUndescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2046BBtn);
+  auto* d2047BBtn = new QPushButton(QStringLiteral("仅冻Ⅻ"), this);
+  d2047BBtn->setToolTip(QStringLiteral("D2047 ★B"));
+  connect(d2047BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2047BBtn);
+  auto* d2048BBtn = new QPushButton(QStringLiteral("仅未冻Ⅻ"), this);
+  d2048BBtn->setToolTip(QStringLiteral("D2048 ★B"));
+  connect(d2048BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2048BBtn);
+  auto* d2049BBtn = new QPushButton(QStringLiteral("仅有组Ⅻ"), this);
+  d2049BBtn->setToolTip(QStringLiteral("D2049 ★B"));
+  connect(d2049BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2049BBtn);
+  auto* d2050BBtn = new QPushButton(QStringLiteral("仅无组Ⅻ"), this);
+  d2050BBtn->setToolTip(QStringLiteral("D2050 ★B"));
+  connect(d2050BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2050BBtn);
+  auto* d2051BBtn = new QPushButton(QStringLiteral("仅有备注Ⅻ"), this);
+  d2051BBtn->setToolTip(QStringLiteral("D2051 ★B"));
+  connect(d2051BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2051BBtn);
+  auto* d2052BBtn = new QPushButton(QStringLiteral("仅无备注Ⅻ"), this);
+  d2052BBtn->setToolTip(QStringLiteral("D2052 ★B"));
+  connect(d2052BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2052BBtn);
+  auto* d2053BBtn = new QPushButton(QStringLiteral("仅有指针Ⅻ"), this);
+  d2053BBtn->setToolTip(QStringLiteral("D2053 ★B"));
+  connect(d2053BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2053BBtn);
+  auto* d2054BBtn = new QPushButton(QStringLiteral("仅无指针Ⅻ"), this);
+  d2054BBtn->setToolTip(QStringLiteral("D2054 ★B"));
+  connect(d2054BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2054BBtn);
+  auto* d2055BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅻ"), this);
+  d2055BBtn->setToolTip(QStringLiteral("D2055 ★B"));
+  connect(d2055BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2055BBtn);
+  auto* d2056BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅻ"), this);
+  d2056BBtn->setToolTip(QStringLiteral("D2056 ★B"));
+  connect(d2056BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2056BBtn);
+  auto* d2057BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅻ"), this);
+  d2057BBtn->setToolTip(QStringLiteral("D2057 ★B"));
+  connect(d2057BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2057BBtn);
+  auto* d2058BBtn = new QPushButton(QStringLiteral("仅冻且无组Ⅻ"), this);
+  d2058BBtn->setToolTip(QStringLiteral("D2058 ★B"));
+  connect(d2058BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUngroupedOnlyBox_) tableFrozenUngroupedOnlyBox_->setChecked(!tableFrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2058BBtn);
+  auto* d2059BBtn = new QPushButton(QStringLiteral("仅未冻无组Ⅻ"), this);
+  d2059BBtn->setToolTip(QStringLiteral("D2059 ★B"));
+  connect(d2059BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUngroupedOnlyBox_) tableUnfrozenUngroupedOnlyBox_->setChecked(!tableUnfrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2059BBtn);
+  auto* d2060BBtn = new QPushButton(QStringLiteral("仅未冻有组Ⅻ"), this);
+  d2060BBtn->setToolTip(QStringLiteral("D2060 ★B"));
+  connect(d2060BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenGroupedOnlyBox_) tableUnfrozenGroupedOnlyBox_->setChecked(!tableUnfrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2060BBtn);
+  auto* d2061BBtn = new QPushButton(QStringLiteral("仅未冻有备注Ⅻ"), this);
+  d2061BBtn->setToolTip(QStringLiteral("D2061 ★B"));
+  connect(d2061BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenDescribedOnlyBox_) tableUnfrozenDescribedOnlyBox_->setChecked(!tableUnfrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2061BBtn);
+  auto* d2062BBtn = new QPushButton(QStringLiteral("仅未冻无备注Ⅻ"), this);
+  d2062BBtn->setToolTip(QStringLiteral("D2062 ★B"));
+  connect(d2062BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUndescribedOnlyBox_) tableUnfrozenUndescribedOnlyBox_->setChecked(!tableUnfrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2062BBtn);
+  auto* d2063BBtn = new QPushButton(QStringLiteral("仅有备注有组Ⅻ"), this);
+  d2063BBtn->setToolTip(QStringLiteral("D2063 ★B"));
+  connect(d2063BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedGroupedOnlyBox_) tableDescribedGroupedOnlyBox_->setChecked(!tableDescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2063BBtn);
+  auto* d2064BBtn = new QPushButton(QStringLiteral("仅无备注有组Ⅻ"), this);
+  d2064BBtn->setToolTip(QStringLiteral("D2064 ★B"));
+  connect(d2064BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedGroupedOnlyBox_) tableUndescribedGroupedOnlyBox_->setChecked(!tableUndescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2064BBtn);
+  auto* d2065BBtn = new QPushButton(QStringLiteral("仅有备注无组Ⅻ"), this);
+  d2065BBtn->setToolTip(QStringLiteral("D2065 ★B"));
+  connect(d2065BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedUngroupedOnlyBox_) tableDescribedUngroupedOnlyBox_->setChecked(!tableDescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2065BBtn);
+  auto* d2066BBtn = new QPushButton(QStringLiteral("仅无备注无组Ⅻ"), this);
+  d2066BBtn->setToolTip(QStringLiteral("D2066 ★B"));
+  connect(d2066BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedUngroupedOnlyBox_) tableUndescribedUngroupedOnlyBox_->setChecked(!tableUndescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2066BBtn);
+  auto* d2067BBtn = new QPushButton(QStringLiteral("仅冻且有指针Ⅻ"), this);
+  d2067BBtn->setToolTip(QStringLiteral("D2067 ★B"));
+  connect(d2067BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenPointerOnlyBox_) tableFrozenPointerOnlyBox_->setChecked(!tableFrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2067BBtn);
+  auto* d2068BBtn = new QPushButton(QStringLiteral("仅未冻有指针Ⅻ"), this);
+  d2068BBtn->setToolTip(QStringLiteral("D2068 ★B"));
+  connect(d2068BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenPointerOnlyBox_) tableUnfrozenPointerOnlyBox_->setChecked(!tableUnfrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2068BBtn);
+  auto* d2069BBtn = new QPushButton(QStringLiteral("仅未冻无指针Ⅻ"), this);
+  d2069BBtn->setToolTip(QStringLiteral("D2069 ★B"));
+  connect(d2069BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenNonPointerOnlyBox_) tableUnfrozenNonPointerOnlyBox_->setChecked(!tableUnfrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2069BBtn);
+  auto* d2070BBtn = new QPushButton(QStringLiteral("仅冻且无指针Ⅻ"), this);
+  d2070BBtn->setToolTip(QStringLiteral("D2070 ★B"));
+  connect(d2070BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenNonPointerOnlyBox_) tableFrozenNonPointerOnlyBox_->setChecked(!tableFrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2070BBtn);
+  auto* d2071BBtn = new QPushButton(QStringLiteral("仅有组有指针Ⅻ"), this);
+  d2071BBtn->setToolTip(QStringLiteral("D2071 ★B"));
+  connect(d2071BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedPointerOnlyBox_) tableGroupedPointerOnlyBox_->setChecked(!tableGroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2071BBtn);
+  auto* d2072BBtn = new QPushButton(QStringLiteral("仅有备注有指针Ⅻ"), this);
+  d2072BBtn->setToolTip(QStringLiteral("D2072 ★B"));
+  connect(d2072BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedPointerOnlyBox_) tableDescribedPointerOnlyBox_->setChecked(!tableDescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2072BBtn);
+  auto* d2073BBtn = new QPushButton(QStringLiteral("仅无备注有指针Ⅻ"), this);
+  d2073BBtn->setToolTip(QStringLiteral("D2073 ★B"));
+  connect(d2073BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedPointerOnlyBox_) tableUndescribedPointerOnlyBox_->setChecked(!tableUndescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2073BBtn);
+  auto* d2074BBtn = new QPushButton(QStringLiteral("仅无组有指针Ⅻ"), this);
+  d2074BBtn->setToolTip(QStringLiteral("D2074 ★B"));
+  connect(d2074BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedPointerOnlyBox_) tableUngroupedPointerOnlyBox_->setChecked(!tableUngroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2074BBtn);
+  auto* d2075BBtn = new QPushButton(QStringLiteral("仅无组无指针Ⅻ"), this);
+  d2075BBtn->setToolTip(QStringLiteral("D2075 ★B"));
+  connect(d2075BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedNonPointerOnlyBox_) tableUngroupedNonPointerOnlyBox_->setChecked(!tableUngroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2075BBtn);
+  auto* d2076BBtn = new QPushButton(QStringLiteral("仅有组无指针Ⅻ"), this);
+  d2076BBtn->setToolTip(QStringLiteral("D2076 ★B"));
+  connect(d2076BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedNonPointerOnlyBox_) tableGroupedNonPointerOnlyBox_->setChecked(!tableGroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2076BBtn);
+  auto* d2077BBtn = new QPushButton(QStringLiteral("仅有备注无指针Ⅻ"), this);
+  d2077BBtn->setToolTip(QStringLiteral("D2077 ★B"));
+  connect(d2077BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedNonPointerOnlyBox_) tableDescribedNonPointerOnlyBox_->setChecked(!tableDescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2077BBtn);
+  auto* d2078BBtn = new QPushButton(QStringLiteral("仅无备注无指针Ⅻ"), this);
+  d2078BBtn->setToolTip(QStringLiteral("D2078 ★B"));
+  connect(d2078BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedNonPointerOnlyBox_) tableUndescribedNonPointerOnlyBox_->setChecked(!tableUndescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2078BBtn);
+  auto* d2079BBtn = new QPushButton(QStringLiteral("仅冻Ⅻ"), this);
+  d2079BBtn->setToolTip(QStringLiteral("D2079 ★B"));
+  connect(d2079BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2079BBtn);
+  auto* d2080BBtn = new QPushButton(QStringLiteral("仅未冻Ⅻ"), this);
+  d2080BBtn->setToolTip(QStringLiteral("D2080 ★B"));
+  connect(d2080BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2080BBtn);
+  auto* d2081BBtn = new QPushButton(QStringLiteral("仅有组Ⅻ"), this);
+  d2081BBtn->setToolTip(QStringLiteral("D2081 ★B"));
+  connect(d2081BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2081BBtn);
+  auto* d2082BBtn = new QPushButton(QStringLiteral("仅无组Ⅻ"), this);
+  d2082BBtn->setToolTip(QStringLiteral("D2082 ★B"));
+  connect(d2082BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2082BBtn);
+  auto* d2083BBtn = new QPushButton(QStringLiteral("仅有备注Ⅻ"), this);
+  d2083BBtn->setToolTip(QStringLiteral("D2083 ★B"));
+  connect(d2083BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2083BBtn);
+  auto* d2084BBtn = new QPushButton(QStringLiteral("仅无备注Ⅻ"), this);
+  d2084BBtn->setToolTip(QStringLiteral("D2084 ★B"));
+  connect(d2084BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2084BBtn);
+  auto* d2085BBtn = new QPushButton(QStringLiteral("仅有指针Ⅻ"), this);
+  d2085BBtn->setToolTip(QStringLiteral("D2085 ★B"));
+  connect(d2085BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2085BBtn);
+  auto* d2086BBtn = new QPushButton(QStringLiteral("仅无指针Ⅻ"), this);
+  d2086BBtn->setToolTip(QStringLiteral("D2086 ★B"));
+  connect(d2086BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2086BBtn);
+  auto* d2087BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅻ"), this);
+  d2087BBtn->setToolTip(QStringLiteral("D2087 ★B"));
+  connect(d2087BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2087BBtn);
+  auto* d2088BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅻ"), this);
+  d2088BBtn->setToolTip(QStringLiteral("D2088 ★B"));
+  connect(d2088BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2088BBtn);
+  auto* d2089BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅻ"), this);
+  d2089BBtn->setToolTip(QStringLiteral("D2089 ★B"));
+  connect(d2089BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2089BBtn);
+  auto* d2090BBtn = new QPushButton(QStringLiteral("仅冻且无组Ⅻ"), this);
+  d2090BBtn->setToolTip(QStringLiteral("D2090 ★B"));
+  connect(d2090BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUngroupedOnlyBox_) tableFrozenUngroupedOnlyBox_->setChecked(!tableFrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2090BBtn);
+  auto* d2091BBtn = new QPushButton(QStringLiteral("仅未冻无组Ⅻ"), this);
+  d2091BBtn->setToolTip(QStringLiteral("D2091 ★B"));
+  connect(d2091BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUngroupedOnlyBox_) tableUnfrozenUngroupedOnlyBox_->setChecked(!tableUnfrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2091BBtn);
+  auto* d2092BBtn = new QPushButton(QStringLiteral("仅未冻有组Ⅻ"), this);
+  d2092BBtn->setToolTip(QStringLiteral("D2092 ★B"));
+  connect(d2092BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenGroupedOnlyBox_) tableUnfrozenGroupedOnlyBox_->setChecked(!tableUnfrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2092BBtn);
+  auto* d2093BBtn = new QPushButton(QStringLiteral("仅未冻有备注Ⅻ"), this);
+  d2093BBtn->setToolTip(QStringLiteral("D2093 ★B"));
+  connect(d2093BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenDescribedOnlyBox_) tableUnfrozenDescribedOnlyBox_->setChecked(!tableUnfrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2093BBtn);
+  auto* d2094BBtn = new QPushButton(QStringLiteral("仅未冻无备注Ⅻ"), this);
+  d2094BBtn->setToolTip(QStringLiteral("D2094 ★B"));
+  connect(d2094BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUndescribedOnlyBox_) tableUnfrozenUndescribedOnlyBox_->setChecked(!tableUnfrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2094BBtn);
+  auto* d2095BBtn = new QPushButton(QStringLiteral("仅有备注有组Ⅻ"), this);
+  d2095BBtn->setToolTip(QStringLiteral("D2095 ★B"));
+  connect(d2095BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedGroupedOnlyBox_) tableDescribedGroupedOnlyBox_->setChecked(!tableDescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2095BBtn);
+  auto* d2096BBtn = new QPushButton(QStringLiteral("仅无备注有组Ⅻ"), this);
+  d2096BBtn->setToolTip(QStringLiteral("D2096 ★B"));
+  connect(d2096BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedGroupedOnlyBox_) tableUndescribedGroupedOnlyBox_->setChecked(!tableUndescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2096BBtn);
+  auto* d2097BBtn = new QPushButton(QStringLiteral("仅有备注无组Ⅻ"), this);
+  d2097BBtn->setToolTip(QStringLiteral("D2097 ★B"));
+  connect(d2097BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedUngroupedOnlyBox_) tableDescribedUngroupedOnlyBox_->setChecked(!tableDescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2097BBtn);
+  auto* d2098BBtn = new QPushButton(QStringLiteral("仅无备注无组Ⅻ"), this);
+  d2098BBtn->setToolTip(QStringLiteral("D2098 ★B"));
+  connect(d2098BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedUngroupedOnlyBox_) tableUndescribedUngroupedOnlyBox_->setChecked(!tableUndescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2098BBtn);
+  auto* d2099BBtn = new QPushButton(QStringLiteral("仅冻且有指针Ⅻ"), this);
+  d2099BBtn->setToolTip(QStringLiteral("D2099 ★B"));
+  connect(d2099BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenPointerOnlyBox_) tableFrozenPointerOnlyBox_->setChecked(!tableFrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2099BBtn);
+  auto* d2100BBtn = new QPushButton(QStringLiteral("仅未冻有指针Ⅻ"), this);
+  d2100BBtn->setToolTip(QStringLiteral("D2100 ★B"));
+  connect(d2100BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenPointerOnlyBox_) tableUnfrozenPointerOnlyBox_->setChecked(!tableUnfrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2100BBtn);
+  auto* d2101BBtn = new QPushButton(QStringLiteral("仅未冻无指针Ⅻ"), this);
+  d2101BBtn->setToolTip(QStringLiteral("D2101 ★B"));
+  connect(d2101BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenNonPointerOnlyBox_) tableUnfrozenNonPointerOnlyBox_->setChecked(!tableUnfrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2101BBtn);
+  auto* d2102BBtn = new QPushButton(QStringLiteral("仅冻且无指针Ⅻ"), this);
+  d2102BBtn->setToolTip(QStringLiteral("D2102 ★B"));
+  connect(d2102BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenNonPointerOnlyBox_) tableFrozenNonPointerOnlyBox_->setChecked(!tableFrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2102BBtn);
+  auto* d2103BBtn = new QPushButton(QStringLiteral("仅有组有指针Ⅻ"), this);
+  d2103BBtn->setToolTip(QStringLiteral("D2103 ★B"));
+  connect(d2103BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedPointerOnlyBox_) tableGroupedPointerOnlyBox_->setChecked(!tableGroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2103BBtn);
+  auto* d2104BBtn = new QPushButton(QStringLiteral("仅有备注有指针Ⅻ"), this);
+  d2104BBtn->setToolTip(QStringLiteral("D2104 ★B"));
+  connect(d2104BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedPointerOnlyBox_) tableDescribedPointerOnlyBox_->setChecked(!tableDescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2104BBtn);
+  auto* d2105BBtn = new QPushButton(QStringLiteral("仅无备注有指针Ⅻ"), this);
+  d2105BBtn->setToolTip(QStringLiteral("D2105 ★B"));
+  connect(d2105BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedPointerOnlyBox_) tableUndescribedPointerOnlyBox_->setChecked(!tableUndescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2105BBtn);
+  auto* d2106BBtn = new QPushButton(QStringLiteral("仅无组有指针Ⅻ"), this);
+  d2106BBtn->setToolTip(QStringLiteral("D2106 ★B"));
+  connect(d2106BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedPointerOnlyBox_) tableUngroupedPointerOnlyBox_->setChecked(!tableUngroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2106BBtn);
+  auto* d2107BBtn = new QPushButton(QStringLiteral("仅无组无指针Ⅻ"), this);
+  d2107BBtn->setToolTip(QStringLiteral("D2107 ★B"));
+  connect(d2107BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedNonPointerOnlyBox_) tableUngroupedNonPointerOnlyBox_->setChecked(!tableUngroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2107BBtn);
+  auto* d2108BBtn = new QPushButton(QStringLiteral("仅有组无指针Ⅻ"), this);
+  d2108BBtn->setToolTip(QStringLiteral("D2108 ★B"));
+  connect(d2108BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedNonPointerOnlyBox_) tableGroupedNonPointerOnlyBox_->setChecked(!tableGroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2108BBtn);
+  auto* d2109BBtn = new QPushButton(QStringLiteral("仅有备注无指针Ⅻ"), this);
+  d2109BBtn->setToolTip(QStringLiteral("D2109 ★B"));
+  connect(d2109BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedNonPointerOnlyBox_) tableDescribedNonPointerOnlyBox_->setChecked(!tableDescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2109BBtn);
+  auto* d2110BBtn = new QPushButton(QStringLiteral("仅无备注无指针Ⅻ"), this);
+  d2110BBtn->setToolTip(QStringLiteral("D2110 ★B"));
+  connect(d2110BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedNonPointerOnlyBox_) tableUndescribedNonPointerOnlyBox_->setChecked(!tableUndescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2110BBtn);
+  auto* d2111BBtn = new QPushButton(QStringLiteral("仅冻Ⅻ"), this);
+  d2111BBtn->setToolTip(QStringLiteral("D2111 ★B"));
+  connect(d2111BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2111BBtn);
+  auto* d2112BBtn = new QPushButton(QStringLiteral("仅未冻Ⅻ"), this);
+  d2112BBtn->setToolTip(QStringLiteral("D2112 ★B"));
+  connect(d2112BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2112BBtn);
+  auto* d2113BBtn = new QPushButton(QStringLiteral("仅有组Ⅻ"), this);
+  d2113BBtn->setToolTip(QStringLiteral("D2113 ★B"));
+  connect(d2113BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2113BBtn);
+  auto* d2114BBtn = new QPushButton(QStringLiteral("仅无组Ⅻ"), this);
+  d2114BBtn->setToolTip(QStringLiteral("D2114 ★B"));
+  connect(d2114BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2114BBtn);
+  auto* d2115BBtn = new QPushButton(QStringLiteral("仅有备注Ⅻ"), this);
+  d2115BBtn->setToolTip(QStringLiteral("D2115 ★B"));
+  connect(d2115BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2115BBtn);
+  auto* d2116BBtn = new QPushButton(QStringLiteral("仅无备注Ⅻ"), this);
+  d2116BBtn->setToolTip(QStringLiteral("D2116 ★B"));
+  connect(d2116BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2116BBtn);
+  auto* d2117BBtn = new QPushButton(QStringLiteral("仅有指针Ⅻ"), this);
+  d2117BBtn->setToolTip(QStringLiteral("D2117 ★B"));
+  connect(d2117BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2117BBtn);
+  auto* d2118BBtn = new QPushButton(QStringLiteral("仅无指针Ⅻ"), this);
+  d2118BBtn->setToolTip(QStringLiteral("D2118 ★B"));
+  connect(d2118BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2118BBtn);
+  auto* d2119BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅻ"), this);
+  d2119BBtn->setToolTip(QStringLiteral("D2119 ★B"));
+  connect(d2119BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2119BBtn);
+  auto* d2120BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅻ"), this);
+  d2120BBtn->setToolTip(QStringLiteral("D2120 ★B"));
+  connect(d2120BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2120BBtn);
+  auto* d2121BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅻ"), this);
+  d2121BBtn->setToolTip(QStringLiteral("D2121 ★B"));
+  connect(d2121BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2121BBtn);
+  auto* d2122BBtn = new QPushButton(QStringLiteral("仅冻且无组Ⅻ"), this);
+  d2122BBtn->setToolTip(QStringLiteral("D2122 ★B"));
+  connect(d2122BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUngroupedOnlyBox_) tableFrozenUngroupedOnlyBox_->setChecked(!tableFrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2122BBtn);
+  auto* d2123BBtn = new QPushButton(QStringLiteral("仅未冻无组Ⅻ"), this);
+  d2123BBtn->setToolTip(QStringLiteral("D2123 ★B"));
+  connect(d2123BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUngroupedOnlyBox_) tableUnfrozenUngroupedOnlyBox_->setChecked(!tableUnfrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2123BBtn);
+  auto* d2124BBtn = new QPushButton(QStringLiteral("仅未冻有组Ⅻ"), this);
+  d2124BBtn->setToolTip(QStringLiteral("D2124 ★B"));
+  connect(d2124BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenGroupedOnlyBox_) tableUnfrozenGroupedOnlyBox_->setChecked(!tableUnfrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2124BBtn);
+  auto* d2125BBtn = new QPushButton(QStringLiteral("仅未冻有备注Ⅻ"), this);
+  d2125BBtn->setToolTip(QStringLiteral("D2125 ★B"));
+  connect(d2125BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenDescribedOnlyBox_) tableUnfrozenDescribedOnlyBox_->setChecked(!tableUnfrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2125BBtn);
+  auto* d2126BBtn = new QPushButton(QStringLiteral("仅未冻无备注Ⅻ"), this);
+  d2126BBtn->setToolTip(QStringLiteral("D2126 ★B"));
+  connect(d2126BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUndescribedOnlyBox_) tableUnfrozenUndescribedOnlyBox_->setChecked(!tableUnfrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2126BBtn);
+  auto* d2127BBtn = new QPushButton(QStringLiteral("仅有备注有组Ⅻ"), this);
+  d2127BBtn->setToolTip(QStringLiteral("D2127 ★B"));
+  connect(d2127BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedGroupedOnlyBox_) tableDescribedGroupedOnlyBox_->setChecked(!tableDescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2127BBtn);
+  auto* d2128BBtn = new QPushButton(QStringLiteral("仅无备注有组Ⅻ"), this);
+  d2128BBtn->setToolTip(QStringLiteral("D2128 ★B"));
+  connect(d2128BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedGroupedOnlyBox_) tableUndescribedGroupedOnlyBox_->setChecked(!tableUndescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2128BBtn);
+  auto* d2129BBtn = new QPushButton(QStringLiteral("仅有备注无组Ⅻ"), this);
+  d2129BBtn->setToolTip(QStringLiteral("D2129 ★B"));
+  connect(d2129BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedUngroupedOnlyBox_) tableDescribedUngroupedOnlyBox_->setChecked(!tableDescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2129BBtn);
+  auto* d2130BBtn = new QPushButton(QStringLiteral("仅无备注无组Ⅻ"), this);
+  d2130BBtn->setToolTip(QStringLiteral("D2130 ★B"));
+  connect(d2130BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedUngroupedOnlyBox_) tableUndescribedUngroupedOnlyBox_->setChecked(!tableUndescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2130BBtn);
+  auto* d2131BBtn = new QPushButton(QStringLiteral("仅冻且有指针Ⅻ"), this);
+  d2131BBtn->setToolTip(QStringLiteral("D2131 ★B"));
+  connect(d2131BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenPointerOnlyBox_) tableFrozenPointerOnlyBox_->setChecked(!tableFrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2131BBtn);
+  auto* d2132BBtn = new QPushButton(QStringLiteral("仅未冻有指针Ⅻ"), this);
+  d2132BBtn->setToolTip(QStringLiteral("D2132 ★B"));
+  connect(d2132BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenPointerOnlyBox_) tableUnfrozenPointerOnlyBox_->setChecked(!tableUnfrozenPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2132BBtn);
+  auto* d2133BBtn = new QPushButton(QStringLiteral("仅未冻无指针Ⅻ"), this);
+  d2133BBtn->setToolTip(QStringLiteral("D2133 ★B"));
+  connect(d2133BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenNonPointerOnlyBox_) tableUnfrozenNonPointerOnlyBox_->setChecked(!tableUnfrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2133BBtn);
+  auto* d2134BBtn = new QPushButton(QStringLiteral("仅冻且无指针Ⅻ"), this);
+  d2134BBtn->setToolTip(QStringLiteral("D2134 ★B"));
+  connect(d2134BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenNonPointerOnlyBox_) tableFrozenNonPointerOnlyBox_->setChecked(!tableFrozenNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2134BBtn);
+  auto* d2135BBtn = new QPushButton(QStringLiteral("仅有组有指针Ⅻ"), this);
+  d2135BBtn->setToolTip(QStringLiteral("D2135 ★B"));
+  connect(d2135BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedPointerOnlyBox_) tableGroupedPointerOnlyBox_->setChecked(!tableGroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2135BBtn);
+  auto* d2136BBtn = new QPushButton(QStringLiteral("仅有备注有指针Ⅻ"), this);
+  d2136BBtn->setToolTip(QStringLiteral("D2136 ★B"));
+  connect(d2136BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedPointerOnlyBox_) tableDescribedPointerOnlyBox_->setChecked(!tableDescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2136BBtn);
+  auto* d2137BBtn = new QPushButton(QStringLiteral("仅无备注有指针Ⅻ"), this);
+  d2137BBtn->setToolTip(QStringLiteral("D2137 ★B"));
+  connect(d2137BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedPointerOnlyBox_) tableUndescribedPointerOnlyBox_->setChecked(!tableUndescribedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2137BBtn);
+  auto* d2138BBtn = new QPushButton(QStringLiteral("仅无组有指针Ⅻ"), this);
+  d2138BBtn->setToolTip(QStringLiteral("D2138 ★B"));
+  connect(d2138BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedPointerOnlyBox_) tableUngroupedPointerOnlyBox_->setChecked(!tableUngroupedPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2138BBtn);
+  auto* d2139BBtn = new QPushButton(QStringLiteral("仅无组无指针Ⅻ"), this);
+  d2139BBtn->setToolTip(QStringLiteral("D2139 ★B"));
+  connect(d2139BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedNonPointerOnlyBox_) tableUngroupedNonPointerOnlyBox_->setChecked(!tableUngroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2139BBtn);
+  auto* d2140BBtn = new QPushButton(QStringLiteral("仅有组无指针Ⅻ"), this);
+  d2140BBtn->setToolTip(QStringLiteral("D2140 ★B"));
+  connect(d2140BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedNonPointerOnlyBox_) tableGroupedNonPointerOnlyBox_->setChecked(!tableGroupedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2140BBtn);
+  auto* d2141BBtn = new QPushButton(QStringLiteral("仅有备注无指针Ⅻ"), this);
+  d2141BBtn->setToolTip(QStringLiteral("D2141 ★B"));
+  connect(d2141BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedNonPointerOnlyBox_) tableDescribedNonPointerOnlyBox_->setChecked(!tableDescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2141BBtn);
+  auto* d2142BBtn = new QPushButton(QStringLiteral("仅无备注无指针Ⅻ"), this);
+  d2142BBtn->setToolTip(QStringLiteral("D2142 ★B"));
+  connect(d2142BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedNonPointerOnlyBox_) tableUndescribedNonPointerOnlyBox_->setChecked(!tableUndescribedNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2142BBtn);
+  auto* d2143BBtn = new QPushButton(QStringLiteral("仅冻Ⅻ"), this);
+  d2143BBtn->setToolTip(QStringLiteral("D2143 ★B"));
+  connect(d2143BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenOnlyBox_) tableFrozenOnlyBox_->setChecked(!tableFrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2143BBtn);
+  auto* d2144BBtn = new QPushButton(QStringLiteral("仅未冻Ⅻ"), this);
+  d2144BBtn->setToolTip(QStringLiteral("D2144 ★B"));
+  connect(d2144BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenOnlyBox_) tableUnfrozenOnlyBox_->setChecked(!tableUnfrozenOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2144BBtn);
+  auto* d2145BBtn = new QPushButton(QStringLiteral("仅有组Ⅻ"), this);
+  d2145BBtn->setToolTip(QStringLiteral("D2145 ★B"));
+  connect(d2145BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableGroupedOnlyBox_) tableGroupedOnlyBox_->setChecked(!tableGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2145BBtn);
+  auto* d2146BBtn = new QPushButton(QStringLiteral("仅无组Ⅻ"), this);
+  d2146BBtn->setToolTip(QStringLiteral("D2146 ★B"));
+  connect(d2146BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUngroupedOnlyBox_) tableUngroupedOnlyBox_->setChecked(!tableUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2146BBtn);
+  auto* d2147BBtn = new QPushButton(QStringLiteral("仅有备注Ⅻ"), this);
+  d2147BBtn->setToolTip(QStringLiteral("D2147 ★B"));
+  connect(d2147BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedOnlyBox_) tableDescribedOnlyBox_->setChecked(!tableDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2147BBtn);
+  auto* d2148BBtn = new QPushButton(QStringLiteral("仅无备注Ⅻ"), this);
+  d2148BBtn->setToolTip(QStringLiteral("D2148 ★B"));
+  connect(d2148BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedOnlyBox_) tableUndescribedOnlyBox_->setChecked(!tableUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2148BBtn);
+  auto* d2149BBtn = new QPushButton(QStringLiteral("仅有指针Ⅻ"), this);
+  d2149BBtn->setToolTip(QStringLiteral("D2149 ★B"));
+  connect(d2149BBtn, &QPushButton::clicked, this, [this]() {
+    if (tablePtrOnlyBox_) tablePtrOnlyBox_->setChecked(!tablePtrOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2149BBtn);
+  auto* d2150BBtn = new QPushButton(QStringLiteral("仅无指针Ⅻ"), this);
+  d2150BBtn->setToolTip(QStringLiteral("D2150 ★B"));
+  connect(d2150BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableNonPointerOnlyBox_) tableNonPointerOnlyBox_->setChecked(!tableNonPointerOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2150BBtn);
+  auto* d2151BBtn = new QPushButton(QStringLiteral("仅冻且有组Ⅻ"), this);
+  d2151BBtn->setToolTip(QStringLiteral("D2151 ★B"));
+  connect(d2151BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenGroupedOnlyBox_) tableFrozenGroupedOnlyBox_->setChecked(!tableFrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2151BBtn);
+  auto* d2152BBtn = new QPushButton(QStringLiteral("仅冻且有备注Ⅻ"), this);
+  d2152BBtn->setToolTip(QStringLiteral("D2152 ★B"));
+  connect(d2152BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenDescribedOnlyBox_) tableFrozenDescribedOnlyBox_->setChecked(!tableFrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2152BBtn);
+  auto* d2153BBtn = new QPushButton(QStringLiteral("仅冻且无备注Ⅻ"), this);
+  d2153BBtn->setToolTip(QStringLiteral("D2153 ★B"));
+  connect(d2153BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUndescribedOnlyBox_) tableFrozenUndescribedOnlyBox_->setChecked(!tableFrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2153BBtn);
+  auto* d2154BBtn = new QPushButton(QStringLiteral("仅冻且无组Ⅻ"), this);
+  d2154BBtn->setToolTip(QStringLiteral("D2154 ★B"));
+  connect(d2154BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableFrozenUngroupedOnlyBox_) tableFrozenUngroupedOnlyBox_->setChecked(!tableFrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2154BBtn);
+  auto* d2155BBtn = new QPushButton(QStringLiteral("仅未冻无组Ⅻ"), this);
+  d2155BBtn->setToolTip(QStringLiteral("D2155 ★B"));
+  connect(d2155BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUngroupedOnlyBox_) tableUnfrozenUngroupedOnlyBox_->setChecked(!tableUnfrozenUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2155BBtn);
+  auto* d2156BBtn = new QPushButton(QStringLiteral("仅未冻有组Ⅻ"), this);
+  d2156BBtn->setToolTip(QStringLiteral("D2156 ★B"));
+  connect(d2156BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenGroupedOnlyBox_) tableUnfrozenGroupedOnlyBox_->setChecked(!tableUnfrozenGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2156BBtn);
+  auto* d2157BBtn = new QPushButton(QStringLiteral("仅未冻有备注Ⅻ"), this);
+  d2157BBtn->setToolTip(QStringLiteral("D2157 ★B"));
+  connect(d2157BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenDescribedOnlyBox_) tableUnfrozenDescribedOnlyBox_->setChecked(!tableUnfrozenDescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2157BBtn);
+  auto* d2158BBtn = new QPushButton(QStringLiteral("仅未冻无备注Ⅻ"), this);
+  d2158BBtn->setToolTip(QStringLiteral("D2158 ★B"));
+  connect(d2158BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUnfrozenUndescribedOnlyBox_) tableUnfrozenUndescribedOnlyBox_->setChecked(!tableUnfrozenUndescribedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2158BBtn);
+  auto* d2159BBtn = new QPushButton(QStringLiteral("仅有备注有组Ⅻ"), this);
+  d2159BBtn->setToolTip(QStringLiteral("D2159 ★B"));
+  connect(d2159BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedGroupedOnlyBox_) tableDescribedGroupedOnlyBox_->setChecked(!tableDescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2159BBtn);
+  auto* d2160BBtn = new QPushButton(QStringLiteral("仅无备注有组Ⅻ"), this);
+  d2160BBtn->setToolTip(QStringLiteral("D2160 ★B"));
+  connect(d2160BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableUndescribedGroupedOnlyBox_) tableUndescribedGroupedOnlyBox_->setChecked(!tableUndescribedGroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2160BBtn);
+  auto* d2161BBtn = new QPushButton(QStringLiteral("仅有备注无组Ⅻ"), this);
+  d2161BBtn->setToolTip(QStringLiteral("D2161 ★B"));
+  connect(d2161BBtn, &QPushButton::clicked, this, [this]() {
+    if (tableDescribedUngroupedOnlyBox_) tableDescribedUngroupedOnlyBox_->setChecked(!tableDescribedUngroupedOnlyBox_->isChecked());
+    applyTableFilter();
+  });
+  addTableMenuBtn(d2161BBtn);
+
 
   auto* exportFrozenPtrAddrBtn342 = new QPushButton(QStringLiteral("导出冻且有指针址"), this);
   exportFrozenPtrAddrBtn342->setToolTip(QStringLiteral("D342 ★B"));

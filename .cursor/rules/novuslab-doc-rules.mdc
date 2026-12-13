@@ -1,0 +1,18 @@
+---
+description: WindowCommon/NovusLab 文档与切片收口规则（done≠宿主全集）
+globs:
+  - docs/**/*.md
+  - NovusLab/**/*
+alwaysApply: true
+---
+
+# NovusLab / WindowCommon 文档规则（强制）
+
+SSOT：`docs/doc-writing-rules.md`（与账本 D30/D34/D35 叠加）。
+
+写码或改文档时必须遵守：
+
+1. **`done` = 本切片手测 OK**，**不是**【NovusDbg】/【ForgeLab】同名能力全集已齐。已做切片仍须召回做差异对照。
+2. 功能名须标宿主：`【NovusDbg】` / `【ForgeLab】` / `【自有】`。
+3. 切片标 done /「手测 OK」时，正文须有 **对照表**：宿主 · 取块 · 关系（复刻子集 / 有意差异 / 优化）· 仍欠宿主。
+4. 聊天里同步的文档规则须落盘到 `docs/doc-writing-rules.md` 或账本，禁止只留会话。

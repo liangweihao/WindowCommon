@@ -1,7 +1,7 @@
-# NovusLab · D456 HW-W 按址导出无条件址Ⅱ + 仅冻且无备注Ⅱ（★A+B · **编通待手测**）
+# NovusLab · D456 HW-W 按址导出无条件址Ⅱ + 仅冻且无备注Ⅱ（★A+B · **手测 OK** · 非宿主全集）
 
 > **主题**：仅 HW-W 无条件址→txt；表仅显 frozen∧¬desc。  
-> **状态**：编通待手测；`done` 后仍 **≠** 按类型套件 / 复合 UI。  
+> **状态**：手测 OK · 非宿主全集；`done` 后仍 **≠** 按类型套件 / 复合 UI。  
 > **父**：D455 · N-27/F-07 · [doc-writing-rules.md](doc-writing-rules.md)
 
 ## 迷你效果表

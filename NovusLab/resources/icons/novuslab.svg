@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="NovusLab">
+  <defs>
+    <clipPath id="squircle">
+      <rect x="0" y="0" width="256" height="256" rx="56" ry="56"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#squircle)">
+    <rect width="256" height="256" fill="#1E1E1A"/>
+    <!-- N -->
+    <path fill="#58C5E7"
+          d="M64 200V56h34l60 96V56h34v144h-34l-60-96v96H64z"/>
+    <!-- breakpoint diamond -->
+    <path fill="#CC7832" d="M78 40 L94 56 L78 72 L62 56 Z"/>
+    <!-- scan crosshair -->
+    <g fill="none" stroke="#FFC66D" stroke-width="7" stroke-linecap="square">
+      <path d="M162 170 h22 v22"/>
+      <path d="M218 170 h-22 v22"/>
+      <path d="M162 226 h22 v-22"/>
+      <path d="M218 226 h-22 v-22"/>
+    </g>
+  </g>
+</svg>

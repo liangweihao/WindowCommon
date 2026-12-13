@@ -1,0 +1,4 @@
+#include <windows.h>
+
+// EXE shell icon (Explorer / taskbar when pinned from exe)
+IDI_ICON1 ICON "icons\\novuslab.ico"

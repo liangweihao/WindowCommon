@@ -1,7 +1,7 @@
-# NovusLab · D440 Mem 按址统计无条件址Ⅱ + 有指针有组统一备注（★A+B · **编通待手测**）
+# NovusLab · D440 Mem 按址统计无条件址Ⅱ + 有指针有组统一备注（★A+B · **手测 OK** · 非宿主全集）
 
 > **主题**：日志 Mem 无条件址命中；ptr∧group 备注=pgdesc。  
-> **状态**：编通待手测；`done` 后仍 **≠** 按类型套件 / 复合 UI。  
+> **状态**：手测 OK · 非宿主全集；`done` 后仍 **≠** 按类型套件 / 复合 UI。  
 > **父**：D439 · N-27/F-07 · [doc-writing-rules.md](doc-writing-rules.md)
 
 ## 迷你效果表

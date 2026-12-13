@@ -1,7 +1,7 @@
-# NovusLab · D459 Soft 按址计数有条件行对Ⅳ + 仅未冻有组Ⅱ（★A+B · **编通待手测**）
+# NovusLab · D459 Soft 按址计数有条件行对Ⅳ + 仅未冻有组Ⅱ（★A+B · **手测 OK** · 非宿主全集）
 
 > **主题**：日志 Soft 有条件行对命中；表仅显 ¬frozen∧group。  
-> **状态**：编通待手测；`done` 后仍 **≠** 按类型套件 / 复合 UI。  
+> **状态**：手测 OK · 非宿主全集；`done` 后仍 **≠** 按类型套件 / 复合 UI。  
 > **父**：D458 · N-27/F-07 · [doc-writing-rules.md](doc-writing-rules.md)
 
 ## 迷你效果表

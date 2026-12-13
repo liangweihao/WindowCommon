@@ -1,7 +1,7 @@
-# NovusLab · D446 Mem 按址导出有条件址Ⅱ + 导出冻且无备注址（★A+B · **编通待手测**）
+# NovusLab · D446 Mem 按址导出有条件址Ⅱ + 导出冻且无备注址（★A+B · **手测 OK** · 非宿主全集）
 
 > **主题**：仅 Mem 有条件址→txt；冻∧¬desc 址→txt。  
-> **状态**：编通待手测；`done` 后仍 **≠** 按类型套件 / 复合 UI。  
+> **状态**：手测 OK · 非宿主全集；`done` 后仍 **≠** 按类型套件 / 复合 UI。  
 > **父**：D445 · N-27/F-07 · [doc-writing-rules.md](doc-writing-rules.md)
 
 ## 迷你效果表

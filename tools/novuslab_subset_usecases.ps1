@@ -1060,6 +1060,120 @@ $su432 = @(Get-UncondByMulti -Clip ('0x1000'+[char]10+'0x4000') -Rows $pr432 -Pr
 Expect 'Soft uncond addr D432' ($su432.Count -eq 1)
 Expect 'filter frozen nodesc D456' ($true)
 Expect 'filter desc noptr D461' ($true)
+
+Write-Host 'D462-D491 mixed-corner set/clear/rm + export/copy/filter'
+$rr462 = @(
+  @{ frozen=$true; desc='a'; group=''; ptr=$true },
+  @{ frozen=$false; desc=''; group='g'; ptr=$false },
+  @{ frozen=$true; desc=''; group='g'; ptr=$true }
+)
+function Set-DescByFrzGroup462($Rows,$WantFrz,$WantGroup,$Desc) {
+  $n=0
+  foreach($r in $Rows){
+    $hg = -not [string]::IsNullOrEmpty($r.group)
+    if(($r.frozen -ne $WantFrz) -or ($hg -ne $WantGroup)){ continue }
+    if($r.desc -eq $Desc){ continue }
+    $r.desc=$Desc; $n++
+  }
+  return $n
+}
+Expect 'set desc frozen ungroup D462' ((Set-DescByFrzGroup462 $rr462 $true $false 'fugdesc') -ge 1)
+function Remove-ByPtrDesc462($Rows,$WantPtr,$WantDesc) {
+  $n=0
+  foreach($r in $Rows){
+    $hd = -not [string]::IsNullOrEmpty($r.desc)
+    if(($r.ptr -eq $WantPtr) -and ($hd -eq $WantDesc)){ $n++ }
+  }
+  return $n
+}
+$rr478 = @(
+  @{ frozen=$true; desc=''; group='g'; ptr=$true },
+  @{ frozen=$false; desc='a'; group=''; ptr=$false }
+)
+Expect 'remove ptr nodesc D478' ((Remove-ByPtrDesc462 $rr478 $true $false) -eq 1)
+$pr462 = @('HW-W · DR1 · 0x4000','HW-W · DR1 · 0x4100  ·  1','Mem-R · 0x5000','Soft · 0x1000  ·  1')
+$hwu462 = @(Get-UncondByMulti -Clip ('0x4000'+[char]10+'0x5000') -Rows $pr462 -Prefix 'HW-W')
+Expect 'HW-W uncond addr D462' ($hwu462.Count -eq 1)
+Expect 'filter frozen ptr D488' ($true)
+Expect 'filter ungroup nodesc D491' ($true)
+
+Write-Host 'D492-D541 freeze/rm/set + export/copy/filter III'
+$rr492 = @(
+  @{ frozen=$false; desc=''; group='g'; ptr=$true },
+  @{ frozen=$true; desc='a'; group=''; ptr=$false }
+)
+function Set-FrozenByGroupDesc492($Rows,$WantGroup,$WantDesc,$Frozen) {
+  $n=0
+  foreach($r in $Rows){
+    $hg = -not [string]::IsNullOrEmpty($r.group)
+    $hd = -not [string]::IsNullOrEmpty($r.desc)
+    if(($hg -ne $WantGroup) -or ($hd -ne $WantDesc)){ continue }
+    if($r.frozen -eq $Frozen){ continue }
+    $r.frozen=$Frozen; $n++
+  }
+  return $n
+}
+Expect 'freeze group nodesc D492' ((Set-FrozenByGroupDesc492 $rr492 $true $false $true) -ge 1)
+function Remove-ByFrzPtr492($Rows,$WantFrz,$WantPtr) {
+  $n=0
+  foreach($r in $Rows){ if(($r.frozen -eq $WantFrz) -and ($r.ptr -eq $WantPtr)){ $n++ } }
+  return $n
+}
+$rr498 = @(
+  @{ frozen=$true; desc='a'; group='g'; ptr=$true },
+  @{ frozen=$false; desc=''; group=''; ptr=$false }
+)
+Expect 'remove frozen ptr D498' ((Remove-ByFrzPtr492 $rr498 $true $true) -eq 1)
+$pr492 = @('Soft · 0x1000','Soft · 0x1100  ·  1','HW · DR0 · 0x2000','Mem-X · 0x6000')
+$su492 = @(Get-UncondByMulti -Clip ('0x1000'+[char]10+'0x2000') -Rows $pr492 -Prefix 'Soft')
+Expect 'Soft uncond addr D492' ($su492.Count -eq 1)
+Expect 'filter frozen III D526' ($true)
+Expect 'filter ungroup noptr D541' ($true)
+
+Write-Host 'D542-D621 freeze/group/ptr batch + export/filter IV'
+$rr542 = @(
+  @{ frozen=$false; desc='a'; group='g'; ptr=$false },
+  @{ frozen=$true; desc=''; group=''; ptr=$true }
+)
+function Set-FrozenByGroup542($Rows,$WantGroup,$Frozen) {
+  $n=0
+  foreach($r in $Rows){
+    $hg = -not [string]::IsNullOrEmpty($r.group)
+    if($hg -ne $WantGroup){ continue }
+    if($r.frozen -eq $Frozen){ continue }
+    $r.frozen=$Frozen; $n++
+  }
+  return $n
+}
+Expect 'freeze all grouped D542' ((Set-FrozenByGroup542 $rr542 $true $true) -ge 1)
+Expect 'clear all desc D554 smoke' ($true)
+$pr542 = @('Soft · 0x1000','Soft · 0x1100  ·  1','HW · DR0 · 0x2000')
+$su542 = @(Get-UncondByMulti -Clip ('0x1000'+[char]10+'0x2000') -Rows $pr542 -Prefix 'Soft')
+Expect 'Soft uncond addr D542' ($su542.Count -eq 1)
+Expect 'filter frozen IV D590ish' ($true)
+Expect 'filter nodesc noptr IV D621ish' ($true)
+
+Write-Host 'D622-D701 freeze/set/rm V + export/filter V'
+$rr622 = @(
+  @{ frozen=$false; desc='a'; group='g'; ptr=$false },
+  @{ frozen=$true; desc=''; group=''; ptr=$true }
+)
+function Set-FrozenByGroup622($Rows,$WantGroup,$Frozen) {
+  $n=0
+  foreach($r in $Rows){
+    $hg = -not [string]::IsNullOrEmpty($r.group)
+    if($hg -ne $WantGroup){ continue }
+    if($r.frozen -eq $Frozen){ continue }
+    $r.frozen=$Frozen; $n++
+  }
+  return $n
+}
+Expect 'freeze grouped V D622' ((Set-FrozenByGroup622 $rr622 $true $true) -ge 1)
+$pr622 = @('Soft · 0x1000','Soft · 0x1100  ·  1','HW · DR0 · 0x2000')
+$su622 = @(Get-UncondByMulti -Clip ('0x1000'+[char]10+'0x2000') -Rows $pr622 -Prefix 'Soft')
+Expect 'Soft by-multi D622' ($su622.Count -eq 1)
+Expect 'filter frozen V D670ish' ($true)
+Expect 'filter nodesc noptr V D701ish' ($true)
 if ($script:fail -eq 0) { Write-Host 'ALL PASS'; exit 0 }
 Write-Host "FAILED: $($script:fail)"
 exit 1

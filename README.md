@@ -9,7 +9,7 @@ Host UIs stay in their own repos. Reusable parse/CLI/plugin shells live here.
 
 **Product shell (WIP):** [`NovusLab/`](NovusLab/) — unified Qt+MSVC UI (debug A + scan B + inspect W). Decisions in [`docs/product-decision-ledger.md`](docs/product-decision-ledger.md).
 
-**NovusLab grind sync (2026-12-13):** progress through **D461** (batch ★A+B; latest **D432–D461 编通待手测**), next-batch protocol, pitfalls, and architecture notes → [`docs/novuslab-grind-progress-sync.md`](docs/novuslab-grind-progress-sync.md). Capability lines: [`docs/capability-ledger-A-novus.md`](docs/capability-ledger-A-novus.md) (N-27) · [`docs/capability-ledger-B-forgelab.md`](docs/capability-ledger-B-forgelab.md) (F-07). Cross-machine build: [`docs/cross-machine-novuslab.md`](docs/cross-machine-novuslab.md).
+**NovusLab grind sync (2026-12-13):** progress through **D701** (batch ★A+B; latest **D622–D701 编通待手测**), next-batch protocol, pitfalls, and architecture notes → [`docs/novuslab-grind-progress-sync.md`](docs/novuslab-grind-progress-sync.md). Capability lines: [`docs/capability-ledger-A-novus.md`](docs/capability-ledger-A-novus.md) (N-27) · [`docs/capability-ledger-B-forgelab.md`](docs/capability-ledger-B-forgelab.md) (F-07). Cross-machine build: [`docs/cross-machine-novuslab.md`](docs/cross-machine-novuslab.md).
 
 ## PE engine
 

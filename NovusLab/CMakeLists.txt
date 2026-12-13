@@ -44,11 +44,17 @@ set(NL_SOURCES
   src/backend/ScanWorkerClient.h
   src/backend/AddressTableClient.cpp
   src/backend/AddressTableClient.h
+  resources/novuslab.qrc
 )
 
 add_executable(NovusLab WIN32 ${NL_SOURCES})
 target_include_directories(NovusLab PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(NovusLab PRIVATE ${NL_QT_PACKAGE}::Widgets)
+
+# Windows Explorer / taskbar EXE icon (multi-size .ico)
+if (WIN32)
+  target_sources(NovusLab PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/resources/novuslab.rc")
+endif()
 
 if (MSVC)
   target_compile_options(NovusLab PRIVATE /W3 /utf-8 /EHsc)

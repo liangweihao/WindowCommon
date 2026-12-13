@@ -1,7 +1,7 @@
-# NovusLab · D458 Mem-X 按址导出无条件址Ⅱ + 仅冻且无组Ⅱ（★A+B · **编通待手测**）
+# NovusLab · D458 Mem-X 按址导出无条件址Ⅱ + 仅冻且无组Ⅱ（★A+B · **手测 OK** · 非宿主全集）
 
 > **主题**：仅 Mem-X 无条件址→txt；表仅显 frozen∧¬group。  
-> **状态**：编通待手测；`done` 后仍 **≠** 按类型套件 / 复合 UI。  
+> **状态**：手测 OK · 非宿主全集；`done` 后仍 **≠** 按类型套件 / 复合 UI。  
 > **父**：D457 · N-27/F-07 · [doc-writing-rules.md](doc-writing-rules.md)
 
 ## 迷你效果表

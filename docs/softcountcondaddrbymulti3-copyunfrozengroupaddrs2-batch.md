@@ -1,7 +1,7 @@
-# NovusLab · D447 Soft 按址统计有条件址Ⅲ + 复制未冻有组址Ⅱ（★A+B · **编通待手测**）
+# NovusLab · D447 Soft 按址统计有条件址Ⅲ + 复制未冻有组址Ⅱ（★A+B · **手测 OK** · 非宿主全集）
 
 > **主题**：日志 Soft 有条件址命中；¬frozen∧group 址→剪贴板。  
-> **状态**：编通待手测；`done` 后仍 **≠** 按类型套件 / 复合 UI。  
+> **状态**：手测 OK · 非宿主全集；`done` 后仍 **≠** 按类型套件 / 复合 UI。  
 > **父**：D446 · N-27/F-07 · [doc-writing-rules.md](doc-writing-rules.md)
 
 ## 迷你效果表

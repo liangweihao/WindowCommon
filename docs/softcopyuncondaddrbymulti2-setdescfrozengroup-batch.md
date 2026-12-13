@@ -1,7 +1,7 @@
-# NovusLab · D432 Soft 按址复制无条件址Ⅱ + 冻且有组统一备注（★A+B · **编通待手测**）
+# NovusLab · D432 Soft 按址复制无条件址Ⅱ + 冻且有组统一备注（★A+B · **手测 OK** · 非宿主全集）
 
 > **主题**：仅 Soft 无条件址；冻∧group 备注=fgdesc。  
-> **状态**：编通待手测；`done` 后仍 **≠** 按类型套件 / 复合 UI。  
+> **状态**：手测 OK · 非宿主全集；`done` 后仍 **≠** 按类型套件 / 复合 UI。  
 > **父**：D431 · N-27/F-07 · [doc-writing-rules.md](doc-writing-rules.md)
 
 ## 迷你效果表

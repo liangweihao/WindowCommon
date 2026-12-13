@@ -493,7 +493,17 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   });
   tableBtns->addWidget(copyRowBtn);
   tableBtns->addWidget(dupBtn);
-  // D312 ★：地址表能力收进组菜单，避免横向铺满挤压
+  // FB-Table-Suite：主路径可见；螺旋批处理进归档
+  auto* tableSuiteBar = new QWidget(this);
+  auto* tableSuiteRow = new QHBoxLayout(tableSuiteBar);
+  tableSuiteRow->setContentsMargins(0, 0, 0, 0);
+  tableSuiteRow->setSpacing(4);
+  auto addTableSuiteBtn = [&](QPushButton* btn) {
+    if (!btn) return;
+    btn->setMaximumHeight(28);
+    tableSuiteRow->addWidget(btn);
+  };
+
   auto* tableMenuRow = new QHBoxLayout();
   tableMenuRow->setContentsMargins(0, 0, 0, 0);
   tableMenuRow->setSpacing(4);
@@ -511,66 +521,38 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
     tableMenuRow->addWidget(tb);
     return menu;
   };
-  QMenu* mTblFreeze = makeTableMenu(QStringLiteral("冻结 ▾"));
-  QMenu* mTblGroup = makeTableMenu(QStringLiteral("分组/备注 ▾"));
-  QMenu* mTblPtr = makeTableMenu(QStringLiteral("指针 ▾"));
-  QMenu* mTblCopy = makeTableMenu(QStringLiteral("复制址/行 ▾"));
-  QMenu* mTblExport = makeTableMenu(QStringLiteral("导出处/行 ▾"));
-  QMenu* mTblStats = makeTableMenu(QStringLiteral("统计/批处理 ▾"));
-  QMenu* mTblIo = makeTableMenu(QStringLiteral("表 I/O ▾"));
+  QMenu* mTblArchive = makeTableMenu(QStringLiteral("归档工具 ▾"));
   tableMenuRow->addStretch(1);
-  auto classifyTable = [&](const QString& t) -> QMenu* {
-    if (t.contains(QStringLiteral("冻")) || t.contains(QStringLiteral("解冻")) ||
-        t.contains(QStringLiteral("冻结")))
-      return mTblFreeze;
-    if (t.contains(QStringLiteral("指针"))) return mTblPtr;
-    if (t.contains(QStringLiteral("统计")) || t.contains(QStringLiteral("清除")) ||
-        t.contains(QStringLiteral("统一")) || t.contains(QStringLiteral("清空备注")) ||
-        t.contains(QStringLiteral("清空")) || t.contains(QStringLiteral("删除")) ||
-        t.contains(QStringLiteral("取反")) || t.contains(QStringLiteral("标指针")))
-      return mTblStats;
-    if (t.contains(QStringLiteral("分组")) || t.contains(QStringLiteral("备注")) ||
-        t.contains(QStringLiteral("设备注")) || t.contains(QStringLiteral("粘贴分组")) ||
-        t.contains(QStringLiteral("粘贴备注")) || t.contains(QStringLiteral("设分组")) ||
-        t.contains(QStringLiteral("全折")) || t.contains(QStringLiteral("全展")))
-      return mTblGroup;
-    if (t.contains(QStringLiteral("保存表")) || t.contains(QStringLiteral("加载表")) ||
-        t == QStringLiteral("导出表文本") || t.contains(QStringLiteral("粘贴址")))
-      return mTblIo;
-    if (t.startsWith(QStringLiteral("导出"))) return mTblExport;
-    if (t.startsWith(QStringLiteral("复制"))) return mTblCopy;
-    return mTblStats;
-  };
   auto addTableMenuBtn = [&](QPushButton* btn) {
     if (!btn) return;
     btn->hide();
-    QMenu* menu = classifyTable(btn->text());
-    QAction* act = menu->addAction(btn->text());
+    QAction* act = mTblArchive->addAction(btn->text());
     act->setToolTip(btn->toolTip());
     QObject::connect(act, &QAction::triggered, btn, &QPushButton::click);
   };
 
   right->addLayout(tableBtns);
+  right->addWidget(tableSuiteBar);
   right->addLayout(tableMenuRow);
   auto* freezeAllRow = new QHBoxLayout();
   auto* freezeAllBtn = new QPushButton(QStringLiteral("全冻"), this);
-  freezeAllBtn->setToolTip(QStringLiteral("D104 ★B：【ForgeLab】F-06 子集 · 全部冻结"));
+  freezeAllBtn->setToolTip(QStringLiteral("FB-Table / D104：全部冻结"));
   connect(freezeAllBtn, &QPushButton::clicked, this, [this]() { emit tableFreezeAllRequested(true); });
   auto* unfreezeAllBtn = new QPushButton(QStringLiteral("全解"), this);
-  unfreezeAllBtn->setToolTip(QStringLiteral("D104 ★B：全部解冻"));
+  unfreezeAllBtn->setToolTip(QStringLiteral("FB-Table：全部解冻"));
   connect(unfreezeAllBtn, &QPushButton::clicked, this,
           [this]() { emit tableFreezeAllRequested(false); });
   auto* invertFreezeBtn = new QPushButton(QStringLiteral("反转冻结"), this);
-  invertFreezeBtn->setToolTip(QStringLiteral("D138 ★B：【ForgeLab】F-06 子集 · 全表冻↔解"));
+  invertFreezeBtn->setToolTip(QStringLiteral("FB-Table / D138：全表冻↔解"));
   connect(invertFreezeBtn, &QPushButton::clicked, this,
           [this]() { emit tableInvertFreezeRequested(); });
-  addTableMenuBtn(freezeAllBtn);
-  addTableMenuBtn(unfreezeAllBtn);
-  addTableMenuBtn(invertFreezeBtn);
+  addTableSuiteBtn(freezeAllBtn);
+  addTableSuiteBtn(unfreezeAllBtn);
+  addTableSuiteBtn(invertFreezeBtn);
   auto* clearTableBtn = new QPushButton(QStringLiteral("清空表"), this);
-  clearTableBtn->setToolTip(QStringLiteral("D105 ★B：【ForgeLab】F-05 子集 · 确认后清空"));
+  clearTableBtn->setToolTip(QStringLiteral("FB-Table / D105：确认后清空"));
   connect(clearTableBtn, &QPushButton::clicked, this, [this]() { emit tableClearRequested(); });
-  addTableMenuBtn(clearTableBtn);
+  addTableSuiteBtn(clearTableBtn);
   auto* rmFrozenBtn = new QPushButton(QStringLiteral("删冻行"), this);
   rmFrozenBtn->setToolTip(QStringLiteral("D111 ★B：【ForgeLab】F-06 子集 · 确认后删全部 [冻]"));
   connect(rmFrozenBtn, &QPushButton::clicked, this, [this]() { emit tableRemoveFrozenRequested(); });
@@ -640,10 +622,14 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   right->addLayout(foldRow);
   auto* tableIo = new QHBoxLayout();
   auto* saveBtn = new QPushButton(QStringLiteral("保存表"), this);
-  saveBtn->setToolTip(QStringLiteral("D71/D77：*.nltable.json 或 *.CT（CheatTable XML 子集）"));
+  saveBtn->setToolTip(QStringLiteral("FB-Table / D71：*.nltable.json 或 *.CT"));
   auto* loadBtn = new QPushButton(QStringLiteral("加载表"), this);
+  loadBtn->setToolTip(QStringLiteral("FB-Table：加载表文件"));
   connect(saveBtn, &QPushButton::clicked, this, [this]() { emit tableSaveRequested(); });
   connect(loadBtn, &QPushButton::clicked, this, [this]() { emit tableLoadRequested(); });
+  addTableSuiteBtn(saveBtn);
+  addTableSuiteBtn(loadBtn);
+  tableSuiteRow->addStretch(1);
   auto* exportTblTxtBtn = new QPushButton(QStringLiteral("导出表文本"), this);
   exportTblTxtBtn->setToolTip(QStringLiteral("D107 ★B：【ForgeLab】F-26 旁路 · 显示行 → txt"));
   connect(exportTblTxtBtn, &QPushButton::clicked, this, [this]() { emit exportTableTextRequested(); });
@@ -759,8 +745,6 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   exportUngroupedBtn->setToolTip(QStringLiteral("D131 ★B：【ForgeLab】F-05 子集 · 无 group → txt"));
   connect(exportUngroupedBtn, &QPushButton::clicked, this,
           [this]() { emit exportUngroupedRowsRequested(); });
-  addTableMenuBtn(saveBtn);
-  addTableMenuBtn(loadBtn);
   addTableMenuBtn(exportTblTxtBtn);
   addTableMenuBtn(exportDescBtn);
   addTableMenuBtn(exportNoDescBtn);

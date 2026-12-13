@@ -622,7 +622,9 @@ private:
   bool parseAddrFromBpRow(const QString& row, quint64* out) const;
   /** 反汇当前行地址；失败返回 false。 */
   bool currentDisasmAddr(quint64* out) const;
-  void fillDisasmList(const QStringList& disasmLines);
+  /** highlightCip=0 → 不高亮；否则匹配该址行为 CIP 行。 */
+  void fillDisasmList(const QStringList& disasmLines, quint64 highlightCip = 0);
+  static bool parseCipFromRegsText(const QString& regsText, quint64* out);
   void onDisasmScroll(int value);
   /** D104 ★A：按 bpFilterEdit_ 重刷断点列表。 */
   void applyBreakpointFilter();
@@ -633,6 +635,7 @@ private:
 
   QWidget* banner_ = nullptr;
   QPushButton* enterDebugBtn_ = nullptr;
+  QWidget* bpSuiteBar_ = nullptr;  // FB-BP：主路径可见条
   QPushButton* deleteBpBtn_ = nullptr;
   QPushButton* clearAllBpBtn_ = nullptr;
   QPushButton* condBpBtn_ = nullptr;

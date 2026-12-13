@@ -1,23 +1,27 @@
 #include "pages/DebugModePage.h"
 
+#include <QAbstractItemView>
+#include <QAction>
 #include <QCheckBox>
+#include <QColor>
 #include <QEvent>
+#include <QFont>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
-#include <QStringList>
 #include <QListWidgetItem>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QScrollBar>
-#include <QVBoxLayout>
-#include <QAction>
-#include <QMenu>
+#include <QStringList>
 #include <QToolButton>
+#include <QVBoxLayout>
 
 DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
   auto* root = new QVBoxLayout(this);
@@ -180,7 +184,18 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
   breakpoints_ = new QListWidget(this);
   breakpoints_->addItem(QStringLiteral("（进入调试后：双击 Soft；或「下硬件断」）"));
   left->addWidget(breakpoints_, 1);
-  // D312 ★：断点能力收进组菜单，避免按钮铺满挤压窗口
+  // FB-BP-Suite：主路径可见按钮；旧螺旋/复制导出进「归档工具」
+  bpSuiteBar_ = new QWidget(this);
+  auto* bpSuiteRow = new QHBoxLayout(bpSuiteBar_);
+  bpSuiteRow->setContentsMargins(0, 0, 0, 0);
+  bpSuiteRow->setSpacing(4);
+  auto addBpSuiteBtn = [&](QPushButton* btn) {
+    if (!btn) return;
+    btn->setMaximumHeight(28);
+    btn->setEnabled(false);
+    bpSuiteRow->addWidget(btn);
+  };
+
   auto* bpMenuRow = new QHBoxLayout();
   bpMenuRow->setContentsMargins(0, 0, 0, 0);
   bpMenuRow->setSpacing(4);
@@ -198,41 +213,33 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
     bpMenuRow->addWidget(tb);
     return menu;
   };
-  QMenu* mBpBasic = makeBpMenu(QStringLiteral("断点·基础 ▾"));
-  QMenu* mBpPaste = makeBpMenu(QStringLiteral("下断/粘贴 ▾"));
-  QMenu* mBpClear = makeBpMenu(QStringLiteral("清空/清条件 ▾"));
-  QMenu* mBpCopy = makeBpMenu(QStringLiteral("复制 ▾"));
-  QMenu* mBpExport = makeBpMenu(QStringLiteral("导出 ▾"));
-  QMenu* mBpByMulti = makeBpMenu(QStringLiteral("按址 ▾"));
-  QMenu* mBpCondPair = makeBpMenu(QStringLiteral("条件带址 ▾"));
-  QMenu* mBpStats = makeBpMenu(QStringLiteral("统计 ▾"));
+  QMenu* mBpArchive = makeBpMenu(QStringLiteral("归档工具 ▾"));
   bpMenuRow->addStretch(1);
-  auto classifyBp = [&](const QString& t) -> QMenu* {
-    if (t.contains(QStringLiteral("按址"))) return mBpByMulti;
-    if (t.contains(QStringLiteral("条件带址")) || t.contains(QStringLiteral("粘贴并建")))
-      return mBpCondPair;
-    if (t.contains(QStringLiteral("统计"))) return mBpStats;
-    if (t.contains(QStringLiteral("粘贴")) || t.contains(QStringLiteral("下硬件")) ||
-        t.contains(QStringLiteral("下写断")) || t.contains(QStringLiteral("下内存")) ||
-        t.contains(QStringLiteral("粘贴多址")))
-      return mBpPaste;
-    if (t.contains(QStringLiteral("清空")) || t.contains(QStringLiteral("清除"))) return mBpClear;
-    if (t.startsWith(QStringLiteral("导出"))) return mBpExport;
-    if (t.startsWith(QStringLiteral("复制"))) return mBpCopy;
-    return mBpBasic;
-  };
   auto addBpBtn = [&](QWidget* w) {
     auto* btn = qobject_cast<QPushButton*>(w);
     if (!btn) return;
     btn->hide();
-    QMenu* menu = classifyBp(btn->text());
-    QAction* act = menu->addAction(btn->text());
+    QAction* act = mBpArchive->addAction(btn->text());
     act->setToolTip(btn->toolTip());
     QObject::connect(act, &QAction::triggered, btn, &QPushButton::click);
   };
-  deleteBpBtn_ = new QPushButton(QStringLiteral("删除选中"), this);
-  deleteBpBtn_->setToolTip(QStringLiteral("删除选中断点"));
-  deleteBpBtn_->setEnabled(false);
+
+  auto* softHereBtn = new QPushButton(QStringLiteral("Soft@行"), this);
+  softHereBtn->setToolTip(QStringLiteral("FB-BP：反汇当前行 → SoftBP（【NovusDbg】N-27）"));
+  connect(softHereBtn, &QPushButton::clicked, this, [this]() {
+    quint64 addr = 0;
+    if (!currentDisasmAddr(&addr) || addr == 0) return;
+    emit breakpointAddressRequested(addr);
+  });
+  addBpSuiteBtn(softHereBtn);
+
+  auto* softCipBtn = new QPushButton(QStringLiteral("Soft@CIP"), this);
+  softCipBtn->setToolTip(QStringLiteral("FB-BP / D119：真 CIP → Soft"));
+  connect(softCipBtn, &QPushButton::clicked, this, [this]() { emit softBpAtCipRequested(); });
+  addBpSuiteBtn(softCipBtn);
+
+  deleteBpBtn_ = new QPushButton(QStringLiteral("删选中"), this);
+  deleteBpBtn_->setToolTip(QStringLiteral("FB-BP：删除选中断点"));
   connect(deleteBpBtn_, &QPushButton::clicked, this, [this]() {
     const auto* item = breakpoints_->currentItem();
     if (!item) return;
@@ -240,16 +247,12 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
     if (!parseAddrFromBpRow(item->text(), &addr)) return;
     emit deleteBreakpointRequested(addr);
   });
-  addBpBtn(deleteBpBtn_);
-  clearAllBpBtn_ = new QPushButton(QStringLiteral("清空全部"), this);
-  clearAllBpBtn_->setEnabled(false);
-  clearAllBpBtn_->setToolTip(QStringLiteral("D105 ★A：【NovusDbg】N-27 子集 · Soft/HW/Mem 全清"));
+  addBpSuiteBtn(deleteBpBtn_);
+
+  clearAllBpBtn_ = new QPushButton(QStringLiteral("清空断点"), this);
+  clearAllBpBtn_->setToolTip(QStringLiteral("FB-BP / D105：Soft/HW/Mem 全清"));
   connect(clearAllBpBtn_, &QPushButton::clicked, this, [this]() { emit clearAllBreakpointsRequested(); });
-  addBpBtn(clearAllBpBtn_);
-  auto* softCipBtn = new QPushButton(QStringLiteral("CIP SoftBP"), this);
-  softCipBtn->setToolTip(QStringLiteral("D119 ★A：【NovusDbg】N-27 子集 · 真 CIP → Soft"));
-  connect(softCipBtn, &QPushButton::clicked, this, [this]() { emit softBpAtCipRequested(); });
-  addBpBtn(softCipBtn);
+  addBpSuiteBtn(clearAllBpBtn_);
   auto* exportBpBtn = new QPushButton(QStringLiteral("导出断点"), this);
   exportBpBtn->setToolTip(QStringLiteral("D107 ★A：【NovusDbg】N-27 子集 · 列表 → txt"));
   connect(exportBpBtn, &QPushButton::clicked, this, [this]() { emit exportBreakpointsRequested(); });
@@ -346,20 +349,16 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
   pasteSoftBtn->setToolTip(QStringLiteral("D113 ★A：【NovusDbg】N-27 子集 · 剪贴板首个 0x → Soft"));
   connect(pasteSoftBtn, &QPushButton::clicked, this, [this]() { emit pasteSoftBreakpointRequested(); });
   addBpBtn(pasteSoftBtn);
-  hwBpBtn_ = new QPushButton(QStringLiteral("下硬件断（执行）"), this);
-  hwBpBtn_->setEnabled(false);
-  hwBpBtn_->setToolTip(
-      QStringLiteral("D58 ★A：对反汇当前行设【NovusDbg】EXECUTE HW（最多 4 槽）"));
+  hwBpBtn_ = new QPushButton(QStringLiteral("HW执行"), this);
+  hwBpBtn_->setToolTip(QStringLiteral("FB-BP / D58：反汇当前行 → EXECUTE HW（最多 4 槽）"));
   connect(hwBpBtn_, &QPushButton::clicked, this, [this]() {
     quint64 addr = 0;
     if (!currentDisasmAddr(&addr)) return;
     emit hardwareBreakpointAddressRequested(addr);
   });
-  addBpBtn(hwBpBtn_);
-  hwWriteBpBtn_ = new QPushButton(QStringLiteral("下写断（HW-W）"), this);
-  hwWriteBpBtn_->setEnabled(false);
-  hwWriteBpBtn_->setToolTip(
-      QStringLiteral("D59/D63：【NovusDbg】WRITE + size 1/2/4/8；手输地址（可预填反汇行）"));
+  addBpSuiteBtn(hwBpBtn_);
+  hwWriteBpBtn_ = new QPushButton(QStringLiteral("HW写…"), this);
+  hwWriteBpBtn_->setToolTip(QStringLiteral("FB-BP / D59/D63：WRITE + size 1/2/4/8"));
   connect(hwWriteBpBtn_, &QPushButton::clicked, this, [this]() {
     QString pref;
     quint64 cur = 0;
@@ -382,11 +381,9 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
     const quint32 sizeBytes = static_cast<quint32>(szText.toUInt());
     emit hardwareWriteBreakpointAddressRequested(addr, sizeBytes);
   });
-  addBpBtn(hwWriteBpBtn_);
-  memBpBtn_ = new QPushButton(QStringLiteral("下内存断"), this);
-  memBpBtn_->setEnabled(false);
-  memBpBtn_->setToolTip(
-      QStringLiteral("D60/D62：【NovusDbg】Mem-W / Mem-R / Mem-X；基址+长度（默认 0x1000）"));
+  addBpSuiteBtn(hwWriteBpBtn_);
+  memBpBtn_ = new QPushButton(QStringLiteral("Mem…"), this);
+  memBpBtn_->setToolTip(QStringLiteral("FB-BP / D60/D62：Mem-W / Mem-R / Mem-X"));
   connect(memBpBtn_, &QPushButton::clicked, this, [this]() {
     const QStringList kinds = {QStringLiteral("写（Mem-W）"), QStringLiteral("读（Mem-R）"),
                                QStringLiteral("执行（Mem-X）")};
@@ -414,12 +411,10 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
     if (!okLen) return;
     emit memoryBreakpointRequested(base, static_cast<quint64>(len), kind);
   });
-  addBpBtn(memBpBtn_);
-  condBpBtn_ = new QPushButton(QStringLiteral("设条件（breakCondition）"), this);
-  condBpBtn_->setEnabled(false);
+  addBpSuiteBtn(memBpBtn_);
+  condBpBtn_ = new QPushButton(QStringLiteral("设条件…"), this);
   condBpBtn_->setToolTip(QStringLiteral(
-      "【NovusDbg】表达式：rax==0 / mem.dword(rsp) / mem.readstring(rax)==\"x\" / "
-      "mem.valid(rsp)；Soft/HW/Mem 均可；空=清条件"));
+      "FB-BP：breakCondition（rax==0 / mem.dword(rsp)…）；空=清条件"));
   connect(condBpBtn_, &QPushButton::clicked, this, [this]() {
     const auto* item = breakpoints_->currentItem();
     if (!item) return;
@@ -444,7 +439,7 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
     if (!ok) return;
     emit breakpointConditionRequested(addr, expr);
   });
-  addBpBtn(condBpBtn_);
+  addBpSuiteBtn(condBpBtn_);
   pasteCondBtn_ = new QPushButton(QStringLiteral("粘贴条件"), this);
   pasteCondBtn_->setEnabled(false);
   pasteCondBtn_->setToolTip(QStringLiteral("D158 ★A：【NovusDbg】N-27 子集 · 剪贴板 → 选中断 breakCondition"));
@@ -498,8 +493,8 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
     emit clearSelectedBreakpointConditionRequested(addr);
   });
   addBpBtn(clearSelCondBtn);
-  auto* gotoSelBpBtn = new QPushButton(QStringLiteral("跳转选中断点"), this);
-  gotoSelBpBtn->setToolTip(QStringLiteral("D160 ★A：【NovusDbg】N-04/N-27 · 选中断 → 反汇视图跳转（不改 CIP）"));
+  auto* gotoSelBpBtn = new QPushButton(QStringLiteral("跳转选中"), this);
+  gotoSelBpBtn->setToolTip(QStringLiteral("FB-BP / D160：选中断 → 反汇视图（不改 CIP）"));
   connect(gotoSelBpBtn, &QPushButton::clicked, this, [this]() {
     const auto* item = breakpoints_->currentItem();
     if (!item) return;
@@ -507,7 +502,8 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
     if (!parseAddrFromBpRow(item->text(), &addr) || addr == 0) return;
     emit gotoDisasmRequested(addr);
   });
-  addBpBtn(gotoSelBpBtn);
+  addBpSuiteBtn(gotoSelBpBtn);
+  bpSuiteRow->addStretch(1);
   auto* exportSoftAddrBtn = new QPushButton(QStringLiteral("导出 Soft 断点址"), this);
   exportSoftAddrBtn->setToolTip(QStringLiteral("D162 ★A：【NovusDbg】N-27 子集 · Soft 行首个 0x → txt"));
   connect(exportSoftAddrBtn, &QPushButton::clicked, this,
@@ -8745,6 +8741,7 @@ auto* helpBtn = new QPushButton(QStringLiteral("条件语法帮助"), this);
   helpBtn->setToolTip(QStringLiteral("D64 ★C：P-cond-help 薄窗"));
   connect(helpBtn, &QPushButton::clicked, this, [this]() { emit conditionHelpRequested(); });
   addBpBtn(helpBtn);
+  left->addWidget(bpSuiteBar_);
   left->addLayout(bpMenuRow);
 
     auto* graphBtn = new QPushButton(QStringLiteral("Graph"), this);
@@ -9058,15 +9055,53 @@ bool DebugModePage::currentDisasmAddr(quint64* out) const {
   return parseAddrFromDisasmLine(item->text(), out);
 }
 
-void DebugModePage::fillDisasmList(const QStringList& disasmLines) {
+bool DebugModePage::parseCipFromRegsText(const QString& regsText, quint64* out) {
+  if (!out) return false;
+  *out = 0;
+  const QStringList lines = regsText.split(QLatin1Char('\n'));
+  for (const QString& raw : lines) {
+    const QString line = raw.trimmed();
+    if (!line.startsWith(QStringLiteral("RIP"), Qt::CaseInsensitive) &&
+        !line.startsWith(QStringLiteral("EIP"), Qt::CaseInsensitive))
+      continue;
+    const QStringList parts = line.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
+    if (parts.size() < 2) continue;
+    quint64 a = 0;
+    if (!parseHexAddr(parts.at(1), &a) || a == 0) continue;
+    *out = a;
+    return true;
+  }
+  return false;
+}
+
+void DebugModePage::fillDisasmList(const QStringList& disasmLines, quint64 highlightCip) {
   if (!disasm_) return;
   disasmLoading_ = true;
   disasm_->clear();
+  int highlightRow = -1;
+  int firstAddrRow = -1;
   for (const QString& line : disasmLines) {
     if (line.trimmed().isEmpty()) continue;
     disasm_->addItem(line);
+    quint64 a = 0;
+    if (!parseAddrFromDisasmLine(line, &a) || a == 0) continue;
+    if (firstAddrRow < 0) firstAddrRow = disasm_->count() - 1;
+    if (highlightCip != 0 && a == highlightCip) highlightRow = disasm_->count() - 1;
   }
-  if (disasm_->count() > 0) disasm_->setCurrentRow(0);
+  if (highlightRow < 0 && highlightCip != 0) highlightRow = firstAddrRow;  // 窗首≈CIP 时兜底
+  if (highlightRow >= 0) {
+    if (auto* it = disasm_->item(highlightRow)) {
+      it->setBackground(QColor(32, 72, 40));
+      it->setForeground(QColor(210, 255, 210));
+      QFont f = it->font();
+      f.setBold(true);
+      it->setFont(f);
+      disasm_->setCurrentRow(highlightRow);
+      disasm_->scrollToItem(it, QAbstractItemView::PositionAtCenter);
+    }
+  } else if (disasm_->count() > 0) {
+    disasm_->setCurrentRow(0);
+  }
   disasmLoading_ = false;
 }
 
@@ -9155,8 +9190,10 @@ void DebugModePage::setEnterDebugEnabled(bool on) {
 void DebugModePage::setStoppedSnapshot(const QStringList& disasmLines, const QString& regsText) {
   disasmBottomLatch_ = false;
   disasmTopLatch_ = false;
-  fillDisasmList(disasmLines);
   regs_->setPlainText(regsText);
+  quint64 cip = 0;
+  parseCipFromRegsText(regsText, &cip);
+  fillDisasmList(disasmLines, cip);
   status_->setText(QStringLiteral("A · 调试 · 已停住（反汇+寄存器 · FB-CPU）"));
 }
 
@@ -9247,16 +9284,17 @@ void DebugModePage::applyBreakpointFilter() {
 
 void DebugModePage::setBreakpointUiEnabled(bool on) {
   bpUiEnabled_ = on;
-  deleteBpBtn_->setEnabled(on);
+  if (bpSuiteBar_) {
+    const auto btns = bpSuiteBar_->findChildren<QPushButton*>();
+    for (QPushButton* b : btns) b->setEnabled(on);
+  }
+  if (deleteBpBtn_) deleteBpBtn_->setEnabled(on);
   if (clearAllBpBtn_) clearAllBpBtn_->setEnabled(on);
   if (condBpBtn_) condBpBtn_->setEnabled(on);
   if (pasteCondBtn_) pasteCondBtn_->setEnabled(on);
   if (hwBpBtn_) hwBpBtn_->setEnabled(on);
   if (hwWriteBpBtn_) hwWriteBpBtn_->setEnabled(on);
   if (memBpBtn_) memBpBtn_->setEnabled(on);
-  if (!on && breakpoints_->count() <= 1) {
-    // keep placeholder unless backend pushed rows
-  }
 }
 
 void DebugModePage::showDisconnectedReadonly(bool on) {

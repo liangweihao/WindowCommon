@@ -22,9 +22,9 @@
 
 | 块 | 状态 | 文档 |
 |----|------|------|
-| **FB-CPU** 虚拟滚动反汇 | **开搞 · 编通待手测** | [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
-| FB-BP-Suite | 排队 | feature-blocks.md |
-| FB-Table-Suite | 排队 | feature-blocks.md |
+| **FB-CPU** 虚拟滚动反汇 + CIP 高亮 | **开搞 · 编通待手测** | [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| **FB-BP-Suite** 主路径 Soft/HW/Mem/条件 | **开搞 · 编通待手测** | [fb-bp-suite.md](fb-bp-suite.md) |
+| **FB-Table-Suite** 冻/存盘主条 | **开搞 · 编通待手测** | [fb-table-suite.md](fb-table-suite.md) |
 | FB-MapDump | 排队 | feature-blocks.md |
 | FB-Scan-Core | 排队 | feature-blocks.md |
 
@@ -37,8 +37,8 @@
 
 ## 2. 续作
 
-1. 手测 FB-CPU（滚底续解 / 滚顶向前 / 跳转 / Soft 双击）  
-2. 下一块：**FB-BP-Suite** 或 **FB-Table-Suite**（压缩千项菜单为功能入口）  
+1. Release 编通后手测 FB-CPU（滚续解 / CIP 高亮 / 跳转）  
+2. 手测 FB-BP 主条 + FB-Table 主条（归档不挡主路径）  
 3. 禁止擅自 commit/push  
 
 ---
@@ -48,3 +48,4 @@
 | 日 | 内容 |
 |----|------|
 | 2026-12-13 | 用户改口：停切片堆文件 → 功能块；开 FB-CPU |
+| 2026-12-13 | 开搞代码：BP/Table 主条 + CIP 高亮；文档同步 |

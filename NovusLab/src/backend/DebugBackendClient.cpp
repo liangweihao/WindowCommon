@@ -1038,7 +1038,11 @@ QStringList DebugBackendClient::buildDisasm(quintptr hProcess, quint64 cip) cons
     return lines;
   }
 
-  unsigned char mem[256] = {};
+  // N-04 CPU 面：原先 256B/16 条只够「停住快照」冒烟，观感像几十条封顶。
+  // 仍是线性窗口（非虚拟列表/跟跳栈）；读失败则退回更小块。
+  constexpr size_t kReadBytes = 4096;
+  constexpr int kMaxInstr = 256;
+  unsigned char mem[kReadBytes] = {};
   SIZE_T got = 0;
   if (!MemoryReadSafe(reinterpret_cast<HANDLE>(hProcess), reinterpret_cast<LPVOID>(cip), mem,
                       sizeof(mem), &got) ||
@@ -1050,7 +1054,7 @@ QStringList DebugBackendClient::buildDisasm(quintptr hProcess, quint64 cip) cons
   Zydis zy;
   quint64 addr = cip;
   size_t offset = 0;
-  for (int i = 0; i < 16 && offset + 1 < got; ++i) {
+  for (int i = 0; i < kMaxInstr && offset + 1 < got; ++i) {
     if (!zy.Disassemble(addr, mem + offset, got - offset)) {
       lines << QStringLiteral("%1  ???").arg(addr, 16, 16, QLatin1Char('0'));
       break;

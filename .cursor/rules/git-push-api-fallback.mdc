@@ -1,0 +1,16 @@
+﻿---
+description: git push 失败时改用 GitHub API（本机 HTTPS 通道不稳）
+alwaysApply: true
+---
+
+# Git 推送通道
+
+本机对 `github.com` 的 **`git push` HTTPS 常失败**（连接重置/超时）；**`gh api` REST 可用**。
+
+用户要求 push 且 `git push` 失败时：
+
+1. 改用 GitHub API：blob → tree → commit → 更新 `refs/heads/<branch>`（`gh api`）。
+2. 成功后 `git fetch`，本地与 `origin/<branch>` 对齐（必要时 `reset --hard`）。
+3. 勿空转无限重试；勿把 token 打进输出。
+
+出处：用户 2026-12-13「通道有问题，既然 api 上去了那你就记住」。

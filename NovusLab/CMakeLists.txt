@@ -57,7 +57,8 @@ if (WIN32)
 endif()
 
 if (MSVC)
-  target_compile_options(NovusLab PRIVATE /W3 /utf-8 /EHsc)
+  # MainWindow ★B connects 堆肥后触发 C1128；/bigobj 放宽 COFF 节数上限
+  target_compile_options(NovusLab PRIVATE /W3 /utf-8 /EHsc /bigobj)
   target_compile_definitions(NovusLab PRIVATE _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE)
 endif()
 

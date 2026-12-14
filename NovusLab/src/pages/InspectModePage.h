@@ -2,8 +2,10 @@
 
 #include <QWidget>
 
+class QAction;
 class QCheckBox;
 class QLabel;
+class QMenu;
 class QPlainTextEdit;
 class QPushButton;
 
@@ -22,6 +24,9 @@ public:
   void setHostReady(bool ready);
   bool apiHitStopEnabled() const;
 
+  /** FB-Chrome：命令进顶栏「检视」；页内按钮墙隐藏。 */
+  void populateTopMenus(QMenu* inspectMenu);
+
 signals:
   void greyCapabilityClicked(const QString& ledgerId, const QString& title);
   void loadPeRequested();
@@ -34,12 +39,19 @@ signals:
 
 private:
   void refreshHostChrome();
+  void hidePageCommandChrome();
+  void setupObjectContextMenus();
+  void syncInspectMenuActions();
 
   QPlainTextEdit* peView_ = nullptr;
   QLabel* status_ = nullptr;
   QLabel* hostBanner_ = nullptr;
+  QWidget* hiddenChromeHost_ = nullptr;
+  QPushButton* loadPeBtn_ = nullptr;
   QPushButton* pathBtn_ = nullptr;
   QPushButton* apiBtn_ = nullptr;
   QCheckBox* apiHitStopChk_ = nullptr;
+  QAction* apiHitStopAct_ = nullptr;
+  QMenu* inspectMenu_ = nullptr;
   bool hostReady_ = false;
 };

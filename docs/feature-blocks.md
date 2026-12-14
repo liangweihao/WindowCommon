@@ -31,11 +31,13 @@
 
 | 序 | ID | 功能块 | 宿主锚 | 完成定义（手测现象） | 状态 |
 |----|----|--------|--------|----------------------|------|
-| 1 | **FB-CPU** | CPU 虚拟反汇 | N-04 / N-29 | 停住后列表可滚；近底续解；CIP 高亮；跳转/回 CIP/双击 SoftBP | **主 · 开搞加厚** → [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
-| 2 | **FB-BP-Suite** | 断点套件 | N-27 | Soft/HW/Mem+条件 少数入口完成主路径；螺旋项不挡道 | **主 · 开搞** → [fb-bp-suite.md](fb-bp-suite.md) |
-| 3 | **FB-MapDump** | Memory Map + Dump | N-08 / N-16 | 分区可点跳 Dump；非整页糊文本 | **主 · 排队** |
-| 4 | **FB-Scan-Core** | 扫描主路径 | F-03/F-04 | 精确/再过滤/结果→表 一条清晰路径 | **辅 · 排队** |
-| 5 | **FB-Table-Suite** | 地址表套件 | F-05/F-06/F-07 | 常用批操作 ≤ 一工具栏+少子菜单 | **辅 · 开搞** → [fb-table-suite.md](fb-table-suite.md) |
+| 0 | **FB-Chrome** | 顶栏+右键+P2 运行条 | UX | 页内无命令墙；A/B/W 模块菜单；右键；底栏可关 | **主 · A/B/W 手测通过** |
+| 1 | **FB-CPU** | CPU 虚拟反汇 | N-04 / N-29 | 滚续解；CIP 高亮；**←→ 跟跳**；跳转/回 CIP/双击 SoftBP | **主 · 手测通过** → [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| 2 | **FB-BP-Suite** | 断点套件 | N-27 | 顶栏「断点」+右键主路径；螺旋进更多 | **主 · 手测通过** → [fb-bp-suite.md](fb-bp-suite.md) |
+| 3 | **FB-MapDump** | Memory Map + Dump | N-08 / N-16 | 分区可点跳 Dump；非整页糊文本 | **主 · 手测通过** → [fb-map-dump.md](fb-map-dump.md) |
+| 4 | **FB-Scan-Core** | 扫描主路径 | F-03/F-04 | 精确/再过滤/结果→表 一条清晰路径 | **辅 · 手测通过** → [fb-scan-core.md](fb-scan-core.md) |
+| 5 | **FB-Table-Suite** | 地址表套件 | F-05/F-06/F-07 | 常用批操作菜单化 | **辅 · 手测通过** → [fb-table-suite.md](fb-table-suite.md) |
+| 6 | **FB-Xref** | 交叉引用 | N-29 / analxrefs | 四模式+E1含系统模块 | **主 · 手测通过** → [fb-xref.md](fb-xref.md) |
 
 排期冲突：**先关主列手测**，再辅列加厚。
 
@@ -54,3 +56,23 @@
 | 2026-12-13 | 按功能块，停切片堆文件；开 FB-CPU |
 | 2026-12-13 | FB-BP-Suite + FB-Table-Suite 主条；FB-CPU CIP 高亮 |
 | 2026-12-14 | 对齐脊梁 B；排队改为调试主、扫表辅 |
+| 2026-12-14 | FB-Chrome A/B/W 手测通过；开 FB-MapDump 分栏工作台 |
+| 2026-12-14 | FB-MapDump 手测通过；开 FB-Scan-Core 主路径 |
+| 2026-12-14 | Scan-Core 手测通过；队首 FB-CPU 落盘 F2 待手测 |
+| 2026-12-14 | CPU 手测通过；队首 FB-BP-Suite 落盘 F2 待手测 |
+| 2026-12-14 | BP 手测通过；CPU ←→ 跟跳加厚编通待手测 |
+| 2026-12-14 | CPU 加厚手测通过；队首 FB-Table-Suite 落盘 F2 待手测 |
+| 2026-12-14 | Table 手测通过；当前功能块队手测齐；下一刀待点名 |
+| 2026-12-14 | 定稿 E1；开搞 FB-Xref |
+| 2026-12-14 | Xref 手测通过；主路径 FB 齐；仍欠见 fb-xref D8–D11 |
+| 2026-12-14 | 定稿 DR1；数据引用模式编通待手测 |
+| 2026-12-14 | DR1 手测通过；仍欠 D9b/D9c/D10/D11 |
+| 2026-12-14 | 定稿字符串 S1；D9b 落码待手测；仍欠 D9c/D10/D11 |
+| 2026-12-14 | D9b 手测通过；仍欠 D9c/D10/D11 |
+| 2026-12-14 | 定稿裸指针 P1；D9c 落码待手测；仍欠 D10/D11 |
+| 2026-12-14 | D9c 手测通过；仍欠 D10/D11 |
+| 2026-12-14 | 定稿范围 G1；D11 落码待手测；仍欠 D10/System/Function |
+| 2026-12-14 | D11 手测通过；主列 FB 齐；仍欠 D10/System/Function |
+| 2026-12-14 | D10 定稿 A1 后置；Xref 主路径收口；System/Function 仍欠 |
+| 2026-12-14 | 定稿 System F1；落码待手测；Function 后置 |
+| 2026-12-14 | System F1 手测通过；主列 FB 齐；无自动队首 |

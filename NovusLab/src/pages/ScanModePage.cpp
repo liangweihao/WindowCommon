@@ -19,8 +19,13 @@
 #include <QVector>
 #include <QVBoxLayout>
 #include <QAction>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QMenu>
+#include <QScrollArea>
 #include <QToolButton>
+#include <QVariant>
+#include <QVBoxLayout>
 
 #include <cstring>
 
@@ -98,8 +103,25 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   nextScanBtn_ = new QPushButton(QStringLiteral("再次扫描"), this);
   nextScanBtn_->setEnabled(false);
   left->addWidget(valueEdit_);
-  left->addWidget(scanBtn_);
-  left->addWidget(nextScanBtn_);
+  // FB-Scan-Core：主路径仅留 开始/再次（表单提交，非命令墙）
+  auto* scanMainRow = new QHBoxLayout();
+  scanMainRow->addWidget(scanBtn_);
+  scanMainRow->addWidget(nextScanBtn_);
+  left->addLayout(scanMainRow);
+  pathHint_ = new QLabel(
+      QStringLiteral("主路径：设类型/值 → 开始扫描 → 再次扫描 → 双击结果入表\n"
+                     "（指针/AOB/字符串/AA 在顶栏「扫描」；回车=再次优先否则开始）"),
+      this);
+  pathHint_->setWordWrap(true);
+  pathHint_->setStyleSheet(QStringLiteral("color: #555;"));
+  left->addWidget(pathHint_);
+  connect(valueEdit_, &QLineEdit::returnPressed, this, [this]() {
+    if (scanRunning_) return;
+    if (nextScanBtn_ && nextScanBtn_->isEnabled())
+      nextScanBtn_->click();
+    else if (scanBtn_ && scanBtn_->isEnabled())
+      scanBtn_->click();
+  });
   auto refreshValueHint = [this]() {
     if (!valueEdit_ || !firstModeBox_) return;
     const int fm = firstModeBox_->currentIndex();
@@ -127,23 +149,20 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
           [refreshValueHint](int) { refreshValueHint(); });
   connect(widthBox_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
           [refreshValueHint](int) { refreshValueHint(); });
+  // 次要扫描进顶栏「扫描」菜单（FB-Chrome）；不占左栏
   auto* ptrBtn = new QPushButton(QStringLiteral("指针扫描"), this);
   ptrBtn->setToolTip(QStringLiteral("D66/D71/D79/D85：深度 1–4（【ForgeLab】F-07 子集）"));
   connect(ptrBtn, &QPushButton::clicked, this, [this]() { emit pointerScanRequested(); });
-  left->addWidget(ptrBtn);
   auto* aobBtn = new QPushButton(QStringLiteral("AOB 扫描"), this);
   aobBtn->setToolTip(
       QStringLiteral("D69/D89：【ForgeLab】F-28 薄子集；例 48 8B ?? C3；可限模块"));
   connect(aobBtn, &QPushButton::clicked, this, [this]() { emit aobScanRequested(); });
-  left->addWidget(aobBtn);
   auto* strBtn = new QPushButton(QStringLiteral("字符串扫描"), this);
   strBtn->setToolTip(QStringLiteral("D73/D76/D78/D83/D84：通配；正则 ASCII/UTF-16"));
   connect(strBtn, &QPushButton::clicked, this, [this]() { emit stringScanRequested(); });
-  left->addWidget(strBtn);
   auto* aaBtn = new QPushButton(QStringLiteral("AA（薄）"), this);
   aaBtn->setToolTip(QStringLiteral("D84/D86：【ForgeLab】F-10 子集 · alloc/dealloc/fill/db"));
   connect(aaBtn, &QPushButton::clicked, this, [this]() { emit thinAaRequested(); });
-  left->addWidget(aaBtn);
   left->addStretch(1);
 
   auto* mid = new QVBoxLayout();
@@ -259,7 +278,7 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   resIoRow->addWidget(resultStatsBtn);
   mid->addLayout(resIoRow);
   mid->addWidget(new QLabel(
-      QStringLiteral("双击结果 → 入表（D69；指针行 D94 → 指针基+子项）"), this));
+      QStringLiteral("双击结果 → 入表（主路径终点；指针行 → 指针基+子项）"), this));
 
   auto* right = new QVBoxLayout();
   right->addWidget(new QLabel(QStringLiteral("地址表（D69/D77/D80/D81/D102 · 折叠·拖组·过滤）"), this));
@@ -493,9 +512,9 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   });
   tableBtns->addWidget(copyRowBtn);
   tableBtns->addWidget(dupBtn);
-  // FB-Table-Suite：主路径可见；螺旋批处理进归档
-  auto* tableSuiteBar = new QWidget(this);
-  auto* tableSuiteRow = new QHBoxLayout(tableSuiteBar);
+  // FB-Table-Suite → 顶栏/右键（页内条隐藏）
+  tableSuiteBar_ = new QWidget(this);
+  auto* tableSuiteRow = new QHBoxLayout(tableSuiteBar_);
   tableSuiteRow->setContentsMargins(0, 0, 0, 0);
   tableSuiteRow->setSpacing(4);
   auto addTableSuiteBtn = [&](QPushButton* btn) {
@@ -522,6 +541,7 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
     return menu;
   };
   QMenu* mTblArchive = makeTableMenu(QStringLiteral("归档工具 ▾"));
+  tableArchiveMenu_ = mTblArchive;
   tableMenuRow->addStretch(1);
   auto addTableMenuBtn = [&](QPushButton* btn) {
     if (!btn) return;
@@ -531,9 +551,7 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
     QObject::connect(act, &QAction::triggered, btn, &QPushButton::click);
   };
 
-  right->addLayout(tableBtns);
-  right->addWidget(tableSuiteBar);
-  right->addLayout(tableMenuRow);
+  // 不进 right 布局：tableBtns / suite / 归档 由 hidePageCommandChrome 收纳
   auto* freezeAllRow = new QHBoxLayout();
   auto* freezeAllBtn = new QPushButton(QStringLiteral("全冻"), this);
   freezeAllBtn->setToolTip(QStringLiteral("FB-Table / D104：全部冻结"));
@@ -587,7 +605,7 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   connect(copyAllTblAddrBtn, &QPushButton::clicked, this,
           [this]() { emit copyAllTableAddressesRequested(); });
   addTableMenuBtn(copyAllTblAddrBtn);
-  right->addLayout(freezeAllRow);
+  // freezeAllRow 空：按钮已进 suite
   auto* foldRow = new QHBoxLayout();
   auto* foldAllBtn = new QPushButton(QStringLiteral("全折"), this);
   foldAllBtn->setToolTip(QStringLiteral("D120 ★B：【ForgeLab】F-05 子集 · 全部折叠"));
@@ -619,7 +637,7 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   descStatsBtn->setToolTip(QStringLiteral("D137 ★B：【ForgeLab】F-05 子集 · 有备注/无备注计数"));
   connect(descStatsBtn, &QPushButton::clicked, this, [this]() { emit descriptionStatsRequested(); });
   addTableMenuBtn(descStatsBtn);
-  right->addLayout(foldRow);
+  // foldRow 空：按钮已进归档菜单
   auto* tableIo = new QHBoxLayout();
   auto* saveBtn = new QPushButton(QStringLiteral("保存表"), this);
   saveBtn->setToolTip(QStringLiteral("FB-Table / D71：*.nltable.json 或 *.CT"));
@@ -774,7 +792,7 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   addTableMenuBtn(exportFrozenNoDescBtn);
   addTableMenuBtn(exportGroupedBtn);
   addTableMenuBtn(exportUngroupedBtn);
-  right->addLayout(tableIo);
+  // tableIo 空：保存/加载已进 suite
   auto* pasteAddrBtn = new QPushButton(QStringLiteral("粘贴址入表"), this);
   pasteAddrBtn->setToolTip(QStringLiteral("D110 ★B：【ForgeLab】F-05 子集 · 剪贴板多行 0x → 表"));
   connect(pasteAddrBtn, &QPushButton::clicked, this, [this]() { emit pasteAddressesRequested(); });
@@ -12194,6 +12212,9 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
     emit tableRemoveRequested(idx);
   });
 
+  hidePageCommandChrome();
+  setupObjectContextMenus();
+
   setAttached(false);
   setResultsStub({});
   setAddressTableRows({});
@@ -12317,7 +12338,7 @@ void ScanModePage::setAttached(bool attached) {
   banner_->setVisible(!attached);
   scanBtn_->setEnabled(attached);
   refreshNextScanButton();
-  status_->setText(attached ? QStringLiteral("B · 扫描 · 已附加")
+  status_->setText(attached ? QStringLiteral("B · 扫描 · 已附加 · 可开始扫描")
                             : QStringLiteral("B · 扫描 · 未附加"));
 }
 
@@ -12325,11 +12346,19 @@ void ScanModePage::setScanRunning(bool running) {
   scanRunning_ = running;
   scanBtn_->setText(running ? QStringLiteral("取消扫描") : QStringLiteral("开始扫描"));
   refreshNextScanButton();
+  if (running)
+    status_->setText(QStringLiteral("B · 扫描进行中…"));
+  else if (nextScanAllowed_)
+    status_->setText(QStringLiteral("B · 有结果 · 可再次扫描或双击入表"));
+  else if (banner_ && !banner_->isVisible())
+    status_->setText(QStringLiteral("B · 扫描 · 已附加 · 可开始扫描"));
 }
 
 void ScanModePage::setNextScanEnabled(bool enabled) {
   nextScanAllowed_ = enabled;
   refreshNextScanButton();
+  if (!scanRunning_ && enabled)
+    status_->setText(QStringLiteral("B · 有结果 · 可再次扫描或双击入表"));
 }
 
 void ScanModePage::refreshNextScanButton() {
@@ -12685,5 +12714,256 @@ void ScanModePage::applyTableFilter() {
         QStringLiteral("（过滤后无匹配 · 源 %1 行）").arg(allTableTexts_.size()));
     empty->setData(Qt::UserRole, -1);
     addressTable_->addItem(empty);
+  }
+}
+
+void ScanModePage::addMenuActionForButton(QMenu* menu, QPushButton* btn) {
+  if (!menu || !btn) return;
+  QAction* act = menu->addAction(btn->text());
+  act->setToolTip(btn->toolTip());
+  act->setEnabled(btn->isEnabled());
+  act->setData(QVariant::fromValue(static_cast<void*>(btn)));
+  QObject::connect(act, &QAction::triggered, btn, &QPushButton::click);
+}
+
+static void syncScanMenuActionsEnabled(QMenu* menu) {
+  if (!menu) return;
+  for (QAction* act : menu->actions()) {
+    if (!act) continue;
+    if (act->menu()) {
+      syncScanMenuActionsEnabled(act->menu());
+      continue;
+    }
+    if (auto* btn = static_cast<QPushButton*>(act->data().value<void*>()))
+      act->setEnabled(btn->isEnabled());
+  }
+}
+
+void ScanModePage::hidePageCommandChrome() {
+  hiddenChromeHost_ = new QWidget(this);
+  hiddenChromeHost_->hide();
+
+  // 表过滤复选：离开右栏，进可弹出面板
+  tableFilterHost_ = new QWidget(hiddenChromeHost_);
+  auto* filterLay = new QVBoxLayout(tableFilterHost_);
+  filterLay->setContentsMargins(4, 4, 4, 4);
+  for (QCheckBox* box : findChildren<QCheckBox*>()) {
+    if (!box || box == floatRoundBox_) continue;
+    filterLay->addWidget(box);
+  }
+
+  if (tableSuiteBar_) {
+    tableSuiteBar_->setParent(hiddenChromeHost_);
+    tableSuiteBar_->hide();
+  }
+
+  // 页内命令钮收纳；FB-Scan-Core 保留「开始/再次」在左栏主路径
+  for (QPushButton* btn : findChildren<QPushButton*>()) {
+    if (!btn || btn == bannerAttach_) continue;
+    if (btn == scanBtn_ || btn == nextScanBtn_) continue;
+    if (btn->parent() == hiddenChromeHost_ || btn->parent() == tableSuiteBar_) continue;
+    if (tableSuiteBar_ && tableSuiteBar_->isAncestorOf(btn)) continue;
+    btn->setParent(hiddenChromeHost_);
+    btn->hide();
+  }
+  for (QToolButton* tb : findChildren<QToolButton*>()) {
+    if (!tb) continue;
+    tb->setParent(hiddenChromeHost_);
+    tb->hide();
+  }
+}
+
+void ScanModePage::showTableFilterDialog() {
+  if (!tableFilterHost_) return;
+  QDialog dlg(this);
+  dlg.setWindowTitle(QStringLiteral("地址表过滤"));
+  dlg.resize(360, 480);
+  auto* lay = new QVBoxLayout(&dlg);
+  auto* scroll = new QScrollArea(&dlg);
+  scroll->setWidgetResizable(true);
+  scroll->setWidget(tableFilterHost_);
+  tableFilterHost_->show();
+  lay->addWidget(scroll, 1);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dlg);
+  lay->addWidget(buttons);
+  QObject::connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+  dlg.exec();
+  scroll->takeWidget();
+  tableFilterHost_->setParent(hiddenChromeHost_);
+  tableFilterHost_->hide();
+}
+
+void ScanModePage::populateTopMenus(QMenu* scanMenu, QMenu* tableMenu) {
+  if (scanMenu) {
+    scanMenu->clear();
+    addMenuActionForButton(scanMenu, scanBtn_);
+    addMenuActionForButton(scanMenu, nextScanBtn_);
+    scanMenu->addSeparator();
+    // 次要扫描入口
+    for (QPushButton* btn : hiddenChromeHost_ ? hiddenChromeHost_->findChildren<QPushButton*>()
+                                              : findChildren<QPushButton*>()) {
+      if (!btn) continue;
+      const QString t = btn->text();
+      if (t == QStringLiteral("指针扫描") || t == QStringLiteral("AOB 扫描") ||
+          t == QStringLiteral("字符串扫描") || t == QStringLiteral("AA（薄）"))
+        addMenuActionForButton(scanMenu, btn);
+    }
+    scanMenu->addSeparator();
+    auto* more = scanMenu->addMenu(QStringLiteral("更多（结果）"));
+    for (QPushButton* btn : hiddenChromeHost_ ? hiddenChromeHost_->findChildren<QPushButton*>()
+                                              : QList<QPushButton*>()) {
+      if (!btn) continue;
+      const QString t = btn->text();
+      if (t.contains(QStringLiteral("复制")) || t.contains(QStringLiteral("入表")) ||
+          t.contains(QStringLiteral("清空结果")) || t.contains(QStringLiteral("导出结果")) ||
+          t.contains(QStringLiteral("结果统计")))
+        addMenuActionForButton(more, btn);
+    }
+    QObject::connect(scanMenu, &QMenu::aboutToShow, scanMenu,
+                     [scanMenu]() { syncScanMenuActionsEnabled(scanMenu); });
+  }
+
+  if (tableMenu) {
+    tableMenu->clear();
+    if (tableSuiteBar_) {
+      for (QPushButton* b : tableSuiteBar_->findChildren<QPushButton*>())
+        addMenuActionForButton(tableMenu, b);
+    }
+    // 行级核心也放上段（改值/冻/删走右键为主，菜单仍给一份）
+    addMenuActionForButton(tableMenu, tableWriteBtn_);
+    addMenuActionForButton(tableMenu, tableFreezeBtn_);
+    addMenuActionForButton(tableMenu, tableRemoveBtn_);
+    tableMenu->addSeparator();
+    QAction* filterAct = tableMenu->addAction(QStringLiteral("表过滤…"));
+    QObject::connect(filterAct, &QAction::triggered, this, &ScanModePage::showTableFilterDialog);
+    tableMenu->addSeparator();
+    auto* more = tableMenu->addMenu(QStringLiteral("更多（归档）"));
+    if (tableArchiveMenu_) {
+      for (QAction* a : tableArchiveMenu_->actions()) {
+        if (a) more->addAction(a);
+      }
+    }
+    // 其余仍挂在 hidden 里的表侧按钮
+    if (hiddenChromeHost_) {
+      for (QPushButton* btn : hiddenChromeHost_->findChildren<QPushButton*>()) {
+        if (!btn || btn == tableWriteBtn_ || btn == tableFreezeBtn_ || btn == tableRemoveBtn_)
+          continue;
+        if (tableSuiteBar_ && tableSuiteBar_->isAncestorOf(btn)) continue;
+        const QString t = btn->text();
+        if (t.contains(QStringLiteral("扫描")) || t.contains(QStringLiteral("结果")) ||
+            (t.contains(QStringLiteral("入表")) && t.contains(QStringLiteral("全部"))))
+          continue;
+        if (t == QStringLiteral("指针扫描") || t == QStringLiteral("AOB 扫描") ||
+            t == QStringLiteral("字符串扫描") || t == QStringLiteral("AA（薄）") ||
+            t == QStringLiteral("开始扫描") || t == QStringLiteral("再次扫描") ||
+            t == QStringLiteral("取消扫描") || t.contains(QStringLiteral("复制址")) ||
+            t.contains(QStringLiteral("复制全部址")) || t.contains(QStringLiteral("清空结果")) ||
+            t.contains(QStringLiteral("导出结果")) || t.contains(QStringLiteral("结果统计")) ||
+            t.contains(QStringLiteral("全部入表")))
+          continue;
+        // 已在归档菜单的不重复加（按文案粗去重）
+        bool inArchive = false;
+        if (tableArchiveMenu_) {
+          for (QAction* a : tableArchiveMenu_->actions()) {
+            if (a && a->text() == t) {
+              inArchive = true;
+              break;
+            }
+          }
+        }
+        if (!inArchive) addMenuActionForButton(more, btn);
+      }
+    }
+    QObject::connect(tableMenu, &QMenu::aboutToShow, tableMenu,
+                     [tableMenu]() { syncScanMenuActionsEnabled(tableMenu); });
+  }
+}
+
+void ScanModePage::setupObjectContextMenus() {
+  if (results_) {
+    results_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(results_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
+      QMenu menu(this);
+      auto* add = menu.addAction(QStringLiteral("加入地址表"));
+      auto* copy = menu.addAction(QStringLiteral("复制地址"));
+      menu.addSeparator();
+      auto* addAll = menu.addAction(QStringLiteral("全部入表"));
+      auto* clear = menu.addAction(QStringLiteral("清空结果"));
+      QAction* chosen = menu.exec(results_->viewport()->mapToGlobal(pos));
+      if (!chosen) return;
+      if (chosen == add) {
+        auto* item = results_->itemAt(pos);
+        if (!item) item = results_->currentItem();
+        if (item) {
+          const QString text = item->text();
+          quint64 base = 0;
+          qint64 off = 0;
+          quint64 target = 0;
+          QVector<quint64> bases;
+          QVector<qint64> offs;
+          if (parsePointerChainDeep(text, &bases, &offs, &target) && bases.size() > 1) {
+            emit addPointerChainDeepRequested(bases, offs, target);
+          } else if (parsePointerChainLine(text, &base, &off, &target)) {
+            emit addPointerChainRequested(base, off, target);
+          } else {
+            quint64 addr = 0;
+            quint64 val = 0;
+            if (parseResultLine(text, &addr, &val)) {
+              int w = widthBox_ ? widthBox_->currentIndex() : 2;
+              if (text.contains(QStringLiteral("[AOB]")) || text.contains(QStringLiteral("[STR]")))
+                w = 0;
+              emit addResultToTableRequested(addr, val, w);
+            }
+          }
+        }
+      } else if (chosen == copy) {
+        if (auto* item = results_->currentItem()) {
+          quint64 addr = 0, val = 0, base = 0, target = 0;
+          qint64 off = 0;
+          if (parsePointerChainLine(item->text(), &base, &off, &target) && base != 0)
+            emit copyAddressRequested(base);
+          else if (parseResultLine(item->text(), &addr, &val) && addr != 0)
+            emit copyAddressRequested(addr);
+        }
+      } else if (chosen == addAll) {
+        for (QPushButton* b : findChildren<QPushButton*>()) {
+          if (b && b->text() == QStringLiteral("全部入表")) {
+            b->click();
+            break;
+          }
+        }
+      } else if (chosen == clear) {
+        emit clearResultsRequested();
+      }
+    });
+  }
+
+  if (addressTable_) {
+    addressTable_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(addressTable_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
+      QMenu menu(this);
+      auto* write = menu.addAction(QStringLiteral("写入值"));
+      auto* freeze = menu.addAction(QStringLiteral("冻结/解冻"));
+      auto* remove = menu.addAction(QStringLiteral("删除行"));
+      menu.addSeparator();
+      auto* freezeAll = menu.addAction(QStringLiteral("全冻"));
+      auto* unfreezeAll = menu.addAction(QStringLiteral("全解"));
+      const int idx = currentTableIndex();
+      write->setEnabled(idx >= 0);
+      freeze->setEnabled(idx >= 0);
+      remove->setEnabled(idx >= 0);
+      QAction* chosen = menu.exec(addressTable_->viewport()->mapToGlobal(pos));
+      if (!chosen) return;
+      if (chosen == write && tableWriteBtn_)
+        tableWriteBtn_->click();
+      else if (chosen == freeze && tableFreezeBtn_)
+        tableFreezeBtn_->click();
+      else if (chosen == remove && tableRemoveBtn_)
+        tableRemoveBtn_->click();
+      else if (chosen == freezeAll)
+        emit tableFreezeAllRequested(true);
+      else if (chosen == unfreezeAll)
+        emit tableFreezeAllRequested(false);
+    });
   }
 }

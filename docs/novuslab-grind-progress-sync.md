@@ -22,11 +22,13 @@
 
 | 块 | 状态 | 文档 |
 |----|------|------|
-| **FB-CPU** 虚拟滚动反汇 + CIP 高亮 | **开搞 · 编通待手测** | [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
-| **FB-BP-Suite** 主路径 Soft/HW/Mem/条件 | **开搞 · 编通待手测** | [fb-bp-suite.md](fb-bp-suite.md) |
-| **FB-Table-Suite** 冻/存盘主条 | **开搞 · 编通待手测** | [fb-table-suite.md](fb-table-suite.md) |
-| FB-MapDump | 排队 | feature-blocks.md |
-| FB-Scan-Core | 排队 | feature-blocks.md |
+| **FB-Chrome** 顶栏+右键+P2 | **A/B/W 手测通过** | feature-blocks.md |
+| **FB-CPU** 虚拟滚动反汇 + CIP 高亮 + ←→跟跳 | **手测通过** | [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| **FB-BP-Suite** 主路径 Soft/HW/Mem/条件 | **手测通过** | [fb-bp-suite.md](fb-bp-suite.md) |
+| **FB-MapDump** Map+Dump 分栏联动 | **手测通过** | [fb-map-dump.md](fb-map-dump.md) |
+| **FB-Scan-Core** 扫→再扫→入表 | **手测通过** | [fb-scan-core.md](fb-scan-core.md) |
+| **FB-Table-Suite** | **手测通过** | [fb-table-suite.md](fb-table-suite.md) |
+| **FB-Xref** 四模式+E1（含系统模块） | **手测通过** | [fb-xref.md](fb-xref.md) |
 
 ### 旧螺旋截点（归档）
 
@@ -37,9 +39,12 @@
 
 ## 2. 续作
 
-1. Release 编通后手测 FB-CPU（滚续解 / CIP 高亮 / 跳转）  
-2. 手测 FB-BP 主条 + FB-Table 主条（归档不挡主路径）  
-3. 禁止擅自 commit/push  
+> **主列功能块全部手测通过**（含 FB-Xref System F1）。**无自动可执行队首**（后置项须点名磨合）：
+
+1. **新功能块**：`磨合…`（点名能力面）  
+2. `磨合函数范围`（Function；需边界源）  
+3. `磨合分析库`（D10 / N-26；已 A1 后置，须显式再开）  
+4. 禁止擅自 commit/push  
 
 ---
 
@@ -49,3 +54,24 @@
 |----|------|
 | 2026-12-13 | 用户改口：停切片堆文件 → 功能块；开 FB-CPU |
 | 2026-12-13 | 开搞代码：BP/Table 主条 + CIP 高亮；文档同步 |
+| 2026-12-14 | 磨合定稿 A′.4+P2+M1+T1；开搞顶栏/右键收命令墙 |
+| 2026-12-14 | 扫/表手测通过；检视 W 菜单实装 |
+| 2026-12-14 | 执行下个待办：队首 FB-Scan-Core；码已齐 → 回写 F2；**待统一/本刀手测** |
+| 2026-12-14 | Scan-Core 手测通过；队首改 FB-CPU；落盘 F2；待手测 |
+| 2026-12-14 | CPU 手测通过；队首 FB-BP-Suite；落盘 F2；待手测 |
+| 2026-12-14 | BP 手测通过；CPU 加厚 ←→ 跟跳编通；待手测 |
+| 2026-12-14 | CPU 加厚手测通过；队首 FB-Table-Suite；落盘 F2；待手测 |
+| 2026-12-14 | Table 手测通过；当前 FB 队手测齐；下一刀待点名 |
+| 2026-12-14 | 定稿 E1（X2a+R1+扩范围）；开搞 FB-Xref |
+| 2026-12-14 | Xref 手测通过；主路径 FB 齐；下一刀待点名（仍欠 D8–D11） |
+| 2026-12-14 | 定稿 DR1（指令数据引用）；开搞加厚 |
+| 2026-12-14 | DR1 手测通过；Xref 全主路径齐；下一刀待点名 |
+| 2026-12-14 | 定稿字符串 S1；落码 matchMode=2；待手测 |
+| 2026-12-14 | D9b 手测通过；队首改 D9c（须磨合） |
+| 2026-12-14 | 定稿裸指针 P1；落码 matchMode=3；待手测 |
+| 2026-12-14 | D9c 手测通过；续作 D11/D10 须磨合 |
+| 2026-12-14 | 定稿范围 G1；落码 scope 3/4；待手测 |
+| 2026-12-14 | D11 手测通过；主列 FB 齐；队首 D10 须磨合 |
+| 2026-12-14 | 定稿 A1：D10 后置；Xref 收口；下一刀须点名新轴 |
+| 2026-12-14 | 定稿 System F1；落码 scope 5；Function 后置；待手测 |
+| 2026-12-14 | System F1 手测通过；主列齐；执行下个待办 → 无队首停闸 |

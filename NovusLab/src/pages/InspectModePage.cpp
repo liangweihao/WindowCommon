@@ -2,10 +2,14 @@
 
 #include <WindowCommon/wc_pe.h>
 
+#include <QAction>
+#include <QApplication>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QFile>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMenu>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QVBoxLayout>
@@ -19,32 +23,26 @@ InspectModePage::InspectModePage(QWidget* parent) : QWidget(parent) {
       QStringLiteral("QLabel { background: #fff3cd; color: #664d03; padding: 8px; border: 1px solid #ffecb5; }"));
   root->addWidget(hostBanner_);
 
-  auto* top = new QHBoxLayout();
-  auto* loadBtn = new QPushButton(QStringLiteral("加载 PE 概览"), this);
-  top->addWidget(loadBtn);
+  loadPeBtn_ = new QPushButton(QStringLiteral("加载 PE 概览"), this);
   pathBtn_ = new QPushButton(this);
   apiBtn_ = new QPushButton(this);
-  top->addWidget(pathBtn_);
-  top->addWidget(apiBtn_);
   apiHitStopChk_ = new QCheckBox(QStringLiteral("API 命中闸停"), this);
   apiHitStopChk_->setChecked(true);
   apiHitStopChk_->setToolTip(
       QStringLiteral("勾选=命中停住点继续（V2）；取消=只记日志不停闸（D65 ★B，减假卡死）"));
   connect(apiHitStopChk_, &QCheckBox::toggled, this, &InspectModePage::apiHitStopChanged);
-  top->addWidget(apiHitStopChk_);
-  top->addStretch(1);
-  root->addLayout(top);
 
+  // FB-Chrome：顶栏「检视」承载命令；页内不摆按钮墙
   peView_ = new QPlainTextEdit(this);
   peView_->setReadOnly(true);
   peView_->setPlainText(
-      QStringLiteral("检视 W · PE 概览（W-01）\n选择可执行文件或 DLL 加载概览。\n"));
+      QStringLiteral("检视 W · PE 概览（W-01）\n用顶栏「检视」加载 PE / Path / API。\n"));
   root->addWidget(peView_, 1);
 
   status_ = new QLabel(QStringLiteral("W · 检视"), this);
   root->addWidget(status_);
 
-  connect(loadBtn, &QPushButton::clicked, this, &InspectModePage::loadPeRequested);
+  connect(loadPeBtn_, &QPushButton::clicked, this, &InspectModePage::loadPeRequested);
   connect(pathBtn_, &QPushButton::clicked, this, [this]() {
     if (!hostReady_) {
       emit greyCapabilityClicked(QStringLiteral("W-02"), QStringLiteral("Path 追踪"));
@@ -60,7 +58,90 @@ InspectModePage::InspectModePage(QWidget* parent) : QWidget(parent) {
     emit apiHostActionRequested();
   });
 
+  hidePageCommandChrome();
+  setupObjectContextMenus();
   refreshHostChrome();
+}
+
+void InspectModePage::hidePageCommandChrome() {
+  hiddenChromeHost_ = new QWidget(this);
+  hiddenChromeHost_->hide();
+  loadPeBtn_->setParent(hiddenChromeHost_);
+  pathBtn_->setParent(hiddenChromeHost_);
+  apiBtn_->setParent(hiddenChromeHost_);
+  apiHitStopChk_->setParent(hiddenChromeHost_);
+  loadPeBtn_->hide();
+  pathBtn_->hide();
+  apiBtn_->hide();
+  apiHitStopChk_->hide();
+}
+
+void InspectModePage::setupObjectContextMenus() {
+  if (!peView_) return;
+  peView_->setContextMenuPolicy(Qt::CustomContextMenu);
+  connect(peView_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
+    QMenu menu(this);
+    auto* load = menu.addAction(QStringLiteral("加载 PE 概览…"));
+    menu.addSeparator();
+    auto* copy = menu.addAction(QStringLiteral("复制全部"));
+    auto* copySel = menu.addAction(QStringLiteral("复制选中"));
+    copySel->setEnabled(peView_->textCursor().hasSelection());
+    QAction* chosen = menu.exec(peView_->mapToGlobal(pos));
+    if (!chosen) return;
+    if (chosen == load) {
+      emit loadPeRequested();
+    } else if (chosen == copy) {
+      QApplication::clipboard()->setText(peView_->toPlainText());
+    } else if (chosen == copySel) {
+      QApplication::clipboard()->setText(peView_->textCursor().selectedText());
+    }
+  });
+}
+
+void InspectModePage::populateTopMenus(QMenu* inspectMenu) {
+  inspectMenu_ = inspectMenu;
+  if (!inspectMenu) return;
+  inspectMenu->clear();
+
+  auto addBtn = [inspectMenu](QPushButton* btn) {
+    if (!btn) return;
+    QAction* act = inspectMenu->addAction(btn->text());
+    act->setToolTip(btn->toolTip());
+    act->setEnabled(btn->isEnabled());
+    QObject::connect(act, &QAction::triggered, btn, &QPushButton::click);
+    QObject::connect(inspectMenu, &QMenu::aboutToShow, act, [act, btn]() {
+      if (!btn) return;
+      act->setText(btn->text());
+      act->setToolTip(btn->toolTip());
+      act->setEnabled(btn->isEnabled());
+    });
+  };
+
+  addBtn(loadPeBtn_);
+  inspectMenu->addSeparator();
+  addBtn(pathBtn_);
+  addBtn(apiBtn_);
+  inspectMenu->addSeparator();
+  apiHitStopAct_ = inspectMenu->addAction(QStringLiteral("API 命中闸停"));
+  apiHitStopAct_->setCheckable(true);
+  apiHitStopAct_->setChecked(apiHitStopChk_ && apiHitStopChk_->isChecked());
+  apiHitStopAct_->setToolTip(apiHitStopChk_ ? apiHitStopChk_->toolTip() : QString());
+  apiHitStopAct_->setEnabled(apiHitStopChk_ && apiHitStopChk_->isEnabled());
+  connect(apiHitStopAct_, &QAction::toggled, this, [this](bool on) {
+    if (apiHitStopChk_ && apiHitStopChk_->isChecked() != on) apiHitStopChk_->setChecked(on);
+  });
+  connect(apiHitStopChk_, &QCheckBox::toggled, this, [this](bool on) {
+    if (apiHitStopAct_ && apiHitStopAct_->isChecked() != on) apiHitStopAct_->setChecked(on);
+  });
+  connect(inspectMenu, &QMenu::aboutToShow, this, &InspectModePage::syncInspectMenuActions);
+}
+
+void InspectModePage::syncInspectMenuActions() {
+  if (apiHitStopAct_ && apiHitStopChk_) {
+    apiHitStopAct_->setChecked(apiHitStopChk_->isChecked());
+    apiHitStopAct_->setEnabled(apiHitStopChk_->isEnabled());
+    apiHitStopAct_->setToolTip(apiHitStopChk_->toolTip());
+  }
 }
 
 void InspectModePage::setHostReady(bool ready) {
@@ -75,8 +156,8 @@ void InspectModePage::setHostReady(bool ready) {
 void InspectModePage::refreshHostChrome() {
   if (hostReady_) {
     hostBanner_->setText(
-        QStringLiteral("Host 已就绪（调试中）。API：I3 α SetBPX；"
-                       "可用「API 命中闸停」切换停/只记日志。"
+        QStringLiteral("Host 已就绪（调试中）。命令在顶栏「检视」。"
+                       "API：I3 α SetBPX；可用菜单「API 命中闸停」。"
                        "Path：薄映射 Lab Trace（D87；非 .trace64）。"));
     hostBanner_->setStyleSheet(
         QStringLiteral("QLabel { background: #d1e7dd; color: #0f5132; padding: 8px; border: 1px solid #badbcc; }"));
@@ -95,7 +176,7 @@ void InspectModePage::refreshHostChrome() {
   } else {
     hostBanner_->setText(
         QStringLiteral("Host 未就绪：请先锚定并「进入调试」。仅锚定（Running）不算。"
-                       "PE 概览可独立加载，不依赖 Host。"));
+                       "PE 概览可独立加载（顶栏「检视」），不依赖 Host。"));
     hostBanner_->setStyleSheet(
         QStringLiteral("QLabel { background: #fff3cd; color: #664d03; padding: 8px; border: 1px solid #ffecb5; }"));
     pathBtn_->setText(QStringLiteral("Path 追踪（未接通）"));
@@ -111,6 +192,7 @@ void InspectModePage::refreshHostChrome() {
     apiBtn_->setToolTip(QStringLiteral("未接通 · 见账本 W-03 · 待 I3（α SetBPX）"));
     apiHitStopChk_->setEnabled(false);
   }
+  syncInspectMenuActions();
 }
 
 bool InspectModePage::apiHitStopEnabled() const {

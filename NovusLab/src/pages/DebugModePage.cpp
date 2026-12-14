@@ -3,6 +3,7 @@
 #include <QAbstractItemView>
 #include <QAction>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QColor>
 #include <QEvent>
 #include <QFont>
@@ -21,6 +22,7 @@
 #include <QScrollBar>
 #include <QStringList>
 #include <QToolButton>
+#include <QVariant>
 #include <QVBoxLayout>
 
 DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
@@ -38,7 +40,7 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
   enterDebugBtn_ = new QPushButton(QStringLiteral("进入调试"), this);
   enterDebugBtn_->setEnabled(false);
   connect(enterDebugBtn_, &QPushButton::clicked, this, &DebugModePage::enterDebugRequested);
-  left->addWidget(enterDebugBtn_);
+  // FB-Chrome：进入调试进顶栏「调试」菜单，不占左栏高度
 
   left->addWidget(new QLabel(QStringLiteral("模块（D67/D100/D106 · 【NovusDbg】N-09 子集）"), this));
   moduleFilterEdit_ = new QLineEdit(this);
@@ -87,7 +89,8 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
   expRow->addWidget(exportModsBtn);
   expRow->addWidget(copyModsBtn);
   expRow->addWidget(copyExportsBtn);
-  left->addLayout(expRow);
+  moduleCmdRow_ = new QWidget(this);
+  moduleCmdRow_->setLayout(expRow);
 
   left->addWidget(new QLabel(QStringLiteral("线程（D67/D72/D108 · 双击切换）"), this));
   threadFilterEdit_ = new QLineEdit(this);
@@ -146,7 +149,8 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
   copyThrBtn->setToolTip(QStringLiteral("D129 ★A：【NovusDbg】N-11 子集 · 线程列表 → 剪贴板"));
   connect(copyThrBtn, &QPushButton::clicked, this, [this]() { emit copyThreadsRequested(); });
   thrRow->addWidget(copyThrBtn);
-  left->addLayout(thrRow);
+  threadCmdRow_ = new QWidget(this);
+  threadCmdRow_->setLayout(thrRow);
 
   left->addWidget(new QLabel(QStringLiteral("断点（【NovusDbg】Soft / HW / 条件）"), this));
   bpFilterEdit_ = new QLineEdit(this);
@@ -214,6 +218,7 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
     return menu;
   };
   QMenu* mBpArchive = makeBpMenu(QStringLiteral("归档工具 ▾"));
+  bpArchiveMenu_ = mBpArchive;
   bpMenuRow->addStretch(1);
   auto addBpBtn = [&](QWidget* w) {
     auto* btn = qobject_cast<QPushButton*>(w);
@@ -8741,8 +8746,9 @@ auto* helpBtn = new QPushButton(QStringLiteral("条件语法帮助"), this);
   helpBtn->setToolTip(QStringLiteral("D64 ★C：P-cond-help 薄窗"));
   connect(helpBtn, &QPushButton::clicked, this, [this]() { emit conditionHelpRequested(); });
   addBpBtn(helpBtn);
-  left->addWidget(bpSuiteBar_);
-  left->addLayout(bpMenuRow);
+  bpArchiveRow_ = new QWidget(this);
+  bpArchiveRow_->setLayout(bpMenuRow);
+  // FB-Chrome：bpSuiteBar_/归档不进左栏布局（菜单+右键触发）
 
     auto* graphBtn = new QPushButton(QStringLiteral("Graph"), this);
   graphBtn->setToolTip(QStringLiteral("D64 ★F：CIP 控制流草图（Zydis 分支）"));
@@ -8786,6 +8792,7 @@ auto* helpBtn = new QPushButton(QStringLiteral("条件语法帮助"), this);
   viewTb->setToolButtonStyle(Qt::ToolButtonTextOnly);
   viewTb->setMaximumHeight(26);
   auto* viewMenu = new QMenu(viewTb);
+  viewToolsMenu_ = viewMenu;
   viewTb->setMenu(viewMenu);
   viewMenuRow->addWidget(viewTb);
   viewMenuRow->addStretch(1);
@@ -8855,7 +8862,8 @@ auto* helpBtn = new QPushButton(QStringLiteral("条件语法帮助"), this);
     act->setToolTip(copyStackBtn->toolTip());
     QObject::connect(act, &QAction::triggered, copyStackBtn, &QPushButton::click);
   }
-left->addLayout(viewMenuRow);
+  viewCmdRow_ = new QWidget(this);
+  viewCmdRow_->setLayout(viewMenuRow);
 
   auto* memRow = new QHBoxLayout();
   auto* mapBtn = new QPushButton(QStringLiteral("Memory Map"), this);
@@ -8887,11 +8895,12 @@ left->addLayout(viewMenuRow);
   copyStackDumpBtn->setToolTip(QStringLiteral("D131 ★A：【NovusDbg】N-17 子集 · CSP Dump → 剪贴板"));
   connect(copyStackDumpBtn, &QPushButton::clicked, this, [this]() { emit copyStackDumpRequested(); });
   memRow->addWidget(copyStackDumpBtn);
-  left->addLayout(memRow);
+  memCmdRow_ = new QWidget(this);
+  memCmdRow_->setLayout(memRow);
 
   disasm_ = new QListWidget(this);
   disasm_->setUniformItemSizes(true);
-  disasm_->addItem(QStringLiteral("; 反汇 FB-CPU · N-04/N-29 · 滚底/滚顶续解（仍欠侧栏箭头）"));
+  disasm_->addItem(QStringLiteral("; 反汇 FB-CPU · N-04/N-29 · 滚底/滚顶续解 · ←→ 跟跳"));
   disasm_->addItem(QStringLiteral("; 进入调试并首停后显示 IP 附近；双击 SoftBP"));
   disasm_->viewport()->installEventFilter(this);
   disasm_->setToolTip(QStringLiteral("FB-CPU：滚动续解；双击 SoftBP"));
@@ -8953,16 +8962,104 @@ left->addLayout(viewMenuRow);
   cipRow->addWidget(copyRegsBtn);
   cipRow->addWidget(exportDumpBtn);
   cipRow->addWidget(copyDumpBtn);
-  left->addLayout(cipRow);
+  cipCmdRow_ = new QWidget(this);
+  cipCmdRow_->setLayout(cipRow);
 
   auto* rightCol = new QVBoxLayout();
   regs_ = new QPlainTextEdit(this);
   regs_->setReadOnly(true);
   regs_->setPlainText(QStringLiteral("寄存器（N-12）\n"));
   rightCol->addWidget(regs_, 1);
-  auto* setRegBtn = new QPushButton(QStringLiteral("改寄存器…"), this);
-  setRegBtn->setToolTip(QStringLiteral("D101 ★A：闸上 SetContextDataEx · rax/rbx/…/rip"));
-  connect(setRegBtn, &QPushButton::clicked, this, [this]() {
+
+  // FB-Xref · E1：范围下拉 + 入边/出边
+  auto* xrefBox = new QVBoxLayout();
+  xrefBox->addWidget(new QLabel(QStringLiteral("引用（FB-Xref）"), this));
+  auto* xrefTop = new QHBoxLayout();
+  xrefMatchModeCombo_ = new QComboBox(this);
+  xrefMatchModeCombo_->addItem(QStringLiteral("代码入边"), 0);
+  xrefMatchModeCombo_->addItem(QStringLiteral("数据引用"), 1);
+  xrefMatchModeCombo_->addItem(QStringLiteral("字符串"), 2);
+  xrefMatchModeCombo_->addItem(QStringLiteral("裸指针"), 3);
+  xrefMatchModeCombo_->setToolTip(
+      QStringLiteral("代码=call/jmp；数据=指令操作数；字符串=strref；裸指针=对齐指针宽字节==T"));
+  xrefScopeCombo_ = new QComboBox(this);
+  xrefScopeCombo_->addItem(QStringLiteral("当前页"), 3);
+  xrefScopeCombo_->addItem(QStringLiteral("当前模块"), 0);
+  xrefScopeCombo_->addItem(QStringLiteral("用户模块"), 4);
+  xrefScopeCombo_->addItem(QStringLiteral("系统模块"), 5);
+  xrefScopeCombo_->addItem(QStringLiteral("全部可执行段"), 1);
+  xrefScopeCombo_->addItem(QStringLiteral("自选区…"), 2);
+  xrefScopeCombo_->setCurrentIndex(1);  // 默认仍「当前模块」
+  xrefScopeCombo_->setToolTip(
+      QStringLiteral("E1/D11：页·模块·用户/系统模块·可执行段·自选；Function 后置；默认模块"));
+  xrefFindBtn_ = new QPushButton(QStringLiteral("找引用"), this);
+  xrefFindBtn_->setToolTip(QStringLiteral("按模式找引用；出边见次栏"));
+  xrefTop->addWidget(xrefMatchModeCombo_);
+  xrefTop->addWidget(xrefScopeCombo_, 1);
+  xrefTop->addWidget(xrefFindBtn_);
+  xrefBox->addLayout(xrefTop);
+  xrefStatus_ = new QLabel(QStringLiteral("范围：当前模块（未扫）"), this);
+  xrefStatus_->setWordWrap(true);
+  xrefStatus_->setStyleSheet(QStringLiteral("color:#555;"));
+  xrefBox->addWidget(xrefStatus_);
+  xrefBox->addWidget(new QLabel(QStringLiteral("结果（入边/数据/字符串/裸指针）"), this));
+  xrefIncoming_ = new QListWidget(this);
+  xrefIncoming_->setUniformItemSizes(true);
+  xrefIncoming_->setToolTip(
+      QStringLiteral("双击跟到源址（进跟跳栈）；裸指针跟存放址（反汇可能 ???）"));
+  xrefBox->addWidget(xrefIncoming_, 2);
+  xrefBox->addWidget(new QLabel(QStringLiteral("出边"), this));
+  xrefOutgoing_ = new QListWidget(this);
+  xrefOutgoing_->setMaximumHeight(72);
+  xrefBox->addWidget(xrefOutgoing_);
+  rightCol->addLayout(xrefBox, 2);
+
+  connect(xrefFindBtn_, &QPushButton::clicked, this, [this]() {
+    if (xrefBusy_) return;
+    quint64 target = 0;
+    if (!currentDisasmAddr(&target) || target == 0) {
+      if (xrefStatus_) xrefStatus_->setText(QStringLiteral("请先选中反汇行"));
+      return;
+    }
+    int kind = xrefScopeCombo_ ? xrefScopeCombo_->currentData().toInt() : 0;
+    int matchMode = xrefMatchModeCombo_ ? xrefMatchModeCombo_->currentData().toInt() : 0;
+    quint64 cStart = 0, cSize = 0;
+    if (kind == 2) {
+      bool ok = false;
+      const QString a = QInputDialog::getText(
+          this, QStringLiteral("自选区"), QStringLiteral("起始址（hex，可带 0x）"),
+          QLineEdit::Normal, QStringLiteral("0x%1").arg(target, 0, 16), &ok);
+      if (!ok) return;
+      if (!parseHexAddr(a.trimmed(), &cStart) || cStart == 0) {
+        if (xrefStatus_) xrefStatus_->setText(QStringLiteral("自选区起始无效"));
+        return;
+      }
+      const QString s = QInputDialog::getText(
+          this, QStringLiteral("自选区"), QStringLiteral("大小（hex 字节数）"),
+          QLineEdit::Normal, QStringLiteral("0x100000"), &ok);
+      if (!ok) return;
+      if (!parseHexAddr(s.trimmed(), &cSize) || cSize == 0) {
+        if (xrefStatus_) xrefStatus_->setText(QStringLiteral("自选区大小无效"));
+        return;
+      }
+    }
+    setXrefBusy(QStringLiteral("扫描中…"));
+    emit xrefFindRequested(target, kind, cStart, cSize, matchMode);
+  });
+  connect(xrefIncoming_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
+    if (!item) return;
+    const quint64 addr = item->data(Qt::UserRole).toULongLong();
+    if (addr != 0) emit gotoDisasmRequested(addr);
+  });
+  connect(xrefOutgoing_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
+    if (!item) return;
+    const quint64 addr = item->data(Qt::UserRole).toULongLong();
+    if (addr != 0) emit gotoDisasmRequested(addr);
+  });
+
+  setRegBtn_ = new QPushButton(QStringLiteral("改寄存器…"), this);
+  setRegBtn_->setToolTip(QStringLiteral("D101 ★A：闸上 SetContextDataEx · rax/rbx/…/rip"));
+  connect(setRegBtn_, &QPushButton::clicked, this, [this]() {
     bool ok = false;
     const QString name = QInputDialog::getText(
         this, QStringLiteral("改寄存器"), QStringLiteral("寄存器名（rax/rbx/…/rip）"),
@@ -8982,15 +9079,38 @@ left->addLayout(viewMenuRow);
     if (!ok) return;
     emit setRegisterRequested(name.trimmed(), v);
   });
-  rightCol->addWidget(setRegBtn);
+  // FB-Chrome：改寄存器进顶栏「调试」菜单
 
   status_ = new QLabel(QStringLiteral("A · 调试"), this);
 
+  // FB-CPU 加厚：侧栏箭头（跟跳栈）— 页内保留细条，不进 hiddenChrome
+  auto* disasmCol = new QVBoxLayout();
+  auto* disasmNavRow = new QHBoxLayout();
+  disasmNavBackBtn_ = new QPushButton(QStringLiteral("←"), this);
+  disasmNavBackBtn_->setFixedWidth(32);
+  disasmNavBackBtn_->setEnabled(false);
+  disasmNavBackBtn_->setToolTip(QStringLiteral("FB-CPU：反汇跟跳后退"));
+  connect(disasmNavBackBtn_, &QPushButton::clicked, this, [this]() { navigateDisasmHistory(-1); });
+  disasmNavFwdBtn_ = new QPushButton(QStringLiteral("→"), this);
+  disasmNavFwdBtn_->setFixedWidth(32);
+  disasmNavFwdBtn_->setEnabled(false);
+  disasmNavFwdBtn_->setToolTip(QStringLiteral("FB-CPU：反汇跟跳前进"));
+  connect(disasmNavFwdBtn_, &QPushButton::clicked, this, [this]() { navigateDisasmHistory(+1); });
+  disasmNavRow->addWidget(disasmNavBackBtn_);
+  disasmNavRow->addWidget(disasmNavFwdBtn_);
+  disasmNavRow->addWidget(new QLabel(QStringLiteral("跟跳"), this));
+  disasmNavRow->addStretch(1);
+  disasmCol->addLayout(disasmNavRow);
+  disasmCol->addWidget(disasm_, 1);
+
   body->addLayout(left, 1);
-  body->addWidget(disasm_, 3);
+  body->addLayout(disasmCol, 3);
   body->addLayout(rightCol, 1);
   root->addLayout(body, 1);
   root->addWidget(status_);
+
+  hidePageCommandChrome();
+  setupObjectContextMenus();
 
   setAttached(false);
   setBreakpointUiEnabled(false);
@@ -9102,7 +9222,45 @@ void DebugModePage::fillDisasmList(const QStringList& disasmLines, quint64 highl
   } else if (disasm_->count() > 0) {
     disasm_->setCurrentRow(0);
   }
+
+  quint64 base = highlightCip;
+  if (base == 0 && firstAddrRow >= 0) {
+    parseAddrFromDisasmLine(disasm_->item(firstAddrRow)->text(), &base);
+  }
+  if (disasmNavApplying_) {
+    disasmNavApplying_ = false;
+    disasmNavIndexBeforeApply_ = -1;
+  } else if (base != 0) {
+    if (disasmNavIndex_ >= 0 && disasmNavIndex_ + 1 < disasmNavHistory_.size())
+      disasmNavHistory_.resize(disasmNavIndex_ + 1);
+    if (disasmNavHistory_.isEmpty() || disasmNavHistory_.last() != base) {
+      disasmNavHistory_.append(base);
+      disasmNavIndex_ = disasmNavHistory_.size() - 1;
+    } else {
+      disasmNavIndex_ = disasmNavHistory_.size() - 1;
+    }
+  }
+  updateDisasmNavButtons();
   disasmLoading_ = false;
+}
+
+void DebugModePage::updateDisasmNavButtons() {
+  if (disasmNavBackBtn_)
+    disasmNavBackBtn_->setEnabled(disasmNavIndex_ > 0);
+  if (disasmNavFwdBtn_)
+    disasmNavFwdBtn_->setEnabled(disasmNavIndex_ >= 0 &&
+                                 disasmNavIndex_ + 1 < disasmNavHistory_.size());
+}
+
+void DebugModePage::navigateDisasmHistory(int delta) {
+  if (disasmNavHistory_.isEmpty()) return;
+  const int next = disasmNavIndex_ + delta;
+  if (next < 0 || next >= disasmNavHistory_.size()) return;
+  disasmNavIndexBeforeApply_ = disasmNavIndex_;
+  disasmNavIndex_ = next;
+  disasmNavApplying_ = true;
+  updateDisasmNavButtons();
+  emit gotoDisasmRequested(disasmNavHistory_.at(disasmNavIndex_));
 }
 
 void DebugModePage::appendDisasmLines(const QStringList& disasmLines) {
@@ -9188,13 +9346,84 @@ void DebugModePage::setEnterDebugEnabled(bool on) {
 }
 
 void DebugModePage::setStoppedSnapshot(const QStringList& disasmLines, const QString& regsText) {
+  // 真停住：跟跳栈重开
+  disasmNavHistory_.clear();
+  disasmNavIndex_ = -1;
+  disasmNavApplying_ = false;
+  applyDisasmView(disasmLines, regsText);
+  status_->setText(QStringLiteral("A · 调试 · 已停住（反汇+寄存器 · FB-CPU）"));
+}
+
+void DebugModePage::abortDisasmNavApply() {
+  if (disasmNavIndexBeforeApply_ >= 0) disasmNavIndex_ = disasmNavIndexBeforeApply_;
+  disasmNavIndexBeforeApply_ = -1;
+  disasmNavApplying_ = false;
+  updateDisasmNavButtons();
+}
+void DebugModePage::setXrefBusy(const QString& status) {
+  xrefBusy_ = true;
+  if (xrefFindBtn_) xrefFindBtn_->setEnabled(false);
+  if (xrefStatus_) xrefStatus_->setText(status);
+}
+
+void DebugModePage::setXrefResults(const QString& scopeLabel, const QStringList& incoming,
+                                   const QStringList& outgoing, const QString& error) {
+  xrefBusy_ = false;
+  if (xrefFindBtn_) xrefFindBtn_->setEnabled(true);
+  if (xrefIncoming_) xrefIncoming_->clear();
+  if (xrefOutgoing_) xrefOutgoing_->clear();
+  if (!error.isEmpty()) {
+    if (xrefStatus_) xrefStatus_->setText(error);
+    if (xrefIncoming_) xrefIncoming_->addItem(error);
+    return;
+  }
+  if (xrefStatus_)
+    xrefStatus_->setText(scopeLabel.isEmpty() ? QStringLiteral("完成") : scopeLabel);
+  auto fill = [](QListWidget* list, const QStringList& lines, bool parseDestArrow) {
+    if (!list) return;
+    for (const QString& line : lines) {
+      if (line.trimmed().isEmpty()) continue;
+      const QStringList parts = line.split(QLatin1Char('\t'));
+      auto* it = new QListWidgetItem(line);
+      quint64 addr = 0;
+      if (!parts.isEmpty()) {
+        QString a = parts.first().trimmed();
+        if (a.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) a = a.mid(2);
+        bool ok = false;
+        addr = a.toULongLong(&ok, 16);
+        if (ok) it->setData(Qt::UserRole, QVariant::fromValue(addr));
+      }
+      if (parseDestArrow && parts.size() >= 2) {
+        for (const QString& p : parts) {
+          if (p.startsWith(QStringLiteral("→0x")) || p.startsWith(QStringLiteral("->0x"))) {
+            QString d = p;
+            d.remove(QStringLiteral("→"));
+            d.remove(QStringLiteral("->"));
+            if (d.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) d = d.mid(2);
+            bool ok = false;
+            const quint64 dest = d.toULongLong(&ok, 16);
+            if (ok) it->setData(Qt::UserRole, QVariant::fromValue(dest));
+          }
+        }
+      }
+      if (line.contains(QStringLiteral("indirect")))
+        it->setText(it->text() + QStringLiteral(" · 间接·未解析"));
+      list->addItem(it);
+    }
+  };
+  fill(xrefIncoming_, incoming, false);
+  fill(xrefOutgoing_, outgoing, true);
+}
+
+
+
+void DebugModePage::applyDisasmView(const QStringList& disasmLines, const QString& regsText) {
   disasmBottomLatch_ = false;
   disasmTopLatch_ = false;
   regs_->setPlainText(regsText);
   quint64 cip = 0;
   parseCipFromRegsText(regsText, &cip);
   fillDisasmList(disasmLines, cip);
-  status_->setText(QStringLiteral("A · 调试 · 已停住（反汇+寄存器 · FB-CPU）"));
 }
 
 void DebugModePage::setModuleRows(const QStringList& rows) {
@@ -9314,5 +9543,177 @@ void DebugModePage::showDisconnectedReadonly(bool on) {
       threads_->clear();
       threads_->addItem(QStringLiteral("（已断开）"));
     }
+  }
+}
+
+void DebugModePage::hidePageCommandChrome() {
+  hiddenChromeHost_ = new QWidget(this);
+  hiddenChromeHost_->hide();
+  auto park = [this](QWidget* w) {
+    if (!w) return;
+    w->setParent(hiddenChromeHost_);
+    w->hide();
+  };
+  park(enterDebugBtn_);
+  park(bpSuiteBar_);
+  park(bpArchiveRow_);
+  park(moduleCmdRow_);
+  park(threadCmdRow_);
+  park(viewCmdRow_);
+  park(memCmdRow_);
+  park(cipCmdRow_);
+  park(setRegBtn_);
+}
+
+void DebugModePage::addMenuActionForButton(QMenu* menu, QPushButton* btn) {
+  if (!menu || !btn) return;
+  QAction* act = menu->addAction(btn->text());
+  act->setToolTip(btn->toolTip());
+  act->setEnabled(btn->isEnabled());
+  act->setData(QVariant::fromValue(static_cast<void*>(btn)));
+  QObject::connect(act, &QAction::triggered, btn, &QPushButton::click);
+}
+
+static void syncMenuActionsEnabled(QMenu* menu) {
+  if (!menu) return;
+  for (QAction* act : menu->actions()) {
+    if (!act) continue;
+    if (act->menu()) {
+      syncMenuActionsEnabled(act->menu());
+      continue;
+    }
+    if (auto* btn = static_cast<QPushButton*>(act->data().value<void*>()))
+      act->setEnabled(btn->isEnabled());
+  }
+}
+
+void DebugModePage::populateTopMenus(QMenu* debugMenu, QMenu* breakpointMenu, QMenu* viewMenu) {
+  // 不 clear 调试/视图菜单：MainWindow 已放运行控制与底栏开关
+  if (debugMenu) {
+    debugMenu->addSeparator();
+    addMenuActionForButton(debugMenu, setRegBtn_);
+    if (disasmNavBackBtn_) addMenuActionForButton(debugMenu, disasmNavBackBtn_);
+    if (disasmNavFwdBtn_) addMenuActionForButton(debugMenu, disasmNavFwdBtn_);
+    if (cipCmdRow_) {
+      debugMenu->addSeparator();
+      const auto btns = cipCmdRow_->findChildren<QPushButton*>();
+      for (QPushButton* b : btns) {
+        if (!b) continue;
+        const QString t = b->text();
+        if (t.contains(QStringLiteral("跳转")) || t.contains(QStringLiteral("CIP")) ||
+            t.contains(QStringLiteral("复制反汇")))
+          addMenuActionForButton(debugMenu, b);
+      }
+      auto* more = debugMenu->addMenu(QStringLiteral("更多（寄存器/Dump）"));
+      for (QPushButton* b : btns) {
+        if (!b) continue;
+        const QString t = b->text();
+        if (t.contains(QStringLiteral("跳转")) || t.contains(QStringLiteral("CIP")) ||
+            t.contains(QStringLiteral("复制反汇")))
+          continue;
+        addMenuActionForButton(more, b);
+      }
+    }
+    if (moduleCmdRow_ || threadCmdRow_) {
+      auto* ctx = debugMenu->addMenu(QStringLiteral("模块/线程"));
+      if (moduleCmdRow_) {
+        for (QPushButton* b : moduleCmdRow_->findChildren<QPushButton*>())
+          addMenuActionForButton(ctx, b);
+      }
+      if (threadCmdRow_) {
+        for (QPushButton* b : threadCmdRow_->findChildren<QPushButton*>())
+          addMenuActionForButton(ctx, b);
+      }
+    }
+    QObject::connect(debugMenu, &QMenu::aboutToShow, debugMenu,
+                     [debugMenu]() { syncMenuActionsEnabled(debugMenu); });
+  }
+
+  if (breakpointMenu) {
+    breakpointMenu->clear();
+    if (bpSuiteBar_) {
+      for (QPushButton* b : bpSuiteBar_->findChildren<QPushButton*>())
+        addMenuActionForButton(breakpointMenu, b);
+    }
+    breakpointMenu->addSeparator();
+    auto* more = breakpointMenu->addMenu(QStringLiteral("更多（归档）"));
+    if (bpArchiveMenu_) {
+      for (QAction* a : bpArchiveMenu_->actions()) {
+        if (!a) continue;
+        more->addAction(a);
+      }
+    }
+    QObject::connect(breakpointMenu, &QMenu::aboutToShow, breakpointMenu,
+                     [breakpointMenu]() { syncMenuActionsEnabled(breakpointMenu); });
+  }
+
+  if (viewMenu) {
+    viewMenu->addSeparator();
+    if (viewToolsMenu_) {
+      for (QAction* a : viewToolsMenu_->actions()) {
+        if (a) viewMenu->addAction(a);
+      }
+    }
+    if (memCmdRow_) {
+      viewMenu->addSeparator();
+      for (QPushButton* b : memCmdRow_->findChildren<QPushButton*>())
+        addMenuActionForButton(viewMenu, b);
+    }
+    QObject::connect(viewMenu, &QMenu::aboutToShow, viewMenu,
+                     [viewMenu]() { syncMenuActionsEnabled(viewMenu); });
+  }
+}
+
+void DebugModePage::setupObjectContextMenus() {
+  if (disasm_) {
+    disasm_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(disasm_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
+      if (!disasm_) return;
+      QMenu menu(this);
+      auto* soft = menu.addAction(QStringLiteral("下 Soft 断点"));
+      soft->setEnabled(bpUiEnabled_);
+      auto* hw = menu.addAction(QStringLiteral("下 HW 执行断"));
+      hw->setEnabled(bpUiEnabled_);
+      menu.addSeparator();
+      auto* copyAddr = menu.addAction(QStringLiteral("复制地址"));
+      auto* copyLine = menu.addAction(QStringLiteral("复制本行"));
+      QAction* chosen = menu.exec(disasm_->viewport()->mapToGlobal(pos));
+      if (!chosen) return;
+      quint64 addr = 0;
+      const bool haveAddr = currentDisasmAddr(&addr) && addr != 0;
+      if (chosen == soft && haveAddr) {
+        emit breakpointAddressRequested(addr);
+      } else if (chosen == hw && haveAddr && hwBpBtn_) {
+        hwBpBtn_->click();
+      } else if (chosen == copyAddr && haveAddr) {
+        emit copyCipRequested(addr);
+      } else if (chosen == copyLine) {
+        if (const auto* it = disasm_->currentItem())
+          emit copyDisasmRequested(it->text());
+      }
+    });
+  }
+
+  if (breakpoints_) {
+    breakpoints_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(breakpoints_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
+      if (!breakpoints_) return;
+      QMenu menu(this);
+      auto* del = menu.addAction(QStringLiteral("删除选中"));
+      del->setEnabled(bpUiEnabled_ && breakpoints_->currentItem());
+      auto* cond = menu.addAction(QStringLiteral("设条件…"));
+      cond->setEnabled(bpUiEnabled_ && breakpoints_->currentItem());
+      menu.addSeparator();
+      auto* clearAll = menu.addAction(QStringLiteral("清空断点"));
+      clearAll->setEnabled(bpUiEnabled_);
+      QAction* chosen = menu.exec(breakpoints_->viewport()->mapToGlobal(pos));
+      if (!chosen) return;
+      if (chosen == del && deleteBpBtn_)
+        deleteBpBtn_->click();
+      else if (chosen == cond && condBpBtn_)
+        condBpBtn_->click();
+      else if (chosen == clearAll && clearAllBpBtn_)
+        clearAllBpBtn_->click();
+    });
   }
 }

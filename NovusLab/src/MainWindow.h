@@ -51,6 +51,11 @@ private:
   bool isDebugging() const;
   /** 有会话/待调试路径时自动灌 W-01 PE（补「有路径则一屏」）。 */
   void tryLoadPeFromSession();
+  /**
+   * FB-MapDump：分栏 Map|Dump 工作台（左区分区可点 → 右 Dump；非整页糊文本）。
+   * @param initialDumpAddr 0=优先 CIP（调试中）否则 Map 首区
+   */
+  void showMapDumpWorkspace(quint64 initialDumpAddr = 0);
 
   SessionState* session_ = nullptr;
   DebugBackendClient* debugBackend_ = nullptr;
@@ -66,11 +71,13 @@ private:
   InspectHostBridge* hostBridge_ = nullptr;
   BottomStatusPanel* bottom_ = nullptr;
 
+  /** P2：极薄运行条（仅继续/暂停/步过/步入）。进入调试在「调试」菜单。 */
   QAction* actContinue_ = nullptr;
   QAction* actPause_ = nullptr;
   QAction* actStep_ = nullptr;
   QAction* actStepInto_ = nullptr;
   QAction* actEnterDebug_ = nullptr;
+  QAction* actToggleBottom_ = nullptr;
 
   int lastModeIndex_ = 0;
 };

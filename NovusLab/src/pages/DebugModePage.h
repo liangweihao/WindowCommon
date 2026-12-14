@@ -1,11 +1,14 @@
 #pragma once
 
+#include <QVector>
 #include <QWidget>
 
 class QCheckBox;
+class QComboBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QMenu;
 class QPlainTextEdit;
 class QPushButton;
 
@@ -19,6 +22,13 @@ public:
   void showDisconnectedReadonly(bool on);
   void setEnterDebugEnabled(bool on);
   void setStoppedSnapshot(const QStringList& disasmLines, const QString& regsText);
+  /** FB-CPU：换反汇窗（不复位跟跳栈；跳转/←→ 用）。 */
+  void applyDisasmView(const QStringList& disasmLines, const QString& regsText);
+  void setXrefBusy(const QString& status);
+  void setXrefResults(const QString& scopeLabel, const QStringList& incoming,
+                     const QStringList& outgoing, const QString& error);
+  /** FB-CPU：跟跳请求失败时清 applying，避免栈锁死。 */
+  void abortDisasmNavApply();
   /** FB-CPU：滚底/滚顶续解追加/前置行。 */
   void appendDisasmLines(const QStringList& disasmLines);
   void prependDisasmLines(const QStringList& disasmLines);
@@ -27,6 +37,13 @@ public:
   /** D67 ★A/★B：闸停刷新模块/线程。 */
   void setModuleRows(const QStringList& rows);
   void setThreadRows(const QStringList& rows);
+
+  /**
+   * FB-Chrome（A′.4+P2）：把命令装进顶栏菜单。
+   * 页内命令钮墙已隐藏；归档类进 breakpointMenu 下段「更多」。
+   */
+  void populateTopMenus(QMenu* debugMenu, QMenu* breakpointMenu, QMenu* viewMenu);
+  bool breakpointUiEnabled() const { return bpUiEnabled_; }
 
 signals:
   /** D100 ★A：模块基址 → 导出表。 */
@@ -523,6 +540,9 @@ signals:
   void exportThreadsRequested();
   /** D115 ★A：反汇视图跳转（不改 CIP）。 */
   void gotoDisasmRequested(quint64 addr);
+  /** FB-Xref：找入边；scopeKind 0模块/1可执行段/2自选。 */
+  void xrefFindRequested(quint64 target, int scopeKind, quint64 customStart, quint64 customSize,
+                        int matchMode);
   /** D116 ★A：导出寄存器快照。 */
   void exportRegistersRequested();
   /** D117 ★A：视图回到真 CIP。 */
@@ -626,16 +646,32 @@ private:
   void fillDisasmList(const QStringList& disasmLines, quint64 highlightCip = 0);
   static bool parseCipFromRegsText(const QString& regsText, quint64* out);
   void onDisasmScroll(int value);
+  /** FB-CPU 加厚：跟跳栈后退/前进（侧栏箭头）。 */
+  void updateDisasmNavButtons();
+  void navigateDisasmHistory(int delta);
   /** D104 ★A：按 bpFilterEdit_ 重刷断点列表。 */
   void applyBreakpointFilter();
   /** D106 ★A：按 moduleFilterEdit_ 重刷模块列表。 */
   void applyModuleFilter();
   /** D108 ★A：按 threadFilterEdit_ 重刷线程列表。 */
   void applyThreadFilter();
+  void hidePageCommandChrome();
+  void setupObjectContextMenus();
+  static void addMenuActionForButton(QMenu* menu, QPushButton* btn);
 
   QWidget* banner_ = nullptr;
   QPushButton* enterDebugBtn_ = nullptr;
-  QWidget* bpSuiteBar_ = nullptr;  // FB-BP：主路径可见条
+  QWidget* bpSuiteBar_ = nullptr;  // FB-BP：命令汇（已隐藏，供菜单/右键触发）
+  QWidget* hiddenChromeHost_ = nullptr;
+  QMenu* bpArchiveMenu_ = nullptr;
+  QMenu* viewToolsMenu_ = nullptr;
+  QWidget* moduleCmdRow_ = nullptr;
+  QWidget* threadCmdRow_ = nullptr;
+  QWidget* memCmdRow_ = nullptr;
+  QWidget* cipCmdRow_ = nullptr;
+  QWidget* viewCmdRow_ = nullptr;
+  QWidget* bpArchiveRow_ = nullptr;
+  QPushButton* setRegBtn_ = nullptr;
   QPushButton* deleteBpBtn_ = nullptr;
   QPushButton* clearAllBpBtn_ = nullptr;
   QPushButton* condBpBtn_ = nullptr;
@@ -658,7 +694,20 @@ private:
   QListWidget* breakpoints_ = nullptr;
   QStringList allBreakpointRows_;  // D104：过滤源
   QListWidget* disasm_ = nullptr;  // FB-CPU：虚拟续解列表（非固定文本窗）
+  QPushButton* disasmNavBackBtn_ = nullptr;  // FB-CPU 加厚：←
+  QPushButton* disasmNavFwdBtn_ = nullptr;   // FB-CPU 加厚：→
+  QVector<quint64> disasmNavHistory_;
+  int disasmNavIndex_ = -1;
+  bool disasmNavApplying_ = false;
+  int disasmNavIndexBeforeApply_ = -1;
   QPlainTextEdit* regs_ = nullptr;
+  QComboBox* xrefMatchModeCombo_ = nullptr;  // 代码入边 / 数据引用 / 字符串 / 裸指针
+  QComboBox* xrefScopeCombo_ = nullptr;
+  QPushButton* xrefFindBtn_ = nullptr;
+  QLabel* xrefStatus_ = nullptr;
+  QListWidget* xrefIncoming_ = nullptr;
+  QListWidget* xrefOutgoing_ = nullptr;
+  bool xrefBusy_ = false;
   QLabel* status_ = nullptr;
   bool bpUiEnabled_ = false;
   bool disasmLoading_ = false;

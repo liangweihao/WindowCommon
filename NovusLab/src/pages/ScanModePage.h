@@ -6,6 +6,7 @@ class QCheckBox;
 class QComboBox;
 class QLabel;
 class QListWidget;
+class QMenu;
 class QPushButton;
 class QLineEdit;
 class QSpinBox;
@@ -17,6 +18,12 @@ public:
   explicit ScanModePage(QWidget* parent = nullptr);
 
   void setAttached(bool attached);
+
+  /**
+   * FB-Chrome：扫描/地址表命令进顶栏；页内命令墙与过滤复选已隐藏。
+   * 不 clear 菜单（MainWindow 可先放占位）。
+   */
+  void populateTopMenus(QMenu* scanMenu, QMenu* tableMenu);
 
 signals:
   void attachRequested();
@@ -1334,9 +1341,17 @@ private:
   int currentTableIndex() const;
   static QString groupNameFromHeader(const QString& text);
   bool eventFilter(QObject* watched, QEvent* event) override;
+  void hidePageCommandChrome();
+  void setupObjectContextMenus();
+  void showTableFilterDialog();
+  static void addMenuActionForButton(QMenu* menu, QPushButton* btn);
 
   QWidget* banner_ = nullptr;
   QPushButton* bannerAttach_ = nullptr;
+  QWidget* hiddenChromeHost_ = nullptr;
+  QWidget* tableFilterHost_ = nullptr;
+  QWidget* tableSuiteBar_ = nullptr;
+  QMenu* tableArchiveMenu_ = nullptr;
   QComboBox* widthBox_ = nullptr;
   QComboBox* firstModeBox_ = nullptr;
   QComboBox* nextModeBox_ = nullptr;
@@ -1345,6 +1360,7 @@ private:
   QLineEdit* valueEdit_ = nullptr;
   QPushButton* scanBtn_ = nullptr;
   QPushButton* nextScanBtn_ = nullptr;
+  QLabel* pathHint_ = nullptr;  // FB-Scan-Core 主路径说明
   QLineEdit* resultsFilterEdit_ = nullptr;
   QListWidget* results_ = nullptr;
   QStringList allResultRows_;  // D98：过滤源

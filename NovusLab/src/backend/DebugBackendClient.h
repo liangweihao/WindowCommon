@@ -184,6 +184,15 @@ public slots:
   /** FB-CPU：在 firstVisibleAddr 之前补一页（滚顶向前）。 */
   bool disassembleBefore(quint64 firstVisibleAddr, int maxInstr, QStringList* out,
                          QString* errorOut = nullptr) const;
+  /**
+   * FB-Xref：入边扫描 + 出边摘要。
+   * scopeKind: 0=模块 1=可执行段 2=自选 3=当前页 4=用户模块 5=系统模块。
+   * incomingLines: "0xFROM\\t助记符"；间接出边行可带 \\tindirect。
+   */
+  /** matchMode: 0=代码入边 1=数据引用 2=字符串(strref) 3=裸指针(对齐指针宽字节==target)。 */
+  bool findXrefsTo(quint64 target, int scopeKind, quint64 customStart, quint64 customSize,
+                   QStringList* incomingLines, QStringList* outgoingLines, QString* scopeLabel,
+                   QString* errorOut = nullptr, int matchMode = 0) const;
   /** D116 ★A：当前寄存器快照文本（未调试则空）。 */
   QString currentRegsText() const;
 

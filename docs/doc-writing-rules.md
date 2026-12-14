@@ -67,8 +67,23 @@
 凡推进必写清 **现况 / 待办方向**；改节奏或落地后 **回写旧文**（能力线、账本 A/B、L-\*、索引）。  
 聊天里拍板的文档规则 → **当日写入本文件或账本**，禁止「说过就算」。
 
-## 6. 索引入口
+## 6. 开发单位 = 功能块 FB（叠 D2162 · 多维探索 B）
 
+| 规则 | 说明 |
+|------|------|
+| **主单位** | `docs/fb-*.md` + [feature-blocks.md](feature-blocks.md)；一块 = 可手测能力面 |
+| **禁止** | 再为同构组合新增 `*-batch.md` / 微 D 号作为主节奏 |
+| **旧 batch** | 保留；索引见 [batch-archive-index.md](batch-archive-index.md)；只读考古 |
+| **工程落点** | 先读 [novuslab-architecture.md](novuslab-architecture.md)；新码落约定层 |
+| **优先级** | **调试为主、扫表为辅**（脊梁 §1）；排期冲突保 A 主路径 |
+
+磨合六步：留给**行为冲突 / 出口语义 / 假完整**；禁止把「接一个 Titan API」拆成完整磨合闸空转。
+
+## 7. 索引入口
+
+- 工程脊梁：[novuslab-architecture.md](novuslab-architecture.md)  
+- 功能块：[feature-blocks.md](feature-blocks.md)  
+- batch 归档：[batch-archive-index.md](batch-archive-index.md)  
 - 决策账本：[product-decision-ledger.md](product-decision-ledger.md)  
 - 核心技术索引：[core-tech-doc-index.md](core-tech-doc-index.md)  
 - 能力线：[novuslab-capability-lines.md](novuslab-capability-lines.md)
@@ -78,3 +93,4 @@
 | 日 | 内容 |
 |----|------|
 | 2026-12-13 | 初版：done≠全集、对照表、宿主标、出处；用户要求同步进 WindowCommon 文档规则 |
+| 2026-12-14 | §6：FB 单位、禁 batch 螺旋、脊梁、调试主扫表辅 |

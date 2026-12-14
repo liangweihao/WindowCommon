@@ -5,8 +5,8 @@
 > **真化顺序（D23 · 42A）**：**锚定/真附加 → A 调试阶段（对齐 Novus）→ B 扫描阶段（对齐 FL）**；**wc_pe/W 可并行或后插**（权重≠主链）。  
 > **方法（D37）**：**按阶段**，不按「最小」；阶段可重；未做项留在账本可见（D11）；终态对齐参考。  
 > 传输（D25/D28）：parked。  
-> **现况**：扫链 D49/D51/D52 + 调试 D50/D53–**D64** + **D16** 均手测 OK；W 文档仍欠。  
-> **待办**：全量 exprfunc/Trace/完整 CFG；扫线加深；W/API 加厚；D28 parked。  
+> **现况**：扫链 D49/D51/D52 + 调试多切片手测 OK；节奏已改 **FB + 工程脊梁**（D2162/D2163）；**调试为主、扫表为辅**。  
+> **待办**：按 FB 关主列（CPU/BP/MapDump）再辅列扫表；禁 batch 螺旋；W/API；D28 parked。 · 脊梁：[novuslab-architecture.md](novuslab-architecture.md)  
 
 
 

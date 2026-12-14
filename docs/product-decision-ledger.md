@@ -2172,6 +2172,7 @@
 | D2160 | Mem-R 按址统计无条件行对XIV + 仅无备注有组Ⅻ（★A+B）；子集 ≠ 全集 | open | [d2160-countmemreadunconditionalbre-b-batch.md](d2160-countmemreadunconditionalbre-b-batch.md) |
 | D2161 | Mem-X 按址统计无条件行对XIV + 仅有备注无组Ⅻ（★A+B）；子集 ≠ 全集 | open | [d2161-countmemexecuteunconditional-b-batch.md](d2161-countmemexecuteunconditional-b-batch.md) |
 | D2162 | **停 ★A+B 切片螺旋**；改 **功能块 FB**；首块 FB-CPU 虚拟反汇；旧 d* 归档不再同构加厚 | open | [feature-blocks.md](feature-blocks.md) · [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| D2163 | **工程脊梁 B**（多维探索确认）：架构 SSOT；**调试为主、扫表为辅**；batch 只读归档；开发单位=FB | open | [novuslab-architecture.md](novuslab-architecture.md) · [batch-archive-index.md](batch-archive-index.md) · [doc-writing-rules.md](doc-writing-rules.md) §6 |
 | D402 Soft 按址导出有条件行对Ⅲ+删除冻且有备注：[softexportcondpairbymulti3-rmfrozendesc-batch.md](softexportcondpairbymulti3-rmfrozendesc-batch.md)（**编通待手测** · 子集）  
 D403 HW 按址导出有条件行对Ⅲ+删除未冻无备注：[hwexportcondpairbymulti3-rmunfrozennodesc-batch.md](hwexportcondpairbymulti3-rmunfrozennodesc-batch.md)（**手测 OK · 非宿主全集** · 子集）  
 D404 Mem 按址导出有条件行对Ⅲ+删除冻且有组：[memexportcondpairbymulti3-rmfrozengroup-batch.md](memexportcondpairbymulti3-rmfrozengroup-batch.md)（**手测 OK · 非宿主全集** · 子集）  
@@ -4437,5 +4438,5 @@ D2159 HW-W 按址统计无条件行对XIV + 仅有备注有组Ⅻ：[d2159-count
 D2160 Mem-R 按址统计无条件行对XIV + 仅无备注有组Ⅻ：[d2160-countmemreadunconditionalbre-b-batch.md](d2160-countmemreadunconditionalbre-b-batch.md)（**编通待手测** · 子集）
 D2161 Mem-X 按址统计无条件行对XIV + 仅有备注无组Ⅻ：[d2161-countmemexecuteunconditional-b-batch.md](d2161-countmemexecuteunconditional-b-batch.md)（**编通待手测** · 子集）
 
-## D2162 �� ���ܿ�Ŀ�
-D2162 ͣ��Ƭ���������ܿ飻FB-CPU��[feature-blocks.md](feature-blocks.md) �� [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md)��**���� �� ��ͨ���ֲ�**��
+## D2162 �� ���ܿ�Ŀ�
+D2162 ͣ��Ƭ���������ܿ飻FB-CPU��[feature-blocks.md](feature-blocks.md) �� [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md)��**���� �� ��ͨ���ֲ�**��

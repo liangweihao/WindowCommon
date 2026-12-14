@@ -15,7 +15,10 @@
 | PE 引擎（pe-parse） | README · third_party | 有（偏工程） |
 | Path / CAP-A | README · `wc_path_*` / `wc_api_*` | 有（偏功能说明） |
 | NovusLab 产品决策 | [product-decision-ledger.md](product-decision-ledger.md) | 有 |
-| **文档书写规则（done≠全集·对照表）** | [doc-writing-rules.md](doc-writing-rules.md) | **有**（2026-12-13） |
+| **文档书写规则（done≠全集·对照表·FB）** | [doc-writing-rules.md](doc-writing-rules.md) | **有**（2026-12-14 叠 FB/脊梁） |
+| **工程脊梁（分层·主辅·生成落点）** | [novuslab-architecture.md](novuslab-architecture.md) | **有**（2026-12-14 · 多维探索 B） |
+| **功能块排队** | [feature-blocks.md](feature-blocks.md) | **有**（调试主·扫表辅） |
+| **batch 归档索引** | [batch-archive-index.md](batch-archive-index.md) | **有**（螺旋只读） |
 | A/B 能力防丢 | [capability-ledger-A-novus.md](capability-ledger-A-novus.md) · [capability-ledger-B-forgelab.md](capability-ledger-B-forgelab.md) | 有（**能力清单**，不是引擎思路） |
 | 换机编壳 | [cross-machine-novuslab.md](cross-machine-novuslab.md) | 有 |
 | **调试核心思路 → NovusLab（G1）** | [core-tech-novus-debug.md](core-tech-novus-debug.md) | **有**（含签名/态/协议锚） |

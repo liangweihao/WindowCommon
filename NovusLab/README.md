@@ -17,10 +17,13 @@ WindowCommon 产品壳（临时代号）。统一 UI：调试 A（Novus 血统�
 NovusLab/
   CMakeLists.txt
   scripts/init-env.ps1   # 换机：探测/安装 CMake·MSVC·Qt → .local/env.ps1
-  scripts/build.ps1      # 配置 + 编译 + windeployqt
+  scripts/build.ps1      # 配置 + 编译 + windeployqt（主入口）
+  scripts/compile.ps1    # build.ps1 别名
   src/                   # 壳 UI + 会话 + 调试/扫描客户端（同进程工人过渡）
   protocols/             # 后端消息约定（v0；外进程传输 D28 parked）
 ```
+
+仓根也可：`WindowCommon/scripts/build-novuslab.ps1`（转发到上面的 build.ps1）。
 
 ## 换机 / 本机：初始化 + 编译
 
@@ -30,13 +33,25 @@ NovusLab/
 cd <repo>\WindowCommon\NovusLab
 powershell -ExecutionPolicy Bypass -File .\scripts\init-env.ps1
 powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1
-# 编完启动：
+# 或仓根：
+# powershell -ExecutionPolicy Bypass -File ..\scripts\build-novuslab.ps1
+
+# 常用参数：
+#   -Clean          清 build/ 重配
+#   -Smoke          编完跑 nl_scan_smoke（有则 engine smoke）
+#   -NoDeploy       跳过 windeployqt
+#   -Run            编完启动
+#   -Config Debug   Debug 配置
+powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Smoke
 powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Run
 ```
 
+产物默认：`NovusLab/build/Release/NovusLab.exe`（LNK1104 时先关正在跑的 NovusLab）。
+
 - Qt 默认装到 `WindowCommon/.tooling/Qt`（gitignore；可用 `-QtRoot` 改）。  
 - 本机路径写入 `NovusLab/.local/env.ps1`（**勿提交**）。  
-- 需要：网络（首次下 Qt）· Python3（aqtinstall）· VS 2022 Build Tools/VS（MSVC）· CMake。
+- 需要：网络（首次下 Qt）· Python3（aqtinstall）· VS 2022 Build Tools/VS（MSVC）· CMake。  
+- 工程节奏见 `../docs/novuslab-architecture.md`（调试为主 · FB 单位）。
 
 ### 缺组件时（init 会提示）
 

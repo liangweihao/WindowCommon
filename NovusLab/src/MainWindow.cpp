@@ -6595,9 +6595,13 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无未冻且有指针行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("unfrozenPointerExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-unfrozen-pointer.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出未冻且有指针行（D180 · F-06∩F-07 子集）"),
-        QStringLiteral("novuslab-unfrozen-pointer.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出未冻且有指针行（D180 · F-06∩F-07 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -6606,6 +6610,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : both) out << row << '\n';
+    s.setValue(QStringLiteral("unfrozenPointerExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出未冻且有指针行 %1 → %2（D180 ★B）")
                            .arg(both.size())
                            .arg(path));
@@ -6670,9 +6675,13 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无冻且有组行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("frozenGroupedExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-frozen-grouped.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出冻且有组行（D181 · F-06∩F-05 子集）"),
-        QStringLiteral("novuslab-frozen-grouped.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出冻且有组行（D181 · F-06∩F-05 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -6681,6 +6690,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : both) out << row << '\n';
+    s.setValue(QStringLiteral("frozenGroupedExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出冻且有组行 %1 → %2（D181 ★B）")
                            .arg(both.size())
                            .arg(path));
@@ -6703,9 +6713,13 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无冻且有备注行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("frozenDescribedExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-frozen-described.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出冻且有备注行（D182 · F-06∩F-05 子集）"),
-        QStringLiteral("novuslab-frozen-described.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出冻且有备注行（D182 · F-06∩F-05 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -6714,6 +6728,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : both) out << row << '\n';
+    s.setValue(QStringLiteral("frozenDescribedExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出冻且有备注行 %1 → %2（D182 ★B）")
                            .arg(both.size())
                            .arg(path));
@@ -6810,9 +6825,13 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无未冻且有组行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("unfrozenGroupedExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-unfrozen-grouped.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出未冻且有组行（D183 · F-06∩F-05 子集）"),
-        QStringLiteral("novuslab-unfrozen-grouped.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出未冻且有组行（D183 · F-06∩F-05 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -6821,6 +6840,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : both) out << row << '\n';
+    s.setValue(QStringLiteral("unfrozenGroupedExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出未冻且有组行 %1 → %2（D183 ★B）")
                            .arg(both.size())
                            .arg(path));
@@ -6843,9 +6863,13 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无未冻且有备注行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("unfrozenDescribedExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-unfrozen-described.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出未冻且有备注行（D184 · F-06∩F-05 子集）"),
-        QStringLiteral("novuslab-unfrozen-described.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出未冻且有备注行（D184 · F-06∩F-05 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -6854,6 +6878,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : both) out << row << '\n';
+    s.setValue(QStringLiteral("unfrozenDescribedExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出未冻且有备注行 %1 → %2（D184 ★B）")
                            .arg(both.size())
                            .arg(path));
@@ -18097,9 +18122,13 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       bottom_->setProblem(QStringLiteral("无未冻且无组行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("unfrozenUngroupedExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-unfrozen-ungrouped.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出未冻且无组行（D185 · F-06∩F-05 子集）"),
-        QStringLiteral("novuslab-unfrozen-ungrouped.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出未冻且无组行（D185 · F-06∩F-05 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -18108,6 +18137,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     QTextStream out(&f);
     for (const QString& row : both) out << row << '\n';
+    s.setValue(QStringLiteral("unfrozenUngroupedExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出未冻且无组行 %1 → %2（D185 ★B）")
                            .arg(both.size())
                            .arg(path));
@@ -18130,9 +18160,13 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       bottom_->setProblem(QStringLiteral("无冻且无组行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("frozenUngroupedExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-frozen-ungrouped.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出冻且无组行（D186 · F-06∩F-05 子集）"),
-        QStringLiteral("novuslab-frozen-ungrouped.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出冻且无组行（D186 · F-06∩F-05 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -18141,6 +18175,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     QTextStream out(&f);
     for (const QString& row : both) out << row << '\n';
+    s.setValue(QStringLiteral("frozenUngroupedExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出冻且无组行 %1 → %2（D186 ★B）")
                            .arg(both.size())
                            .arg(path));
@@ -18163,9 +18198,13 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       bottom_->setProblem(QStringLiteral("无未冻且无备注行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("unfrozenUndescribedExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-unfrozen-undescribed.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出未冻且无备注行（D187 · F-06∩F-05 子集）"),
-        QStringLiteral("novuslab-unfrozen-undescribed.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出未冻且无备注行（D187 · F-06∩F-05 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -18174,6 +18213,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     QTextStream out(&f);
     for (const QString& row : both) out << row << '\n';
+    s.setValue(QStringLiteral("unfrozenUndescribedExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出未冻且无备注行 %1 → %2（D187 ★B）")
                            .arg(both.size())
                            .arg(path));

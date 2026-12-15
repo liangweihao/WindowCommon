@@ -231,6 +231,79 @@
 |------|------|------|----------|
 | 【ForgeLab】 | 地址表指针组合导出 | 复刻子集 | 未冻有指针 · 分组树 GUI 仍后 |
 
+| ID | 域 | 要点 |
+|----|----|------|
+| R-2011 | TABLE | 未冻有指针导出记住上次路径（`unfrozenPointerExport`） |
+| R-2012 | TABLE | 空路径回落默认文件名 |
+| R-2013 | TABLE | 失败不写坏路径 |
+| R-2014 | TABLE | 无命中诚实拒 |
+| R-2015 | TABLE | 与冻指针键分家 |
+| R-2016 | TABLE | 存盘不回归 |
+| R-2017 | TABLE | 本刀不做分组树 GUI |
+| R-2018 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-2021 | TABLE | 冻且有组导出记住上次路径（`frozenGroupedExport`） |
+| R-2022 | TABLE | 空路径回落默认文件名 |
+| R-2023 | TABLE | 失败不写坏路径 |
+| R-2024 | TABLE | 无命中诚实拒 |
+| R-2025 | TABLE | 与未冻有组键分家 |
+| R-2026 | TABLE | 存盘不回归 |
+| R-2027 | TABLE | 本刀不做分组树 GUI |
+| R-2028 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-2031 | TABLE | 冻且有备注导出记住上次路径（`frozenDescribedExport`） |
+| R-2032 | TABLE | 空路径回落默认文件名 |
+| R-2033 | TABLE | 失败不写坏路径 |
+| R-2034 | TABLE | 无命中诚实拒 |
+| R-2035 | TABLE | 与未冻有备注键分家 |
+| R-2036 | TABLE | 存盘不回归 |
+| R-2037 | TABLE | 本刀不做分组树 GUI |
+| R-2038 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-2041 | TABLE | 未冻有组导出记住上次路径（`unfrozenGroupedExport`） |
+| R-2042 | TABLE | 空路径回落默认文件名 |
+| R-2043 | TABLE | 失败不写坏路径 |
+| R-2044 | TABLE | 无命中诚实拒 |
+| R-2045 | TABLE | 与冻有组键分家 |
+| R-2046 | TABLE | 存盘不回归 |
+| R-2047 | TABLE | 本刀不做分组树 GUI |
+| R-2048 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-2051 | TABLE | 未冻有备注导出记住上次路径（`unfrozenDescribedExport`） |
+| R-2052 | TABLE | 空路径回落默认文件名 |
+| R-2053 | TABLE | 失败不写坏路径 |
+| R-2054 | TABLE | 无命中诚实拒 |
+| R-2055 | TABLE | 与冻有备注键分家 |
+| R-2056 | TABLE | 存盘不回归 |
+| R-2057 | TABLE | 本刀不做分组树 GUI |
+| R-2058 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-2061 | TABLE | 未冻无组导出记住上次路径（`unfrozenUngroupedExport`） |
+| R-2062 | TABLE | 空路径回落默认文件名 |
+| R-2063 | TABLE | 失败不写坏路径 |
+| R-2064 | TABLE | 无命中诚实拒 |
+| R-2065 | TABLE | 与冻无组键分家 |
+| R-2066 | TABLE | 存盘不回归 |
+| R-2067 | TABLE | 本刀不做分组树 GUI |
+| R-2068 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-2071 | TABLE | 冻且无组导出记住上次路径（`frozenUngroupedExport`） |
+| R-2072 | TABLE | 空路径回落默认文件名 |
+| R-2073 | TABLE | 失败不写坏路径 |
+| R-2074 | TABLE | 无命中诚实拒 |
+| R-2075 | TABLE | 与未冻无组键分家 |
+| R-2076 | TABLE | 存盘不回归 |
+| R-2077 | TABLE | 本刀不做分组树 GUI |
+| R-2078 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-2081 | TABLE | 未冻无备注导出记住上次路径（`unfrozenUndescribedExport`） |
+| R-2082 | TABLE | 空路径回落默认文件名 |
+| R-2083 | TABLE | 失败不写坏路径 |
+| R-2084 | TABLE | 无命中诚实拒 |
+| R-2085 | TABLE | 与冻无备注键分家 |
+| R-2086 | TABLE | 存盘不回归 |
+| R-2087 | TABLE | 本刀不做分组树 GUI |
+| R-2088 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+
+- 2026-12-15 **编通待手测**：未冻指针 + 冻/未冻·组/备注/无组/无备注组合导出路径 R-2011～2088。
+
+| 宿主 | 取块 | 关系 | 仍欠宿主 |
+|------|------|------|----------|
+| 【ForgeLab】 | 地址表冻态×组/备注组合导出 | 复刻子集 | 冻无备注 · 分组树 GUI 仍后 |
+
 _另见下方 FB 链接与归档 wave done 行_
 
 ### 已交付能力摘要（代码侧，待统一编译验证）

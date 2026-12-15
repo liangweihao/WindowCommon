@@ -288,6 +288,12 @@ public slots:
   bool processHandleCount(quint32* countOut, QString* errorOut = nullptr) const;
   /** 真读 PEB→Ldr→InLoadOrderModuleList（x64/x86 偏移分支）。 */
   bool buildLdrModuleRows(QStringList* rows, QString* errorOut = nullptr) const;
+  /** 真读指定 TID 的 TEB 关键字段。tid=0 → 当前查看/引擎线程。 */
+  bool buildTebViewRows(quint32 tid, QStringList* rows, QString* errorOut = nullptr) const;
+  /** 当前调试进程句柄按 ObjectTypeIndex 汇总。 */
+  bool buildHandleTypeSummaryRows(QStringList* rows, QString* errorOut = nullptr) const;
+  /** Trace 行格式化：withModule / withRaw。 */
+  QStringList traceRowsFormatted(bool withModule, bool withRaw) const;
   bool buildTcpRowsForDebugPid(QStringList* rows, QString* errorOut = nullptr) const;
   bool buildPrivilegeRows(QStringList* rows, QString* errorOut = nullptr) const;
   QString peHeaderField(quint64 tip, const QString& which, QString* errorOut = nullptr) const;

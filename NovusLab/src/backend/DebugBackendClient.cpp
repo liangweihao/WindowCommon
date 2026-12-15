@@ -4,6 +4,7 @@
 #include "nl_break_condition.h"
 #include "zydis_wrapper.h"
 #include <QVector>
+#include <QHash>
 
 #include <QFile>
 #include <QFileInfo>
@@ -3465,6 +3466,207 @@ bool DebugBackendClient::buildLdrModuleRows(QStringList* rows, QString* errorOut
     return false;
   }
   return true;
+}
+
+bool DebugBackendClient::buildTebViewRows(quint32 tid, QStringList* rows, QString* errorOut) const {
+  if (rows) rows->clear();
+  if (!debugging_.load()) {
+    if (errorOut) *errorOut = QStringLiteral("未调试");
+    return false;
+  }
+  if (tid == 0) {
+    tid = viewThreadId_.load();
+    if (tid == 0) tid = engineThreadId();
+  }
+  if (tid == 0) {
+    if (errorOut) *errorOut = QStringLiteral("无 TID");
+    return false;
+  }
+  using NtQit = LONG(WINAPI*)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+  static NtQit pNtQit = reinterpret_cast<NtQit>(
+      GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationThread"));
+  if (!pNtQit) {
+    if (errorOut) *errorOut = QStringLiteral("无 NtQueryInformationThread");
+    return false;
+  }
+  HANDLE th = OpenThread(THREAD_QUERY_INFORMATION, FALSE, tid);
+  if (!th) {
+    if (errorOut) *errorOut = QStringLiteral("OpenThread 失败 tid=%1").arg(tid);
+    return false;
+  }
+  struct TBI_POD {
+    LONG ExitStatus;
+    PVOID TebBaseAddress;
+    PVOID UniqueProcess;
+    PVOID UniqueThread;
+    ULONG_PTR AffinityMask;
+    LONG Priority;
+    LONG BasePriority;
+  } tbi{};
+  ULONG retLen = 0;
+  const LONG st = pNtQit(th, 0 /* ThreadBasicInformation */, &tbi, sizeof(tbi), &retLen);
+  CloseHandle(th);
+  if (st < 0 || !tbi.TebBaseAddress) {
+    if (errorOut) *errorOut = QStringLiteral("ThreadBasicInformation 失败 st=0x%1").arg(static_cast<quint32>(st), 0, 16);
+    return false;
+  }
+  const quint64 teb = reinterpret_cast<quint64>(tbi.TebBaseAddress);
+#if defined(_WIN64)
+  const quint64 offExceptionList = 0x0;
+  const quint64 offStackBase = 0x8;
+  const quint64 offStackLimit = 0x10;
+  const quint64 offSelf = 0x30;
+  const quint64 offClientId = 0x40;
+  const quint64 offPeb = 0x60;
+#else
+  const quint64 offExceptionList = 0x0;
+  const quint64 offStackBase = 0x4;
+  const quint64 offStackLimit = 0x8;
+  const quint64 offSelf = 0x18;
+  const quint64 offClientId = 0x20;
+  const quint64 offPeb = 0x30;
+#endif
+  auto rd = [&](quint64 off, quint64* out) -> bool {
+    return readPointerAt(teb + off, out, nullptr);
+  };
+  quint64 v = 0;
+  if (rows) {
+    rows->append(QStringLiteral("TID=%1").arg(tid));
+    rows->append(QStringLiteral("TEB=0x%1").arg(teb, 0, 16));
+    if (rd(offExceptionList, &v)) rows->append(QStringLiteral("ExceptionList=0x%1").arg(v, 0, 16));
+    if (rd(offStackBase, &v)) rows->append(QStringLiteral("StackBase=0x%1").arg(v, 0, 16));
+    if (rd(offStackLimit, &v)) rows->append(QStringLiteral("StackLimit=0x%1").arg(v, 0, 16));
+    if (rd(offSelf, &v)) rows->append(QStringLiteral("Self=0x%1").arg(v, 0, 16));
+    if (rd(offClientId, &v)) rows->append(QStringLiteral("ClientId.Process=0x%1").arg(v, 0, 16));
+    if (rd(offClientId + sizeof(void*), &v))
+      rows->append(QStringLiteral("ClientId.Thread=0x%1").arg(v, 0, 16));
+    if (rd(offPeb, &v)) rows->append(QStringLiteral("PEB*=0x%1").arg(v, 0, 16));
+  }
+  return true;
+}
+
+bool DebugBackendClient::buildHandleTypeSummaryRows(QStringList* rows, QString* errorOut) const {
+  if (rows) rows->clear();
+  if (!debugging_.load() || debugPid_ == 0) {
+    if (errorOut) *errorOut = QStringLiteral("未调试");
+    return false;
+  }
+  using NtQsi = LONG(WINAPI*)(ULONG, PVOID, ULONG, PULONG);
+  static NtQsi pNtQsi = reinterpret_cast<NtQsi>(
+      GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQuerySystemInformation"));
+  if (!pNtQsi) {
+    if (errorOut) *errorOut = QStringLiteral("无 NtQuerySystemInformation");
+    return false;
+  }
+  // SystemHandleInformation = 16
+  ULONG bufSize = 1 << 20;
+  std::vector<char> buf;
+  LONG st = 0;
+  for (int attempt = 0; attempt < 8; ++attempt) {
+    buf.assign(bufSize, 0);
+    ULONG ret = 0;
+    st = pNtQsi(16, buf.data(), bufSize, &ret);
+    if (st >= 0) break;
+    if (ret > bufSize) bufSize = ret + (1 << 16);
+    else bufSize *= 2;
+  }
+  if (st < 0) {
+    if (errorOut) *errorOut = QStringLiteral("SystemHandleInformation 失败 0x%1").arg(static_cast<quint32>(st), 0, 16);
+    return false;
+  }
+#pragma pack(push, 1)
+  struct SHI {
+    ULONG NumberOfHandles;
+    // followed by SYSTEM_HANDLE_TABLE_ENTRY_INFO
+  };
+  struct SHE {
+    USHORT UniqueProcessId;
+    USHORT CreatorBackTraceIndex;
+    UCHAR ObjectTypeIndex;
+    UCHAR HandleAttributes;
+    USHORT HandleValue;
+    PVOID Object;
+    ULONG GrantedAccess;
+  };
+#pragma pack(pop)
+#if defined(_WIN64)
+  // On x64 the official SYSTEM_HANDLE_TABLE_ENTRY_INFO uses ULONG ProcessId — use extended shape if needed.
+  struct SHE64 {
+    USHORT UniqueProcessId;
+    USHORT CreatorBackTraceIndex;
+    UCHAR ObjectTypeIndex;
+    UCHAR HandleAttributes;
+    USHORT HandleValue;
+    ULONG Padding;
+    PVOID Object;
+    ULONG GrantedAccess;
+  };
+#endif
+  const auto* hdr = reinterpret_cast<const SHI*>(buf.data());
+  const ULONG n = hdr->NumberOfHandles;
+  const char* p = buf.data() + sizeof(ULONG);
+#if defined(_WIN64)
+  // Many Win10 builds use SYSTEM_HANDLE_INFORMATION with ULONG ProcessId (not USHORT). Prefer that layout.
+  struct SHE_WIN {
+    ULONG ProcessId;
+    UCHAR ObjectTypeNumber;
+    UCHAR Flags;
+    USHORT Handle;
+    PVOID Object;
+    ACCESS_MASK GrantedAccess;
+  };
+  QHash<int, int> counts;
+  int matched = 0;
+  const ULONG stride = static_cast<ULONG>(sizeof(SHE_WIN));
+  for (ULONG i = 0; i < n; ++i) {
+    if (p + stride > buf.data() + buf.size()) break;
+    const auto* e = reinterpret_cast<const SHE_WIN*>(p);
+    p += stride;
+    if (e->ProcessId != debugPid_) continue;
+    counts[static_cast<int>(e->ObjectTypeNumber)] += 1;
+    ++matched;
+  }
+#else
+  QHash<int, int> counts;
+  int matched = 0;
+  const ULONG stride = static_cast<ULONG>(sizeof(SHE));
+  for (ULONG i = 0; i < n; ++i) {
+    if (p + stride > buf.data() + buf.size()) break;
+    const auto* e = reinterpret_cast<const SHE*>(p);
+    p += stride;
+    if (e->UniqueProcessId != static_cast<USHORT>(debugPid_ & 0xFFFF)) continue;
+    counts[static_cast<int>(e->ObjectTypeIndex)] += 1;
+    ++matched;
+  }
+#endif
+  if (rows) {
+    rows->append(QStringLiteral("pid=%1 matched=%2 types=%3").arg(debugPid_).arg(matched).arg(counts.size()));
+    QList<int> keys = counts.keys();
+    std::sort(keys.begin(), keys.end(), [&](int a, int b) { return counts[a] > counts[b]; });
+    for (int k : keys) {
+      rows->append(QStringLiteral("typeIndex=%1  count=%2").arg(k).arg(counts[k]));
+    }
+  }
+  return matched > 0 || counts.isEmpty();
+}
+
+QStringList DebugBackendClient::traceRowsFormatted(bool withModule, bool withRaw) const {
+  if (withModule && withRaw) {
+    QStringList out;
+    const QStringList enriched = traceRowsWithModule();
+    const QStringList raw = traceLogRows();
+    const int n = enriched.size() < raw.size() ? enriched.size() : raw.size();
+    out.reserve(n);
+    for (int i = 0; i < n; ++i) {
+      out << QStringLiteral("%1  |  %2").arg(enriched[i], raw[i]);
+    }
+    if (enriched.size() > n) {
+      for (int i = n; i < enriched.size(); ++i) out << enriched[i];
+    }
+    return out;
+  }
+  if (withModule) return traceRowsWithModule();
+  return traceLogRows();
 }
 
 bool DebugBackendClient::buildPrivilegeRows(QStringList* rows, QString* errorOut) const {

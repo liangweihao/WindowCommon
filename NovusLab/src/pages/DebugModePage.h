@@ -39,6 +39,11 @@ public:
   void setModuleRows(const QStringList& rows);
   void setSymbolTreeFlat(const QStringList& flatRows);
   void setLdrModuleRows(const QStringList& rows);
+  void setTracePanelRows(const QStringList& rows);
+  void setTebViewRows(const QStringList& rows);
+  void setHandleTypeRows(const QStringList& rows);
+  bool traceColModule() const;
+  bool traceColRaw() const;
   void setThreadRows(const QStringList& rows);
 
   /**
@@ -525,6 +530,8 @@ signals:
   void stackSlotsRequested();
   /** 二十五刀工具批：id 见 fb-batch-25。 */
   void toolActionRequested(const QString& toolId);
+  /** Trace 列开关变化 → 壳重刷 Trace 面板。 */
+  void traceColumnsChanged();
   /** D74 ★A：挂起/恢复选中线程。 */
   void threadSuspendRequested(quint32 tid);
   void threadResumeRequested(quint32 tid);
@@ -699,6 +706,11 @@ private:
   QListWidget* modules_ = nullptr;
   QTreeWidget* symbolTree_ = nullptr;
   QListWidget* ldrModules_ = nullptr;
+  QCheckBox* traceColModuleBox_ = nullptr;
+  QCheckBox* traceColRawBox_ = nullptr;
+  QListWidget* traceList_ = nullptr;
+  QListWidget* tebList_ = nullptr;
+  QListWidget* handleTypeList_ = nullptr;
   QStringList allModuleRows_;  // D106：过滤源
   QLineEdit* threadFilterEdit_ = nullptr;
   QListWidget* threads_ = nullptr;

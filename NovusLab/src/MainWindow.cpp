@@ -146,6 +146,66 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
               else if (!ldrErr.isEmpty())
                 debugPage_->setLdrModuleRows(QStringList{ldrErr});
             }
+            {
+              QStringList teb;
+              QString tebErr;
+              if (debugBackend_->buildTebViewRows(0, &teb, &tebErr))
+                debugPage_->setTebViewRows(teb);
+              else if (!tebErr.isEmpty())
+                debugPage_->setTebViewRows(QStringList{tebErr});
+            }
+            {
+              QStringList hnd;
+              QString hndErr;
+              if (debugBackend_->buildHandleTypeSummaryRows(&hnd, &hndErr))
+                debugPage_->setHandleTypeRows(hnd);
+              else if (!hndErr.isEmpty())
+                debugPage_->setHandleTypeRows(QStringList{hndErr});
+            }
+            debugPage_->setTracePanelRows(debugBackend_->traceRowsFormatted(
+                debugPage_->traceColModule(), debugPage_->traceColRaw()));
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
             debugPage_->setThreadRows(debugBackend_->buildThreadRows());
             modes_->setCurrentWidget(debugPage_);
           });
@@ -1854,6 +1914,11 @@ void MainWindow::buildUi() {
       debugPage_->applyDisasmView(disasm, regs);
     bottom_->setProblem(QString());
   });
+    connect(debugPage_, &DebugModePage::traceColumnsChanged, this, [this]() {
+    if (!debugPage_ || !debugBackend_) return;
+    debugPage_->setTracePanelRows(debugBackend_->traceRowsFormatted(
+        debugPage_->traceColModule(), debugPage_->traceColRaw()));
+  });
   connect(debugPage_, &DebugModePage::toolActionRequested, this,
           [this, jumpViewAt, showAddrListDialog](const QString& id) {
             if (!isDebugging() && id != QStringLiteral("help-mnem") &&
@@ -2559,6 +2624,24 @@ void MainWindow::buildUi() {
               else if (!ldrErr.isEmpty())
                 debugPage_->setLdrModuleRows(QStringList{ldrErr});
             }
+            {
+              QStringList teb;
+              QString tebErr;
+              if (debugBackend_->buildTebViewRows(0, &teb, &tebErr))
+                debugPage_->setTebViewRows(teb);
+              else if (!tebErr.isEmpty())
+                debugPage_->setTebViewRows(QStringList{tebErr});
+            }
+            {
+              QStringList hnd;
+              QString hndErr;
+              if (debugBackend_->buildHandleTypeSummaryRows(&hnd, &hndErr))
+                debugPage_->setHandleTypeRows(hnd);
+              else if (!hndErr.isEmpty())
+                debugPage_->setHandleTypeRows(QStringList{hndErr});
+            }
+            debugPage_->setTracePanelRows(debugBackend_->traceRowsFormatted(
+                debugPage_->traceColModule(), debugPage_->traceColRaw()));
               bottom_->appendLog(QStringLiteral("模块已刷新"));
             } else if (id == QStringLiteral("refresh-thr")) {
               debugPage_->setThreadRows(debugBackend_->buildThreadRows());
@@ -17664,6 +17747,24 @@ bool MainWindow::tryToolActionBatch125(const QString& id) {
               else if (!ldrErr.isEmpty())
                 debugPage_->setLdrModuleRows(QStringList{ldrErr});
             }
+            {
+              QStringList teb;
+              QString tebErr;
+              if (debugBackend_->buildTebViewRows(0, &teb, &tebErr))
+                debugPage_->setTebViewRows(teb);
+              else if (!tebErr.isEmpty())
+                debugPage_->setTebViewRows(QStringList{tebErr});
+            }
+            {
+              QStringList hnd;
+              QString hndErr;
+              if (debugBackend_->buildHandleTypeSummaryRows(&hnd, &hndErr))
+                debugPage_->setHandleTypeRows(hnd);
+              else if (!hndErr.isEmpty())
+                debugPage_->setHandleTypeRows(QStringList{hndErr});
+            }
+            debugPage_->setTracePanelRows(debugBackend_->traceRowsFormatted(
+                debugPage_->traceColModule(), debugPage_->traceColRaw()));
     bottom_->appendLog(QStringLiteral("模块已刷新"));
     return true;
   }
@@ -17894,6 +17995,24 @@ bool MainWindow::tryToolActionBatch125(const QString& id) {
               else if (!ldrErr.isEmpty())
                 debugPage_->setLdrModuleRows(QStringList{ldrErr});
             }
+            {
+              QStringList teb;
+              QString tebErr;
+              if (debugBackend_->buildTebViewRows(0, &teb, &tebErr))
+                debugPage_->setTebViewRows(teb);
+              else if (!tebErr.isEmpty())
+                debugPage_->setTebViewRows(QStringList{tebErr});
+            }
+            {
+              QStringList hnd;
+              QString hndErr;
+              if (debugBackend_->buildHandleTypeSummaryRows(&hnd, &hndErr))
+                debugPage_->setHandleTypeRows(hnd);
+              else if (!hndErr.isEmpty())
+                debugPage_->setHandleTypeRows(QStringList{hndErr});
+            }
+            debugPage_->setTracePanelRows(debugBackend_->traceRowsFormatted(
+                debugPage_->traceColModule(), debugPage_->traceColRaw()));
     debugPage_->setThreadRows(debugBackend_->buildThreadRows());
     debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
     bottom_->appendLog(QStringLiteral("模块/线程/断点已刷新"));
@@ -19290,6 +19409,24 @@ bool MainWindow::tryToolActionBatch265(const QString& id) {
               else if (!ldrErr.isEmpty())
                 debugPage_->setLdrModuleRows(QStringList{ldrErr});
             }
+            {
+              QStringList teb;
+              QString tebErr;
+              if (debugBackend_->buildTebViewRows(0, &teb, &tebErr))
+                debugPage_->setTebViewRows(teb);
+              else if (!tebErr.isEmpty())
+                debugPage_->setTebViewRows(QStringList{tebErr});
+            }
+            {
+              QStringList hnd;
+              QString hndErr;
+              if (debugBackend_->buildHandleTypeSummaryRows(&hnd, &hndErr))
+                debugPage_->setHandleTypeRows(hnd);
+              else if (!hndErr.isEmpty())
+                debugPage_->setHandleTypeRows(QStringList{hndErr});
+            }
+            debugPage_->setTracePanelRows(debugBackend_->traceRowsFormatted(
+                debugPage_->traceColModule(), debugPage_->traceColRaw()));
     debugPage_->setThreadRows(debugBackend_->buildThreadRows());
     debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
     bottom_->appendLog(QStringLiteral("三列表已刷新"));
@@ -19306,6 +19443,24 @@ bool MainWindow::tryToolActionBatch265(const QString& id) {
               else if (!ldrErr.isEmpty())
                 debugPage_->setLdrModuleRows(QStringList{ldrErr});
             }
+            {
+              QStringList teb;
+              QString tebErr;
+              if (debugBackend_->buildTebViewRows(0, &teb, &tebErr))
+                debugPage_->setTebViewRows(teb);
+              else if (!tebErr.isEmpty())
+                debugPage_->setTebViewRows(QStringList{tebErr});
+            }
+            {
+              QStringList hnd;
+              QString hndErr;
+              if (debugBackend_->buildHandleTypeSummaryRows(&hnd, &hndErr))
+                debugPage_->setHandleTypeRows(hnd);
+              else if (!hndErr.isEmpty())
+                debugPage_->setHandleTypeRows(QStringList{hndErr});
+            }
+            debugPage_->setTracePanelRows(debugBackend_->traceRowsFormatted(
+                debugPage_->traceColModule(), debugPage_->traceColRaw()));
     bottom_->appendLog(QStringLiteral("模块已刷新"));
     return true;
   }
@@ -20029,6 +20184,24 @@ bool MainWindow::tryToolActionBatch415(const QString& id) {
               else if (!ldrErr.isEmpty())
                 debugPage_->setLdrModuleRows(QStringList{ldrErr});
             }
+            {
+              QStringList teb;
+              QString tebErr;
+              if (debugBackend_->buildTebViewRows(0, &teb, &tebErr))
+                debugPage_->setTebViewRows(teb);
+              else if (!tebErr.isEmpty())
+                debugPage_->setTebViewRows(QStringList{tebErr});
+            }
+            {
+              QStringList hnd;
+              QString hndErr;
+              if (debugBackend_->buildHandleTypeSummaryRows(&hnd, &hndErr))
+                debugPage_->setHandleTypeRows(hnd);
+              else if (!hndErr.isEmpty())
+                debugPage_->setHandleTypeRows(QStringList{hndErr});
+            }
+            debugPage_->setTracePanelRows(debugBackend_->traceRowsFormatted(
+                debugPage_->traceColModule(), debugPage_->traceColRaw()));
     debugPage_->setThreadRows(debugBackend_->buildThreadRows());
     debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
     bottom_->appendLog(QStringLiteral("三列表已刷新"));
@@ -20045,6 +20218,24 @@ bool MainWindow::tryToolActionBatch415(const QString& id) {
               else if (!ldrErr.isEmpty())
                 debugPage_->setLdrModuleRows(QStringList{ldrErr});
             }
+            {
+              QStringList teb;
+              QString tebErr;
+              if (debugBackend_->buildTebViewRows(0, &teb, &tebErr))
+                debugPage_->setTebViewRows(teb);
+              else if (!tebErr.isEmpty())
+                debugPage_->setTebViewRows(QStringList{tebErr});
+            }
+            {
+              QStringList hnd;
+              QString hndErr;
+              if (debugBackend_->buildHandleTypeSummaryRows(&hnd, &hndErr))
+                debugPage_->setHandleTypeRows(hnd);
+              else if (!hndErr.isEmpty())
+                debugPage_->setHandleTypeRows(QStringList{hndErr});
+            }
+            debugPage_->setTracePanelRows(debugBackend_->traceRowsFormatted(
+                debugPage_->traceColModule(), debugPage_->traceColRaw()));
     bottom_->appendLog(QStringLiteral("模块已刷新"));
     return true;
   }
@@ -20780,6 +20971,24 @@ bool MainWindow::tryToolActionBatch665(const QString& id) {
               else if (!ldrErr.isEmpty())
                 debugPage_->setLdrModuleRows(QStringList{ldrErr});
             }
+            {
+              QStringList teb;
+              QString tebErr;
+              if (debugBackend_->buildTebViewRows(0, &teb, &tebErr))
+                debugPage_->setTebViewRows(teb);
+              else if (!tebErr.isEmpty())
+                debugPage_->setTebViewRows(QStringList{tebErr});
+            }
+            {
+              QStringList hnd;
+              QString hndErr;
+              if (debugBackend_->buildHandleTypeSummaryRows(&hnd, &hndErr))
+                debugPage_->setHandleTypeRows(hnd);
+              else if (!hndErr.isEmpty())
+                debugPage_->setHandleTypeRows(QStringList{hndErr});
+            }
+            debugPage_->setTracePanelRows(debugBackend_->traceRowsFormatted(
+                debugPage_->traceColModule(), debugPage_->traceColRaw()));
     debugPage_->setThreadRows(debugBackend_->buildThreadRows());
     debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
     bottom_->appendLog(QStringLiteral("三列表已刷新"));
@@ -20796,6 +21005,24 @@ bool MainWindow::tryToolActionBatch665(const QString& id) {
               else if (!ldrErr.isEmpty())
                 debugPage_->setLdrModuleRows(QStringList{ldrErr});
             }
+            {
+              QStringList teb;
+              QString tebErr;
+              if (debugBackend_->buildTebViewRows(0, &teb, &tebErr))
+                debugPage_->setTebViewRows(teb);
+              else if (!tebErr.isEmpty())
+                debugPage_->setTebViewRows(QStringList{tebErr});
+            }
+            {
+              QStringList hnd;
+              QString hndErr;
+              if (debugBackend_->buildHandleTypeSummaryRows(&hnd, &hndErr))
+                debugPage_->setHandleTypeRows(hnd);
+              else if (!hndErr.isEmpty())
+                debugPage_->setHandleTypeRows(QStringList{hndErr});
+            }
+            debugPage_->setTracePanelRows(debugBackend_->traceRowsFormatted(
+                debugPage_->traceColModule(), debugPage_->traceColRaw()));
     bottom_->appendLog(QStringLiteral("模块已刷新"));
     return true;
   }
@@ -21531,6 +21758,24 @@ bool MainWindow::tryToolActionBatch1015(const QString& id) {
               else if (!ldrErr.isEmpty())
                 debugPage_->setLdrModuleRows(QStringList{ldrErr});
             }
+            {
+              QStringList teb;
+              QString tebErr;
+              if (debugBackend_->buildTebViewRows(0, &teb, &tebErr))
+                debugPage_->setTebViewRows(teb);
+              else if (!tebErr.isEmpty())
+                debugPage_->setTebViewRows(QStringList{tebErr});
+            }
+            {
+              QStringList hnd;
+              QString hndErr;
+              if (debugBackend_->buildHandleTypeSummaryRows(&hnd, &hndErr))
+                debugPage_->setHandleTypeRows(hnd);
+              else if (!hndErr.isEmpty())
+                debugPage_->setHandleTypeRows(QStringList{hndErr});
+            }
+            debugPage_->setTracePanelRows(debugBackend_->traceRowsFormatted(
+                debugPage_->traceColModule(), debugPage_->traceColRaw()));
     debugPage_->setThreadRows(debugBackend_->buildThreadRows());
     debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
     bottom_->appendLog(QStringLiteral("三列表已刷新"));
@@ -21547,6 +21792,24 @@ bool MainWindow::tryToolActionBatch1015(const QString& id) {
               else if (!ldrErr.isEmpty())
                 debugPage_->setLdrModuleRows(QStringList{ldrErr});
             }
+            {
+              QStringList teb;
+              QString tebErr;
+              if (debugBackend_->buildTebViewRows(0, &teb, &tebErr))
+                debugPage_->setTebViewRows(teb);
+              else if (!tebErr.isEmpty())
+                debugPage_->setTebViewRows(QStringList{tebErr});
+            }
+            {
+              QStringList hnd;
+              QString hndErr;
+              if (debugBackend_->buildHandleTypeSummaryRows(&hnd, &hndErr))
+                debugPage_->setHandleTypeRows(hnd);
+              else if (!hndErr.isEmpty())
+                debugPage_->setHandleTypeRows(QStringList{hndErr});
+            }
+            debugPage_->setTracePanelRows(debugBackend_->traceRowsFormatted(
+                debugPage_->traceColModule(), debugPage_->traceColRaw()));
     bottom_->appendLog(QStringLiteral("模块已刷新"));
     return true;
   }
@@ -22782,6 +23045,24 @@ bool MainWindow::tryToolActionBatch1515(const QString& id) {
               else if (!ldrErr.isEmpty())
                 debugPage_->setLdrModuleRows(QStringList{ldrErr});
             }
+            {
+              QStringList teb;
+              QString tebErr;
+              if (debugBackend_->buildTebViewRows(0, &teb, &tebErr))
+                debugPage_->setTebViewRows(teb);
+              else if (!tebErr.isEmpty())
+                debugPage_->setTebViewRows(QStringList{tebErr});
+            }
+            {
+              QStringList hnd;
+              QString hndErr;
+              if (debugBackend_->buildHandleTypeSummaryRows(&hnd, &hndErr))
+                debugPage_->setHandleTypeRows(hnd);
+              else if (!hndErr.isEmpty())
+                debugPage_->setHandleTypeRows(QStringList{hndErr});
+            }
+            debugPage_->setTracePanelRows(debugBackend_->traceRowsFormatted(
+                debugPage_->traceColModule(), debugPage_->traceColRaw()));
     debugPage_->setThreadRows(debugBackend_->buildThreadRows());
     debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
     bottom_->appendLog(QStringLiteral("三列表已刷新"));
@@ -22798,6 +23079,24 @@ bool MainWindow::tryToolActionBatch1515(const QString& id) {
               else if (!ldrErr.isEmpty())
                 debugPage_->setLdrModuleRows(QStringList{ldrErr});
             }
+            {
+              QStringList teb;
+              QString tebErr;
+              if (debugBackend_->buildTebViewRows(0, &teb, &tebErr))
+                debugPage_->setTebViewRows(teb);
+              else if (!tebErr.isEmpty())
+                debugPage_->setTebViewRows(QStringList{tebErr});
+            }
+            {
+              QStringList hnd;
+              QString hndErr;
+              if (debugBackend_->buildHandleTypeSummaryRows(&hnd, &hndErr))
+                debugPage_->setHandleTypeRows(hnd);
+              else if (!hndErr.isEmpty())
+                debugPage_->setHandleTypeRows(QStringList{hndErr});
+            }
+            debugPage_->setTracePanelRows(debugBackend_->traceRowsFormatted(
+                debugPage_->traceColModule(), debugPage_->traceColRaw()));
     bottom_->appendLog(QStringLiteral("模块已刷新"));
     return true;
   }
@@ -24783,6 +25082,24 @@ bool MainWindow::tryToolActionBatch2065(const QString& id) {
               else if (!ldrErr.isEmpty())
                 debugPage_->setLdrModuleRows(QStringList{ldrErr});
             }
+            {
+              QStringList teb;
+              QString tebErr;
+              if (debugBackend_->buildTebViewRows(0, &teb, &tebErr))
+                debugPage_->setTebViewRows(teb);
+              else if (!tebErr.isEmpty())
+                debugPage_->setTebViewRows(QStringList{tebErr});
+            }
+            {
+              QStringList hnd;
+              QString hndErr;
+              if (debugBackend_->buildHandleTypeSummaryRows(&hnd, &hndErr))
+                debugPage_->setHandleTypeRows(hnd);
+              else if (!hndErr.isEmpty())
+                debugPage_->setHandleTypeRows(QStringList{hndErr});
+            }
+            debugPage_->setTracePanelRows(debugBackend_->traceRowsFormatted(
+                debugPage_->traceColModule(), debugPage_->traceColRaw()));
     debugPage_->setThreadRows(debugBackend_->buildThreadRows());
     debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
     bottom_->appendLog(QStringLiteral("三列表已刷新"));
@@ -24799,6 +25116,24 @@ bool MainWindow::tryToolActionBatch2065(const QString& id) {
               else if (!ldrErr.isEmpty())
                 debugPage_->setLdrModuleRows(QStringList{ldrErr});
             }
+            {
+              QStringList teb;
+              QString tebErr;
+              if (debugBackend_->buildTebViewRows(0, &teb, &tebErr))
+                debugPage_->setTebViewRows(teb);
+              else if (!tebErr.isEmpty())
+                debugPage_->setTebViewRows(QStringList{tebErr});
+            }
+            {
+              QStringList hnd;
+              QString hndErr;
+              if (debugBackend_->buildHandleTypeSummaryRows(&hnd, &hndErr))
+                debugPage_->setHandleTypeRows(hnd);
+              else if (!hndErr.isEmpty())
+                debugPage_->setHandleTypeRows(QStringList{hndErr});
+            }
+            debugPage_->setTracePanelRows(debugBackend_->traceRowsFormatted(
+                debugPage_->traceColModule(), debugPage_->traceColRaw()));
     bottom_->appendLog(QStringLiteral("模块已刷新"));
     return true;
   }
@@ -27034,6 +27369,24 @@ bool MainWindow::tryToolActionBatch2415(const QString& id) {
               else if (!ldrErr.isEmpty())
                 debugPage_->setLdrModuleRows(QStringList{ldrErr});
             }
+            {
+              QStringList teb;
+              QString tebErr;
+              if (debugBackend_->buildTebViewRows(0, &teb, &tebErr))
+                debugPage_->setTebViewRows(teb);
+              else if (!tebErr.isEmpty())
+                debugPage_->setTebViewRows(QStringList{tebErr});
+            }
+            {
+              QStringList hnd;
+              QString hndErr;
+              if (debugBackend_->buildHandleTypeSummaryRows(&hnd, &hndErr))
+                debugPage_->setHandleTypeRows(hnd);
+              else if (!hndErr.isEmpty())
+                debugPage_->setHandleTypeRows(QStringList{hndErr});
+            }
+            debugPage_->setTracePanelRows(debugBackend_->traceRowsFormatted(
+                debugPage_->traceColModule(), debugPage_->traceColRaw()));
     debugPage_->setThreadRows(debugBackend_->buildThreadRows());
     debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
     bottom_->appendLog(QStringLiteral("三列表已刷新"));
@@ -27050,6 +27403,24 @@ bool MainWindow::tryToolActionBatch2415(const QString& id) {
               else if (!ldrErr.isEmpty())
                 debugPage_->setLdrModuleRows(QStringList{ldrErr});
             }
+            {
+              QStringList teb;
+              QString tebErr;
+              if (debugBackend_->buildTebViewRows(0, &teb, &tebErr))
+                debugPage_->setTebViewRows(teb);
+              else if (!tebErr.isEmpty())
+                debugPage_->setTebViewRows(QStringList{tebErr});
+            }
+            {
+              QStringList hnd;
+              QString hndErr;
+              if (debugBackend_->buildHandleTypeSummaryRows(&hnd, &hndErr))
+                debugPage_->setHandleTypeRows(hnd);
+              else if (!hndErr.isEmpty())
+                debugPage_->setHandleTypeRows(QStringList{hndErr});
+            }
+            debugPage_->setTracePanelRows(debugBackend_->traceRowsFormatted(
+                debugPage_->traceColModule(), debugPage_->traceColRaw()));
     bottom_->appendLog(QStringLiteral("模块已刷新"));
     return true;
   }

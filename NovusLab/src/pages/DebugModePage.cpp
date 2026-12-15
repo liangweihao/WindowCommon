@@ -134,6 +134,31 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
     emit gotoDisasmRequested(base);
   });
   left->addWidget(ldrModules_);
+  left->addWidget(new QLabel(QStringLiteral("Trace（列开关）"), this));
+  {
+    auto* row = new QHBoxLayout();
+    traceColModuleBox_ = new QCheckBox(QStringLiteral("模块"), this);
+    traceColModuleBox_->setChecked(true);
+    traceColRawBox_ = new QCheckBox(QStringLiteral("原始"), this);
+    traceColRawBox_->setChecked(false);
+    connect(traceColModuleBox_, &QCheckBox::toggled, this, [this](bool) { emit traceColumnsChanged(); });
+    connect(traceColRawBox_, &QCheckBox::toggled, this, [this](bool) { emit traceColumnsChanged(); });
+    row->addWidget(traceColModuleBox_);
+    row->addWidget(traceColRawBox_);
+    row->addStretch(1);
+    left->addLayout(row);
+  }
+  traceList_ = new QListWidget(this);
+  traceList_->addItem(QStringLiteral("（开 Trace 录制后刷新）"));
+  left->addWidget(traceList_, 1);
+  left->addWidget(new QLabel(QStringLiteral("TEB"), this));
+  tebList_ = new QListWidget(this);
+  tebList_->addItem(QStringLiteral("（进入调试后刷新）"));
+  left->addWidget(tebList_);
+  left->addWidget(new QLabel(QStringLiteral("句柄类型汇总"), this));
+  handleTypeList_ = new QListWidget(this);
+  handleTypeList_->addItem(QStringLiteral("（进入调试后刷新）"));
+  left->addWidget(handleTypeList_);
 
   left->addWidget(new QLabel(QStringLiteral("线程（D67/D72/D108 · 双击切换）"), this));
   threadFilterEdit_ = new QLineEdit(this);
@@ -229,6 +254,9 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
   bpFilterGrid->addWidget(bpMemOnlyBox_, 1, 1);
   left->addLayout(bpFilterGrid);
   breakpoints_ = new QListWidget(this);
+  connect(breakpoints_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem*) {
+    if (condBpBtn_ && condBpBtn_->isEnabled()) condBpBtn_->click();
+  });
   breakpoints_->addItem(QStringLiteral("（进入调试后：双击 Soft；或「下硬件断」）"));
   left->addWidget(breakpoints_, 1);
   // FB-BP-Suite：主路径可见按钮；旧螺旋/复制导出进「归档工具」
@@ -12265,6 +12293,44 @@ void DebugModePage::setLdrModuleRows(const QStringList& rows) {
     return;
   }
   for (const QString& row : rows) ldrModules_->addItem(row);
+}
+
+void DebugModePage::setTracePanelRows(const QStringList& rows) {
+  if (!traceList_) return;
+  traceList_->clear();
+  if (rows.isEmpty()) {
+    traceList_->addItem(QStringLiteral("（无 Trace 行）"));
+    return;
+  }
+  for (const QString& row : rows) traceList_->addItem(row);
+}
+
+void DebugModePage::setTebViewRows(const QStringList& rows) {
+  if (!tebList_) return;
+  tebList_->clear();
+  if (rows.isEmpty()) {
+    tebList_->addItem(QStringLiteral("（无 TEB）"));
+    return;
+  }
+  for (const QString& row : rows) tebList_->addItem(row);
+}
+
+void DebugModePage::setHandleTypeRows(const QStringList& rows) {
+  if (!handleTypeList_) return;
+  handleTypeList_->clear();
+  if (rows.isEmpty()) {
+    handleTypeList_->addItem(QStringLiteral("（无句柄汇总）"));
+    return;
+  }
+  for (const QString& row : rows) handleTypeList_->addItem(row);
+}
+
+bool DebugModePage::traceColModule() const {
+  return traceColModuleBox_ && traceColModuleBox_->isChecked();
+}
+
+bool DebugModePage::traceColRaw() const {
+  return traceColRawBox_ && traceColRawBox_->isChecked();
 }
 
 void DebugModePage::applyModuleFilter() {

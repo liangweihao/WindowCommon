@@ -1,5 +1,5 @@
 ---
-description: WindowCommon/NovusLab 文档与切片收口规则（done≠宿主全集）
+description: WindowCommon/NovusLab 文档三类硬闸（arch / features 待办 / features 已完成）
 globs:
   - docs/**/*.md
   - NovusLab/**/*
@@ -8,12 +8,19 @@ alwaysApply: true
 
 # NovusLab / WindowCommon 文档规则（强制）
 
-SSOT：`docs/doc-writing-rules.md`（与账本 D30/D34/D35 叠加）。
+SSOT：`docs/arch/doc-writing-rules.md` · 入口 `docs/README.md`。
+
+`docs/` **只允许三类**：
+
+1. **`docs/arch/`** — 技术架构 · 实现关键原理 · 踩坑记录  
+2. **`docs/features/M-*.md` 待办** — 按功能待办  
+3. **`docs/features/M-*.md` 已完成** — 待办转入已完成（+ 同目录 `fb-*.md`）
 
 写码或改文档时必须遵守：
 
 1. **`done` = 本切片/本 FB 手测 OK**，**不是**【NovusDbg】/【ForgeLab】同名能力全集已齐。已做项仍须召回做差异对照。
 2. 功能名须标宿主：`【NovusDbg】` / `【ForgeLab】` / `【自有】`。
 3. 标 done /「手测 OK」时，正文须有 **对照表**：宿主 · 取块 · 关系（复刻子集 / 有意差异 / 优化）· 仍欠宿主。
-4. 聊天里同步的文档规则须落盘到 `docs/doc-writing-rules.md` 或账本，禁止只留会话。
-5. **开发单位 = FB**（`docs/fb-*.md`）；禁止再堆同构 `*-batch.md`。落点先读 [novuslab-architecture.md](../../docs/novuslab-architecture.md)。**调试为主、扫表为辅**。
+4. 聊天里同步的文档规则须落盘到 `docs/arch/doc-writing-rules.md`，禁止只留会话。
+5. **开发单位 = 功能**（`docs/features/M-*.md` + `fb-*.md`）；禁止再堆同构 `*-batch.md`。落点先读 [novuslab-architecture.md](../../docs/arch/novuslab-architecture.md)。**调试为主、扫表为辅**。
+6. **无用即删**；禁止再堆 archive / 浪潮大表 / 进度螺旋账本。

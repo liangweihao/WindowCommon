@@ -137,6 +137,15 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
             debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
             debugPage_->setBreakpointUiEnabled(true);
             debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+            debugPage_->setSymbolTreeFlat(debugBackend_->symbolTreeText(12));
+            {
+              QStringList ldr;
+              QString ldrErr;
+              if (debugBackend_->buildLdrModuleRows(&ldr, &ldrErr))
+                debugPage_->setLdrModuleRows(ldr);
+              else if (!ldrErr.isEmpty())
+                debugPage_->setLdrModuleRows(QStringList{ldrErr});
+            }
             debugPage_->setThreadRows(debugBackend_->buildThreadRows());
             modes_->setCurrentWidget(debugPage_);
           });
@@ -2541,6 +2550,15 @@ void MainWindow::buildUi() {
                   QStringLiteral("会话xref边=%1").arg(debugBackend_->sessionXrefEdgeCount()));
             } else if (id == QStringLiteral("refresh-mod")) {
               debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+            debugPage_->setSymbolTreeFlat(debugBackend_->symbolTreeText(12));
+            {
+              QStringList ldr;
+              QString ldrErr;
+              if (debugBackend_->buildLdrModuleRows(&ldr, &ldrErr))
+                debugPage_->setLdrModuleRows(ldr);
+              else if (!ldrErr.isEmpty())
+                debugPage_->setLdrModuleRows(QStringList{ldrErr});
+            }
               bottom_->appendLog(QStringLiteral("模块已刷新"));
             } else if (id == QStringLiteral("refresh-thr")) {
               debugPage_->setThreadRows(debugBackend_->buildThreadRows());
@@ -17637,6 +17655,15 @@ bool MainWindow::tryToolActionBatch125(const QString& id) {
   }
   if (id == QStringLiteral("sym-refresh")) {
     debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+            debugPage_->setSymbolTreeFlat(debugBackend_->symbolTreeText(12));
+            {
+              QStringList ldr;
+              QString ldrErr;
+              if (debugBackend_->buildLdrModuleRows(&ldr, &ldrErr))
+                debugPage_->setLdrModuleRows(ldr);
+              else if (!ldrErr.isEmpty())
+                debugPage_->setLdrModuleRows(QStringList{ldrErr});
+            }
     bottom_->appendLog(QStringLiteral("模块已刷新"));
     return true;
   }
@@ -17858,6 +17885,15 @@ bool MainWindow::tryToolActionBatch125(const QString& id) {
   }
   if (id == QStringLiteral("refresh-lists")) {
     debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+            debugPage_->setSymbolTreeFlat(debugBackend_->symbolTreeText(12));
+            {
+              QStringList ldr;
+              QString ldrErr;
+              if (debugBackend_->buildLdrModuleRows(&ldr, &ldrErr))
+                debugPage_->setLdrModuleRows(ldr);
+              else if (!ldrErr.isEmpty())
+                debugPage_->setLdrModuleRows(QStringList{ldrErr});
+            }
     debugPage_->setThreadRows(debugBackend_->buildThreadRows());
     debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
     bottom_->appendLog(QStringLiteral("模块/线程/断点已刷新"));
@@ -19245,6 +19281,15 @@ bool MainWindow::tryToolActionBatch265(const QString& id) {
   }
   if (id == QStringLiteral("b265-refresh-lists")) {
     debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+            debugPage_->setSymbolTreeFlat(debugBackend_->symbolTreeText(12));
+            {
+              QStringList ldr;
+              QString ldrErr;
+              if (debugBackend_->buildLdrModuleRows(&ldr, &ldrErr))
+                debugPage_->setLdrModuleRows(ldr);
+              else if (!ldrErr.isEmpty())
+                debugPage_->setLdrModuleRows(QStringList{ldrErr});
+            }
     debugPage_->setThreadRows(debugBackend_->buildThreadRows());
     debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
     bottom_->appendLog(QStringLiteral("三列表已刷新"));
@@ -19252,6 +19297,15 @@ bool MainWindow::tryToolActionBatch265(const QString& id) {
   }
   if (id == QStringLiteral("b265-refresh-mod")) {
     debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+            debugPage_->setSymbolTreeFlat(debugBackend_->symbolTreeText(12));
+            {
+              QStringList ldr;
+              QString ldrErr;
+              if (debugBackend_->buildLdrModuleRows(&ldr, &ldrErr))
+                debugPage_->setLdrModuleRows(ldr);
+              else if (!ldrErr.isEmpty())
+                debugPage_->setLdrModuleRows(QStringList{ldrErr});
+            }
     bottom_->appendLog(QStringLiteral("模块已刷新"));
     return true;
   }
@@ -19966,6 +20020,15 @@ bool MainWindow::tryToolActionBatch415(const QString& id) {
   }
   if (id == QStringLiteral("b415-ref-3")) {
     debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+            debugPage_->setSymbolTreeFlat(debugBackend_->symbolTreeText(12));
+            {
+              QStringList ldr;
+              QString ldrErr;
+              if (debugBackend_->buildLdrModuleRows(&ldr, &ldrErr))
+                debugPage_->setLdrModuleRows(ldr);
+              else if (!ldrErr.isEmpty())
+                debugPage_->setLdrModuleRows(QStringList{ldrErr});
+            }
     debugPage_->setThreadRows(debugBackend_->buildThreadRows());
     debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
     bottom_->appendLog(QStringLiteral("三列表已刷新"));
@@ -19973,6 +20036,15 @@ bool MainWindow::tryToolActionBatch415(const QString& id) {
   }
   if (id == QStringLiteral("b415-ref-mod")) {
     debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+            debugPage_->setSymbolTreeFlat(debugBackend_->symbolTreeText(12));
+            {
+              QStringList ldr;
+              QString ldrErr;
+              if (debugBackend_->buildLdrModuleRows(&ldr, &ldrErr))
+                debugPage_->setLdrModuleRows(ldr);
+              else if (!ldrErr.isEmpty())
+                debugPage_->setLdrModuleRows(QStringList{ldrErr});
+            }
     bottom_->appendLog(QStringLiteral("模块已刷新"));
     return true;
   }
@@ -20699,6 +20771,15 @@ bool MainWindow::tryToolActionBatch665(const QString& id) {
   }
   if (id == QStringLiteral("b665-ref-3")) {
     debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+            debugPage_->setSymbolTreeFlat(debugBackend_->symbolTreeText(12));
+            {
+              QStringList ldr;
+              QString ldrErr;
+              if (debugBackend_->buildLdrModuleRows(&ldr, &ldrErr))
+                debugPage_->setLdrModuleRows(ldr);
+              else if (!ldrErr.isEmpty())
+                debugPage_->setLdrModuleRows(QStringList{ldrErr});
+            }
     debugPage_->setThreadRows(debugBackend_->buildThreadRows());
     debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
     bottom_->appendLog(QStringLiteral("三列表已刷新"));
@@ -20706,6 +20787,15 @@ bool MainWindow::tryToolActionBatch665(const QString& id) {
   }
   if (id == QStringLiteral("b665-ref-mod")) {
     debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+            debugPage_->setSymbolTreeFlat(debugBackend_->symbolTreeText(12));
+            {
+              QStringList ldr;
+              QString ldrErr;
+              if (debugBackend_->buildLdrModuleRows(&ldr, &ldrErr))
+                debugPage_->setLdrModuleRows(ldr);
+              else if (!ldrErr.isEmpty())
+                debugPage_->setLdrModuleRows(QStringList{ldrErr});
+            }
     bottom_->appendLog(QStringLiteral("模块已刷新"));
     return true;
   }
@@ -21432,6 +21522,15 @@ bool MainWindow::tryToolActionBatch1015(const QString& id) {
   }
   if (id == QStringLiteral("b1015-ref-3")) {
     debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+            debugPage_->setSymbolTreeFlat(debugBackend_->symbolTreeText(12));
+            {
+              QStringList ldr;
+              QString ldrErr;
+              if (debugBackend_->buildLdrModuleRows(&ldr, &ldrErr))
+                debugPage_->setLdrModuleRows(ldr);
+              else if (!ldrErr.isEmpty())
+                debugPage_->setLdrModuleRows(QStringList{ldrErr});
+            }
     debugPage_->setThreadRows(debugBackend_->buildThreadRows());
     debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
     bottom_->appendLog(QStringLiteral("三列表已刷新"));
@@ -21439,6 +21538,15 @@ bool MainWindow::tryToolActionBatch1015(const QString& id) {
   }
   if (id == QStringLiteral("b1015-ref-mod")) {
     debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+            debugPage_->setSymbolTreeFlat(debugBackend_->symbolTreeText(12));
+            {
+              QStringList ldr;
+              QString ldrErr;
+              if (debugBackend_->buildLdrModuleRows(&ldr, &ldrErr))
+                debugPage_->setLdrModuleRows(ldr);
+              else if (!ldrErr.isEmpty())
+                debugPage_->setLdrModuleRows(QStringList{ldrErr});
+            }
     bottom_->appendLog(QStringLiteral("模块已刷新"));
     return true;
   }
@@ -22665,6 +22773,15 @@ bool MainWindow::tryToolActionBatch1515(const QString& id) {
   }
   if (id == QStringLiteral("b1515-ref-3")) {
     debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+            debugPage_->setSymbolTreeFlat(debugBackend_->symbolTreeText(12));
+            {
+              QStringList ldr;
+              QString ldrErr;
+              if (debugBackend_->buildLdrModuleRows(&ldr, &ldrErr))
+                debugPage_->setLdrModuleRows(ldr);
+              else if (!ldrErr.isEmpty())
+                debugPage_->setLdrModuleRows(QStringList{ldrErr});
+            }
     debugPage_->setThreadRows(debugBackend_->buildThreadRows());
     debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
     bottom_->appendLog(QStringLiteral("三列表已刷新"));
@@ -22672,6 +22789,15 @@ bool MainWindow::tryToolActionBatch1515(const QString& id) {
   }
   if (id == QStringLiteral("b1515-ref-mod")) {
     debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+            debugPage_->setSymbolTreeFlat(debugBackend_->symbolTreeText(12));
+            {
+              QStringList ldr;
+              QString ldrErr;
+              if (debugBackend_->buildLdrModuleRows(&ldr, &ldrErr))
+                debugPage_->setLdrModuleRows(ldr);
+              else if (!ldrErr.isEmpty())
+                debugPage_->setLdrModuleRows(QStringList{ldrErr});
+            }
     bottom_->appendLog(QStringLiteral("模块已刷新"));
     return true;
   }
@@ -24648,6 +24774,15 @@ bool MainWindow::tryToolActionBatch2065(const QString& id) {
   }
   if (id == QStringLiteral("b2065-ref-3")) {
     debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+            debugPage_->setSymbolTreeFlat(debugBackend_->symbolTreeText(12));
+            {
+              QStringList ldr;
+              QString ldrErr;
+              if (debugBackend_->buildLdrModuleRows(&ldr, &ldrErr))
+                debugPage_->setLdrModuleRows(ldr);
+              else if (!ldrErr.isEmpty())
+                debugPage_->setLdrModuleRows(QStringList{ldrErr});
+            }
     debugPage_->setThreadRows(debugBackend_->buildThreadRows());
     debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
     bottom_->appendLog(QStringLiteral("三列表已刷新"));
@@ -24655,6 +24790,15 @@ bool MainWindow::tryToolActionBatch2065(const QString& id) {
   }
   if (id == QStringLiteral("b2065-ref-mod")) {
     debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+            debugPage_->setSymbolTreeFlat(debugBackend_->symbolTreeText(12));
+            {
+              QStringList ldr;
+              QString ldrErr;
+              if (debugBackend_->buildLdrModuleRows(&ldr, &ldrErr))
+                debugPage_->setLdrModuleRows(ldr);
+              else if (!ldrErr.isEmpty())
+                debugPage_->setLdrModuleRows(QStringList{ldrErr});
+            }
     bottom_->appendLog(QStringLiteral("模块已刷新"));
     return true;
   }
@@ -26881,6 +27025,15 @@ bool MainWindow::tryToolActionBatch2415(const QString& id) {
   }
   if (id == QStringLiteral("b2415-ref-3")) {
     debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+            debugPage_->setSymbolTreeFlat(debugBackend_->symbolTreeText(12));
+            {
+              QStringList ldr;
+              QString ldrErr;
+              if (debugBackend_->buildLdrModuleRows(&ldr, &ldrErr))
+                debugPage_->setLdrModuleRows(ldr);
+              else if (!ldrErr.isEmpty())
+                debugPage_->setLdrModuleRows(QStringList{ldrErr});
+            }
     debugPage_->setThreadRows(debugBackend_->buildThreadRows());
     debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
     bottom_->appendLog(QStringLiteral("三列表已刷新"));
@@ -26888,6 +27041,15 @@ bool MainWindow::tryToolActionBatch2415(const QString& id) {
   }
   if (id == QStringLiteral("b2415-ref-mod")) {
     debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+            debugPage_->setSymbolTreeFlat(debugBackend_->symbolTreeText(12));
+            {
+              QStringList ldr;
+              QString ldrErr;
+              if (debugBackend_->buildLdrModuleRows(&ldr, &ldrErr))
+                debugPage_->setLdrModuleRows(ldr);
+              else if (!ldrErr.isEmpty())
+                debugPage_->setLdrModuleRows(QStringList{ldrErr});
+            }
     bottom_->appendLog(QStringLiteral("模块已刷新"));
     return true;
   }

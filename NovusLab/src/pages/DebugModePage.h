@@ -11,6 +11,7 @@ class QListWidget;
 class QMenu;
 class QPlainTextEdit;
 class QPushButton;
+class QTreeWidget;
 
 /** 模式 A：调试子集；D54 Soft；D58/59/63 HW；D60/62 Mem。 */
 class DebugModePage : public QWidget {
@@ -36,6 +37,8 @@ public:
   void setBreakpointUiEnabled(bool on);
   /** D67 ★A/★B：闸停刷新模块/线程。 */
   void setModuleRows(const QStringList& rows);
+  void setSymbolTreeFlat(const QStringList& flatRows);
+  void setLdrModuleRows(const QStringList& rows);
   void setThreadRows(const QStringList& rows);
 
   /**
@@ -694,6 +697,8 @@ private:
   QPushButton* memBpBtn_ = nullptr;
   QLineEdit* moduleFilterEdit_ = nullptr;
   QListWidget* modules_ = nullptr;
+  QTreeWidget* symbolTree_ = nullptr;
+  QListWidget* ldrModules_ = nullptr;
   QStringList allModuleRows_;  // D106：过滤源
   QLineEdit* threadFilterEdit_ = nullptr;
   QListWidget* threads_ = nullptr;

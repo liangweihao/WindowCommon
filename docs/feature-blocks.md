@@ -103,3 +103,5 @@
 | 2026-12-14 | X1 手测通过；排 FB-Graph→FB-Trace-View |
 | 2026-12-14 | 定稿 Graph L1；编通待手测 |
 | 2026-12-14 | Graph 手测通过；连跑 Trace/CallStack/Source L1 待手测 |
+
+| 26 | **真接·红字/符号树/LDR** | 条件断点红字 · QTree 符号 · PEB LDR | N-09… | 调试页左栏 | **主 · 待手测** → [novuslab-grind-progress-sync](novuslab-grind-progress-sync.md) |

@@ -13,6 +13,10 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QTreeWidget>
+#include <QTreeWidgetItem>
+#include <QColor>
+#include <QBrush>
 #include <QListWidgetItem>
 #include <QMenu>
 #include <QMouseEvent>
@@ -101,6 +105,35 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
   expRow->addWidget(copyExportsBtn);
   moduleCmdRow_ = new QWidget(this);
   moduleCmdRow_->setLayout(expRow);
+  left->addWidget(new QLabel(QStringLiteral("符号树（模块→导出）"), this));
+  symbolTree_ = new QTreeWidget(this);
+  symbolTree_->setHeaderHidden(true);
+  symbolTree_->setRootIsDecorated(true);
+  symbolTree_->setUniformRowHeights(true);
+  symbolTree_->setToolTip(QStringLiteral("双击模块基址或导出行 → 跳转反汇编"));
+  connect(symbolTree_, &QTreeWidget::itemDoubleClicked, this,
+          [this](QTreeWidgetItem* item, int) {
+            if (!item) return;
+            const QString role = item->data(0, Qt::UserRole).toString();
+            quint64 addr = 0;
+            if (!parseHexAddr(role.isEmpty() ? item->text(0).section(QLatin1Char(' '), 0, 0) : role,
+                              &addr) ||
+                addr == 0)
+              return;
+            emit gotoDisasmRequested(addr);
+          });
+  left->addWidget(symbolTree_, 1);
+  left->addWidget(new QLabel(QStringLiteral("LDR（PEB InLoadOrder）"), this));
+  ldrModules_ = new QListWidget(this);
+  ldrModules_->addItem(QStringLiteral("（进入调试后刷新）"));
+  ldrModules_->setToolTip(QStringLiteral("真读 PEB→Ldr；双击基址跳转"));
+  connect(ldrModules_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
+    if (!item) return;
+    quint64 base = 0;
+    if (!parseHexAddr(item->text().section(QLatin1Char(' '), 0, 0), &base) || base == 0) return;
+    emit gotoDisasmRequested(base);
+  });
+  left->addWidget(ldrModules_);
 
   left->addWidget(new QLabel(QStringLiteral("线程（D67/D72/D108 · 双击切换）"), this));
   threadFilterEdit_ = new QLineEdit(this);
@@ -12199,6 +12232,41 @@ void DebugModePage::setModuleRows(const QStringList& rows) {
   applyModuleFilter();
 }
 
+void DebugModePage::setSymbolTreeFlat(const QStringList& flatRows) {
+  if (!symbolTree_) return;
+  symbolTree_->clear();
+  QTreeWidgetItem* currentMod = nullptr;
+  for (const QString& row : flatRows) {
+    if (row.startsWith(QStringLiteral("  "))) {
+      if (!currentMod) continue;
+      auto* child = new QTreeWidgetItem(currentMod);
+      const QString text = row.trimmed();
+      child->setText(0, text);
+      // Prefer first 0x token as address role
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      const auto m = hx.match(text);
+      if (m.hasMatch()) child->setData(0, Qt::UserRole, QStringLiteral("0x") + m.captured(1));
+    } else {
+      currentMod = new QTreeWidgetItem(symbolTree_);
+      currentMod->setText(0, row);
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      const auto m = hx.match(row);
+      if (m.hasMatch()) currentMod->setData(0, Qt::UserRole, QStringLiteral("0x") + m.captured(1));
+      currentMod->setExpanded(false);
+    }
+  }
+}
+
+void DebugModePage::setLdrModuleRows(const QStringList& rows) {
+  if (!ldrModules_) return;
+  ldrModules_->clear();
+  if (rows.isEmpty()) {
+    ldrModules_->addItem(QStringLiteral("（无 LDR 行）"));
+    return;
+  }
+  for (const QString& row : rows) ldrModules_->addItem(row);
+}
+
 void DebugModePage::applyModuleFilter() {
   if (!modules_) return;
   modules_->clear();
@@ -12270,7 +12338,12 @@ void DebugModePage::applyBreakpointFilter() {
     if (hwOnly && !row.startsWith(QStringLiteral("HW"))) continue;
     if (memOnly && !row.startsWith(QStringLiteral("Mem"))) continue;
     if (!needle.isEmpty() && !row.contains(needle, Qt::CaseInsensitive)) continue;
-    breakpoints_->addItem(row);
+    auto* item = new QListWidgetItem(row);
+    if (row.contains(QStringLiteral("  ·  "))) {
+      item->setForeground(QBrush(QColor(220, 48, 48)));
+      item->setToolTip(QStringLiteral("条件断点（红字）"));
+    }
+    breakpoints_->addItem(item);
     ++shown;
   }
   if (shown == 0) {

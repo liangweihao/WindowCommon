@@ -3391,6 +3391,82 @@ bool DebugBackendClient::processHandleCount(quint32* countOut, QString* errorOut
   return true;
 }
 
+bool DebugBackendClient::buildLdrModuleRows(QStringList* rows, QString* errorOut) const {
+  if (rows) rows->clear();
+  if (!debugging_.load()) {
+    if (errorOut) *errorOut = QStringLiteral("未调试");
+    return false;
+  }
+  QString pebErr;
+  const quint64 peb = pebAddress(&pebErr);
+  if (!peb) {
+    if (errorOut) *errorOut = pebErr.isEmpty() ? QStringLiteral("无 PEB") : pebErr;
+    return false;
+  }
+#if defined(_WIN64)
+  const quint64 kLdrOff = 0x18;
+  const quint64 kInLoadOrder = 0x10;  // PEB_LDR_DATA.InLoadOrderModuleList
+  const quint64 kDllBase = 0x30;
+  const quint64 kSizeOfImage = 0x40;
+  const quint64 kFullDllName = 0x48;  // UNICODE_STRING
+  const quint64 kUsBuffer = 0x08;
+#else
+  const quint64 kLdrOff = 0x0C;
+  const quint64 kInLoadOrder = 0x0C;
+  const quint64 kDllBase = 0x18;
+  const quint64 kSizeOfImage = 0x20;
+  const quint64 kFullDllName = 0x24;
+  const quint64 kUsBuffer = 0x04;
+#endif
+  quint64 ldr = 0;
+  QString err;
+  if (!readPointerAt(peb + kLdrOff, &ldr, &err) || !ldr) {
+    if (errorOut) *errorOut = err.isEmpty() ? QStringLiteral("读 Ldr 失败") : err;
+    return false;
+  }
+  quint64 listHead = ldr + kInLoadOrder;
+  quint64 flink = 0;
+  if (!readPointerAt(listHead, &flink, &err) || !flink) {
+    if (errorOut) *errorOut = err.isEmpty() ? QStringLiteral("读 InLoadOrder 失败") : err;
+    return false;
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) {
+    if (errorOut) *errorOut = QStringLiteral("无进程句柄");
+    return false;
+  }
+  int guard = 0;
+  quint64 entry = flink;
+  while (entry && entry != listHead && guard++ < 512) {
+    quint64 dllBase = 0;
+    if (!readPointerAt(entry + kDllBase, &dllBase, nullptr)) break;
+    ULONG sizeImg = 0;
+    SIZE_T got = 0;
+    MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(entry + kSizeOfImage), &sizeImg,
+                   sizeof(sizeImg), &got);
+    // UNICODE_STRING.Buffer
+    quint64 nameBuf = 0;
+    readPointerAt(entry + kFullDllName + kUsBuffer, &nameBuf, nullptr);
+    QString name;
+    if (nameBuf) readUtf16At(nameBuf, &name, nullptr);
+    if (name.isEmpty()) name = QStringLiteral("?");
+    if (rows && dllBase) {
+      rows->append(QStringLiteral("0x%1  sz=0x%2  %3")
+                       .arg(dllBase, 0, 16)
+                       .arg(static_cast<quint64>(sizeImg), 0, 16)
+                       .arg(name));
+    }
+    quint64 next = 0;
+    if (!readPointerAt(entry, &next, nullptr) || !next || next == entry) break;
+    entry = next;
+  }
+  if (rows && rows->isEmpty()) {
+    if (errorOut) *errorOut = QStringLiteral("LDR 空或读取中断");
+    return false;
+  }
+  return true;
+}
+
 bool DebugBackendClient::buildPrivilegeRows(QStringList* rows, QString* errorOut) const {
   if (rows) rows->clear();
   if (!debugging_.load() || debugPid_ == 0) {

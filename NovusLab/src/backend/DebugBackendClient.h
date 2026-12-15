@@ -286,6 +286,8 @@ public slots:
   QStringList sessionPatchLogRows() const;
   /** 批75：句柄计数 / TCP / 特权 / PE 字段 / 函数内 call·ret / PEB。 */
   bool processHandleCount(quint32* countOut, QString* errorOut = nullptr) const;
+  /** 真读 PEB→Ldr→InLoadOrderModuleList（x64/x86 偏移分支）。 */
+  bool buildLdrModuleRows(QStringList* rows, QString* errorOut = nullptr) const;
   bool buildTcpRowsForDebugPid(QStringList* rows, QString* errorOut = nullptr) const;
   bool buildPrivilegeRows(QStringList* rows, QString* errorOut = nullptr) const;
   QString peHeaderField(quint64 tip, const QString& which, QString* errorOut = nullptr) const;

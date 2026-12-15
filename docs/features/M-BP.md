@@ -10,6 +10,7 @@ Soft/HW/Mem、条件红字、双击编辑、筛选/导出、分栏、导入、�
 ## 附件 / FB 文档
 
 - [fb-bp-suite.md](fb-bp-suite.md)
+- [fb-bp-enable-disable.md](fb-bp-enable-disable.md)
 
 ## 交叉引用
 
@@ -64,14 +65,23 @@ Soft/HW/Mem、条件红字、双击编辑、筛选/导出、分栏、导入、�
 | R-048 | BP | 条件导入（0xADDR\|expr / 导出行） |
 | R-049 | BP | 命中统计（hits=N） |
 | R-050 | BP | 条件语法帮助 |
+| R-521 | BP | Soft 禁用=卸 Titan 但留表 |
+| R-522 | BP | Soft 启用=重新 SetBPX |
+| R-523 | BP | 列表行标 `[禁用]` |
+| R-524 | BP | 「禁用选中」按钮/菜单 |
+| R-525 | BP | 「启用选中」按钮/菜单 |
+| R-526 | BP | 多选批量启停 |
+| R-527 | BP | 闸停可写才可操作 |
+| R-528 | BP | 文档 |
 
 ### 已交付能力摘要（代码侧，待统一编译验证）
 
 - 2026-12-15 本批：就地编辑 · Soft/HW/Mem Tab · 批量应用 · 条件导入 · hits 计数。细节见 [fb-bp-suite.md](fb-bp-suite.md)。
+- 2026-12-15 Soft 启停选中；见 [fb-bp-enable-disable.md](fb-bp-enable-disable.md)。
 
 ## 待办
 
-_无（本模块队首 6 条同面已落地；后续新缺口再开）_
+（空）
 
 ## 说明
 

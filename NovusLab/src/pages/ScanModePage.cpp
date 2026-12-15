@@ -16,6 +16,7 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPushButton>
+#include <QSet>
 #include <QVector>
 #include <QVBoxLayout>
 #include <QAction>
@@ -173,8 +174,21 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   connect(resultsFilterEdit_, &QLineEdit::textChanged, this, [this](const QString&) {
     applyResultsFilter();
   });
-  mid->addWidget(resultsFilterEdit_);
+  resultsInvertFilterBox_ = new QCheckBox(QStringLiteral("反选过滤"), this);
+  resultsInvertFilterBox_->setToolTip(QStringLiteral("R-471：显示不匹配子串的行"));
+  connect(resultsInvertFilterBox_, &QCheckBox::toggled, this, [this](bool) { applyResultsFilter(); });
+  resultsCountLabel_ = new QLabel(QStringLiteral("显示 0 / 0"), this);
+  resultsCountLabel_->setStyleSheet(QStringLiteral("color:#555;"));
+  {
+    auto* fr = new QHBoxLayout();
+    fr->addWidget(resultsFilterEdit_, 1);
+    fr->addWidget(resultsInvertFilterBox_);
+    fr->addWidget(resultsCountLabel_);
+    mid->addLayout(fr);
+  }
   results_ = new QListWidget(this);
+  results_->setSelectionMode(QAbstractItemView::ExtendedSelection);
+  results_->setToolTip(QStringLiteral("R-551：多选后「选中入表」；双击仍单行入表"));
   mid->addWidget(results_, 1);
   auto* copyResRow = new QHBoxLayout();
   auto* copyResBtn = new QPushButton(QStringLiteral("复制址"), this);
@@ -199,8 +213,12 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   connect(copyAllResBtn, &QPushButton::clicked, this, [this]() {
     QStringList lines;
     const QString needle = resultsFilterEdit_ ? resultsFilterEdit_->text().trimmed() : QString();
+    const bool invert = resultsInvertFilterBox_ && resultsInvertFilterBox_->isChecked();
     for (const QString& row : allResultRows_) {
-      if (!needle.isEmpty() && !row.contains(needle, Qt::CaseInsensitive)) continue;
+      if (!needle.isEmpty()) {
+        const bool hit = row.contains(needle, Qt::CaseInsensitive);
+        if (invert ? hit : !hit) continue;
+      }
       quint64 addr = 0;
       quint64 val = 0;
       quint64 base = 0;
@@ -219,13 +237,75 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   copyResRow->addWidget(copyResBtn);
   copyResRow->addWidget(copyAllResBtn);
   mid->addLayout(copyResRow);
+  auto* addSelectedBtn = new QPushButton(QStringLiteral("选中入表"), this);
+  addSelectedBtn->setToolTip(QStringLiteral("R-552：将结果列表选中行加入地址表"));
+  connect(addSelectedBtn, &QPushButton::clicked, this, [this]() {
+    if (!results_) return;
+    const auto items = results_->selectedItems();
+    if (items.isEmpty()) {
+      QMessageBox::information(this, QStringLiteral("选中入表"),
+                               QStringLiteral("请先多选或单击选中结果行"));
+      return;
+    }
+    QStringList matched;
+    for (const QListWidgetItem* item : items) {
+      if (!item) continue;
+      const QString text = item->text();
+      if (text.startsWith(QStringLiteral("（"))) continue;
+      matched.append(text);
+    }
+    if (matched.isEmpty()) {
+      QMessageBox::information(this, QStringLiteral("选中入表"), QStringLiteral("无有效选中行"));
+      return;
+    }
+    if (matched.size() > 100) {
+      if (QMessageBox::question(
+              this, QStringLiteral("选中入表"),
+              QStringLiteral("将加入 %1 行（>100）。继续？").arg(matched.size()),
+              QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+        return;
+      }
+    }
+    int n = 0;
+    for (const QString& text : matched) {
+      quint64 base = 0;
+      qint64 off = 0;
+      quint64 target = 0;
+      QVector<quint64> bases;
+      QVector<qint64> offs;
+      if (parsePointerChainDeep(text, &bases, &offs, &target) && bases.size() > 1) {
+        emit addPointerChainDeepRequested(bases, offs, target);
+        ++n;
+        continue;
+      }
+      if (parsePointerChainLine(text, &base, &off, &target)) {
+        emit addPointerChainRequested(base, off, target);
+        ++n;
+        continue;
+      }
+      quint64 addr = 0;
+      quint64 val = 0;
+      if (!parseResultLine(text, &addr, &val)) continue;
+      int w = widthBox_ ? widthBox_->currentIndex() : 2;
+      if (text.contains(QStringLiteral("[AOB]")) || text.contains(QStringLiteral("[STR]"))) w = 0;
+      emit addResultToTableRequested(addr, val, w);
+      ++n;
+    }
+    if (status_) status_->setText(QStringLiteral("B · 选中入表 %1 行").arg(n));
+    emit selectedResultsAdded(n);
+  });
+  mid->addWidget(addSelectedBtn);
   auto* addAllBtn = new QPushButton(QStringLiteral("全部入表"), this);
   addAllBtn->setToolTip(QStringLiteral("D109 ★B：【ForgeLab】F-04→F-05 · 过滤后可见行入表"));
   connect(addAllBtn, &QPushButton::clicked, this, [this]() {
     const QString needle = resultsFilterEdit_ ? resultsFilterEdit_->text().trimmed() : QString();
+    const bool invert = resultsInvertFilterBox_ && resultsInvertFilterBox_->isChecked();
     QStringList matched;
     for (const QString& row : allResultRows_) {
-      if (!needle.isEmpty() && !row.contains(needle, Qt::CaseInsensitive)) continue;
+      if (!needle.isEmpty()) {
+        const bool hit = row.contains(needle, Qt::CaseInsensitive);
+        if (invert ? hit : !hit) continue;
+      }
       matched.append(row);
     }
     if (matched.isEmpty()) return;
@@ -465,9 +545,13 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   auto* tableBtns = new QHBoxLayout();
   tableWriteBtn_ = new QPushButton(QStringLiteral("改值写入"), this);
   auto* refreshBtn = new QPushButton(QStringLiteral("刷新值"), this);
-  refreshBtn->setToolTip(QStringLiteral("D99 ★B：【ForgeLab】F-06 读回 · 按宽重读当前值"));
+  refreshBtn->setToolTip(QStringLiteral("R-511：刷当前过滤可见行 · 成功/失败/变化计数"));
   connect(refreshBtn, &QPushButton::clicked, this, [this]() { emit tableRefreshRequested(); });
   tableBtns->addWidget(refreshBtn);
+  tableRefreshStatusLabel_ = new QLabel(QStringLiteral("刷值：—"), this);
+  tableRefreshStatusLabel_->setStyleSheet(QStringLiteral("color:#555;"));
+  tableRefreshStatusLabel_->setToolTip(QStringLiteral("R-515：最近一次刷值统计"));
+  tableBtns->addWidget(tableRefreshStatusLabel_);
   auto* dumpHereBtn = new QPushButton(QStringLiteral("Dump此址"), this);
   dumpHereBtn->setToolTip(QStringLiteral("D100 ★B：【ForgeLab】F-08 子集 · 附加即可读 hex"));
   connect(dumpHereBtn, &QPushButton::clicked, this, [this]() {
@@ -12370,31 +12454,43 @@ void ScanModePage::setResultsStub(const QStringList& rows) {
   applyResultsFilter();
 }
 
+void ScanModePage::setAobHitHint(int hitCount, const QString& moduleName) {
+  const QString scope = moduleName.trimmed().isEmpty()
+                            ? QStringLiteral("全进程")
+                            : QStringLiteral("限模块 %1").arg(moduleName.trimmed());
+  if (status_)
+    status_->setText(QStringLiteral("B · AOB 命中 %1 · %2").arg(hitCount).arg(scope));
+  if (resultsCountLabel_)
+    resultsCountLabel_->setText(
+        QStringLiteral("AOB %1 · %2 · 显示见下").arg(hitCount).arg(scope));
+}
+
 void ScanModePage::applyResultsFilter() {
   if (!results_) return;
   results_->clear();
   if (allResultRows_.isEmpty()) {
     results_->addItem(QStringLiteral("（无结果）"));
+    if (resultsCountLabel_) resultsCountLabel_->setText(QStringLiteral("显示 0 / 0"));
     return;
   }
   const QString needle = resultsFilterEdit_ ? resultsFilterEdit_->text().trimmed() : QString();
+  const bool invert = resultsInvertFilterBox_ && resultsInvertFilterBox_->isChecked();
   QStringList shown;
   if (needle.isEmpty()) {
     shown = allResultRows_;
   } else {
     for (const QString& row : allResultRows_) {
-      if (row.contains(needle, Qt::CaseInsensitive)) shown.append(row);
+      const bool hit = row.contains(needle, Qt::CaseInsensitive);
+      if (invert ? !hit : hit) shown.append(row);
     }
   }
+  if (resultsCountLabel_)
+    resultsCountLabel_->setText(
+        QStringLiteral("显示 %1 / %2").arg(shown.size()).arg(allResultRows_.size()));
   if (shown.isEmpty()) {
     results_->addItem(QStringLiteral("（过滤后无匹配 · 源 %1 行）").arg(allResultRows_.size()));
   } else {
     results_->addItems(shown);
-    if (!needle.isEmpty() && shown.size() != allResultRows_.size()) {
-      results_->insertItem(0, QStringLiteral("（显示 %1 / %2）")
-                                  .arg(shown.size())
-                                  .arg(allResultRows_.size()));
-    }
   }
 }
 
@@ -12471,6 +12567,27 @@ void ScanModePage::setAddressTableRows(const QStringList& displayRows,
     }
   }
   applyTableFilter();
+}
+
+QVector<int> ScanModePage::visibleTableRowIndices() const {
+  QVector<int> out;
+  if (!addressTable_) return out;
+  QSet<int> seen;
+  for (int i = 0; i < addressTable_->count(); ++i) {
+    const auto* it = addressTable_->item(i);
+    if (!it) continue;
+    const int idx = it->data(Qt::UserRole).toInt();
+    if (idx < 0 || seen.contains(idx)) continue;
+    seen.insert(idx);
+    out.append(idx);
+  }
+  return out;
+}
+
+void ScanModePage::setTableRefreshStatus(int ok, int fail, int changed) {
+  if (!tableRefreshStatusLabel_) return;
+  tableRefreshStatusLabel_->setText(
+      QStringLiteral("刷值：成功%1 失败%2 变化%3").arg(ok).arg(fail).arg(changed));
 }
 
 void ScanModePage::applyTableFilter() {
@@ -12885,13 +13002,22 @@ void ScanModePage::setupObjectContextMenus() {
     connect(results_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
       QMenu menu(this);
       auto* add = menu.addAction(QStringLiteral("加入地址表"));
+      auto* addSel = menu.addAction(QStringLiteral("选中入表"));
       auto* copy = menu.addAction(QStringLiteral("复制地址"));
       menu.addSeparator();
       auto* addAll = menu.addAction(QStringLiteral("全部入表"));
       auto* clear = menu.addAction(QStringLiteral("清空结果"));
       QAction* chosen = menu.exec(results_->viewport()->mapToGlobal(pos));
       if (!chosen) return;
-      if (chosen == add) {
+      if (chosen == addSel) {
+        const auto buttons = findChildren<QPushButton*>();
+        for (QPushButton* b : buttons) {
+          if (b && b->text() == QStringLiteral("选中入表")) {
+            b->click();
+            break;
+          }
+        }
+      } else if (chosen == add) {
         auto* item = results_->itemAt(pos);
         if (!item) item = results_->currentItem();
         if (item) {

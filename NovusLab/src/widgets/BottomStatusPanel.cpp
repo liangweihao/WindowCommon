@@ -1,5 +1,6 @@
 #include "widgets/BottomStatusPanel.h"
 
+#include <QCheckBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -34,6 +35,15 @@ BottomStatusPanel::BottomStatusPanel(QWidget* parent) : QWidget(parent) {
   filterEdit_->setPlaceholderText(QStringLiteral("过滤日志（D99 · 子串）"));
   filterEdit_->setClearButtonEnabled(true);
   connect(filterEdit_, &QLineEdit::textChanged, this, [this](const QString&) { applyLogFilter(); });
+  onlyConclusionBox_ = new QCheckBox(QStringLiteral("仅结论"), this);
+  onlyConclusionBox_->setToolTip(QStringLiteral("R-461：只显示含「结论：」的行"));
+  connect(onlyConclusionBox_, &QCheckBox::toggled, this, [this](bool) { applyLogFilter(); });
+  logMatchLabel_ = new QLabel(QStringLiteral("可见 0 / 0"), this);
+  logMatchLabel_->setStyleSheet(QStringLiteral("color:#555;"));
+  auto* filterRow = new QHBoxLayout();
+  filterRow->addWidget(filterEdit_, 1);
+  filterRow->addWidget(onlyConclusionBox_);
+  filterRow->addWidget(logMatchLabel_);
 
   log_ = new QPlainTextEdit(this);
   log_->setReadOnly(true);
@@ -42,7 +52,7 @@ BottomStatusPanel::BottomStatusPanel(QWidget* parent) : QWidget(parent) {
 
   layout->addLayout(head);
   layout->addWidget(problem_);
-  layout->addWidget(filterEdit_);
+  layout->addLayout(filterRow);
   layout->addWidget(log_, 1);
 }
 
@@ -64,22 +74,22 @@ void BottomStatusPanel::clearLog() {
 void BottomStatusPanel::applyLogFilter() {
   if (!log_) return;
   const QString needle = filterEdit_ ? filterEdit_->text().trimmed() : QString();
+  const bool onlyConc = onlyConclusionBox_ && onlyConclusionBox_->isChecked();
   log_->clear();
-  if (needle.isEmpty()) {
-    for (const QString& line : allLogLines_) log_->appendPlainText(line);
-    return;
-  }
   int n = 0;
   for (const QString& line : allLogLines_) {
-    if (line.contains(needle, Qt::CaseInsensitive)) {
-      log_->appendPlainText(line);
-      ++n;
-    }
+    if (onlyConc && !line.contains(QStringLiteral("结论："))) continue;
+    if (!needle.isEmpty() && !line.contains(needle, Qt::CaseInsensitive)) continue;
+    log_->appendPlainText(line);
+    ++n;
   }
   if (n == 0 && !allLogLines_.isEmpty()) {
     log_->appendPlainText(
         QStringLiteral("（过滤后无匹配 · 源 %1 行）").arg(allLogLines_.size()));
   }
+  if (logMatchLabel_)
+    logMatchLabel_->setText(
+        QStringLiteral("可见 %1 / %2").arg(n).arg(allLogLines_.size()));
 }
 
 void BottomStatusPanel::setProblem(const QString& text) {

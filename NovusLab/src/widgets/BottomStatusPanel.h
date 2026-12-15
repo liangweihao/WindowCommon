@@ -3,6 +3,8 @@
 #include <QStringList>
 #include <QWidget>
 
+class QCheckBox;
+class QCheckBox;
 class QPlainTextEdit;
 class QLabel;
 class QPushButton;
@@ -38,5 +40,7 @@ private:
   QPushButton* copyLogBtn_ = nullptr;
   QPushButton* clearBtn_ = nullptr;
   QLineEdit* filterEdit_ = nullptr;
+  QCheckBox* onlyConclusionBox_ = nullptr;  // R-461
+  QLabel* logMatchLabel_ = nullptr;         // R-463
   QStringList allLogLines_;  // D99：过滤源
 };

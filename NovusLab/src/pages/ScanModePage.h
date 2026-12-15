@@ -117,6 +117,8 @@ signals:
   void tableRemoveUndescribedRequested();
   /** D136 ★B：扫描结果行数统计（过滤源 allResultRows_）。 */
   void resultStatsRequested(int count);
+  /** R-557：选中入表完成计数。 */
+  void selectedResultsAdded(int count);
   /** D137 ★B：备注有/无计数。 */
   void descriptionStatsRequested();
   /** D138 ★B：全表冻态取反。 */
@@ -1317,8 +1319,14 @@ public slots:
   void setScanRunning(bool running);
   void setNextScanEnabled(bool enabled);
   void setResultsStub(const QStringList& rows);
+  /** R-594：AOB 扫完状态条命中+限模块提示。 */
+  void setAobHitHint(int hitCount, const QString& moduleName);
   /** D77：texts 含组头；rowIndices 组头=-1，否则为表下标。 */
   void setAddressTableRows(const QStringList& displayRows, const QVector<int>& rowIndices = {});
+  /** R-511：当前过滤可见的真实表下标（去重；不含组头）。 */
+  QVector<int> visibleTableRowIndices() const;
+  /** R-515：刷值状态标签。 */
+  void setTableRefreshStatus(int ok, int fail, int changed);
   /** D80 ★A：Float/Double 舍入比较。 */
   bool floatRounded() const;
   /** D91 ★A：位数窗 1–8（未勾舍入时忽略）。 */
@@ -1362,6 +1370,8 @@ private:
   QPushButton* nextScanBtn_ = nullptr;
   QLabel* pathHint_ = nullptr;  // FB-Scan-Core 主路径说明
   QLineEdit* resultsFilterEdit_ = nullptr;
+  QCheckBox* resultsInvertFilterBox_ = nullptr;  // R-471
+  QLabel* resultsCountLabel_ = nullptr;          // R-472
   QListWidget* results_ = nullptr;
   QStringList allResultRows_;  // D98：过滤源
   bool nextScanAllowed_ = false;
@@ -1405,6 +1415,7 @@ private:
   QPushButton* tableWriteBtn_ = nullptr;
   QPushButton* tableFreezeBtn_ = nullptr;
   QPushButton* tableRemoveBtn_ = nullptr;
+  QLabel* tableRefreshStatusLabel_ = nullptr;  // R-515
   QLabel* status_ = nullptr;
   bool scanRunning_ = false;
   int dragSourceIndex_ = -1;  // D81：拖拽改组源行

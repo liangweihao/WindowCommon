@@ -26,6 +26,8 @@ struct AddressTableRow {
   qint64 offset = 0;
   /** D93 ★A：根行作指针基——子项基址=读内存(父.address) 而非父.address。 */
   bool pointerBase = false;
+  /** R-513：最近一次刷值相对上次是否变化。 */
+  bool valueChanged = false;
 };
 
 /** D52/D69：壳侧表模型 + novus_scan writeValue / DwordFreezeService（按宽）。 */
@@ -65,10 +67,16 @@ public slots:
    * 返回新行下标；失败 -1。
    */
   int duplicateAt(int index);
-  /** D99 ★B：从目标进程按宽重读当前值（全部行；失败行保留旧值并记日志）。 */
-  void refreshValuesFromProcess();
+  /**
+   * D99 ★B / R-511：从目标进程按宽重读。
+   * @param restrictToIndices true 时只刷 onlyIndices（可为空=零行）；false 时刷全表。
+   */
+  void refreshValuesFromProcess(const QVector<int>& onlyIndices = {},
+                                bool restrictToIndices = false, int* okOut = nullptr,
+                                int* failOut = nullptr, int* changedOut = nullptr);
   /** D100 ★B：附加态 hex Dump（非调试亦可）。 */
-  QString buildAttachedHexDump(quint64 addr, quint32 byteCount = 256) const;
+  QString buildAttachedHexDump(quint64 addr, quint32 byteCount = 256,
+                               bool withAsciiRuns = true) const;
   /** D103 ★A：附加态 Memory map（VirtualQueryEx）。 */
   QStringList buildMemoryMapRows() const;
   /** D73 ★B：设分组标签（空=清）。 */

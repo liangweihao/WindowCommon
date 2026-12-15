@@ -1,5 +1,7 @@
 #include "pages/DebugModePage.h"
 
+#include "backend/DebugBackendClient.h"
+
 #include <QAbstractItemView>
 #include <QAction>
 #include <QCheckBox>
@@ -27,10 +29,17 @@
 #include <QRegularExpression>
 #include <QScrollBar>
 #include <QStringList>
+#include <QTextBlock>
+#include <QTextCharFormat>
+#include <QTextCursor>
+#include <QTextDocument>
+#include <QTextEdit>
 #include <QToolButton>
 #include <QVariant>
 #include <QSettings>
 #include <QVBoxLayout>
+#include <QHash>
+#include <QVector>
 
 DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
   auto* root = new QVBoxLayout(this);
@@ -126,9 +135,17 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
   left->addWidget(threadFilterEdit_);
   threads_ = new QListWidget(this);
   threads_->addItem(QStringLiteral("（进入调试并停住后列出）"));
-  threads_->setToolTip(QStringLiteral("D72 ★A：双击 TID 切换视图线程（反汇+寄存器）"));
-  auto parseTid = [](const QString& t, quint32* out) -> bool {
-    if (!out) return false;
+  threads_->setSelectionMode(QAbstractItemView::ExtendedSelection);
+  threads_->setToolTip(
+      QStringLiteral("D72/R-561：双击 TID 切视图；多选后挂起/恢复（N-11）"));
+  auto parseTid = [](const QListWidgetItem* item, quint32* out) -> bool {
+    if (!item || !out) return false;
+    const quint32 fromRole = item->data(Qt::UserRole).toUInt();
+    if (fromRole != 0) {
+      *out = fromRole;
+      return true;
+    }
+    const QString t = item->text();
     const int idx = t.indexOf(QStringLiteral("TID="));
     if (idx < 0) return false;
     bool ok = false;
@@ -137,31 +154,50 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
     *out = tid;
     return true;
   };
+  auto collectSelectedTids = [this, parseTid]() -> QVector<quint32> {
+    QVector<quint32> tids;
+    if (!threads_) return tids;
+    const auto items = threads_->selectedItems();
+    for (const QListWidgetItem* item : items) {
+      quint32 tid = 0;
+      if (!parseTid(item, &tid)) continue;
+      if (!tids.contains(tid)) tids.append(tid);
+    }
+    if (tids.isEmpty()) {
+      const auto* cur = threads_->currentItem();
+      quint32 tid = 0;
+      if (cur && parseTid(cur, &tid)) tids.append(tid);
+    }
+    return tids;
+  };
   connect(threads_, &QListWidget::itemDoubleClicked, this, [this, parseTid](QListWidgetItem* item) {
     if (!item) return;
     quint32 tid = 0;
-    if (!parseTid(item->text(), &tid)) return;
+    if (!parseTid(item, &tid)) return;
     emit threadSelected(tid);
   });
   left->addWidget(threads_, 1);
   auto* thrRow = new QHBoxLayout();
   auto* susBtn = new QPushButton(QStringLiteral("挂起线程"), this);
-  susBtn->setToolTip(QStringLiteral("D74 ★A：SuspendThread（拒绝挂起 engine 线程）"));
-  connect(susBtn, &QPushButton::clicked, this, [this, parseTid]() {
-    const auto* item = threads_->currentItem();
-    if (!item) return;
-    quint32 tid = 0;
-    if (!parseTid(item->text(), &tid)) return;
-    emit threadSuspendRequested(tid);
+  susBtn->setToolTip(
+      QStringLiteral("R-562：对选中 TID 批量 SuspendThread（拒绝挂起 engine）"));
+  connect(susBtn, &QPushButton::clicked, this, [this, collectSelectedTids]() {
+    const QVector<quint32> tids = collectSelectedTids();
+    if (tids.isEmpty()) {
+      emit threadSuspendSelectionEmpty();
+      return;
+    }
+    emit threadSuspendSelectedRequested(tids);
   });
   auto* resBtn = new QPushButton(QStringLiteral("恢复线程"), this);
-  resBtn->setToolTip(QStringLiteral("D74 ★A：ResumeThread"));
-  connect(resBtn, &QPushButton::clicked, this, [this, parseTid]() {
-    const auto* item = threads_->currentItem();
-    if (!item) return;
-    quint32 tid = 0;
-    if (!parseTid(item->text(), &tid)) return;
-    emit threadResumeRequested(tid);
+  resBtn->setToolTip(QStringLiteral("R-563：对选中 TID 批量 ResumeThread"));
+  connect(resBtn, &QPushButton::clicked, this, [this, collectSelectedTids]() {
+    const QVector<quint32> tids = collectSelectedTids();
+    if (tids.isEmpty()) {
+      emit threadResumeSelectionEmpty();
+      return;
+    }
+    emit threadResumeSelectedRequested(tids);
   });
   thrRow->addWidget(susBtn);
   thrRow->addWidget(resBtn);
@@ -319,6 +355,38 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
     emit deleteBreakpointRequested(addr);
   });
   addBpSuiteBtn(deleteBpBtn_);
+
+  auto* disableBpBtn = new QPushButton(QStringLiteral("禁用选中"), this);
+  disableBpBtn->setToolTip(QStringLiteral("R-524：Soft 卸 Titan 留表 [禁用]"));
+  connect(disableBpBtn, &QPushButton::clicked, this, [this]() {
+    if (!breakpoints_) return;
+    QVector<quint64> addrs;
+    for (QListWidgetItem* item : breakpoints_->selectedItems()) {
+      if (!item) continue;
+      quint64 addr = 0;
+      if (!parseAddrFromBpRow(item->text(), &addr) || addr == 0) continue;
+      addrs.append(addr);
+    }
+    if (addrs.isEmpty()) return;
+    emit setBreakpointsEnabledRequested(addrs, false);
+  });
+  addBpSuiteBtn(disableBpBtn);
+
+  auto* enableBpBtn = new QPushButton(QStringLiteral("启用选中"), this);
+  enableBpBtn->setToolTip(QStringLiteral("R-525：Soft 重新 SetBPX"));
+  connect(enableBpBtn, &QPushButton::clicked, this, [this]() {
+    if (!breakpoints_) return;
+    QVector<quint64> addrs;
+    for (QListWidgetItem* item : breakpoints_->selectedItems()) {
+      if (!item) continue;
+      quint64 addr = 0;
+      if (!parseAddrFromBpRow(item->text(), &addr) || addr == 0) continue;
+      addrs.append(addr);
+    }
+    if (addrs.isEmpty()) return;
+    emit setBreakpointsEnabledRequested(addrs, true);
+  });
+  addBpSuiteBtn(enableBpBtn);
 
   clearAllBpBtn_ = new QPushButton(QStringLiteral("清空断点"), this);
   clearAllBpBtn_->setToolTip(QStringLiteral("FB-BP / D105：Soft/HW/Mem 全清"));
@@ -9004,6 +9072,21 @@ auto* helpBtn = new QPushButton(QStringLiteral("条件语法帮助"), this);
     act->setToolTip(QStringLiteral("R-364：按当前反汇行/CIP 模块刷 SEH 常驻面板"));
     QObject::connect(act, &QAction::triggered, this, [this]() { emit sehPanelRefreshRequested(); });
   }
+  {
+    QAction* act = viewMenu->addAction(QStringLiteral("助记符帮助（当前行）"));
+    act->setToolTip(QStringLiteral("R-445：N-32 迷你释义"));
+    QObject::connect(act, &QAction::triggered, this, [this]() { emit mnemonicHelpRequested(); });
+  }
+  {
+    QAction* act = viewMenu->addAction(QStringLiteral("寄存器帮助"));
+    act->setToolTip(QStringLiteral("R-447：N-32 寄存器短文"));
+    QObject::connect(act, &QAction::triggered, this, [this]() { emit registerHelpRequested(); });
+  }
+  {
+    QAction* act = viewMenu->addAction(QStringLiteral("滚到 CIP 高亮"));
+    act->setToolTip(QStringLiteral("R-486：就地滚到 ▶ CIP；无则回真 CIP"));
+    QObject::connect(act, &QAction::triggered, this, [this]() { scrollToCipHighlight(); });
+  }
   viewMenu->addSeparator();
   {
     auto addTool = [this, viewMenu](const QString& title, const QString& id) {
@@ -11798,7 +11881,8 @@ auto* helpBtn = new QPushButton(QStringLiteral("条件语法帮助"), this);
   copyRegsBtn->setToolTip(QStringLiteral("D126 ★A：【NovusDbg】N-12 子集 · 快照 → 剪贴板"));
   connect(copyRegsBtn, &QPushButton::clicked, this, [this]() { emit copyRegistersRequested(); });
   auto* returnCipBtn = new QPushButton(QStringLiteral("回到 CIP"), this);
-  returnCipBtn->setToolTip(QStringLiteral("D117 ★A：【NovusDbg】N-04 子集 · 视图归位真 CIP"));
+  returnCipBtn->setToolTip(
+      QStringLiteral("D117/R-485：视图归位真 CIP 并高亮 ▶ 行"));
   connect(returnCipBtn, &QPushButton::clicked, this, [this]() { emit returnToCipRequested(); });
   auto* exportDumpBtn = new QPushButton(QStringLiteral("导出 Dump"), this);
   exportDumpBtn->setToolTip(QStringLiteral("D118 ★A：【NovusDbg】N-16 子集 · CIP Dump → txt"));
@@ -11860,15 +11944,49 @@ auto* helpBtn = new QPushButton(QStringLiteral("条件语法帮助"), this);
   xrefStatus_->setStyleSheet(QStringLiteral("color:#555;"));
   xrefBox->addWidget(xrefStatus_);
   xrefBox->addWidget(new QLabel(QStringLiteral("结果（入边/数据/字符串/裸指针）"), this));
+  xrefIncomingFilterEdit_ = new QLineEdit(this);
+  xrefIncomingFilterEdit_->setPlaceholderText(QStringLiteral("过滤入边（R-421）"));
+  xrefIncomingFilterEdit_->setClearButtonEnabled(true);
+  connect(xrefIncomingFilterEdit_, &QLineEdit::textChanged, this,
+          [this](const QString&) { applyXrefIncomingFilter(); });
+  xrefBox->addWidget(xrefIncomingFilterEdit_);
   xrefIncoming_ = new QListWidget(this);
   xrefIncoming_->setUniformItemSizes(true);
   xrefIncoming_->setToolTip(
       QStringLiteral("双击跟到源址（进跟跳栈）；裸指针跟存放址（反汇可能 ???）"));
   xrefBox->addWidget(xrefIncoming_, 2);
+  {
+    auto* row = new QHBoxLayout();
+    auto* copyBtn = new QPushButton(QStringLiteral("复制入边"), this);
+    connect(copyBtn, &QPushButton::clicked, this, [this]() { emit xrefIncomingCopyRequested(); });
+    auto* expBtn = new QPushButton(QStringLiteral("导出入边"), this);
+    connect(expBtn, &QPushButton::clicked, this, [this]() { emit xrefIncomingExportRequested(); });
+    row->addWidget(copyBtn);
+    row->addWidget(expBtn);
+    row->addStretch(1);
+    xrefBox->addLayout(row);
+  }
   xrefBox->addWidget(new QLabel(QStringLiteral("出边"), this));
+  xrefOutgoingFilterEdit_ = new QLineEdit(this);
+  xrefOutgoingFilterEdit_->setPlaceholderText(QStringLiteral("过滤出边（R-422）"));
+  xrefOutgoingFilterEdit_->setClearButtonEnabled(true);
+  connect(xrefOutgoingFilterEdit_, &QLineEdit::textChanged, this,
+          [this](const QString&) { applyXrefOutgoingFilter(); });
+  xrefBox->addWidget(xrefOutgoingFilterEdit_);
   xrefOutgoing_ = new QListWidget(this);
   xrefOutgoing_->setMaximumHeight(72);
   xrefBox->addWidget(xrefOutgoing_);
+  {
+    auto* row = new QHBoxLayout();
+    auto* copyBtn = new QPushButton(QStringLiteral("复制出边"), this);
+    connect(copyBtn, &QPushButton::clicked, this, [this]() { emit xrefOutgoingCopyRequested(); });
+    auto* expBtn = new QPushButton(QStringLiteral("导出出边"), this);
+    connect(expBtn, &QPushButton::clicked, this, [this]() { emit xrefOutgoingExportRequested(); });
+    row->addWidget(copyBtn);
+    row->addWidget(expBtn);
+    row->addStretch(1);
+    xrefBox->addLayout(row);
+  }
   rightCol->addLayout(xrefBox, 2);
 
   connect(xrefAnalyzeBtn_, &QPushButton::clicked, this, [this]() {
@@ -11966,9 +12084,32 @@ auto* helpBtn = new QPushButton(QStringLiteral("条件语法帮助"), this);
   disasmNavRow->addWidget(disasmNavBackBtn_);
   disasmNavRow->addWidget(disasmNavFwdBtn_);
   disasmNavRow->addWidget(new QLabel(QStringLiteral("跟跳"), this));
+  auto* scrollCipBtn = new QPushButton(QStringLiteral("滚到 CIP 高亮"), this);
+  scrollCipBtn->setToolTip(QStringLiteral("R-484：就地滚到 ▶ CIP 行；无则回真 CIP"));
+  connect(scrollCipBtn, &QPushButton::clicked, this, [this]() { scrollToCipHighlight(); });
+  disasmNavRow->addWidget(scrollCipBtn);
   disasmNavRow->addStretch(1);
   disasmCol->addLayout(disasmNavRow);
+  cipBannerLabel_ = new QLabel(QStringLiteral("CIP 高亮：无"), this);
+  cipBannerLabel_->setStyleSheet(QStringLiteral("color:#2a6; font-weight:600;"));
+  cipBannerLabel_->setToolTip(QStringLiteral("R-483：N-29 CIP 当前行高亮"));
+  disasmCol->addWidget(cipBannerLabel_);
   disasmCol->addWidget(disasm_, 1);
+  insnHelpLabel_ = new QLabel(QStringLiteral("帮助：选中反汇行查看助记符释义"), this);
+  insnHelpLabel_->setWordWrap(true);
+  insnHelpLabel_->setStyleSheet(QStringLiteral("color:#555;"));
+  insnHelpLabel_->setToolTip(QStringLiteral("R-443：N-32 迷你助记符帮助"));
+  disasmCol->addWidget(insnHelpLabel_);
+  connect(disasm_, &QListWidget::currentRowChanged, this, [this](int) {
+    if (!insnHelpLabel_ || !disasm_) return;
+    const auto* it = disasm_->currentItem();
+    if (!it) {
+      insnHelpLabel_->setText(QStringLiteral("帮助：选中反汇行查看助记符释义"));
+      return;
+    }
+    insnHelpLabel_->setText(QStringLiteral("帮助：%1")
+                                .arg(DebugBackendClient::mnemonicHelpForDisasmLine(it->text())));
+  });
 
   body->addLayout(left, 1);
   body->addLayout(disasmCol, 3);
@@ -12011,8 +12152,10 @@ bool DebugModePage::parseHexAddr(const QString& token, quint64* out) {
 }
 
 bool DebugModePage::parseAddrFromDisasmLine(const QString& line, quint64* out) const {
-  const QString s = line.trimmed();
+  QString s = line.trimmed();
   if (s.isEmpty() || s.startsWith(QLatin1Char(';'))) return false;
+  // R-487：CIP 高亮前缀
+  if (s.startsWith(QStringLiteral("▶"))) s = s.mid(1).trimmed();
   // buildDisasm: "0123456789abcdef  instr"
   const QString token = s.section(QLatin1Char(' '), 0, 0, QString::SectionSkipEmpty);
   return parseHexAddr(token, out);
@@ -12040,6 +12183,13 @@ bool DebugModePage::currentDisasmAddr(quint64* out) const {
   if (!item) item = disasm_->item(disasm_->currentRow() >= 0 ? disasm_->currentRow() : 0);
   if (!item) return false;
   return parseAddrFromDisasmLine(item->text(), out);
+}
+
+QString DebugModePage::currentDisasmLineText() const {
+  if (!disasm_) return {};
+  const auto* item = disasm_->currentItem();
+  if (!item) item = disasm_->item(disasm_->currentRow() >= 0 ? disasm_->currentRow() : 0);
+  return item ? item->text() : QString();
 }
 
 bool DebugModePage::currentDisasmInsnSpan(quint64* addrOut, int* lenOut) const {
@@ -12095,13 +12245,20 @@ void DebugModePage::fillDisasmList(const QStringList& disasmLines, quint64 highl
   if (!disasm_) return;
   disasmLoading_ = true;
   disasm_->clear();
+  lastHighlightCip_ = highlightCip;
   int highlightRow = -1;
   int firstAddrRow = -1;
   for (const QString& line : disasmLines) {
     if (line.trimmed().isEmpty()) continue;
-    disasm_->addItem(line);
     quint64 a = 0;
-    if (!parseAddrFromDisasmLine(line, &a) || a == 0) continue;
+    const bool hasAddr = parseAddrFromDisasmLine(line, &a) && a != 0;
+    QString display = line;
+    if (hasAddr && highlightCip != 0 && a == highlightCip &&
+        !display.trimmed().startsWith(QStringLiteral("▶"))) {
+      display = QStringLiteral("▶ ") + display;
+    }
+    disasm_->addItem(display);
+    if (!hasAddr) continue;
     if (firstAddrRow < 0) firstAddrRow = disasm_->count() - 1;
     if (highlightCip != 0 && a == highlightCip) highlightRow = disasm_->count() - 1;
   }
@@ -12118,6 +12275,17 @@ void DebugModePage::fillDisasmList(const QStringList& disasmLines, quint64 highl
     }
   } else if (disasm_->count() > 0) {
     disasm_->setCurrentRow(0);
+  }
+  if (cipBannerLabel_) {
+    if (highlightCip != 0 && highlightRow >= 0) {
+      cipBannerLabel_->setText(
+          QStringLiteral("CIP 高亮 0x%1 · 行 %2").arg(highlightCip, 0, 16).arg(highlightRow + 1));
+    } else if (highlightCip != 0) {
+      cipBannerLabel_->setText(
+          QStringLiteral("CIP 0x%1 · 当前窗无匹配行").arg(highlightCip, 0, 16));
+    } else {
+      cipBannerLabel_->setText(QStringLiteral("CIP 高亮：无"));
+    }
   }
 
   quint64 base = highlightCip;
@@ -12139,6 +12307,50 @@ void DebugModePage::fillDisasmList(const QStringList& disasmLines, quint64 highl
   }
   updateDisasmNavButtons();
   disasmLoading_ = false;
+}
+
+void DebugModePage::scrollToCipHighlight() {
+  if (!disasm_ || disasm_->count() < 1) {
+    emit returnToCipRequested();
+    return;
+  }
+  int row = -1;
+  for (int i = 0; i < disasm_->count(); ++i) {
+    const auto* it = disasm_->item(i);
+    if (!it) continue;
+    if (it->text().trimmed().startsWith(QStringLiteral("▶"))) {
+      row = i;
+      break;
+    }
+    quint64 a = 0;
+    if (lastHighlightCip_ != 0 && parseAddrFromDisasmLine(it->text(), &a) &&
+        a == lastHighlightCip_) {
+      row = i;
+      break;
+    }
+  }
+  if (row < 0) {
+    emit returnToCipRequested();
+    return;
+  }
+  if (auto* it = disasm_->item(row)) {
+    it->setBackground(QColor(32, 72, 40));
+    it->setForeground(QColor(210, 255, 210));
+    QFont f = it->font();
+    f.setBold(true);
+    it->setFont(f);
+    disasm_->setCurrentRow(row);
+    disasm_->scrollToItem(it, QAbstractItemView::PositionAtCenter);
+  }
+  if (cipBannerLabel_ && lastHighlightCip_ != 0) {
+    cipBannerLabel_->setText(
+        QStringLiteral("CIP 高亮 0x%1 · 行 %2").arg(lastHighlightCip_, 0, 16).arg(row + 1));
+  }
+}
+
+int DebugModePage::currentPatchPanelIndex() const {
+  if (!patchList_) return -1;
+  return patchList_->currentRow();
 }
 
 void DebugModePage::updateDisasmNavButtons() {
@@ -12269,57 +12481,75 @@ void DebugModePage::setXrefResults(const QString& scopeLabel, const QStringList&
   xrefBusy_ = false;
   if (xrefFindBtn_) xrefFindBtn_->setEnabled(true);
   if (xrefAnalyzeBtn_) xrefAnalyzeBtn_->setEnabled(true);
-  if (xrefIncoming_) xrefIncoming_->clear();
-  if (xrefOutgoing_) xrefOutgoing_->clear();
   if (!error.isEmpty()) {
     if (xrefStatus_) xrefStatus_->setText(error);
-    if (xrefIncoming_) xrefIncoming_->addItem(error);
+    allXrefIncomingRows_ = QStringList{error};
+    allXrefOutgoingRows_.clear();
+    applyXrefIncomingFilter();
+    applyXrefOutgoingFilter();
     return;
   }
   if (xrefStatus_)
     xrefStatus_->setText(scopeLabel.isEmpty() ? QStringLiteral("完成") : scopeLabel);
-  auto fill = [](QListWidget* list, const QStringList& lines, bool parseDestArrow) {
-    if (!list) return;
-    for (const QString& line : lines) {
-      if (line.trimmed().isEmpty()) continue;
-      const QStringList parts = line.split(QLatin1Char('\t'));
-      auto* it = new QListWidgetItem(line);
-      quint64 addr = 0;
-      if (!parts.isEmpty()) {
-        QString a = parts.first().trimmed();
-        if (a.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) a = a.mid(2);
-        bool ok = false;
-        addr = a.toULongLong(&ok, 16);
-        if (ok) it->setData(Qt::UserRole, QVariant::fromValue(addr));
-      }
-      if (parseDestArrow && parts.size() >= 2) {
-        for (const QString& p : parts) {
-          if (p.startsWith(QStringLiteral("→0x")) || p.startsWith(QStringLiteral("->0x"))) {
-            QString d = p;
-            d.remove(QStringLiteral("→"));
-            d.remove(QStringLiteral("->"));
-            if (d.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) d = d.mid(2);
-            bool ok = false;
-            const quint64 dest = d.toULongLong(&ok, 16);
-            if (ok) it->setData(Qt::UserRole, QVariant::fromValue(dest));
-          }
-        }
-      }
-      if (line.contains(QStringLiteral("indirect")))
-        it->setText(it->text() + QStringLiteral(" · 间接·未解析"));
-      list->addItem(it);
-    }
-  };
-  fill(xrefIncoming_, incoming, false);
-  fill(xrefOutgoing_, outgoing, true);
+  allXrefIncomingRows_.clear();
+  for (const QString& line : incoming) {
+    if (line.trimmed().isEmpty()) continue;
+    QString t = line;
+    if (t.contains(QStringLiteral("indirect"))) t += QStringLiteral(" · 间接·未解析");
+    allXrefIncomingRows_ << t;
+  }
+  allXrefOutgoingRows_.clear();
+  for (const QString& line : outgoing) {
+    if (line.trimmed().isEmpty()) continue;
+    QString t = line;
+    if (t.contains(QStringLiteral("indirect"))) t += QStringLiteral(" · 间接·未解析");
+    allXrefOutgoingRows_ << t;
+  }
+  applyXrefIncomingFilter();
+  applyXrefOutgoingFilter();
 }
 
 
 
+void DebugModePage::applyRegsTextWithChangeHighlight(const QString& regsText) {
+  if (!regs_) return;
+  regs_->setPlainText(regsText);
+  QList<QTextEdit::ExtraSelection> extras;
+  if (!lastRegsText_.isEmpty()) {
+    QHash<QString, QString> oldMap;
+    for (const QString& line : lastRegsText_.split(QLatin1Char('\n'))) {
+      const int eq = line.indexOf(QLatin1Char('='));
+      if (eq <= 0) continue;
+      oldMap.insert(line.left(eq).trimmed(), line.mid(eq + 1).trimmed());
+    }
+    QTextCharFormat fmt;
+    fmt.setBackground(QColor(255, 220, 120));
+    QTextDocument* doc = regs_->document();
+    const QStringList newLines = regsText.split(QLatin1Char('\n'));
+    for (int i = 0; i < newLines.size(); ++i) {
+      const QString& line = newLines.at(i);
+      const int eq = line.indexOf(QLatin1Char('='));
+      if (eq <= 0) continue;
+      const QString key = line.left(eq).trimmed();
+      const QString val = line.mid(eq + 1).trimmed();
+      if (!oldMap.contains(key) || oldMap.value(key) == val) continue;
+      const QTextBlock block = doc->findBlockByNumber(i);
+      if (!block.isValid()) continue;
+      QTextEdit::ExtraSelection sel;
+      sel.format = fmt;
+      sel.cursor = QTextCursor(block);
+      sel.cursor.select(QTextCursor::LineUnderCursor);
+      extras.append(sel);
+    }
+  }
+  regs_->setExtraSelections(extras);
+  lastRegsText_ = regsText;
+}
+
 void DebugModePage::applyDisasmView(const QStringList& disasmLines, const QString& regsText) {
   disasmBottomLatch_ = false;
   disasmTopLatch_ = false;
-  regs_->setPlainText(regsText);
+  applyRegsTextWithChangeHighlight(regsText);
   quint64 cip = 0;
   parseCipFromRegsText(regsText, &cip);
   fillDisasmList(disasmLines, cip);
@@ -12517,6 +12747,88 @@ void DebugModePage::setupLdrPanel(QVBoxLayout* left) {
     auto* expBtn = new QPushButton(QStringLiteral("导出"), this);
     expBtn->setToolTip(QStringLiteral("R-167：导出 LDR 面板"));
     connect(expBtn, &QPushButton::clicked, this, [this]() { emit ldrPanelExportRequested(); });
+    row->addWidget(refreshBtn);
+    row->addWidget(copyBtn);
+    row->addWidget(expBtn);
+    row->addStretch(1);
+    left->addLayout(row);
+  }
+
+  left->addWidget(new QLabel(QStringLiteral("字符串（模块 ASCII）"), this));
+  stringsFilterEdit_ = new QLineEdit(this);
+  stringsFilterEdit_->setPlaceholderText(QStringLiteral("过滤字符串"));
+  stringsFilterEdit_->setClearButtonEnabled(true);
+  stringsFilterEdit_->setToolTip(QStringLiteral("R-395：子串过滤"));
+  connect(stringsFilterEdit_, &QLineEdit::textChanged, this,
+          [this](const QString&) { applyStringsFilter(); });
+  left->addWidget(stringsFilterEdit_);
+  stringsList_ = new QListWidget(this);
+  stringsList_->addItem(QStringLiteral("（进入调试后刷新）"));
+  stringsList_->setToolTip(QStringLiteral("R-391～R-398：tip 模块 ASCII；双击跟串址"));
+  connect(stringsList_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
+    if (!item) return;
+    quint64 addr = item->data(Qt::UserRole).toULongLong();
+    if (!addr) {
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      const auto m = hx.match(item->text());
+      if (!m.hasMatch()) return;
+      bool ok = false;
+      addr = m.captured(1).toULongLong(&ok, 16);
+      if (!ok || addr == 0) return;
+    }
+    emit stringsGotoRequested(addr);
+  });
+  left->addWidget(stringsList_, 1);
+  {
+    auto* row = new QHBoxLayout();
+    auto* refreshBtn = new QPushButton(QStringLiteral("刷新字符串"), this);
+    connect(refreshBtn, &QPushButton::clicked, this,
+            [this]() { emit stringsPanelRefreshRequested(); });
+    auto* copyBtn = new QPushButton(QStringLiteral("复制"), this);
+    connect(copyBtn, &QPushButton::clicked, this, [this]() { emit stringsPanelCopyRequested(); });
+    auto* expBtn = new QPushButton(QStringLiteral("导出"), this);
+    connect(expBtn, &QPushButton::clicked, this, [this]() { emit stringsPanelExportRequested(); });
+    row->addWidget(refreshBtn);
+    row->addWidget(copyBtn);
+    row->addWidget(expBtn);
+    row->addStretch(1);
+    left->addLayout(row);
+  }
+
+  left->addWidget(new QLabel(QStringLiteral("UTF-16（模块）"), this));
+  utf16FilterEdit_ = new QLineEdit(this);
+  utf16FilterEdit_->setPlaceholderText(QStringLiteral("过滤 UTF-16"));
+  utf16FilterEdit_->setClearButtonEnabled(true);
+  utf16FilterEdit_->setToolTip(QStringLiteral("R-415：子串过滤"));
+  connect(utf16FilterEdit_, &QLineEdit::textChanged, this,
+          [this](const QString&) { applyUtf16Filter(); });
+  left->addWidget(utf16FilterEdit_);
+  utf16List_ = new QListWidget(this);
+  utf16List_->addItem(QStringLiteral("（进入调试后刷新）"));
+  utf16List_->setToolTip(QStringLiteral("R-411～R-418：tip 模块 UTF-16LE；双击跟串址"));
+  connect(utf16List_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
+    if (!item) return;
+    quint64 addr = item->data(Qt::UserRole).toULongLong();
+    if (!addr) {
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      const auto m = hx.match(item->text());
+      if (!m.hasMatch()) return;
+      bool ok = false;
+      addr = m.captured(1).toULongLong(&ok, 16);
+      if (!ok || addr == 0) return;
+    }
+    emit utf16GotoRequested(addr);
+  });
+  left->addWidget(utf16List_, 1);
+  {
+    auto* row = new QHBoxLayout();
+    auto* refreshBtn = new QPushButton(QStringLiteral("刷新UTF16"), this);
+    connect(refreshBtn, &QPushButton::clicked, this,
+            [this]() { emit utf16PanelRefreshRequested(); });
+    auto* copyBtn = new QPushButton(QStringLiteral("复制"), this);
+    connect(copyBtn, &QPushButton::clicked, this, [this]() { emit utf16PanelCopyRequested(); });
+    auto* expBtn = new QPushButton(QStringLiteral("导出"), this);
+    connect(expBtn, &QPushButton::clicked, this, [this]() { emit utf16PanelExportRequested(); });
     row->addWidget(refreshBtn);
     row->addWidget(copyBtn);
     row->addWidget(expBtn);
@@ -12818,6 +13130,271 @@ void DebugModePage::setupThrPanels(QVBoxLayout* left) {
     row->addStretch(1);
     left->addLayout(row);
   }
+
+  left->addWidget(new QLabel(QStringLiteral("补丁日志（会话）"), this));
+  patchFilterEdit_ = new QLineEdit(this);
+  patchFilterEdit_->setPlaceholderText(QStringLiteral("过滤补丁日志"));
+  patchFilterEdit_->setClearButtonEnabled(true);
+  patchFilterEdit_->setToolTip(QStringLiteral("R-375：子串过滤"));
+  connect(patchFilterEdit_, &QLineEdit::textChanged, this,
+          [this](const QString&) { applyPatchFilter(); });
+  left->addWidget(patchFilterEdit_);
+  patchList_ = new QListWidget(this);
+  patchList_->addItem(QStringLiteral("（无补丁 · 写内存/汇编后刷新）"));
+  patchList_->setToolTip(QStringLiteral("R-371～R-378：sessionPatchLog；双击跟 0x 址"));
+  connect(patchList_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
+    if (!item) return;
+    quint64 addr = item->data(Qt::UserRole).toULongLong();
+    if (!addr) {
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      const auto m = hx.match(item->text());
+      if (!m.hasMatch()) return;
+      bool ok = false;
+      addr = m.captured(1).toULongLong(&ok, 16);
+      if (!ok || addr == 0) return;
+    }
+    emit patchLogGotoRequested(addr);
+  });
+  left->addWidget(patchList_, 1);
+  {
+    auto* row = new QHBoxLayout();
+    auto* refreshBtn = new QPushButton(QStringLiteral("刷新补丁"), this);
+    connect(refreshBtn, &QPushButton::clicked, this, [this]() { emit patchPanelRefreshRequested(); });
+    auto* copyBtn = new QPushButton(QStringLiteral("复制"), this);
+    connect(copyBtn, &QPushButton::clicked, this, [this]() { emit patchPanelCopyRequested(); });
+    auto* expBtn = new QPushButton(QStringLiteral("导出"), this);
+    connect(expBtn, &QPushButton::clicked, this, [this]() { emit patchPanelExportRequested(); });
+    auto* rollbackBtn = new QPushButton(QStringLiteral("回滚选中"), this);
+    rollbackBtn->setToolTip(QStringLiteral("R-503：写回 was: 原字节（闸停）"));
+    connect(rollbackBtn, &QPushButton::clicked, this, [this]() {
+      const int idx = currentPatchPanelIndex();
+      if (idx < 0) return;
+      emit patchPanelRollbackRequested(idx);
+    });
+    row->addWidget(refreshBtn);
+    row->addWidget(copyBtn);
+    row->addWidget(expBtn);
+    row->addWidget(rollbackBtn);
+    row->addStretch(1);
+    left->addLayout(row);
+  }
+
+  left->addWidget(new QLabel(QStringLiteral("Notes（会话）"), this));
+  notesFilterEdit_ = new QLineEdit(this);
+  notesFilterEdit_->setPlaceholderText(QStringLiteral("过滤笔记"));
+  notesFilterEdit_->setClearButtonEnabled(true);
+  notesFilterEdit_->setToolTip(QStringLiteral("R-385：子串过滤"));
+  connect(notesFilterEdit_, &QLineEdit::textChanged, this,
+          [this](const QString&) { applyNotesFilter(); });
+  left->addWidget(notesFilterEdit_);
+  notesList_ = new QListWidget(this);
+  notesList_->addItem(QStringLiteral("（无笔记 · 加/改当前行）"));
+  notesList_->setToolTip(QStringLiteral("R-381～R-388：sessionNotes；双击跟跳"));
+  connect(notesList_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
+    if (!item) return;
+    quint64 addr = item->data(Qt::UserRole).toULongLong();
+    if (!addr) {
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      const auto m = hx.match(item->text());
+      if (!m.hasMatch()) return;
+      bool ok = false;
+      addr = m.captured(1).toULongLong(&ok, 16);
+      if (!ok || addr == 0) return;
+    }
+    emit notesGotoRequested(addr);
+  });
+  left->addWidget(notesList_, 1);
+  {
+    auto* row = new QHBoxLayout();
+    auto* refreshBtn = new QPushButton(QStringLiteral("刷新笔记"), this);
+    connect(refreshBtn, &QPushButton::clicked, this, [this]() { emit notesPanelRefreshRequested(); });
+    auto* addBtn = new QPushButton(QStringLiteral("加/改"), this);
+    addBtn->setToolTip(QStringLiteral("R-386：当前反汇行加/改笔记"));
+    connect(addBtn, &QPushButton::clicked, this, [this]() { emit notesPanelAddEditRequested(); });
+    auto* delBtn = new QPushButton(QStringLiteral("删"), this);
+    connect(delBtn, &QPushButton::clicked, this, [this]() {
+      const auto* item = notesList_ ? notesList_->currentItem() : nullptr;
+      if (!item) return;
+      quint64 addr = item->data(Qt::UserRole).toULongLong();
+      if (!addr) {
+        const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+        const auto m = hx.match(item->text());
+        if (!m.hasMatch()) return;
+        bool ok = false;
+        addr = m.captured(1).toULongLong(&ok, 16);
+        if (!ok || addr == 0) return;
+      }
+      emit notesPanelDeleteRequested(addr);
+    });
+    auto* copyBtn = new QPushButton(QStringLiteral("复制"), this);
+    connect(copyBtn, &QPushButton::clicked, this, [this]() { emit notesPanelCopyRequested(); });
+    auto* expBtn = new QPushButton(QStringLiteral("导出"), this);
+    connect(expBtn, &QPushButton::clicked, this, [this]() { emit notesPanelExportRequested(); });
+    row->addWidget(refreshBtn);
+    row->addWidget(addBtn);
+    row->addWidget(delBtn);
+    row->addWidget(copyBtn);
+    row->addWidget(expBtn);
+    row->addStretch(1);
+    left->addLayout(row);
+  }
+
+  left->addWidget(new QLabel(QStringLiteral("Bookmarks（会话）"), this));
+  bookmarksFilterEdit_ = new QLineEdit(this);
+  bookmarksFilterEdit_->setPlaceholderText(QStringLiteral("过滤书签"));
+  bookmarksFilterEdit_->setClearButtonEnabled(true);
+  bookmarksFilterEdit_->setToolTip(QStringLiteral("R-407：子串过滤"));
+  connect(bookmarksFilterEdit_, &QLineEdit::textChanged, this,
+          [this](const QString&) { applyBookmarksFilter(); });
+  left->addWidget(bookmarksFilterEdit_);
+  bookmarksList_ = new QListWidget(this);
+  bookmarksList_->addItem(QStringLiteral("（无书签 · 切换当前行）"));
+  bookmarksList_->setToolTip(QStringLiteral("R-401～R-408：sessionBookmarks；双击跟跳"));
+  connect(bookmarksList_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
+    if (!item) return;
+    quint64 addr = item->data(Qt::UserRole).toULongLong();
+    if (!addr) {
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      const auto m = hx.match(item->text());
+      if (!m.hasMatch()) return;
+      bool ok = false;
+      addr = m.captured(1).toULongLong(&ok, 16);
+      if (!ok || addr == 0) return;
+    }
+    emit bookmarksGotoRequested(addr);
+  });
+  left->addWidget(bookmarksList_, 1);
+  {
+    auto* row = new QHBoxLayout();
+    auto* refreshBtn = new QPushButton(QStringLiteral("刷新书签"), this);
+    connect(refreshBtn, &QPushButton::clicked, this,
+            [this]() { emit bookmarksPanelRefreshRequested(); });
+    auto* togBtn = new QPushButton(QStringLiteral("切换当前"), this);
+    togBtn->setToolTip(QStringLiteral("R-405：切换当前反汇行书签"));
+    connect(togBtn, &QPushButton::clicked, this, [this]() { emit bookmarksPanelToggleRequested(); });
+    auto* copyBtn = new QPushButton(QStringLiteral("复制"), this);
+    connect(copyBtn, &QPushButton::clicked, this, [this]() { emit bookmarksPanelCopyRequested(); });
+    auto* expBtn = new QPushButton(QStringLiteral("导出"), this);
+    connect(expBtn, &QPushButton::clicked, this, [this]() { emit bookmarksPanelExportRequested(); });
+    auto* jsonExpBtn = new QPushButton(QStringLiteral("JSON导出"), this);
+    jsonExpBtn->setToolTip(QStringLiteral("R-581：会话书签/标签/笔记/监视 → JSON"));
+    connect(jsonExpBtn, &QPushButton::clicked, this,
+            [this]() { emit annotationsJsonExportRequested(); });
+    auto* jsonImpBtn = new QPushButton(QStringLiteral("JSON导入"), this);
+    jsonImpBtn->setToolTip(QStringLiteral("R-582：从 JSON 合并进会话库"));
+    connect(jsonImpBtn, &QPushButton::clicked, this,
+            [this]() { emit annotationsJsonImportRequested(); });
+    row->addWidget(refreshBtn);
+    row->addWidget(togBtn);
+    row->addWidget(copyBtn);
+    row->addWidget(expBtn);
+    row->addWidget(jsonExpBtn);
+    row->addWidget(jsonImpBtn);
+    row->addStretch(1);
+    left->addLayout(row);
+  }
+
+  left->addWidget(new QLabel(QStringLiteral("Labels（会话）"), this));
+  labelsFilterEdit_ = new QLineEdit(this);
+  labelsFilterEdit_->setPlaceholderText(QStringLiteral("过滤标签"));
+  labelsFilterEdit_->setClearButtonEnabled(true);
+  labelsFilterEdit_->setToolTip(QStringLiteral("R-407：子串过滤"));
+  connect(labelsFilterEdit_, &QLineEdit::textChanged, this,
+          [this](const QString&) { applyLabelsFilter(); });
+  left->addWidget(labelsFilterEdit_);
+  labelsList_ = new QListWidget(this);
+  labelsList_->addItem(QStringLiteral("（无标签 · 标当前行）"));
+  labelsList_->setToolTip(QStringLiteral("R-401～R-408：sessionLabels；双击跟跳"));
+  connect(labelsList_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
+    if (!item) return;
+    quint64 addr = item->data(Qt::UserRole).toULongLong();
+    if (!addr) {
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      const auto m = hx.match(item->text());
+      if (!m.hasMatch()) return;
+      bool ok = false;
+      addr = m.captured(1).toULongLong(&ok, 16);
+      if (!ok || addr == 0) return;
+    }
+    emit labelsGotoRequested(addr);
+  });
+  left->addWidget(labelsList_, 1);
+  {
+    auto* row = new QHBoxLayout();
+    auto* refreshBtn = new QPushButton(QStringLiteral("刷新标签"), this);
+    connect(refreshBtn, &QPushButton::clicked, this,
+            [this]() { emit labelsPanelRefreshRequested(); });
+    auto* setBtn = new QPushButton(QStringLiteral("标/改"), this);
+    setBtn->setToolTip(QStringLiteral("R-406：当前反汇行设标签"));
+    connect(setBtn, &QPushButton::clicked, this, [this]() { emit labelsPanelSetRequested(); });
+    auto* delBtn = new QPushButton(QStringLiteral("删"), this);
+    connect(delBtn, &QPushButton::clicked, this, [this]() {
+      const auto* item = labelsList_ ? labelsList_->currentItem() : nullptr;
+      if (!item) return;
+      quint64 addr = item->data(Qt::UserRole).toULongLong();
+      if (!addr) {
+        const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+        const auto m = hx.match(item->text());
+        if (!m.hasMatch()) return;
+        bool ok = false;
+        addr = m.captured(1).toULongLong(&ok, 16);
+        if (!ok || addr == 0) return;
+      }
+      emit labelsPanelDeleteRequested(addr);
+    });
+    auto* copyBtn = new QPushButton(QStringLiteral("复制"), this);
+    connect(copyBtn, &QPushButton::clicked, this, [this]() { emit labelsPanelCopyRequested(); });
+    auto* expBtn = new QPushButton(QStringLiteral("导出"), this);
+    connect(expBtn, &QPushButton::clicked, this, [this]() { emit labelsPanelExportRequested(); });
+    row->addWidget(refreshBtn);
+    row->addWidget(setBtn);
+    row->addWidget(delBtn);
+    row->addWidget(copyBtn);
+    row->addWidget(expBtn);
+    row->addStretch(1);
+    left->addLayout(row);
+  }
+
+  left->addWidget(new QLabel(QStringLiteral("最近跟跳（会话）"), this));
+  recentFilterEdit_ = new QLineEdit(this);
+  recentFilterEdit_->setPlaceholderText(QStringLiteral("过滤最近跟跳"));
+  recentFilterEdit_->setClearButtonEnabled(true);
+  recentFilterEdit_->setToolTip(QStringLiteral("R-435：子串过滤"));
+  connect(recentFilterEdit_, &QLineEdit::textChanged, this,
+          [this](const QString&) { applyRecentFilter(); });
+  left->addWidget(recentFilterEdit_);
+  recentList_ = new QListWidget(this);
+  recentList_->addItem(QStringLiteral("（无最近跟跳）"));
+  recentList_->setToolTip(QStringLiteral("R-431～R-438：recentGotoRows；双击跟跳"));
+  connect(recentList_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
+    if (!item) return;
+    quint64 addr = item->data(Qt::UserRole).toULongLong();
+    if (!addr) {
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      const auto m = hx.match(item->text());
+      if (!m.hasMatch()) return;
+      bool ok = false;
+      addr = m.captured(1).toULongLong(&ok, 16);
+      if (!ok || addr == 0) return;
+    }
+    emit recentGotoRequested(addr);
+  });
+  left->addWidget(recentList_, 1);
+  {
+    auto* row = new QHBoxLayout();
+    auto* refreshBtn = new QPushButton(QStringLiteral("刷新最近"), this);
+    connect(refreshBtn, &QPushButton::clicked, this,
+            [this]() { emit recentPanelRefreshRequested(); });
+    auto* copyBtn = new QPushButton(QStringLiteral("复制"), this);
+    connect(copyBtn, &QPushButton::clicked, this, [this]() { emit recentPanelCopyRequested(); });
+    auto* expBtn = new QPushButton(QStringLiteral("导出"), this);
+    connect(expBtn, &QPushButton::clicked, this, [this]() { emit recentPanelExportRequested(); });
+    row->addWidget(refreshBtn);
+    row->addWidget(copyBtn);
+    row->addWidget(expBtn);
+    row->addStretch(1);
+    left->addLayout(row);
+  }
 }
 
 QString DebugModePage::listWidgetPlainText(QListWidget* w) const {
@@ -13041,6 +13618,304 @@ void DebugModePage::setSehPanelRows(const QStringList& rows, const QVector<quint
 
 QString DebugModePage::sehPanelText() const { return listWidgetPlainText(sehList_); }
 
+void DebugModePage::applyPatchFilter() {
+  if (!patchList_) return;
+  patchList_->clear();
+  const QString needle =
+      patchFilterEdit_ ? patchFilterEdit_->text().trimmed().toLower() : QString();
+  if (allPatchRows_.isEmpty()) {
+    patchList_->addItem(QStringLiteral("（无补丁 · 写内存/汇编后刷新）"));
+    return;
+  }
+  const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+  int shown = 0;
+  for (const QString& row : allPatchRows_) {
+    if (!needle.isEmpty() && !row.toLower().contains(needle)) continue;
+    auto* it = new QListWidgetItem(row);
+    const auto m = hx.match(row);
+    if (m.hasMatch()) {
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && addr != 0) it->setData(Qt::UserRole, addr);
+    }
+    patchList_->addItem(it);
+    ++shown;
+  }
+  if (shown == 0) patchList_->addItem(QStringLiteral("（过滤无命中）"));
+}
+
+void DebugModePage::setPatchPanelRows(const QStringList& rows) {
+  allPatchRows_ = rows;
+  applyPatchFilter();
+}
+
+QString DebugModePage::patchPanelText() const { return listWidgetPlainText(patchList_); }
+
+void DebugModePage::applyNotesFilter() {
+  if (!notesList_) return;
+  notesList_->clear();
+  const QString needle =
+      notesFilterEdit_ ? notesFilterEdit_->text().trimmed().toLower() : QString();
+  if (allNotesRows_.isEmpty()) {
+    notesList_->addItem(QStringLiteral("（无笔记 · 加/改当前行）"));
+    return;
+  }
+  const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+  int shown = 0;
+  for (const QString& row : allNotesRows_) {
+    if (!needle.isEmpty() && !row.toLower().contains(needle)) continue;
+    auto* it = new QListWidgetItem(row);
+    const auto m = hx.match(row);
+    if (m.hasMatch()) {
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && addr != 0) it->setData(Qt::UserRole, addr);
+    }
+    notesList_->addItem(it);
+    ++shown;
+  }
+  if (shown == 0) notesList_->addItem(QStringLiteral("（过滤无命中）"));
+}
+
+void DebugModePage::setNotesPanelRows(const QStringList& rows) {
+  allNotesRows_ = rows;
+  applyNotesFilter();
+}
+
+QString DebugModePage::notesPanelText() const { return listWidgetPlainText(notesList_); }
+
+void DebugModePage::applyBookmarksFilter() {
+  if (!bookmarksList_) return;
+  bookmarksList_->clear();
+  const QString needle =
+      bookmarksFilterEdit_ ? bookmarksFilterEdit_->text().trimmed().toLower() : QString();
+  if (allBookmarksRows_.isEmpty()) {
+    bookmarksList_->addItem(QStringLiteral("（无书签 · 切换当前行）"));
+    return;
+  }
+  const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+  int shown = 0;
+  for (const QString& row : allBookmarksRows_) {
+    if (!needle.isEmpty() && !row.toLower().contains(needle)) continue;
+    auto* it = new QListWidgetItem(row);
+    const auto m = hx.match(row);
+    if (m.hasMatch()) {
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && addr != 0) it->setData(Qt::UserRole, addr);
+    }
+    bookmarksList_->addItem(it);
+    ++shown;
+  }
+  if (shown == 0) bookmarksList_->addItem(QStringLiteral("（过滤无命中）"));
+}
+
+void DebugModePage::setBookmarksPanelRows(const QStringList& rows) {
+  allBookmarksRows_ = rows;
+  applyBookmarksFilter();
+}
+
+QString DebugModePage::bookmarksPanelText() const { return listWidgetPlainText(bookmarksList_); }
+
+void DebugModePage::applyLabelsFilter() {
+  if (!labelsList_) return;
+  labelsList_->clear();
+  const QString needle =
+      labelsFilterEdit_ ? labelsFilterEdit_->text().trimmed().toLower() : QString();
+  if (allLabelsRows_.isEmpty()) {
+    labelsList_->addItem(QStringLiteral("（无标签 · 标当前行）"));
+    return;
+  }
+  const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+  int shown = 0;
+  for (const QString& row : allLabelsRows_) {
+    if (!needle.isEmpty() && !row.toLower().contains(needle)) continue;
+    auto* it = new QListWidgetItem(row);
+    const auto m = hx.match(row);
+    if (m.hasMatch()) {
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && addr != 0) it->setData(Qt::UserRole, addr);
+    }
+    labelsList_->addItem(it);
+    ++shown;
+  }
+  if (shown == 0) labelsList_->addItem(QStringLiteral("（过滤无命中）"));
+}
+
+void DebugModePage::setLabelsPanelRows(const QStringList& rows) {
+  allLabelsRows_ = rows;
+  applyLabelsFilter();
+}
+
+QString DebugModePage::labelsPanelText() const { return listWidgetPlainText(labelsList_); }
+
+void DebugModePage::applyStringsFilter() {
+  if (!stringsList_) return;
+  stringsList_->clear();
+  const QString needle =
+      stringsFilterEdit_ ? stringsFilterEdit_->text().trimmed().toLower() : QString();
+  if (allStringsRows_.isEmpty()) {
+    stringsList_->addItem(QStringLiteral("（无字符串 · 进入调试后刷新）"));
+    return;
+  }
+  int shown = 0;
+  for (int i = 0; i < allStringsRows_.size(); ++i) {
+    const QString& row = allStringsRows_.at(i);
+    if (!needle.isEmpty() && !row.toLower().contains(needle)) continue;
+    auto* it = new QListWidgetItem(row);
+    if (i < allStringsAddrs_.size() && allStringsAddrs_.at(i) != 0)
+      it->setData(Qt::UserRole, allStringsAddrs_.at(i));
+    stringsList_->addItem(it);
+    ++shown;
+  }
+  if (shown == 0) stringsList_->addItem(QStringLiteral("（过滤无命中）"));
+}
+
+void DebugModePage::setStringsPanelRows(const QStringList& rows, const QVector<quint64>& addrs) {
+  allStringsRows_ = rows;
+  allStringsAddrs_ = addrs;
+  if (allStringsAddrs_.size() < allStringsRows_.size())
+    allStringsAddrs_.resize(allStringsRows_.size());
+  applyStringsFilter();
+}
+
+QString DebugModePage::stringsPanelText() const { return listWidgetPlainText(stringsList_); }
+
+void DebugModePage::applyUtf16Filter() {
+  if (!utf16List_) return;
+  utf16List_->clear();
+  const QString needle =
+      utf16FilterEdit_ ? utf16FilterEdit_->text().trimmed().toLower() : QString();
+  if (allUtf16Rows_.isEmpty()) {
+    utf16List_->addItem(QStringLiteral("（无 UTF-16 · 进入调试后刷新）"));
+    return;
+  }
+  int shown = 0;
+  for (int i = 0; i < allUtf16Rows_.size(); ++i) {
+    const QString& row = allUtf16Rows_.at(i);
+    if (!needle.isEmpty() && !row.toLower().contains(needle)) continue;
+    auto* it = new QListWidgetItem(row);
+    if (i < allUtf16Addrs_.size() && allUtf16Addrs_.at(i) != 0)
+      it->setData(Qt::UserRole, allUtf16Addrs_.at(i));
+    utf16List_->addItem(it);
+    ++shown;
+  }
+  if (shown == 0) utf16List_->addItem(QStringLiteral("（过滤无命中）"));
+}
+
+void DebugModePage::setUtf16PanelRows(const QStringList& rows, const QVector<quint64>& addrs) {
+  allUtf16Rows_ = rows;
+  allUtf16Addrs_ = addrs;
+  if (allUtf16Addrs_.size() < allUtf16Rows_.size())
+    allUtf16Addrs_.resize(allUtf16Rows_.size());
+  applyUtf16Filter();
+}
+
+QString DebugModePage::utf16PanelText() const { return listWidgetPlainText(utf16List_); }
+
+void DebugModePage::applyRecentFilter() {
+  if (!recentList_) return;
+  recentList_->clear();
+  const QString needle =
+      recentFilterEdit_ ? recentFilterEdit_->text().trimmed().toLower() : QString();
+  if (allRecentRows_.isEmpty()) {
+    recentList_->addItem(QStringLiteral("（无最近跟跳）"));
+    return;
+  }
+  const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+  int shown = 0;
+  for (const QString& row : allRecentRows_) {
+    if (!needle.isEmpty() && !row.toLower().contains(needle)) continue;
+    auto* it = new QListWidgetItem(row);
+    const auto m = hx.match(row);
+    if (m.hasMatch()) {
+      bool ok = false;
+      const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+      if (ok && addr != 0) it->setData(Qt::UserRole, addr);
+    }
+    recentList_->addItem(it);
+    ++shown;
+  }
+  if (shown == 0) recentList_->addItem(QStringLiteral("（过滤无命中）"));
+}
+
+void DebugModePage::setRecentPanelRows(const QStringList& rows) {
+  allRecentRows_ = rows;
+  applyRecentFilter();
+}
+
+QString DebugModePage::recentPanelText() const { return listWidgetPlainText(recentList_); }
+
+void DebugModePage::applyXrefIncomingFilter() {
+  if (!xrefIncoming_) return;
+  xrefIncoming_->clear();
+  const QString needle =
+      xrefIncomingFilterEdit_ ? xrefIncomingFilterEdit_->text().trimmed().toLower() : QString();
+  if (allXrefIncomingRows_.isEmpty()) {
+    xrefIncoming_->addItem(QStringLiteral("（无入边 · 找引用）"));
+    return;
+  }
+  int shown = 0;
+  for (const QString& line : allXrefIncomingRows_) {
+    if (!needle.isEmpty() && !line.toLower().contains(needle)) continue;
+    auto* it = new QListWidgetItem(line);
+    const QStringList parts = line.split(QLatin1Char('\t'));
+    if (!parts.isEmpty()) {
+      QString a = parts.first().trimmed();
+      if (a.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) a = a.mid(2);
+      bool ok = false;
+      const quint64 addr = a.toULongLong(&ok, 16);
+      if (ok) it->setData(Qt::UserRole, QVariant::fromValue(addr));
+    }
+    xrefIncoming_->addItem(it);
+    ++shown;
+  }
+  if (shown == 0) xrefIncoming_->addItem(QStringLiteral("（过滤无命中）"));
+}
+
+void DebugModePage::applyXrefOutgoingFilter() {
+  if (!xrefOutgoing_) return;
+  xrefOutgoing_->clear();
+  const QString needle =
+      xrefOutgoingFilterEdit_ ? xrefOutgoingFilterEdit_->text().trimmed().toLower() : QString();
+  if (allXrefOutgoingRows_.isEmpty()) {
+    xrefOutgoing_->addItem(QStringLiteral("（无出边）"));
+    return;
+  }
+  int shown = 0;
+  for (const QString& line : allXrefOutgoingRows_) {
+    if (!needle.isEmpty() && !line.toLower().contains(needle)) continue;
+    auto* it = new QListWidgetItem(line);
+    const QStringList parts = line.split(QLatin1Char('\t'));
+    if (!parts.isEmpty()) {
+      QString a = parts.first().trimmed();
+      if (a.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) a = a.mid(2);
+      bool ok = false;
+      quint64 addr = a.toULongLong(&ok, 16);
+      if (ok) it->setData(Qt::UserRole, QVariant::fromValue(addr));
+    }
+    for (const QString& p : parts) {
+      if (p.startsWith(QStringLiteral("→0x")) || p.startsWith(QStringLiteral("->0x"))) {
+        QString d = p;
+        d.remove(QStringLiteral("→"));
+        d.remove(QStringLiteral("->"));
+        if (d.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) d = d.mid(2);
+        bool ok = false;
+        const quint64 dest = d.toULongLong(&ok, 16);
+        if (ok) it->setData(Qt::UserRole, QVariant::fromValue(dest));
+      }
+    }
+    xrefOutgoing_->addItem(it);
+    ++shown;
+  }
+  if (shown == 0) xrefOutgoing_->addItem(QStringLiteral("（过滤无命中）"));
+}
+
+QString DebugModePage::xrefIncomingPanelText() const { return listWidgetPlainText(xrefIncoming_); }
+
+QString DebugModePage::xrefOutgoingPanelText() const { return listWidgetPlainText(xrefOutgoing_); }
+
 bool DebugModePage::traceColModule() const {
   return traceColModuleBox_ && traceColModuleBox_->isChecked();
 }
@@ -13118,6 +13993,26 @@ void DebugModePage::setupMemPanel(QVBoxLayout* left) {
   connect(memoryMapFilterEdit_, &QLineEdit::textChanged, this,
           [this](const QString&) { applyMemoryMapFilter(); });
   left->addWidget(memoryMapFilterEdit_);
+  {
+    auto* protRow = new QHBoxLayout();
+    mapProtExecBox_ = new QCheckBox(QStringLiteral("可执行"), this);
+    mapProtWriteBox_ = new QCheckBox(QStringLiteral("可写"), this);
+    mapProtReadBox_ = new QCheckBox(QStringLiteral("只读"), this);
+    mapProtExecBox_->setToolTip(QStringLiteral("R-541：含 X（--X/R-X/RWX）"));
+    mapProtWriteBox_->setToolTip(QStringLiteral("R-542：含 W（RW-/RWX）"));
+    mapProtReadBox_->setToolTip(QStringLiteral("R-543：仅 R--（不含 W/X）"));
+    mapProtExecBox_->setChecked(false);
+    mapProtWriteBox_->setChecked(false);
+    mapProtReadBox_->setChecked(false);
+    connect(mapProtExecBox_, &QCheckBox::toggled, this, [this](bool) { applyMemoryMapFilter(); });
+    connect(mapProtWriteBox_, &QCheckBox::toggled, this, [this](bool) { applyMemoryMapFilter(); });
+    connect(mapProtReadBox_, &QCheckBox::toggled, this, [this](bool) { applyMemoryMapFilter(); });
+    protRow->addWidget(mapProtExecBox_);
+    protRow->addWidget(mapProtWriteBox_);
+    protRow->addWidget(mapProtReadBox_);
+    protRow->addStretch(1);
+    left->addLayout(protRow);
+  }
   memoryMapList_ = new QListWidget(this);
   memoryMapList_->addItem(QStringLiteral("（进入调试后刷新）"));
   memoryMapList_->setToolTip(QStringLiteral("双击区划 → Dump 工作台跟该基址（R-301/R-302）"));
@@ -13193,10 +14088,28 @@ void DebugModePage::applyMemoryMapFilter() {
     memoryMapList_->addItem(QStringLiteral("（空图 · 进入调试后刷新）"));
     return;
   }
+  const bool wantExec = mapProtExecBox_ && mapProtExecBox_->isChecked();
+  const bool wantWrite = mapProtWriteBox_ && mapProtWriteBox_->isChecked();
+  const bool wantReadOnly = mapProtReadBox_ && mapProtReadBox_->isChecked();
+  const bool anyProt = wantExec || wantWrite || wantReadOnly;
   const QRegularExpression hx(QStringLiteral("^\\s*0x([0-9A-Fa-f]+)"));
   int shown = 0;
   for (const QString& row : allMemoryMapRows_) {
     if (!needle.isEmpty() && !row.toLower().contains(needle)) continue;
+    if (anyProt) {
+      const bool isExec = row.contains(QStringLiteral("RWX")) ||
+                          row.contains(QStringLiteral("--X")) ||
+                          row.contains(QStringLiteral("R-X"));
+      const bool isWrite = row.contains(QStringLiteral("RW-")) ||
+                           row.contains(QStringLiteral("RWX")) ||
+                           row.contains(QStringLiteral("RWC"));
+      const bool isReadOnly = row.contains(QStringLiteral("R--"));
+      bool okProt = false;
+      if (wantExec && isExec) okProt = true;
+      if (wantWrite && isWrite) okProt = true;
+      if (wantReadOnly && isReadOnly) okProt = true;
+      if (!okProt) continue;
+    }
     auto* it = new QListWidgetItem(row);
     const auto m = hx.match(row);
     if (m.hasMatch()) {
@@ -13276,7 +14189,13 @@ void DebugModePage::applyThreadFilter() {
   int shown = 0;
   for (const QString& row : allThreadRows_) {
     if (!needle.isEmpty() && !row.contains(needle, Qt::CaseInsensitive)) continue;
-    threads_->addItem(row);
+    auto* item = new QListWidgetItem(row, threads_);
+    const int idx = row.indexOf(QStringLiteral("TID="));
+    if (idx >= 0) {
+      bool ok = false;
+      const quint32 tid = row.mid(idx + 4).section(QLatin1Char(' '), 0, 0).toUInt(&ok);
+      if (ok && tid != 0) item->setData(Qt::UserRole, tid);
+    }
     ++shown;
   }
   if (shown == 0) {
@@ -13318,6 +14237,10 @@ void DebugModePage::applyBreakpointFilter() {
     quint64 addr = 0;
     if (parseAddrFromBpRow(row, &addr) && addr != 0) {
       item->setData(Qt::UserRole, QVariant::fromValue(addr));
+    }
+    if (row.contains(QStringLiteral("[禁用]"))) {
+      item->setForeground(QBrush(QColor(0x88, 0x88, 0x88)));
+      item->setToolTip(QStringLiteral("R-523：已禁用 · Titan 已卸 · 可「启用选中」"));
     }
     item->setFlags(item->flags() | Qt::ItemIsEditable);
     if (row.contains(QStringLiteral("  ·  "))) {
@@ -13393,6 +14316,10 @@ void DebugModePage::showDisconnectedReadonly(bool on) {
       threads_->clear();
       threads_->addItem(QStringLiteral("（已断开）"));
     }
+    if (regs_) {
+      lastRegsText_.clear();
+      regs_->setExtraSelections({});
+    }
     if (symbolTree_) {
       allSymbolFlatRows_.clear();
       symbolTree_->clear();
@@ -13405,6 +14332,13 @@ void DebugModePage::showDisconnectedReadonly(bool on) {
     setHandleTypeRows(QStringList{QStringLiteral("（已断开）")});
     setTcpPanelRows(QStringList{QStringLiteral("（已断开）")});
     setSehPanelRows(QStringList{QStringLiteral("（已断开）")});
+    setPatchPanelRows(QStringList{QStringLiteral("（已断开）")});
+    setNotesPanelRows(QStringList{QStringLiteral("（已断开）")});
+    setBookmarksPanelRows(QStringList{QStringLiteral("（已断开）")});
+    setLabelsPanelRows(QStringList{QStringLiteral("（已断开）")});
+    setStringsPanelRows(QStringList{QStringLiteral("（已断开）")});
+    setUtf16PanelRows(QStringList{QStringLiteral("（已断开）")});
+    setRecentPanelRows(QStringList{QStringLiteral("（已断开）")});
     setStackSlotRows(QStringList{QStringLiteral("（已断开）")});
     setCallStackPanelRows(QStringList{QStringLiteral("（已断开）")});
     setMemoryMapPanelRows(QStringList{QStringLiteral("（已断开）")});
@@ -13577,6 +14511,10 @@ void DebugModePage::setupObjectContextMenus() {
       QMenu menu(this);
       auto* del = menu.addAction(QStringLiteral("删除选中"));
       del->setEnabled(bpUiEnabled_ && breakpoints_->currentItem());
+      auto* disableAct = menu.addAction(QStringLiteral("禁用选中"));
+      disableAct->setEnabled(bpUiEnabled_ && !breakpoints_->selectedItems().isEmpty());
+      auto* enableAct = menu.addAction(QStringLiteral("启用选中"));
+      enableAct->setEnabled(bpUiEnabled_ && !breakpoints_->selectedItems().isEmpty());
       auto* cond = menu.addAction(QStringLiteral("设条件…"));
       cond->setEnabled(bpUiEnabled_ && breakpoints_->currentItem());
       menu.addSeparator();
@@ -13586,7 +14524,23 @@ void DebugModePage::setupObjectContextMenus() {
       if (!chosen) return;
       if (chosen == del && deleteBpBtn_)
         deleteBpBtn_->click();
-      else if (chosen == cond && condBpBtn_)
+      else if (chosen == disableAct) {
+        QVector<quint64> addrs;
+        for (QListWidgetItem* item : breakpoints_->selectedItems()) {
+          if (!item) continue;
+          quint64 addr = 0;
+          if (parseAddrFromBpRow(item->text(), &addr) && addr != 0) addrs.append(addr);
+        }
+        if (!addrs.isEmpty()) emit setBreakpointsEnabledRequested(addrs, false);
+      } else if (chosen == enableAct) {
+        QVector<quint64> addrs;
+        for (QListWidgetItem* item : breakpoints_->selectedItems()) {
+          if (!item) continue;
+          quint64 addr = 0;
+          if (parseAddrFromBpRow(item->text(), &addr) && addr != 0) addrs.append(addr);
+        }
+        if (!addrs.isEmpty()) emit setBreakpointsEnabledRequested(addrs, true);
+      } else if (chosen == cond && condBpBtn_)
         condBpBtn_->click();
       else if (chosen == clearAll && clearAllBpBtn_)
         clearAllBpBtn_->click();

@@ -1,0 +1,24 @@
+# FB-Meta · 会话库 JSON 导出/导入（N-20）
+
+> **宿主对照**：【NovusDbg】用户库 JSON。关系=复刻子集。仍欠宿主=跨会话自动持久化/Favourites。
+
+## 对照
+
+| 宿主 | 取块 | 关系 | 仍欠宿主 |
+|------|------|------|----------|
+| 【NovusDbg】书签/标签库 | 面板 JSON 进出 | 复刻子集 | 自动落盘、完整 GUI |
+
+## 改后主路径
+
+```mermaid
+flowchart LR
+  A[JSON导出] --> B[notes/labels/bookmarks/watches]
+  C[JSON导入] --> D[分拣 notes vs labels]
+  D --> E[刷新三面板]
+```
+
+## 手测
+
+1. 有书签/标签 → JSON导出 → 文件可读。  
+2. 改/清空会话后导入 → 面板恢复。  
+3. 坏 JSON → 诚实失败。

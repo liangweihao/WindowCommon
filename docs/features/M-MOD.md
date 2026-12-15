@@ -10,6 +10,8 @@
 ## 附件 / FB 文档
 
 - [fb-modules-ldr.md](fb-modules-ldr.md)
+- [fb-module-strings.md](fb-module-strings.md)
+- [fb-utf16-strings.md](fb-utf16-strings.md)
 
 ## 交叉引用
 
@@ -45,14 +47,32 @@
 | R-168 | LDR | 复制 |
 | R-169 | LDR | 缺失告警（⚠ Enum有LDR无 / LDR有Enum无） |
 | R-170 | LDR | Wow64 差异（首行 Wow64=yes/no） |
+| R-391 | STR | 常驻字符串面板 |
+| R-392 | STR | 枚举 tip 模块 ASCII（`buildStringRows`） |
+| R-393 | STR | 双击跟串址 |
+| R-394 | STR | 刷新 |
+| R-395 | STR | 子串过滤 |
+| R-396 | STR | 复制面板 |
+| R-397 | STR | 导出 txt |
+| R-398 | STR | 失败/未找到/未调试/断开明文 |
+| R-411 | U16 | 常驻 UTF-16 面板 |
+| R-412 | U16 | `buildUtf16StringRows` |
+| R-413 | U16 | 双击跟串址 |
+| R-414 | U16 | 刷新 |
+| R-415 | U16 | 子串过滤 |
+| R-416 | U16 | 复制 |
+| R-417 | U16 | 导出 |
+| R-418 | U16 | 失败/未调试/断开明文 |
 
 ### 已交付能力摘要（代码侧，待统一编译验证）
 
 - 2026-12-15 本批：`setupLdrPanel`（过滤/刷新/复制/导出）· LDR↔Enum 对照与缺失告警 · Wow64 首行。模块列表过滤/复制/导出此前已有。细节见 [fb-modules-ldr.md](fb-modules-ldr.md)。
+- 2026-12-15 N-19 子集：模块 ASCII 常驻；见 [fb-module-strings.md](fb-module-strings.md)。
+- 2026-12-15 N-19 UTF-16 常驻；见 [fb-utf16-strings.md](fb-utf16-strings.md)。
 
 ## 待办
 
-_无（本模块同面已落地；浪潮重复账本已并入）_
+（空）
 
 ## 说明
 

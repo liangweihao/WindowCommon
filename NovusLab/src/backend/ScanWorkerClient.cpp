@@ -134,6 +134,8 @@ QString ScanWorkerClient::formatHitValue(quint64 rawBits, int widthIndex) const 
 void ScanWorkerClient::clearHits() {
   lastHits_.clear();
   lastValues_.clear();
+  lastScanKind_ = QStringLiteral("clear");
+  lastAobModule_.clear();
   emit hitsChanged(false);
   emit log(QStringLiteral("ScanWorker：已清空 hits（脱离/换程）"));
 }
@@ -201,6 +203,7 @@ void ScanWorkerClient::startExactScan(quint32 pid, const QString& valueText, int
   auto scanner = std::make_shared<novus_scan::ExactDwordScanner>();
   scanner_ = scanner;
   busy_.store(true);
+  lastScanKind_ = QStringLiteral("exact");
   const auto width = widthFromIndex(widthIndex);
   if (unknown) {
     emit log(QStringLiteral("ScanWorker：未知初始首扫 pid=%1 width=%2（对齐步进·截断）")
@@ -353,6 +356,7 @@ void ScanWorkerClient::startNextScan(quint32 pid, const QString& valueText, int 
   auto scanner = std::make_shared<novus_scan::ExactDwordScanner>();
   scanner_ = scanner;
   busy_.store(true);
+  lastScanKind_ = QStringLiteral("next");
   const QVector<quint64> previousAddrs = lastHits_;
   const QVector<quint64> previousVals = lastValues_;
   const auto width = widthFromIndex(widthIndex);
@@ -436,6 +440,7 @@ void ScanWorkerClient::startPointerScan(quint32 pid, quint64 target, quint32 max
   if (depth > 4) depth = 4;
 
   busy_.store(true);
+  lastScanKind_ = QStringLiteral("pointer");
   emit log(QStringLiteral("ScanWorker：指针扫 depth=%1 pid=%2 target=0x%3 maxOff=0x%4 outer=0x%5")
                .arg(depth)
                .arg(pid)
@@ -534,6 +539,8 @@ void ScanWorkerClient::startAobScan(quint32 pid, const QString& pattern, const Q
   busy_.store(true);
   lastWidthIndex_ = 0;
   const QString mod = module.trimmed();
+  lastScanKind_ = QStringLiteral("aob");
+  lastAobModule_ = mod;
   emit log(QStringLiteral("ScanWorker：AOB 扫 pid=%1 pattern=%2 module=%3")
                .arg(pid)
                .arg(pat)
@@ -589,6 +596,7 @@ void ScanWorkerClient::startStringScan(quint32 pid, const QString& text, bool ut
   }
   busy_.store(true);
   lastWidthIndex_ = 0;
+  lastScanKind_ = QStringLiteral("string");
   emit log(QStringLiteral("ScanWorker：字符串扫 pid=%1 enc=%2 mode=%3 text=%4")
                .arg(pid)
                .arg(utf16 ? QStringLiteral("UTF-16LE") : QStringLiteral("ASCII"))
@@ -651,6 +659,7 @@ void ScanWorkerClient::runThinAa(quint32 pid, const QString& script) {
   }
 
   busy_.store(true);
+  lastScanKind_ = QStringLiteral("aa");
   emit log(QStringLiteral("ScanWorker：薄 AA 执行 pid=%1").arg(pid));
   emit scanStarted();
 

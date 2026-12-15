@@ -52,6 +52,10 @@ public slots:
   void runThinAa(quint32 pid, const QString& script);
   /** 上次精确扫宽度索引（入表用）；AOB 后仍保留上次，默认 dword。 */
   int lastWidthIndex() const { return lastWidthIndex_; }
+  /** R-591：上次扫种类 exact|next|pointer|aob|string|aa|clear。 */
+  QString lastScanKind() const { return lastScanKind_; }
+  /** R-591：上次 AOB 限模块（空=全进程）。 */
+  QString lastAobModule() const { return lastAobModule_; }
   void clearHits();
   void cancel();
 
@@ -78,4 +82,6 @@ private:
   QVector<quint64> lastHits_;
   QVector<quint64> lastValues_;
   int lastWidthIndex_ = 2;  // dword
+  QString lastScanKind_;
+  QString lastAobModule_;
 };

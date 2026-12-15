@@ -11,6 +11,13 @@ FB-CPU、指令旁注、CIP/跳转、栈槽跟跳入口
 
 - [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md)
 - [fb-cpu-assemble-writeback.md](fb-cpu-assemble-writeback.md)
+- [fb-patch-log.md](fb-patch-log.md)
+- [fb-xref-thicken.md](fb-xref-thicken.md)
+- [fb-insn-help.md](fb-insn-help.md)
+- [fb-cip-highlight.md](fb-cip-highlight.md)
+- [fb-rflags-annotate.md](fb-rflags-annotate.md)
+- [fb-patch-rollback.md](fb-patch-rollback.md)
+- [fb-regs-change-highlight.md](fb-regs-change-highlight.md)
 
 ## 交叉引用
 
@@ -81,11 +88,74 @@ FB-CPU、指令旁注、CIP/跳转、栈槽跟跳入口
 | R-356 | ASM | 失败明文（编码/权限/不可写页） |
 | R-357 | ASM | 写后 `viewDisasmAt` 刷新 |
 | R-358 | ASM | 底栏「结论：」一行 |
+| R-371 | PATCH | 常驻补丁日志面板 |
+| R-372 | PATCH | 行来自 `sessionPatchLogRows` |
+| R-373 | PATCH | 双击解析 0x 跟跳 |
+| R-374 | PATCH | 刷新（含汇编写回后同刷） |
+| R-375 | PATCH | 子串过滤 |
+| R-376 | PATCH | 复制面板 |
+| R-377 | PATCH | 导出 txt |
+| R-378 | PATCH | 空/未调试/断开占位 |
+| R-441 | HELP | 当前反汇行解析助记符 |
+| R-442 | HELP | 迷你助记符释义表 |
+| R-443 | HELP | 反汇旁常驻帮助条 |
+| R-444 | HELP | 选行变化刷新帮助 |
+| R-445 | HELP | 视图菜单「助记符帮助（当前行）」 |
+| R-446 | HELP | 寄存器帮助（RAX/RCX…） |
+| R-447 | HELP | 视图菜单「寄存器帮助」 |
+| R-448 | HELP | 未知助记符诚实「未收录」 |
+| R-421 | XREF | 入边列表子串过滤 |
+| R-422 | XREF | 出边列表子串过滤 |
+| R-423 | XREF | 复制入边 |
+| R-424 | XREF | 复制出边 |
+| R-425 | XREF | 导出入边 txt |
+| R-426 | XREF | 导出出边 txt |
+| R-427 | XREF | 过滤无命中诚实空 |
+| R-428 | XREF | 找引用后过滤源保留（重扫重置） |
+| R-481 | CIP | CIP 行前缀 `▶` |
+| R-482 | CIP | 绿底高亮保留/加强 |
+| R-483 | CIP | CIP 横幅标签（址·行号） |
+| R-484 | CIP | 「滚到 CIP 高亮」就地滚动 |
+| R-485 | CIP | 窗内无 CIP → 回真 CIP |
+| R-486 | CIP | 视图菜单入口 |
+| R-487 | CIP | 解析行址兼容 `▶` 前缀 |
+| R-488 | CIP | 文档 |
+| R-491 | FLAGS | 寄存器面板输出 RFLAGS/EFLAGS 值 |
+| R-492 | FLAGS | 位旁注 CF/PF/AF/ZF/SF/TF/IF/DF/OF |
+| R-493 | FLAGS | buildRegs 接入 |
+| R-494 | FLAGS | formatRegsFromContext 接入 |
+| R-495 | FLAGS | 视图线程 GetThreadContext 同显 |
+| R-496 | FLAGS | 复制/导出含 FLAGS |
+| R-497 | FLAGS | 未调试诚实 |
+| R-498 | FLAGS | 文档 |
+| R-501 | PATCH | 写回前读原字节 |
+| R-502 | PATCH | 日志行带 was: hex |
+| R-503 | PATCH | 「回滚选中」按钮 |
+| R-504 | PATCH | 回滚写回原字节 |
+| R-505 | PATCH | 已回滚标记不可再滚 |
+| R-506 | PATCH | 无原字节诚实失败 |
+| R-507 | PATCH | 闸停可写才回滚 |
+| R-508 | PATCH | 文档 |
+| R-571 | REG | 停住时对比上次寄存器文本 |
+| R-572 | REG | 变化行黄底 ExtraSelection |
+| R-573 | REG | 按 `名=` 键对齐比较 |
+| R-574 | REG | 首次停住不高亮（无基线） |
+| R-575 | REG | 断开清空基线与高亮 |
+| R-576 | REG | 跟跳/切线程同刷仍比变化 |
+| R-577 | REG | 复制/导出仍纯文本 |
+| R-578 | REG | 文档 |
 
 ### 已交付能力摘要（代码侧，待统一编译验证）
 
 - 2026-12-15 本批：`annotateDisasmLines(preferCip)` 性能帽 + CIP 优先 + call/jmp/jcc 目标符号；`buildDisasm` 接入旁注。见 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md)。
 - 2026-12-15 N-03 子集：`prepareAssemblePatch` + 预览确认写回 + 行槽 NOP 填；见 [fb-cpu-assemble-writeback.md](fb-cpu-assemble-writeback.md)。
+- 2026-12-15 N-18 子集：会话补丁日志常驻；见 [fb-patch-log.md](fb-patch-log.md)。
+- 2026-12-15 xref 过滤/复制/导出加厚；见 [fb-xref-thicken.md](fb-xref-thicken.md)。
+- 2026-12-15 N-32 迷你助记符/寄存器帮助；见 [fb-insn-help.md](fb-insn-help.md)。
+- 2026-12-15 N-29 CIP `▶` 高亮+横幅+滚到；见 [fb-cip-highlight.md](fb-cip-highlight.md)。
+- 2026-12-15 N-12 RFLAGS 位旁注；见 [fb-rflags-annotate.md](fb-rflags-annotate.md)。
+- 2026-12-15 N-18 补丁回滚选中；见 [fb-patch-rollback.md](fb-patch-rollback.md)。
+- 2026-12-15 N-12 寄存器变化黄底；见 [fb-regs-change-highlight.md](fb-regs-change-highlight.md)。
 
 ## 待办
 

@@ -10,6 +10,11 @@
 ## 附件 / FB 文档
 
 - [fb-meta-shell.md](fb-meta-shell.md)
+- [fb-notes.md](fb-notes.md)
+- [fb-bookmarks-labels.md](fb-bookmarks-labels.md)
+- [fb-recent-gotos.md](fb-recent-gotos.md)
+- [fb-log-conclusion-filter.md](fb-log-conclusion-filter.md)
+- [fb-anno-session-json.md](fb-anno-session-json.md)
 - [INDEX.md](INDEX.md)
 
 ## 交叉引用
@@ -113,15 +118,60 @@
 | R-348 | ALIGN | 线程↔TEB（停住同刷；切线程连刷见 M-THR） |
 | R-349 | ALIGN | Trace↔模块列（停住按列开关重刷） |
 | R-350 | ALIGN | LDR↔模块列表（停住同刷 + LDR 对照段） |
+| R-381 | NOTE | 常驻笔记面板 |
+| R-382 | NOTE | 行来自 `sessionNoteRows` |
+| R-383 | NOTE | 双击跟跳 |
+| R-384 | NOTE | 刷新 |
+| R-385 | NOTE | 子串过滤 |
+| R-386 | NOTE | 加/改当前反汇行 + 删选中 |
+| R-387 | NOTE | 复制面板 |
+| R-388 | NOTE | 导出 txt；空/断开占位 |
+| R-401 | BM | 书签常驻面板 |
+| R-402 | LB | 标签常驻面板 |
+| R-403 | BM/LB | 行来自 sessionBookmark/LabelRows |
+| R-404 | BM/LB | 双击跟跳 |
+| R-405 | BM | 切换当前反汇行书签 |
+| R-406 | LB | 标/改当前行 + 删选中标签 |
+| R-407 | BM/LB | 子串过滤 + 复制 |
+| R-408 | BM/LB | 导出 txt；空/断开占位 |
+| R-431 | RECENT | 常驻最近跟跳面板 |
+| R-432 | RECENT | `recentGotoRows` |
+| R-433 | RECENT | 双击跟跳 |
+| R-434 | RECENT | 刷新 |
+| R-435 | RECENT | 子串过滤 |
+| R-436 | RECENT | 复制 |
+| R-437 | RECENT | 导出 |
+| R-438 | RECENT | 空/断开占位；停住同刷 |
+| R-461 | LOG | 「仅结论」勾选（行含「结论：」） |
+| R-462 | LOG | 与子串过滤可叠加 |
+| R-463 | LOG | 可见行数标签 |
+| R-464 | LOG | 清空后计数归零 |
+| R-465 | LOG | 无匹配诚实文案 |
+| R-466 | LOG | 复制仍跟可见行 |
+| R-467 | LOG | 导出仍跟可见行 |
+| R-468 | LOG | 文档 |
+| R-581 | LIB | 书签/标签旁「JSON导出」 |
+| R-582 | LIB | 「JSON导入」读会话库 |
+| R-583 | LIB | 复用 sessionAnnotationsToJson |
+| R-584 | LIB | FromJson 分拣 notes/labels |
+| R-585 | LIB | 导入后刷新书签/标签/笔记面板 |
+| R-586 | LIB | 底栏结论路径 |
+| R-587 | LIB | 空/坏 JSON 诚实失败 |
+| R-588 | LIB | 文档 |
 
 ### 已交付能力摘要（代码侧，待统一编译验证）
 
 - 2026-12-15 本批：`setPausedShellEnabled` · 停住全左栏对齐刷新 · 继续/结束灰显写 · 底栏「结论：」一行。细节见 [fb-meta-shell.md](fb-meta-shell.md)。  
+- 2026-12-15 N-07 子集：Notes 常驻；见 [fb-notes.md](fb-notes.md)。  
+- 2026-12-15 N-20 子集：书签+标签常驻；见 [fb-bookmarks-labels.md](fb-bookmarks-labels.md)。  
+- 2026-12-15 最近跟跳常驻；见 [fb-recent-gotos.md](fb-recent-gotos.md)。  
+- 2026-12-15 N-06「仅结论」过滤；见 [fb-log-conclusion-filter.md](fb-log-conclusion-filter.md)。  
+- 2026-12-15 N-20 会话库 JSON 进出；见 [fb-anno-session-json.md](fb-anno-session-json.md)。  
 - 硬闸仍有效：编译等用户通知；禁止擅自 commit/push（见 INDEX）。
 
 ## 待办
 
-_无（本模块同面已落地；浪潮重复账本已并入；各功能面待办已清零）_
+（空）
 
 ## 说明
 

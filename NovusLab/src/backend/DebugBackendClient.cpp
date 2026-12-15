@@ -120,6 +120,7 @@ QStringList DebugBackendClient::userBreakpointRows() const {
   };
   for (const UserBp& bp : userBps_) {
     QString row = QStringLiteral("Soft · 0x%1").arg(bp.addr, 0, 16);
+    if (!bp.enabled) row += QStringLiteral(" [禁用]");
     appendHits(&row, bp.hitCount);
     if (!bp.condition.isEmpty()) row += QStringLiteral("  ·  %1").arg(bp.condition);
     rows << row;
@@ -199,10 +200,83 @@ void DebugBackendClient::setUserBreakpoint(quint64 addr) {
 
   {
     std::lock_guard<std::mutex> lock(userBpMu_);
-    userBps_.push_back(UserBp{addr, QString()});
+    userBps_.push_back(UserBp{addr, QString(), 0, true});
   }
   emit log(QStringLiteral("DebugBackend：用户 SoftBP OK @ 0x%1（【NovusDbg】SetBPX）")
                .arg(addr, 0, 16));
+  emitBreakpointsChanged();
+}
+
+bool DebugBackendClient::userBreakpointEnabled(quint64 addr) const {
+  std::lock_guard<std::mutex> lock(userBpMu_);
+  for (const UserBp& bp : userBps_) {
+    if (bp.addr == addr) return bp.enabled;
+  }
+  return false;
+}
+
+void DebugBackendClient::setUserBreakpointEnabled(quint64 addr, bool enabled) {
+  if (!debugging_.load()) {
+    emit breakpointFailed(QStringLiteral("未在调试会话中"));
+    return;
+  }
+  if (addr == 0) {
+    emit breakpointFailed(QStringLiteral("无效断点地址"));
+    return;
+  }
+  bool found = false;
+  bool wasEnabled = false;
+  QString cond;
+  {
+    std::lock_guard<std::mutex> lock(userBpMu_);
+    for (UserBp& bp : userBps_) {
+      if (bp.addr != addr) continue;
+      found = true;
+      wasEnabled = bp.enabled;
+      cond = bp.condition;
+      if (bp.enabled == enabled) {
+        emit log(enabled ? QStringLiteral("断点已是启用 @ 0x%1").arg(addr, 0, 16)
+                         : QStringLiteral("断点已是禁用 @ 0x%1").arg(addr, 0, 16));
+        return;
+      }
+      break;
+    }
+  }
+  if (!found) {
+    emit breakpointFailed(QStringLiteral("无 SoftBP @ 0x%1").arg(addr, 0, 16));
+    return;
+  }
+  if (!enabled) {
+    DeleteBPX(static_cast<ULONG_PTR>(addr));
+    {
+      std::lock_guard<std::mutex> lock(userBpMu_);
+      for (UserBp& bp : userBps_) {
+        if (bp.addr == addr) {
+          bp.enabled = false;
+          break;
+        }
+      }
+    }
+    emit log(QStringLiteral("断点：已禁用 Soft @ 0x%1（留表）").arg(addr, 0, 16));
+    emitBreakpointsChanged();
+    return;
+  }
+  if (!SetBPX(static_cast<ULONG_PTR>(addr), UE_BREAKPOINT, &DebugBackendClient::onUserBpCallback)) {
+    emit breakpointFailed(QStringLiteral("启用失败 SetBPX @ 0x%1").arg(addr, 0, 16));
+    return;
+  }
+  {
+    std::lock_guard<std::mutex> lock(userBpMu_);
+    for (UserBp& bp : userBps_) {
+      if (bp.addr == addr) {
+        bp.enabled = true;
+        break;
+      }
+    }
+  }
+  Q_UNUSED(wasEnabled);
+  Q_UNUSED(cond);
+  emit log(QStringLiteral("断点：已启用 Soft @ 0x%1").arg(addr, 0, 16));
   emitBreakpointsChanged();
 }
 
@@ -525,15 +599,20 @@ int DebugBackendClient::evalConditionExpr(const QString& expr) const {
 
 bool DebugBackendClient::shouldStopOnUserBp(quint64 addr) const {
   QString cond;
+  bool enabled = false;
+  bool found = false;
   {
     std::lock_guard<std::mutex> lock(userBpMu_);
     for (const UserBp& bp : userBps_) {
       if (bp.addr == addr) {
+        found = true;
+        enabled = bp.enabled;
         cond = bp.condition;
         break;
       }
     }
   }
+  if (!found || !enabled) return false;
   return shouldStopOnCondition(cond);
 }
 
@@ -1354,18 +1433,68 @@ void DebugBackendClient::clearSessionAnnotations() {
   sessionBookmarks_.clear();
   recentGotos_.clear();
   sessionWatches_.clear();
-  sessionPatchLog_.clear();
+  sessionPatches_.clear();
 }
 
 void DebugBackendClient::sessionPatchLogAppend(const QString& line) {
   std::lock_guard<std::mutex> lock(sessionAnnoMu_);
-  sessionPatchLog_.append(line);
-  while (sessionPatchLog_.size() > 500) sessionPatchLog_.removeFirst();
+  SessionPatchRec rec;
+  rec.line = line;
+  sessionPatches_.append(rec);
+  while (sessionPatches_.size() > 500) sessionPatches_.removeFirst();
 }
 
 QStringList DebugBackendClient::sessionPatchLogRows() const {
   std::lock_guard<std::mutex> lock(sessionAnnoMu_);
-  return sessionPatchLog_;
+  QStringList rows;
+  rows.reserve(sessionPatches_.size());
+  for (const auto& r : sessionPatches_) {
+    QString line = r.line;
+    if (r.rolled) line += QStringLiteral("  [已回滚]");
+    rows.append(line);
+  }
+  return rows;
+}
+
+bool DebugBackendClient::sessionPatchCanRollbackAt(int index) const {
+  std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+  if (index < 0 || index >= sessionPatches_.size()) return false;
+  const auto& r = sessionPatches_.at(index);
+  return !r.rolled && r.addr != 0 && !r.before.isEmpty();
+}
+
+bool DebugBackendClient::sessionPatchRollbackAt(int index, QString* errorOut) {
+  SessionPatchRec rec;
+  {
+    std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+    if (index < 0 || index >= sessionPatches_.size()) {
+      if (errorOut) *errorOut = QStringLiteral("无此补丁行");
+      return false;
+    }
+    rec = sessionPatches_.at(index);
+  }
+  if (rec.rolled) {
+    if (errorOut) *errorOut = QStringLiteral("已回滚过");
+    return false;
+  }
+  if (rec.addr == 0 || rec.before.isEmpty()) {
+    if (errorOut) *errorOut = QStringLiteral("无原字节可回滚");
+    return false;
+  }
+  QString err;
+  if (!writeMemoryBytes(rec.addr, rec.before, &err)) {
+    if (errorOut) *errorOut = err.isEmpty() ? QStringLiteral("回滚写失败") : err;
+    return false;
+  }
+  {
+    std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+    if (index >= 0 && index < sessionPatches_.size()) {
+      sessionPatches_[index].rolled = true;
+    }
+  }
+  if (errorOut) errorOut->clear();
+  emit log(QStringLiteral("补丁：已回滚 %1 字节 @ 0x%2").arg(rec.before.size()).arg(rec.addr, 0, 16));
+  return true;
 }
 
 void DebugBackendClient::sessionWatchAdd(quint64 addr) {
@@ -1428,16 +1557,31 @@ QString DebugBackendClient::sessionAnnotationsToJson() const {
 
 bool DebugBackendClient::sessionAnnotationsFromJson(const QString& json, QString* errorOut) {
   if (errorOut) errorOut->clear();
-  // 薄解析：抓 "0xADDR": "text" 与书签/监视数组中的 0x
-  const QRegularExpression noteRe(
+  // R-584：分拣 notes / labels 段；数组 bookmarks / watches
+  const QRegularExpression kvRe(
       QStringLiteral("\"(0x[0-9A-Fa-f]+)\"\\s*:\\s*\"([^\"]*)\""),
       QRegularExpression::DotMatchesEverythingOption);
-  const QRegularExpression arrRe(QStringLiteral("\"(bookmarks|watches)\"\\s*:\\s*\\[([^\\]]*)\\]"));
-  int notes = 0;
-  {
-    // 只在 notes/labels 段粗提 — 全文件键值都当 label/note 合并进 notes 若像地址
-    auto it = noteRe.globalMatch(json);
-    std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+  auto sectionBody = [&json](const QString& key) -> QString {
+    const QRegularExpression re(QStringLiteral("\"%1\"\\s*:\\s*\\{").arg(key));
+    const auto m = re.match(json);
+    if (!m.hasMatch()) return QString();
+    int i = m.capturedEnd();
+    int depth = 1;
+    const int n = json.size();
+    while (i < n && depth > 0) {
+      const QChar c = json.at(i);
+      if (c == QLatin1Char('{'))
+        ++depth;
+      else if (c == QLatin1Char('}'))
+        --depth;
+      ++i;
+    }
+    if (depth != 0) return QString();
+    return json.mid(m.capturedEnd(), i - m.capturedEnd() - 1);
+  };
+  auto ingestKv = [&kvRe](const QString& body, QHash<quint64, QString>* dest, int* count) {
+    if (!dest || body.isEmpty()) return;
+    auto it = kvRe.globalMatch(body);
     while (it.hasNext()) {
       const auto m = it.next();
       QString hex = m.captured(1);
@@ -1447,10 +1591,25 @@ bool DebugBackendClient::sessionAnnotationsFromJson(const QString& json, QString
       if (!ok || a == 0) continue;
       const QString val = m.captured(2);
       if (val.isEmpty()) continue;
-      sessionNotes_.insert(a, val);
-      ++notes;
+      dest->insert(a, val);
+      if (count) ++(*count);
+    }
+  };
+  int notes = 0;
+  int labels = 0;
+  int arrays = 0;
+  {
+    const QString notesBody = sectionBody(QStringLiteral("notes"));
+    const QString labelsBody = sectionBody(QStringLiteral("labels"));
+    std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+    ingestKv(notesBody, &sessionNotes_, &notes);
+    ingestKv(labelsBody, &sessionLabels_, &labels);
+    // 无分段时：全文件键值并入 notes（旧薄导入兼容）
+    if (notesBody.isEmpty() && labelsBody.isEmpty()) {
+      ingestKv(json, &sessionNotes_, &notes);
     }
   }
+  const QRegularExpression arrRe(QStringLiteral("\"(bookmarks|watches)\"\\s*:\\s*\\[([^\\]]*)\\]"));
   auto itArr = arrRe.globalMatch(json);
   while (itArr.hasNext()) {
     const auto m = itArr.next();
@@ -1464,6 +1623,7 @@ bool DebugBackendClient::sessionAnnotationsFromJson(const QString& json, QString
       bool ok = false;
       const quint64 a = hm.captured(1).toULongLong(&ok, 16);
       if (!ok || a == 0) continue;
+      ++arrays;
       if (kind == QStringLiteral("bookmarks")) {
         if (!sessionBookmarks_.contains(a)) sessionBookmarks_.append(a);
       } else {
@@ -1471,7 +1631,7 @@ bool DebugBackendClient::sessionAnnotationsFromJson(const QString& json, QString
       }
     }
   }
-  if (notes == 0 && !json.contains(QStringLiteral("0x"))) {
+  if (notes == 0 && labels == 0 && arrays == 0 && !json.contains(QStringLiteral("0x"))) {
     if (errorOut) *errorOut = QStringLiteral("JSON 未识别到地址项");
     return false;
   }
@@ -2311,6 +2471,22 @@ bool DebugBackendClient::findXrefsTo(quint64 target, int scopeKind, quint64 cust
 }
 
 
+namespace {
+QString formatFlagsBitsLine(quint64 flags) {
+  auto bit = [&](int n) -> int { return (flags >> n) & 1ULL; };
+  return QStringLiteral("  CF=%1 PF=%2 AF=%3 ZF=%4 SF=%5 TF=%6 IF=%7 DF=%8 OF=%9")
+      .arg(bit(0))
+      .arg(bit(2))
+      .arg(bit(4))
+      .arg(bit(6))
+      .arg(bit(7))
+      .arg(bit(8))
+      .arg(bit(9))
+      .arg(bit(10))
+      .arg(bit(11));
+}
+}  // namespace
+
 QString DebugBackendClient::buildRegs(quintptr hThread) const {
   if (!hThread) {
     return QStringLiteral("寄存器：无线程句柄");
@@ -2328,9 +2504,10 @@ QString DebugBackendClient::buildRegs(quintptr hThread) const {
   const auto rbp = GetContextDataEx(th, UE_RBP);
   const auto r8 = GetContextDataEx(th, UE_R8);
   const auto r9 = GetContextDataEx(th, UE_R9);
+  const auto flags = GetContextDataEx(th, UE_RFLAGS);
   return QStringLiteral(
              "RIP %1\nRSP %2\nRAX %3\nRBX %4\nRCX %5\nRDX %6\nRSI %7\nRDI %8\nRBP %9\n"
-             "R8  %10\nR9  %11")
+             "R8  %10\nR9  %11\nRFLAGS %12\n%13")
       .arg(cip, 0, 16)
       .arg(csp, 0, 16)
       .arg(rax, 0, 16)
@@ -2341,7 +2518,9 @@ QString DebugBackendClient::buildRegs(quintptr hThread) const {
       .arg(rdi, 0, 16)
       .arg(rbp, 0, 16)
       .arg(r8, 0, 16)
-      .arg(r9, 0, 16);
+      .arg(r9, 0, 16)
+      .arg(flags, 0, 16)
+      .arg(formatFlagsBitsLine(flags));
 #else
   const auto rax = GetContextDataEx(th, UE_EAX);
   const auto rbx = GetContextDataEx(th, UE_EBX);
@@ -2350,7 +2529,10 @@ QString DebugBackendClient::buildRegs(quintptr hThread) const {
   const auto rsi = GetContextDataEx(th, UE_ESI);
   const auto rdi = GetContextDataEx(th, UE_EDI);
   const auto rbp = GetContextDataEx(th, UE_EBP);
-  return QStringLiteral("EIP %1\nESP %2\nEAX %3\nEBX %4\nECX %5\nEDX %6\nESI %7\nEDI %8\nEBP %9")
+  const auto flags = GetContextDataEx(th, UE_EFLAGS);
+  return QStringLiteral(
+             "EIP %1\nESP %2\nEAX %3\nEBX %4\nECX %5\nEDX %6\nESI %7\nEDI %8\nEBP %9\n"
+             "EFLAGS %10\n%11")
       .arg(cip, 0, 16)
       .arg(csp, 0, 16)
       .arg(rax, 0, 16)
@@ -2359,7 +2541,9 @@ QString DebugBackendClient::buildRegs(quintptr hThread) const {
       .arg(rdx, 0, 16)
       .arg(rsi, 0, 16)
       .arg(rdi, 0, 16)
-      .arg(rbp, 0, 16);
+      .arg(rbp, 0, 16)
+      .arg(flags, 0, 16)
+      .arg(formatFlagsBitsLine(flags));
 #endif
 }
 
@@ -3288,6 +3472,66 @@ bool DebugBackendClient::assembleMini(const QString& text, QByteArray* out,
   }
   if (out) *out = data;
   return true;
+}
+
+QString DebugBackendClient::mnemonicHelpForDisasmLine(const QString& disasmLine) {
+  QString line = disasmLine.trimmed();
+  if (line.startsWith(QLatin1Char(';'))) return QStringLiteral("注释行");
+  const QRegularExpression lead(QStringLiteral("^(?:0x)?[0-9A-Fa-f]{4,}\\s+"));
+  line.remove(lead);
+  const QRegularExpression bytes(QStringLiteral("^(?:[0-9A-Fa-f]{2}\\s+)+"));
+  line.remove(bytes);
+  line = line.trimmed().toLower();
+  if (line.isEmpty()) return QStringLiteral("（空行）");
+  QString mnem = line.section(QRegularExpression(QStringLiteral("[\\s,]")), 0, 0);
+  if (mnem.endsWith(QLatin1Char(':'))) return QStringLiteral("标签/地址标号");
+  static const QHash<QString, QString> kMap = {
+      {QStringLiteral("mov"), QStringLiteral("传送：dst ← src")},
+      {QStringLiteral("lea"), QStringLiteral("有效地址：dst ← &expr（不读内存）")},
+      {QStringLiteral("call"), QStringLiteral("调用：压返回址并跳转")},
+      {QStringLiteral("ret"), QStringLiteral("返回：弹返回址并跳回")},
+      {QStringLiteral("retn"), QStringLiteral("返回（同 ret）")},
+      {QStringLiteral("jmp"), QStringLiteral("无条件跳转")},
+      {QStringLiteral("je"), QStringLiteral("相等/零则跳（ZF=1）")},
+      {QStringLiteral("jz"), QStringLiteral("零则跳（同 je）")},
+      {QStringLiteral("jne"), QStringLiteral("不等则跳（ZF=0）")},
+      {QStringLiteral("jnz"), QStringLiteral("非零则跳（同 jne）")},
+      {QStringLiteral("ja"), QStringLiteral("无符号大于则跳")},
+      {QStringLiteral("jb"), QStringLiteral("无符号小于则跳")},
+      {QStringLiteral("jg"), QStringLiteral("有符号大于则跳")},
+      {QStringLiteral("jl"), QStringLiteral("有符号小于则跳")},
+      {QStringLiteral("jge"), QStringLiteral("有符号≥则跳")},
+      {QStringLiteral("jle"), QStringLiteral("有符号≤则跳")},
+      {QStringLiteral("jae"), QStringLiteral("无符号≥则跳")},
+      {QStringLiteral("jbe"), QStringLiteral("无符号≤则跳")},
+      {QStringLiteral("push"), QStringLiteral("压栈")},
+      {QStringLiteral("pop"), QStringLiteral("弹栈")},
+      {QStringLiteral("cmp"), QStringLiteral("比较：更新标志，不写结果")},
+      {QStringLiteral("test"), QStringLiteral("位与测：更新标志")},
+      {QStringLiteral("add"), QStringLiteral("加")},
+      {QStringLiteral("sub"), QStringLiteral("减")},
+      {QStringLiteral("xor"), QStringLiteral("异或（常用于清零）")},
+      {QStringLiteral("and"), QStringLiteral("与")},
+      {QStringLiteral("or"), QStringLiteral("或")},
+      {QStringLiteral("nop"), QStringLiteral("空操作")},
+      {QStringLiteral("int3"), QStringLiteral("软件断点陷阱")},
+      {QStringLiteral("int"), QStringLiteral("中断")},
+      {QStringLiteral("cli"), QStringLiteral("关中断")},
+      {QStringLiteral("sti"), QStringLiteral("开中断")},
+      {QStringLiteral("hlt"), QStringLiteral("停机")},
+  };
+  if (kMap.contains(mnem))
+    return QStringLiteral("%1 — %2").arg(mnem, kMap.value(mnem));
+  if (mnem.startsWith(QLatin1Char('j')) && mnem.size() <= 4)
+    return QStringLiteral("%1 — 条件跳转（标志相关）").arg(mnem);
+  return QStringLiteral("%1 — 未收录（完整手册仍后置）").arg(mnem);
+}
+
+QString DebugBackendClient::registerHelpBrief() {
+  return QStringLiteral(
+      "x64：RAX 返回/累加；RCX/RDX/R8/R9 前四参数；RSP 栈；RBP 帧；RIP 指令指针\n"
+      "标志：ZF/SF/CF/OF 影响 jcc\n"
+      "（完整手册仍后置）");
 }
 
 bool DebugBackendClient::prepareAssemblePatch(const QString& text, int slotLen, QByteArray* out,
@@ -4517,14 +4761,24 @@ bool DebugBackendClient::buildStackSlotRows(QStringList* rows, QVector<quint64>*
     return false;
   }
   const int n = static_cast<int>(got / kPtr);
+  constexpr int kMaxSym = 24;
+  int symUsed = 0;
   for (int i = 0; i < n; ++i) {
     quint64 val = 0;
     memcpy(&val, buf + i * kPtr, kPtr);
     const quint64 slot = csp + static_cast<quint64>(i * kPtr);
-    rows->append(QStringLiteral("[sp+%1]  @0x%2  = 0x%3")
-                     .arg(i * kPtr, 3, 10, QLatin1Char(' '))
-                     .arg(slot, 0, 16)
-                     .arg(val, 0, 16));
+    QString row = QStringLiteral("[sp+%1]  @0x%2  = 0x%3")
+                      .arg(i * kPtr, 3, 10, QLatin1Char(' '))
+                      .arg(slot, 0, 16)
+                      .arg(val, 0, 16);
+    if (val != 0 && symUsed < kMaxSym) {
+      const QString sym = symbolNameFromAddress(val);
+      if (!sym.isEmpty()) {
+        row += QStringLiteral("  ; %1").arg(sym);
+        ++symUsed;
+      }
+    }
+    rows->append(row);
     addrs->append(val != 0 ? val : slot);
   }
   return !rows->isEmpty();
@@ -4997,11 +5251,25 @@ QString DebugBackendClient::buildCallStackSketch() const {
 }
 
 namespace {
+QString formatFlagsBitsLineLocal(quint64 flags) {
+  auto bit = [&](int n) -> int { return (flags >> n) & 1ULL; };
+  return QStringLiteral("  CF=%1 PF=%2 AF=%3 ZF=%4 SF=%5 TF=%6 IF=%7 DF=%8 OF=%9")
+      .arg(bit(0))
+      .arg(bit(2))
+      .arg(bit(4))
+      .arg(bit(6))
+      .arg(bit(7))
+      .arg(bit(8))
+      .arg(bit(9))
+      .arg(bit(10))
+      .arg(bit(11));
+}
+
 QString formatRegsFromContext(const CONTEXT& ctx) {
 #ifdef _WIN64
   return QStringLiteral(
              "RIP %1\nRSP %2\nRAX %3\nRBX %4\nRCX %5\nRDX %6\nRSI %7\nRDI %8\nRBP %9\n"
-             "R8  %10\nR9  %11\n（D72 视图线程 · GetThreadContext）")
+             "R8  %10\nR9  %11\nRFLAGS %12\n%13\n（D72 视图线程 · GetThreadContext）")
       .arg(ctx.Rip, 0, 16)
       .arg(ctx.Rsp, 0, 16)
       .arg(ctx.Rax, 0, 16)
@@ -5012,11 +5280,13 @@ QString formatRegsFromContext(const CONTEXT& ctx) {
       .arg(ctx.Rdi, 0, 16)
       .arg(ctx.Rbp, 0, 16)
       .arg(ctx.R8, 0, 16)
-      .arg(ctx.R9, 0, 16);
+      .arg(ctx.R9, 0, 16)
+      .arg(ctx.EFlags, 0, 16)
+      .arg(formatFlagsBitsLineLocal(ctx.EFlags));
 #else
   return QStringLiteral(
              "EIP %1\nESP %2\nEAX %3\nEBX %4\nECX %5\nEDX %6\nESI %7\nEDI %8\nEBP %9\n"
-             "（D72 视图线程 · GetThreadContext）")
+             "EFLAGS %10\n%11\n（D72 视图线程 · GetThreadContext）")
       .arg(ctx.Eip, 0, 16)
       .arg(ctx.Esp, 0, 16)
       .arg(ctx.Eax, 0, 16)
@@ -5025,7 +5295,9 @@ QString formatRegsFromContext(const CONTEXT& ctx) {
       .arg(ctx.Edx, 0, 16)
       .arg(ctx.Esi, 0, 16)
       .arg(ctx.Edi, 0, 16)
-      .arg(ctx.Ebp, 0, 16);
+      .arg(ctx.Ebp, 0, 16)
+      .arg(ctx.EFlags, 0, 16)
+      .arg(formatFlagsBitsLineLocal(ctx.EFlags));
 #endif
 }
 
@@ -5260,7 +5532,33 @@ QStringList DebugBackendClient::buildMemoryMapRows() const {
   return rows;
 }
 
-QString DebugBackendClient::buildMemoryDump(quint64 addr, quint32 byteCount) const {
+namespace {
+void appendAsciiRunNotes(QString* out, const unsigned char* data, size_t n, quint64 base,
+                         int maxRuns) {
+  if (!out || !data || n == 0 || maxRuns <= 0) return;
+  int runs = 0;
+  size_t i = 0;
+  while (i < n && runs < maxRuns) {
+    while (i < n && !(data[i] >= 32 && data[i] < 127)) ++i;
+    if (i >= n) break;
+    const size_t start = i;
+    while (i < n && data[i] >= 32 && data[i] < 127) ++i;
+    const size_t len = i - start;
+    if (len < 4) continue;
+    QString s;
+    s.reserve(static_cast<int>(len));
+    for (size_t k = start; k < start + len; ++k) s += QChar(static_cast<char>(data[k]));
+    s.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
+    s.replace(QLatin1Char('"'), QStringLiteral("\\\""));
+    *out += QStringLiteral("; ascii @+0x%1: \"%2\"\n").arg(start, 0, 16).arg(s);
+    Q_UNUSED(base);
+    ++runs;
+  }
+}
+}  // namespace
+
+QString DebugBackendClient::buildMemoryDump(quint64 addr, quint32 byteCount,
+                                            bool withAsciiRuns) const {
   if (!debugging_.load()) return QStringLiteral("（未在调试）");
   PROCESS_INFORMATION* pi = TitanGetProcessInformation();
   if (!pi || !pi->hProcess) return QStringLiteral("（无进程句柄）");
@@ -5328,7 +5626,41 @@ QString DebugBackendClient::buildMemoryDump(quint64 addr, quint32 byteCount) con
     if (anyDd) out += ddLine + QLatin1Char('\n');
     if (anyF) out += fLine + QLatin1Char('\n');
   }
+  if (withAsciiRuns) {
+    out += QStringLiteral("\n; --- ASCII 串旁注（≥4 可打印 · 上限 24）---\n");
+    const int before = out.size();
+    appendAsciiRunNotes(&out, buf.data(), n, base, 24);
+    if (out.size() == before)
+      out += QStringLiteral("; （无 ≥4 可打印串）\n");
+  }
   return out;
+}
+
+bool DebugBackendClient::readMemoryBytes(quint64 addr, int nbytes, QByteArray* out,
+                                         QString* errorOut) const {
+  auto fail = [&](const QString& msg) {
+    if (errorOut) *errorOut = msg;
+    return false;
+  };
+  if (!out) return fail(QStringLiteral("内部：输出空"));
+  out->clear();
+  if (!debugging_.load()) return fail(QStringLiteral("未在调试"));
+  if (addr == 0) return fail(QStringLiteral("地址为空"));
+  if (nbytes <= 0) return fail(QStringLiteral("字节数无效"));
+  if (nbytes > 4096) return fail(QStringLiteral("一次最多读 4096 字节"));
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) return fail(QStringLiteral("无进程句柄"));
+  QByteArray buf(nbytes, Qt::Uninitialized);
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(addr), buf.data(),
+                      static_cast<SIZE_T>(nbytes), &got) ||
+      got == 0) {
+    return fail(QStringLiteral("MemoryReadSafe 失败 @ 0x%1").arg(addr, 0, 16));
+  }
+  buf.resize(static_cast<int>(got));
+  *out = buf;
+  if (errorOut) errorOut->clear();
+  return true;
 }
 
 bool DebugBackendClient::writeMemoryBytes(quint64 addr, const QByteArray& data, QString* errorOut) {
@@ -5357,6 +5689,43 @@ bool DebugBackendClient::writeMemoryBytes(quint64 addr, const QByteArray& data, 
                     .arg(gle));
   }
   emit log(QStringLiteral("Dump：已写 %1 字节 → 0x%2").arg(data.size()).arg(addr, 0, 16));
+  return true;
+}
+
+static QString hexBytesSpaced(const QByteArray& data) {
+  QStringList parts;
+  parts.reserve(data.size());
+  for (unsigned char c : data) parts.append(QStringLiteral("%1").arg(c, 2, 16, QLatin1Char('0')));
+  return parts.join(QLatin1Char(' '));
+}
+
+bool DebugBackendClient::writePatchedBytes(quint64 addr, const QByteArray& data, const QString& note,
+                                           QString* errorOut) {
+  QByteArray before;
+  QString err;
+  if (!readMemoryBytes(addr, data.size(), &before, &err)) {
+    // 读失败仍尝试写，但不记可回滚
+    if (!writeMemoryBytes(addr, data, errorOut)) return false;
+    sessionPatchLogAppend(
+        QStringLiteral("%1 @ 0x%2（无原字节）").arg(note).arg(addr, 0, 16));
+    return true;
+  }
+  if (!writeMemoryBytes(addr, data, errorOut)) return false;
+  const QString line = QStringLiteral("%1 → %2 @ 0x%3 · was: %4")
+                           .arg(note)
+                           .arg(hexBytesSpaced(data))
+                           .arg(addr, 0, 16)
+                           .arg(hexBytesSpaced(before));
+  {
+    std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+    SessionPatchRec rec;
+    rec.line = line;
+    rec.addr = addr;
+    rec.before = before;
+    rec.after = data;
+    sessionPatches_.append(rec);
+    while (sessionPatches_.size() > 500) sessionPatches_.removeFirst();
+  }
   return true;
 }
 

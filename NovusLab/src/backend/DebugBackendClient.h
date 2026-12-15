@@ -77,6 +77,9 @@ public slots:
    * 调用方须先做 ★X（拒抢 I3 探针址）。
    */
   void setUserBreakpoint(quint64 addr);
+  /** R-521/522：Soft 启停（禁用卸 Titan 留表；启用重挂）。 */
+  void setUserBreakpointEnabled(quint64 addr, bool enabled);
+  bool userBreakpointEnabled(quint64 addr) const;
   /**
    * D58 ★A：【NovusDbg】执行型 HW（UE_HARDWARE_EXECUTE + SIZE_1）。
    * 无空槽 → breakpointFailed「硬件断点槽已满（最多4）」。
@@ -138,12 +141,25 @@ public slots:
    * @param addr 起点；0 则用当前 CIP。
    * @param byteCount 读取字节数（默认 256）。
    */
-  QString buildMemoryDump(quint64 addr = 0, quint32 byteCount = 256) const;
+  /**
+   * N-16 Dump。
+   * @param withAsciiRuns R-531：附加 `; ascii: "…"` 串旁注。
+   */
+  QString buildMemoryDump(quint64 addr = 0, quint32 byteCount = 256,
+                          bool withAsciiRuns = true) const;
   /**
    * D96 ★A：Dump 写回（MemoryWriteSafe）。
    * @param data 原始字节；上限 4096。
    */
   bool writeMemoryBytes(quint64 addr, const QByteArray& data, QString* errorOut = nullptr);
+  /** 读目标进程字节（上限 4096）。 */
+  bool readMemoryBytes(quint64 addr, int nbytes, QByteArray* out, QString* errorOut = nullptr) const;
+  /**
+   * R-501：写回并记可回滚补丁（先读原字节）。
+   * @param note 日志短注（如 asm/nop/hex）
+   */
+  bool writePatchedBytes(quint64 addr, const QByteArray& data, const QString& note,
+                         QString* errorOut = nullptr);
   /** 当前 CIP（未调试则 0；可随 D72 视图线程）。 */
   quint64 currentCip() const;
   /** D72：当前视图线程 CSP（栈顶）；0=失败。 */
@@ -271,6 +287,10 @@ public slots:
   /** R-352～R-355：迷你汇编/hex → 字节；slotLen>0 时短填 NOP、超长拒绝。 */
   bool prepareAssemblePatch(const QString& text, int slotLen, QByteArray* out, QString* previewHex,
                             QString* errorOut = nullptr) const;
+  /** R-441～R-448：从反汇行抽助记符 → 迷你释义；未知诚实未收录。 */
+  static QString mnemonicHelpForDisasmLine(const QString& disasmLine);
+  /** R-446：寄存器帮助短文。 */
+  static QString registerHelpBrief();
   bool buildUtf16StringRows(quint64 tip, QStringList* rows, QVector<quint64>* addrs,
                             QString* errorOut = nullptr) const;
   bool vaRvaConvert(quint64 tip, quint64 input, bool inputIsVa, quint64* out,
@@ -287,6 +307,9 @@ public slots:
   QString peChecksumField(quint64 tip, QString* errorOut = nullptr) const;
   void sessionPatchLogAppend(const QString& line);
   QStringList sessionPatchLogRows() const;
+  /** R-503：按日志行下标回滚（写回 was 字节）。 */
+  bool sessionPatchRollbackAt(int index, QString* errorOut = nullptr);
+  bool sessionPatchCanRollbackAt(int index) const;
   /** 批75：句柄计数 / TCP / 特权 / PE 字段 / 函数内 call·ret / PEB。 */
   bool processHandleCount(quint32* countOut, QString* errorOut = nullptr) const;
   /** 真读 PEB→Ldr→InLoadOrderModuleList（x64/x86 偏移分支）。 */
@@ -383,6 +406,7 @@ private:
     quint64 addr = 0;
     QString condition;  // empty = always break
     quint32 hitCount = 0;
+    bool enabled = true;  // R-521：false=表在、Titan 已卸
   };
   enum class HwKind { Execute, Write };
   struct UserHwBp {
@@ -457,7 +481,14 @@ private:
   mutable QVector<quint64> sessionBookmarks_;
   mutable QVector<quint64> recentGotos_;
   mutable QVector<quint64> sessionWatches_;
-  mutable QStringList sessionPatchLog_;
+  struct SessionPatchRec {
+    QString line;
+    quint64 addr = 0;
+    QByteArray before;
+    QByteArray after;
+    bool rolled = false;
+  };
+  mutable QVector<SessionPatchRec> sessionPatches_;
   void clearSessionFunctions();
   bool sessionFunctionGet(quint64 addr, quint64* start, quint64* end) const;
   void sessionFunctionAdd(quint64 start, quint64 end) const;

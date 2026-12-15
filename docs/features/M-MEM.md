@@ -10,6 +10,8 @@ Memory Map/Dump、内存图常驻
 ## 附件 / FB 文档
 
 - [fb-map-dump.md](fb-map-dump.md)
+- [fb-dump-ascii-runs.md](fb-dump-ascii-runs.md)
+- [fb-map-protect-filter.md](fb-map-protect-filter.md)
 
 ## 交叉引用
 
@@ -50,14 +52,32 @@ Memory Map/Dump、内存图常驻
 | R-308 | MEM | 导出 |
 | R-309 | MEM | 复制 |
 | R-310 | MEM | 刷新 |
+| R-531 | DUMP | Dump 提取 ≥4 可打印串 |
+| R-532 | DUMP | `; ascii: "…"` 旁注行 |
+| R-533 | DUMP | 工作台勾选开关 |
+| R-534 | DUMP | 附加态 Dump 同步 |
+| R-535 | DUMP | 导出/复制含旁注 |
+| R-536 | DUMP | 无串诚实（仅 hex） |
+| R-537 | DUMP | 性能帽（每窗串上限） |
+| R-538 | DUMP | 文档 |
+| R-541 | MAP | 勾选「可执行」过滤 |
+| R-542 | MAP | 勾选「可写」过滤 |
+| R-543 | MAP | 勾选「只读」过滤 |
+| R-544 | MAP | 与子串过滤叠加 |
+| R-545 | MAP | 全不勾=全显 |
+| R-546 | MAP | 无命中诚实文案 |
+| R-547 | MAP | 着色不回归 |
+| R-548 | MAP | 文档 |
 
 ### 已交付能力摘要（代码侧，待统一编译验证）
 
 - 2026-12-15 本批：`setupMemPanel`（过滤 · 复制/导出 · 双击/Dump选中开工作台 · 可执行保护着色 · 不可读试读提示）。细节见 [fb-map-dump.md](fb-map-dump.md)。
+- 2026-12-15 ASCII 串旁注；见 [fb-dump-ascii-runs.md](fb-dump-ascii-runs.md)。
+- 2026-12-15 保护过滤；见 [fb-map-protect-filter.md](fb-map-protect-filter.md)。
 
 ## 待办
 
-_无（本模块同面已落地；浪潮重复账本已并入；完整 MemoryBrowser/多类型 Dump 仍后）_
+（空）
 
 ## 说明
 

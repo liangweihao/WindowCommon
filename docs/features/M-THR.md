@@ -11,6 +11,8 @@ TEB 字段、调用栈常驻、线程切换
 
 - [fb-callstack.md](fb-callstack.md)
 - [fb-seh.md](fb-seh.md)
+- [fb-stack-sym-annotate.md](fb-stack-sym-annotate.md)
+- [fb-thread-suspend-batch.md](fb-thread-suspend-batch.md)
 
 ## 交叉引用
 
@@ -127,11 +129,29 @@ TEB 字段、调用栈常驻、线程切换
 | R-366 | SEH | 复制面板 |
 | R-367 | SEH | 导出 txt |
 | R-368 | SEH | 失败/无 .pdata 明文；未调试占位；断开占位 |
+| R-451 | STK | 栈槽值尝试 SymFromAddr |
+| R-452 | STK | 行尾 `; 符号` 旁注 |
+| R-453 | STK | 每窗符号查找上限 |
+| R-454 | STK | 0 值不查符号 |
+| R-455 | STK | 刷新栈槽仍带旁注 |
+| R-456 | STK | 复制/导出含旁注 |
+| R-457 | STK | 失败静默（无符号不报错） |
+| R-458 | STK | 文档对照 |
+| R-561 | THR | 线程列表多选 |
+| R-562 | THR | 「挂起线程」对选中批量 Suspend |
+| R-563 | THR | 「恢复线程」对选中批量 Resume |
+| R-564 | THR | 引擎线程仍拒绝挂起 |
+| R-565 | THR | 底栏结论：成功/失败计数 |
+| R-566 | THR | 行 UserRole 存 TID |
+| R-567 | THR | 无选中诚实提示 |
+| R-568 | THR | 文档 |
 
 ### 已交付能力摘要（代码侧，待统一编译验证）
 
 - 2026-12-15 本批：`setupThrPanels`（TEB/栈槽/调用栈复制导出 + UserRole 双击跟址）· 切线程连刷 · 调用栈跟视图 TID · 线程命令行入布局。细节见 [fb-callstack.md](fb-callstack.md)。
 - 2026-12-15 N-14 子集：SEH / `.pdata` 常驻（过滤/复制/导出/双击 Begin；停住同刷）。见 [fb-seh.md](fb-seh.md)。
+- 2026-12-15 N-17 栈槽符号旁注；见 [fb-stack-sym-annotate.md](fb-stack-sym-annotate.md)。
+- 2026-12-15 N-11 选中线程批量挂起/恢复；见 [fb-thread-suspend-batch.md](fb-thread-suspend-batch.md)。
 
 ## 待办
 

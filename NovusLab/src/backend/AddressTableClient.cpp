@@ -485,7 +485,8 @@ QStringList AddressTableClient::buildMemoryMapRows() const {
   return rows;
 }
 
-QString AddressTableClient::buildAttachedHexDump(quint64 addr, quint32 byteCount) const {
+QString AddressTableClient::buildAttachedHexDump(quint64 addr, quint32 byteCount,
+                                                 bool withAsciiRuns) const {
   if (pid_ == 0) return QStringLiteral("（无 pid · 请先附加）");
   if (addr == 0) return QStringLiteral("（地址为 0）");
   const auto rd = novus_scan::readBytes(pid_, addr, byteCount);
@@ -513,10 +514,35 @@ QString AddressTableClient::buildAttachedHexDump(quint64 addr, quint32 byteCount
     }
     out += QStringLiteral(" |") + ascii + QStringLiteral("|\n");
   }
+  if (withAsciiRuns) {
+    out += QStringLiteral("\n; --- ASCII 串旁注（≥4 可打印 · 上限 24）---\n");
+    int runs = 0;
+    size_t i = 0;
+    while (i < n && runs < 24) {
+      while (i < n && !(rd.data[i] >= 32 && rd.data[i] < 127)) ++i;
+      if (i >= n) break;
+      const size_t start = i;
+      while (i < n && rd.data[i] >= 32 && rd.data[i] < 127) ++i;
+      const size_t len = i - start;
+      if (len < 4) continue;
+      QString s;
+      for (size_t k = start; k < start + len; ++k) s += QChar(static_cast<char>(rd.data[k]));
+      s.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
+      s.replace(QLatin1Char('"'), QStringLiteral("\\\""));
+      out += QStringLiteral("; ascii @+0x%1: \"%2\"\n").arg(start, 0, 16).arg(s);
+      ++runs;
+    }
+    if (runs == 0) out += QStringLiteral("; （无 ≥4 可打印串）\n");
+  }
   return out;
 }
 
-void AddressTableClient::refreshValuesFromProcess() {
+void AddressTableClient::refreshValuesFromProcess(const QVector<int>& onlyIndices,
+                                                  bool restrictToIndices, int* okOut, int* failOut,
+                                                  int* changedOut) {
+  if (okOut) *okOut = 0;
+  if (failOut) *failOut = 0;
+  if (changedOut) *changedOut = 0;
   if (pid_ == 0) {
     emit failed(QStringLiteral("无 pid（请先附加）"));
     return;
@@ -525,12 +551,28 @@ void AddressTableClient::refreshValuesFromProcess() {
     emit log(QStringLiteral("AddressTable：无行可刷新"));
     return;
   }
+  QVector<int> targets;
+  if (!restrictToIndices) {
+    targets.reserve(rows_.size());
+    for (int i = 0; i < rows_.size(); ++i) targets.append(i);
+  } else {
+    for (int i : onlyIndices) {
+      if (i >= 0 && i < rows_.size()) targets.append(i);
+    }
+  }
+  if (targets.isEmpty()) {
+    emit log(QStringLiteral("AddressTable：可见行无可刷"));
+    return;
+  }
+  for (int i = 0; i < rows_.size(); ++i) rows_[i].valueChanged = false;
   int okN = 0;
   int failN = 0;
-  for (int i = 0; i < rows_.size(); ++i) {
+  int changedN = 0;
+  for (int i : targets) {
     const quint8 sz = normalizeSize(rows_[i].sizeBytes);
     const quint64 addr = effectiveAddress(i);
     rows_[i].address = addr;
+    const quint64 oldVal = rows_[i].value;
     const auto rd = novus_scan::readValue(pid_, addr, sz);
     if (!rd.ok) {
       ++failN;
@@ -540,10 +582,20 @@ void AddressTableClient::refreshValuesFromProcess() {
       continue;
     }
     rows_[i].value = rd.value;
+    if (rd.value != oldVal) {
+      rows_[i].valueChanged = true;
+      ++changedN;
+    }
     ++okN;
   }
+  if (okOut) *okOut = okN;
+  if (failOut) *failOut = failN;
+  if (changedOut) *changedOut = changedN;
   emit rowsChanged();
-  emit log(QStringLiteral("AddressTable：已刷新值 成功 %1 / 失败 %2").arg(okN).arg(failN));
+  emit log(QStringLiteral("AddressTable：已刷新值 成功 %1 / 失败 %2 / 变化 %3")
+               .arg(okN)
+               .arg(failN)
+               .arg(changedN));
 }
 
 void AddressTableClient::setFrozenAt(int index, bool frozen) {
@@ -740,7 +792,8 @@ QString AddressTableClient::formatRow(const AddressTableRow& r) const {
     child = QStringLiteral(" [+%1]").arg(r.offset, 0, 16);
   }
   const QString ptr = r.pointerBase ? QStringLiteral(" [ptr]") : QString();
-  return QStringLiteral("0x%1  = %2  [%3]%4%5%6%7%8")
+  const QString chg = r.valueChanged ? QStringLiteral(" [Δ]") : QString();
+  return QStringLiteral("0x%1  = %2  [%3]%4%5%6%7%8%9")
       .arg(r.address, 16, 16, QLatin1Char('0'))
       .arg(r.value)
       .arg(w)
@@ -748,7 +801,8 @@ QString AddressTableClient::formatRow(const AddressTableRow& r) const {
       .arg(g)
       .arg(desc)
       .arg(ptr)
-      .arg(child);
+      .arg(child)
+      .arg(chg);
 }
 
 void AddressTableClient::setGroupAt(int index, const QString& group) {

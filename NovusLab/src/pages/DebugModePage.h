@@ -59,6 +59,22 @@ public:
   void setTcpPanelRows(const QStringList& rows);
   QString sehPanelText() const;
   void setSehPanelRows(const QStringList& rows, const QVector<quint64>& addrs = {});
+  QString patchPanelText() const;
+  void setPatchPanelRows(const QStringList& rows);
+  QString notesPanelText() const;
+  void setNotesPanelRows(const QStringList& rows);
+  QString bookmarksPanelText() const;
+  void setBookmarksPanelRows(const QStringList& rows);
+  QString labelsPanelText() const;
+  void setLabelsPanelRows(const QStringList& rows);
+  QString stringsPanelText() const;
+  void setStringsPanelRows(const QStringList& rows, const QVector<quint64>& addrs = {});
+  QString utf16PanelText() const;
+  void setUtf16PanelRows(const QStringList& rows, const QVector<quint64>& addrs = {});
+  QString recentPanelText() const;
+  void setRecentPanelRows(const QStringList& rows);
+  QString xrefIncomingPanelText() const;
+  QString xrefOutgoingPanelText() const;
   QString memoryMapPanelText() const;
   QString ldrPanelText() const;
   void setCallStackPanelRows(const QStringList& rows);
@@ -78,6 +94,8 @@ public:
   bool currentDisasmAddr(quint64* out) const;
   /** 当前行址 + 指令槽字节数（下一条址差；未知则 len=0）。 */
   bool currentDisasmInsnSpan(quint64* addrOut, int* lenOut) const;
+  /** 当前反汇行全文（帮助用；可能空）。 */
+  QString currentDisasmLineText() const;
 
 signals:
   /** D100 ★A：模块基址 → 导出表。 */
@@ -98,6 +116,8 @@ signals:
   void deleteBreakpointRequested(quint64 addr);
   /** D105 ★A：清空全部用户断点 Soft/HW/Mem。 */
   void clearAllBreakpointsRequested();
+  /** R-524/525：选中 Soft 启停（可多选）。 */
+  void setBreakpointsEnabledRequested(const QVector<quint64>& addrs, bool enabled);
   /** D171 ★A：确认后清空 Soft 断点。 */
   void clearSoftBreakpointsRequested();
   /** D172 ★A：确认后清空 HW/HW-W 断点。 */
@@ -557,6 +577,8 @@ signals:
   void patchNopRequested();
   /** R-351：当前反汇行/CIP 迷你汇编写回。 */
   void assembleAtRequested();
+  void mnemonicHelpRequested();
+  void registerHelpRequested();
   void moduleGotoBaseRequested(quint64 moduleBase);
   void stackSlotsRequested();
   /** 二十五刀工具批：id 见 fb-batch-25。 */
@@ -585,6 +607,44 @@ signals:
   void sehPanelCopyRequested();
   void sehPanelExportRequested();
   void sehBeginGotoRequested(quint64 addr);
+  void patchPanelRefreshRequested();
+  void patchPanelCopyRequested();
+  void patchPanelExportRequested();
+  void patchPanelRollbackRequested(int index);
+  void patchLogGotoRequested(quint64 addr);
+  void notesPanelRefreshRequested();
+  void notesPanelCopyRequested();
+  void notesPanelExportRequested();
+  void notesPanelAddEditRequested();
+  void notesPanelDeleteRequested(quint64 addr);
+  void notesGotoRequested(quint64 addr);
+  void bookmarksPanelRefreshRequested();
+  void bookmarksPanelCopyRequested();
+  void bookmarksPanelExportRequested();
+  void bookmarksPanelToggleRequested();
+  void bookmarksGotoRequested(quint64 addr);
+  void labelsPanelRefreshRequested();
+  void labelsPanelCopyRequested();
+  void labelsPanelExportRequested();
+  void labelsPanelSetRequested();
+  void labelsPanelDeleteRequested(quint64 addr);
+  void labelsGotoRequested(quint64 addr);
+  void stringsPanelRefreshRequested();
+  void stringsPanelCopyRequested();
+  void stringsPanelExportRequested();
+  void stringsGotoRequested(quint64 addr);
+  void utf16PanelRefreshRequested();
+  void utf16PanelCopyRequested();
+  void utf16PanelExportRequested();
+  void utf16GotoRequested(quint64 addr);
+  void recentPanelRefreshRequested();
+  void recentPanelCopyRequested();
+  void recentPanelExportRequested();
+  void recentGotoRequested(quint64 addr);
+  void xrefIncomingCopyRequested();
+  void xrefIncomingExportRequested();
+  void xrefOutgoingCopyRequested();
+  void xrefOutgoingExportRequested();
   void sourcePanelRefreshRequested();
   void sourcePanelCopyRequested();
   void sourcePanelExportRequested();
@@ -606,6 +666,14 @@ signals:
   /** D74 ★A：挂起/恢复选中线程。 */
   void threadSuspendRequested(quint32 tid);
   void threadResumeRequested(quint32 tid);
+  /** R-562/R-563：批量挂起/恢复选中 TID。 */
+  void threadSuspendSelectedRequested(const QVector<quint32>& tids);
+  void threadResumeSelectedRequested(const QVector<quint32>& tids);
+  void threadSuspendSelectionEmpty();
+  void threadResumeSelectionEmpty();
+  /** R-581/R-582：会话注解 JSON 导出/导入。 */
+  void annotationsJsonExportRequested();
+  void annotationsJsonImportRequested();
   /** D101 ★A：闸上改寄存器。 */
   void setRegisterRequested(const QString& name, quint64 value);
   /** D109 ★A：复制反汇当前行址到剪贴板。 */
@@ -738,6 +806,9 @@ private:
   bool parseAddrFromBpRow(const QString& row, quint64* out) const;
   /** highlightCip=0 → 不高亮；否则匹配该址行为 CIP 行。 */
   void fillDisasmList(const QStringList& disasmLines, quint64 highlightCip = 0);
+  /** R-484：就地滚到 CIP 高亮行；找不到则 emit scrollToCipHighlightRequested。 */
+  void scrollToCipHighlight();
+  int currentPatchPanelIndex() const;
   static bool parseCipFromRegsText(const QString& regsText, quint64* out);
   void onDisasmScroll(int value);
   /** FB-CPU 加厚：跟跳栈后退/前进（侧栏箭头）。 */
@@ -758,6 +829,15 @@ private:
   void applyHandleTypeFilter();
   void applyTcpFilter();
   void applySehFilter();
+  void applyPatchFilter();
+  void applyNotesFilter();
+  void applyBookmarksFilter();
+  void applyLabelsFilter();
+  void applyStringsFilter();
+  void applyUtf16Filter();
+  void applyRecentFilter();
+  void applyXrefIncomingFilter();
+  void applyXrefOutgoingFilter();
   void setupMemPanel(QVBoxLayout* left);
   void applyMemoryMapFilter();
   void setupLdrPanel(QVBoxLayout* left);
@@ -811,6 +891,9 @@ private:
   QListWidget* stackSlotList_ = nullptr;
   QListWidget* callStackList_ = nullptr;
   QLineEdit* memoryMapFilterEdit_ = nullptr;
+  QCheckBox* mapProtExecBox_ = nullptr;   // R-541
+  QCheckBox* mapProtWriteBox_ = nullptr;  // R-542
+  QCheckBox* mapProtReadBox_ = nullptr;   // R-543
   QListWidget* memoryMapList_ = nullptr;
   QStringList allMemoryMapRows_;
   QListWidget* privilegeList_ = nullptr;
@@ -821,6 +904,29 @@ private:
   QListWidget* sehList_ = nullptr;
   QStringList allSehRows_;
   QVector<quint64> allSehAddrs_;
+  QLineEdit* patchFilterEdit_ = nullptr;
+  QListWidget* patchList_ = nullptr;
+  QStringList allPatchRows_;
+  QLineEdit* notesFilterEdit_ = nullptr;
+  QListWidget* notesList_ = nullptr;
+  QStringList allNotesRows_;
+  QLineEdit* bookmarksFilterEdit_ = nullptr;
+  QListWidget* bookmarksList_ = nullptr;
+  QStringList allBookmarksRows_;
+  QLineEdit* labelsFilterEdit_ = nullptr;
+  QListWidget* labelsList_ = nullptr;
+  QStringList allLabelsRows_;
+  QLineEdit* stringsFilterEdit_ = nullptr;
+  QListWidget* stringsList_ = nullptr;
+  QStringList allStringsRows_;
+  QVector<quint64> allStringsAddrs_;
+  QLineEdit* utf16FilterEdit_ = nullptr;
+  QListWidget* utf16List_ = nullptr;
+  QStringList allUtf16Rows_;
+  QVector<quint64> allUtf16Addrs_;
+  QLineEdit* recentFilterEdit_ = nullptr;
+  QListWidget* recentList_ = nullptr;
+  QStringList allRecentRows_;
   QStringList allModuleRows_;  // D106：过滤源
   QLineEdit* threadFilterEdit_ = nullptr;
   QListWidget* threads_ = nullptr;
@@ -838,11 +944,16 @@ private:
   QListWidget* disasm_ = nullptr;  // FB-CPU：虚拟续解列表（非固定文本窗）
   QPushButton* disasmNavBackBtn_ = nullptr;  // FB-CPU 加厚：←
   QPushButton* disasmNavFwdBtn_ = nullptr;   // FB-CPU 加厚：→
+  QLabel* insnHelpLabel_ = nullptr;          // R-443：当前行助记符帮助
+  QLabel* cipBannerLabel_ = nullptr;         // R-483：CIP 高亮横幅
+  quint64 lastHighlightCip_ = 0;
   QVector<quint64> disasmNavHistory_;
   int disasmNavIndex_ = -1;
   bool disasmNavApplying_ = false;
   int disasmNavIndexBeforeApply_ = -1;
   QPlainTextEdit* regs_ = nullptr;
+  QString lastRegsText_;  // R-571：变化高亮基线
+  void applyRegsTextWithChangeHighlight(const QString& regsText);
   QComboBox* xrefMatchModeCombo_ = nullptr;  // 代码入边 / 数据引用 / 字符串 / 裸指针
   QComboBox* xrefScopeCombo_ = nullptr;
   QPushButton* xrefFindBtn_ = nullptr;
@@ -850,6 +961,10 @@ private:
   QLabel* xrefStatus_ = nullptr;
   QListWidget* xrefIncoming_ = nullptr;
   QListWidget* xrefOutgoing_ = nullptr;
+  QLineEdit* xrefIncomingFilterEdit_ = nullptr;
+  QLineEdit* xrefOutgoingFilterEdit_ = nullptr;
+  QStringList allXrefIncomingRows_;
+  QStringList allXrefOutgoingRows_;
   bool xrefBusy_ = false;
   QLabel* status_ = nullptr;
   bool bpUiEnabled_ = false;

@@ -5858,9 +5858,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 HW 断点址可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsHwAddrsExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-hw-bp-addrs.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 HW 断点址（D163 · N-27 子集）"),
-        QStringLiteral("novuslab-hw-bp-addrs.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 HW 断点址（D163 · N-27 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -5869,6 +5872,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& a : addrs) out << a << '\n';
+    s.setValue(QStringLiteral("bpsHwAddrsExport/lastPath"), path);
     bottom_->appendLog(
         QStringLiteral("断点：已导出 HW 址 %1 行 → %2（D163 ★A）").arg(addrs.size()).arg(path));
     bottom_->setProblem(QString());
@@ -5905,9 +5909,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 Mem 断点址可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsMemAddrsExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-mem-bp-addrs.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Mem 断点址（D164 · N-27 子集）"),
-        QStringLiteral("novuslab-mem-bp-addrs.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 Mem 断点址（D164 · N-27 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -5916,6 +5923,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& a : addrs) out << a << '\n';
+    s.setValue(QStringLiteral("bpsMemAddrsExport/lastPath"), path);
     bottom_->appendLog(
         QStringLiteral("断点：已导出 Mem 址 %1 行 → %2（D164 ★A）").arg(addrs.size()).arg(path));
     bottom_->setProblem(QString());
@@ -6707,9 +6715,13 @@ QStringList disasm;
               bottom_->setProblem(QStringLiteral("无 Soft 无条件断点址可导出"));
               return;
             }
+            QSettings s;
+            const QString last = s.value(QStringLiteral("bpsSoftUncondAddrsExport/lastPath")).toString();
+            const QString start =
+                last.isEmpty() ? QStringLiteral("novuslab-soft-uncond-addrs.txt") : last;
             const QString path = QFileDialog::getSaveFileName(
-                this, QStringLiteral("导出 Soft 无条件断点址（D183 · N-27 子集）"),
-                QStringLiteral("novuslab-soft-uncond-addrs.txt"), QStringLiteral("Text (*.txt)"));
+                this, QStringLiteral("导出 Soft 无条件断点址（D183 · N-27 子集）"), start,
+                QStringLiteral("Text (*.txt)"));
             if (path.isEmpty()) return;
             QFile f(path);
             if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -6718,6 +6730,7 @@ QStringList disasm;
             }
             QTextStream out(&f);
             for (const QString& a : addrs) out << a << '\n';
+            s.setValue(QStringLiteral("bpsSoftUncondAddrsExport/lastPath"), path);
             bottom_->appendLog(QStringLiteral("断点：已导出 Soft 无条件址 %1 行 → %2（D183 ★A）")
                                    .arg(addrs.size())
                                    .arg(path));
@@ -6739,9 +6752,13 @@ QStringList disasm;
               bottom_->setProblem(QStringLiteral("无 HW 无条件断点址可导出"));
               return;
             }
+            QSettings s;
+            const QString last = s.value(QStringLiteral("bpsHwUncondAddrsExport/lastPath")).toString();
+            const QString start =
+                last.isEmpty() ? QStringLiteral("novuslab-hw-uncond-addrs.txt") : last;
             const QString path = QFileDialog::getSaveFileName(
-                this, QStringLiteral("导出 HW 无条件断点址（D184 · N-27 子集）"),
-                QStringLiteral("novuslab-hw-uncond-addrs.txt"), QStringLiteral("Text (*.txt)"));
+                this, QStringLiteral("导出 HW 无条件断点址（D184 · N-27 子集）"), start,
+                QStringLiteral("Text (*.txt)"));
             if (path.isEmpty()) return;
             QFile f(path);
             if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -6750,6 +6767,7 @@ QStringList disasm;
             }
             QTextStream out(&f);
             for (const QString& a : addrs) out << a << '\n';
+            s.setValue(QStringLiteral("bpsHwUncondAddrsExport/lastPath"), path);
             bottom_->appendLog(QStringLiteral("断点：已导出 HW 无条件址 %1 行 → %2（D184 ★A）")
                                    .arg(addrs.size())
                                    .arg(path));
@@ -6837,9 +6855,13 @@ QStringList disasm;
               bottom_->setProblem(QStringLiteral("无 Mem 无条件断点址可导出"));
               return;
             }
+            QSettings s;
+            const QString last = s.value(QStringLiteral("bpsMemUncondAddrsExport/lastPath")).toString();
+            const QString start =
+                last.isEmpty() ? QStringLiteral("novuslab-mem-uncond-addrs.txt") : last;
             const QString path = QFileDialog::getSaveFileName(
-                this, QStringLiteral("导出 Mem 无条件断点址（D185 · N-27 子集）"),
-                QStringLiteral("novuslab-mem-uncond-addrs.txt"), QStringLiteral("Text (*.txt)"));
+                this, QStringLiteral("导出 Mem 无条件断点址（D185 · N-27 子集）"), start,
+                QStringLiteral("Text (*.txt)"));
             if (path.isEmpty()) return;
             QFile f(path);
             if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -6848,6 +6870,7 @@ QStringList disasm;
             }
             QTextStream out(&f);
             for (const QString& a : addrs) out << a << '\n';
+            s.setValue(QStringLiteral("bpsMemUncondAddrsExport/lastPath"), path);
             bottom_->appendLog(QStringLiteral("断点：已导出 Mem 无条件址 %1 行 → %2（D185 ★A）")
                                    .arg(addrs.size())
                                    .arg(path));
@@ -6869,9 +6892,13 @@ QStringList disasm;
               bottom_->setProblem(QStringLiteral("无 Soft 有条件断点址可导出"));
               return;
             }
+            QSettings s;
+            const QString last = s.value(QStringLiteral("bpsSoftCondAddrsExport/lastPath")).toString();
+            const QString start =
+                last.isEmpty() ? QStringLiteral("novuslab-soft-cond-addrs.txt") : last;
             const QString path = QFileDialog::getSaveFileName(
-                this, QStringLiteral("导出 Soft 有条件断点址（D186 · N-27 子集）"),
-                QStringLiteral("novuslab-soft-cond-addrs.txt"), QStringLiteral("Text (*.txt)"));
+                this, QStringLiteral("导出 Soft 有条件断点址（D186 · N-27 子集）"), start,
+                QStringLiteral("Text (*.txt)"));
             if (path.isEmpty()) return;
             QFile f(path);
             if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -6880,6 +6907,7 @@ QStringList disasm;
             }
             QTextStream out(&f);
             for (const QString& a : addrs) out << a << '\n';
+            s.setValue(QStringLiteral("bpsSoftCondAddrsExport/lastPath"), path);
             bottom_->appendLog(QStringLiteral("断点：已导出 Soft 有条件址 %1 行 → %2（D186 ★A）")
                                    .arg(addrs.size())
                                    .arg(path));
@@ -6901,9 +6929,13 @@ QStringList disasm;
               bottom_->setProblem(QStringLiteral("无 HW 有条件断点址可导出"));
               return;
             }
+            QSettings s;
+            const QString last = s.value(QStringLiteral("bpsHwCondAddrsExport/lastPath")).toString();
+            const QString start =
+                last.isEmpty() ? QStringLiteral("novuslab-hw-cond-addrs.txt") : last;
             const QString path = QFileDialog::getSaveFileName(
-                this, QStringLiteral("导出 HW 有条件断点址（D187 · N-27 子集）"),
-                QStringLiteral("novuslab-hw-cond-addrs.txt"), QStringLiteral("Text (*.txt)"));
+                this, QStringLiteral("导出 HW 有条件断点址（D187 · N-27 子集）"), start,
+                QStringLiteral("Text (*.txt)"));
             if (path.isEmpty()) return;
             QFile f(path);
             if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -6912,6 +6944,7 @@ QStringList disasm;
             }
             QTextStream out(&f);
             for (const QString& a : addrs) out << a << '\n';
+            s.setValue(QStringLiteral("bpsHwCondAddrsExport/lastPath"), path);
             bottom_->appendLog(QStringLiteral("断点：已导出 HW 有条件址 %1 行 → %2（D187 ★A）")
                                    .arg(addrs.size())
                                    .arg(path));
@@ -6933,9 +6966,13 @@ QStringList disasm;
               bottom_->setProblem(QStringLiteral("无 Mem 有条件断点址可导出"));
               return;
             }
+            QSettings s;
+            const QString last = s.value(QStringLiteral("bpsMemCondAddrsExport/lastPath")).toString();
+            const QString start =
+                last.isEmpty() ? QStringLiteral("novuslab-mem-cond-addrs.txt") : last;
             const QString path = QFileDialog::getSaveFileName(
-                this, QStringLiteral("导出 Mem 有条件断点址（D188 · N-27 子集）"),
-                QStringLiteral("novuslab-mem-cond-addrs.txt"), QStringLiteral("Text (*.txt)"));
+                this, QStringLiteral("导出 Mem 有条件断点址（D188 · N-27 子集）"), start,
+                QStringLiteral("Text (*.txt)"));
             if (path.isEmpty()) return;
             QFile f(path);
             if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -6944,6 +6981,7 @@ QStringList disasm;
             }
             QTextStream out(&f);
             for (const QString& a : addrs) out << a << '\n';
+            s.setValue(QStringLiteral("bpsMemCondAddrsExport/lastPath"), path);
             bottom_->appendLog(QStringLiteral("断点：已导出 Mem 有条件址 %1 行 → %2（D188 ★A）")
                                    .arg(addrs.size())
                                    .arg(path));

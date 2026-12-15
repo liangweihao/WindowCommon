@@ -318,6 +318,79 @@ Soft/HW/Mem、条件红字、双击编辑、筛选/导出、分栏、导入、�
 |------|------|------|----------|
 | 【NovusDbg】 | N-27 Soft/HW/Mem 条件/无条件与址导出 | 复刻子集 | 日志断点面板 / 完整条件格式导入 |
 
+| ID | 域 | 要点 |
+|----|----|------|
+| R-1771 | BP | HW 断点址导出记住上次路径（`bpsHwAddrsExport`） |
+| R-1772 | BP | 空路径回落默认文件名 |
+| R-1773 | BP | 失败不写坏路径 |
+| R-1774 | BP | 无命中诚实拒 |
+| R-1775 | BP | 与 Soft/Mem 址键分家 |
+| R-1776 | BP | HW 启停不回归 |
+| R-1777 | BP | 本刀不做日志断点面板 |
+| R-1778 | BP | 加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| R-1781 | BP | Mem 断点址导出记住上次路径（`bpsMemAddrsExport`） |
+| R-1782 | BP | 空路径回落默认文件名 |
+| R-1783 | BP | 失败不写坏路径 |
+| R-1784 | BP | 无命中诚实拒 |
+| R-1785 | BP | 与 Soft/HW 址键分家 |
+| R-1786 | BP | Mem 启停不回归 |
+| R-1787 | BP | 本刀不做日志断点面板 |
+| R-1788 | BP | 加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| R-1791 | BP | Soft 无条件址导出记住上次路径（`bpsSoftUncondAddrsExport`） |
+| R-1792 | BP | 空路径回落默认文件名 |
+| R-1793 | BP | 失败不写坏路径 |
+| R-1794 | BP | 无命中诚实拒 |
+| R-1795 | BP | 与 Soft 有条件址/行键分家 |
+| R-1796 | BP | Soft 启停不回归 |
+| R-1797 | BP | 本刀不做日志断点面板 |
+| R-1798 | BP | 加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| R-1801 | BP | HW 无条件址导出记住上次路径（`bpsHwUncondAddrsExport`） |
+| R-1802 | BP | 空路径回落默认文件名 |
+| R-1803 | BP | 失败不写坏路径 |
+| R-1804 | BP | 无命中诚实拒 |
+| R-1805 | BP | 与 HW 有条件址/行键分家 |
+| R-1806 | BP | HW 启停不回归 |
+| R-1807 | BP | 本刀不做日志断点面板 |
+| R-1808 | BP | 加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| R-1811 | BP | Mem 无条件址导出记住上次路径（`bpsMemUncondAddrsExport`） |
+| R-1812 | BP | 空路径回落默认文件名 |
+| R-1813 | BP | 失败不写坏路径 |
+| R-1814 | BP | 无命中诚实拒 |
+| R-1815 | BP | 与 Mem 有条件址/行键分家 |
+| R-1816 | BP | Mem 启停不回归 |
+| R-1817 | BP | 本刀不做日志断点面板 |
+| R-1818 | BP | 加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| R-1821 | BP | Soft 有条件址导出记住上次路径（`bpsSoftCondAddrsExport`） |
+| R-1822 | BP | 空路径回落默认文件名 |
+| R-1823 | BP | 失败不写坏路径 |
+| R-1824 | BP | 无命中诚实拒 |
+| R-1825 | BP | 与 Soft 无条件址键分家 |
+| R-1826 | BP | Soft 启停不回归 |
+| R-1827 | BP | 本刀不做日志断点面板 |
+| R-1828 | BP | 加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| R-1831 | BP | HW 有条件址导出记住上次路径（`bpsHwCondAddrsExport`） |
+| R-1832 | BP | 空路径回落默认文件名 |
+| R-1833 | BP | 失败不写坏路径 |
+| R-1834 | BP | 无命中诚实拒 |
+| R-1835 | BP | 与 HW 无条件址键分家 |
+| R-1836 | BP | HW 启停不回归 |
+| R-1837 | BP | 本刀不做日志断点面板 |
+| R-1838 | BP | 加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| R-1841 | BP | Mem 有条件址导出记住上次路径（`bpsMemCondAddrsExport`） |
+| R-1842 | BP | 空路径回落默认文件名 |
+| R-1843 | BP | 失败不写坏路径 |
+| R-1844 | BP | 无命中诚实拒 |
+| R-1845 | BP | 与 Mem 无条件址键分家 |
+| R-1846 | BP | Mem 启停不回归 |
+| R-1847 | BP | 本刀不做日志断点面板 |
+| R-1848 | BP | 加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+
+- 2026-12-15 **编通待手测**：HW/Mem 全量址 + Soft/HW/Mem 有无条件址导出路径 R-1771～1848。
+
+| 宿主 | 取块 | 关系 | 仍欠宿主 |
+|------|------|------|----------|
+| 【NovusDbg】 | N-27 Soft/HW/Mem 断点址导出 | 复刻子集 | 日志断点面板 / multi 过滤址导出仍后 |
+
 ## 待办
 
 | ID | 域 | 要点 |

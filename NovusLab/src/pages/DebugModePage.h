@@ -45,6 +45,9 @@ public:
   void setSourcePanelText(const QString& text);
   void setStackSlotRows(const QStringList& rows);
   QString pdbSearchPathText() const;
+  void setCallStackPanelRows(const QStringList& rows);
+  void setMemoryMapPanelRows(const QStringList& rows);
+  void setPrivilegePanelRows(const QStringList& rows);
   bool traceColModule() const;
   bool traceColRaw() const;
   void setThreadRows(const QStringList& rows);
@@ -543,6 +546,10 @@ signals:
   void stackSlotsPanelRefreshRequested();
   void pdbSearchPathEdited(const QString& path);
   void stackSlotGotoRequested(quint64 addr);
+  void callStackPanelRefreshRequested();
+  void memoryMapPanelRefreshRequested();
+  void privilegePanelRefreshRequested();
+  void callStackFrameGotoRequested(quint64 addr);
   /** D74 ★A：挂起/恢复选中线程。 */
   void threadSuspendRequested(quint32 tid);
   void threadResumeRequested(quint32 tid);
@@ -725,6 +732,9 @@ private:
   QLineEdit* pdbPathEdit_ = nullptr;
   QPlainTextEdit* sourcePanel_ = nullptr;
   QListWidget* stackSlotList_ = nullptr;
+  QListWidget* callStackList_ = nullptr;
+  QListWidget* memoryMapList_ = nullptr;
+  QListWidget* privilegeList_ = nullptr;
   QStringList allModuleRows_;  // D106：过滤源
   QLineEdit* threadFilterEdit_ = nullptr;
   QListWidget* threads_ = nullptr;

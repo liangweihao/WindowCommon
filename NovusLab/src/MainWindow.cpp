@@ -1956,7 +1956,52 @@ void MainWindow::buildUi() {
     debugBackend_->setPdbSearchPath(path);
     bottom_->appendLog(QStringLiteral("PDB搜索路径已更新"));
   });
-  connect(debugPage_, &DebugModePage::sourcePanelRefreshRequested, this, [this]() {
+  
+  connect(debugPage_, &DebugModePage::callStackPanelRefreshRequested, this, [this]() {
+    if (!isDebugging()) {
+      debugPage_->setCallStackPanelRows(QStringList{QStringLiteral("未调试")});
+      return;
+    }
+    QStringList frames; QVector<quint64> pcs; QString err;
+    if (!debugBackend_->buildCallStackFrames(&frames, &pcs, &err))
+      debugPage_->setCallStackPanelRows(QStringList{err.isEmpty() ? QStringLiteral("调用栈失败") : err});
+    else
+      debugPage_->setCallStackPanelRows(frames);
+  });
+  connect(debugPage_, &DebugModePage::memoryMapPanelRefreshRequested, this, [this]() {
+    if (!isDebugging()) {
+      debugPage_->setMemoryMapPanelRows(QStringList{QStringLiteral("未调试")});
+      return;
+    }
+    debugPage_->setMemoryMapPanelRows(debugBackend_->buildMemoryMapRows());
+  });
+  connect(debugPage_, &DebugModePage::privilegePanelRefreshRequested, this, [this]() {
+    if (!isDebugging()) {
+      debugPage_->setPrivilegePanelRows(QStringList{QStringLiteral("未调试")});
+      return;
+    }
+    QStringList rows; QString err;
+    if (!debugBackend_->buildPrivilegeRows(&rows, &err))
+      debugPage_->setPrivilegePanelRows(QStringList{err.isEmpty() ? QStringLiteral("特权失败") : err});
+    else
+      debugPage_->setPrivilegePanelRows(rows);
+  });
+  connect(debugPage_, &DebugModePage::callStackFrameGotoRequested, this, [this](quint64 addr) {
+    QStringList disasm;
+    QString regs;
+    QString err;
+    if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &err)) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("反汇跳转失败") : err);
+      debugPage_->abortDisasmNavApply();
+      return;
+    }
+    debugBackend_->recentGotoPush(addr);
+    debugPage_->applyDisasmView(disasm, regs);
+    bottom_->appendLog(QStringLiteral("反汇：视图跳转 0x%1（D115 ★A · 未改 CIP）").arg(addr, 0, 16));
+    bottom_->setProblem(QString());
+  
+  });
+connect(debugPage_, &DebugModePage::sourcePanelRefreshRequested, this, [this]() {
     if (!isDebugging()) {
       debugPage_->setSourcePanelText(QStringLiteral("未调试"));
       return;
@@ -1984,6 +2029,16 @@ void MainWindow::buildUi() {
       return;
     }
     debugPage_->setStackSlotRows(rows);
+            {
+              QStringList frames; QVector<quint64> pcs; QString err;
+              if (debugBackend_->buildCallStackFrames(&frames, &pcs, &err))
+                debugPage_->setCallStackPanelRows(frames);
+              debugPage_->setMemoryMapPanelRows(debugBackend_->buildMemoryMapRows());
+              QStringList priv; QString perr;
+              if (debugBackend_->buildPrivilegeRows(&priv, &perr))
+                debugPage_->setPrivilegePanelRows(priv);
+            }
+
   });
   connect(debugPage_, &DebugModePage::stackSlotGotoRequested, this, [this](quint64 addr) {
 QStringList disasm;

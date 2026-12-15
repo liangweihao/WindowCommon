@@ -298,6 +298,8 @@ public slots:
   void annotateDisasmLines(QStringList* rows) const;
   /** ObjectTypeIndex → 常见类型名（未知则 type#N）。 */
   static QString handleObjectTypeName(int typeIndex);
+  /** DuplicateHandle + NtQueryObject(ObjectTypeInformation) 解析类型名。 */
+  QString resolveHandleTypeNameLive(quint32 handleValue) const;
   bool buildTcpRowsForDebugPid(QStringList* rows, QString* errorOut = nullptr) const;
   bool buildPrivilegeRows(QStringList* rows, QString* errorOut = nullptr) const;
   QString peHeaderField(quint64 tip, const QString& which, QString* errorOut = nullptr) const;

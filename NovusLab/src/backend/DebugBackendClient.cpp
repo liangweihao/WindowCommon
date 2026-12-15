@@ -3665,6 +3665,44 @@ bool DebugBackendClient::buildTebViewRows(quint32 tid, QStringList* rows, QStrin
 }
 
 
+
+QString DebugBackendClient::resolveHandleTypeNameLive(quint32 handleValue) const {
+  if (!debugging_.load() || debugPid_ == 0 || handleValue == 0) return {};
+  using NtQo = LONG(WINAPI*)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+  static NtQo pNtQo = reinterpret_cast<NtQo>(
+      GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryObject"));
+  if (!pNtQo) return {};
+  HANDLE hProc = OpenProcess(PROCESS_DUP_HANDLE, FALSE, debugPid_);
+  if (!hProc) return {};
+  HANDLE local = nullptr;
+  if (!DuplicateHandle(hProc, reinterpret_cast<HANDLE>(static_cast<ULONG_PTR>(handleValue)),
+                       GetCurrentProcess(), &local, 0, FALSE, DUPLICATE_SAME_ACCESS)) {
+    CloseHandle(hProc);
+    return {};
+  }
+  CloseHandle(hProc);
+  std::vector<char> buf(1024, 0);
+  ULONG ret = 0;
+  LONG st = pNtQo(local, 2 /* ObjectTypeInformation */, buf.data(), static_cast<ULONG>(buf.size()), &ret);
+  if (st < 0 && ret > buf.size()) {
+    buf.assign(ret + 16, 0);
+    st = pNtQo(local, 2, buf.data(), static_cast<ULONG>(buf.size()), &ret);
+  }
+  CloseHandle(local);
+  if (st < 0) return {};
+  // OBJECT_TYPE_INFORMATION starts with UNICODE_STRING TypeName
+  struct US {
+    USHORT Length;
+    USHORT MaximumLength;
+#if defined(_WIN64)
+    ULONG Pad;
+#endif
+    PWSTR Buffer;
+  };
+  const auto* us = reinterpret_cast<const US*>(buf.data());
+  if (!us->Buffer || us->Length == 0) return {};
+  return QString::fromWCharArray(us->Buffer, us->Length / sizeof(wchar_t));
+}
 QString DebugBackendClient::handleObjectTypeName(int typeIndex) {
   // Common Win10+ user-mode ObjectTypeIndex mapping (approximate; unknown → type#N).
   static const char* kNames[] = {
@@ -3762,6 +3800,7 @@ bool DebugBackendClient::buildHandleTypeSummaryRows(QStringList* rows, QString* 
   const auto* hdr = reinterpret_cast<const SHI*>(buf.data());
   const ULONG n = hdr->NumberOfHandles;
   const char* p = buf.data() + sizeof(ULONG);
+QHash<int, quint32> sampleHandle;
 #if defined(_WIN64)
   // Many Win10 builds use SYSTEM_HANDLE_INFORMATION with ULONG ProcessId (not USHORT). Prefer that layout.
   struct SHE_WIN {
@@ -3780,7 +3819,9 @@ bool DebugBackendClient::buildHandleTypeSummaryRows(QStringList* rows, QString* 
     const auto* e = reinterpret_cast<const SHE_WIN*>(p);
     p += stride;
     if (e->ProcessId != debugPid_) continue;
-    counts[static_cast<int>(e->ObjectTypeNumber)] += 1;
+    const int ti = static_cast<int>(e->ObjectTypeNumber);
+    counts[ti] += 1;
+    if (!sampleHandle.contains(ti)) sampleHandle.insert(ti, static_cast<quint32>(e->Handle));
     ++matched;
   }
 #else
@@ -3792,7 +3833,9 @@ bool DebugBackendClient::buildHandleTypeSummaryRows(QStringList* rows, QString* 
     const auto* e = reinterpret_cast<const SHE*>(p);
     p += stride;
     if (e->UniqueProcessId != static_cast<USHORT>(debugPid_ & 0xFFFF)) continue;
-    counts[static_cast<int>(e->ObjectTypeIndex)] += 1;
+    const int ti = static_cast<int>(e->ObjectTypeIndex);
+    counts[ti] += 1;
+    if (!sampleHandle.contains(ti)) sampleHandle.insert(ti, static_cast<quint32>(e->HandleValue));
     ++matched;
   }
 #endif
@@ -3801,9 +3844,14 @@ bool DebugBackendClient::buildHandleTypeSummaryRows(QStringList* rows, QString* 
     QList<int> keys = counts.keys();
     std::sort(keys.begin(), keys.end(), [&](int a, int b) { return counts[a] > counts[b]; });
     for (int k : keys) {
+      QString name = handleObjectTypeName(k);
+      if (sampleHandle.contains(k)) {
+        const QString live = resolveHandleTypeNameLive(sampleHandle.value(k));
+        if (!live.isEmpty()) name = live;
+      }
       rows->append(QStringLiteral("typeIndex=%1  %2  count=%3")
                        .arg(k)
-                       .arg(handleObjectTypeName(k))
+                       .arg(name)
                        .arg(counts[k]));
     }
   }

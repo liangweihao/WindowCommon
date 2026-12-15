@@ -215,6 +215,40 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
     left->addWidget(b);
   }
 
+  left->addWidget(new QLabel(QStringLiteral("调用栈（常驻）"), this));
+  callStackList_ = new QListWidget(this);
+  callStackList_->addItem(QStringLiteral("（进入调试后刷新）"));
+  connect(callStackList_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
+    if (!item) return;
+    quint64 pc = 0;
+    if (!parseHexAddr(item->text().section(QLatin1Char(' '), 0, 0), &pc) || pc == 0) return;
+    emit callStackFrameGotoRequested(pc);
+  });
+  left->addWidget(callStackList_, 1);
+  {
+    auto* b = new QPushButton(QStringLiteral("刷新调用栈"), this);
+    connect(b, &QPushButton::clicked, this, [this]() { emit callStackPanelRefreshRequested(); });
+    left->addWidget(b);
+  }
+  left->addWidget(new QLabel(QStringLiteral("内存图（常驻）"), this));
+  memoryMapList_ = new QListWidget(this);
+  memoryMapList_->addItem(QStringLiteral("（进入调试后刷新）"));
+  left->addWidget(memoryMapList_, 1);
+  {
+    auto* b = new QPushButton(QStringLiteral("刷新内存图"), this);
+    connect(b, &QPushButton::clicked, this, [this]() { emit memoryMapPanelRefreshRequested(); });
+    left->addWidget(b);
+  }
+  left->addWidget(new QLabel(QStringLiteral("特权（常驻）"), this));
+  privilegeList_ = new QListWidget(this);
+  privilegeList_->addItem(QStringLiteral("（进入调试后刷新）"));
+  left->addWidget(privilegeList_);
+  {
+    auto* b = new QPushButton(QStringLiteral("刷新特权"), this);
+    connect(b, &QPushButton::clicked, this, [this]() { emit privilegePanelRefreshRequested(); });
+    left->addWidget(b);
+  }
+
   left->addWidget(new QLabel(QStringLiteral("线程（D67/D72/D108 · 双击切换）"), this));
   threadFilterEdit_ = new QLineEdit(this);
   threadFilterEdit_->setPlaceholderText(QStringLiteral("过滤线程（D108 · N-11 子集 · 子串）"));
@@ -12405,6 +12439,36 @@ void DebugModePage::setStackSlotRows(const QStringList& rows) {
 
 QString DebugModePage::pdbSearchPathText() const {
   return pdbPathEdit_ ? pdbPathEdit_->text().trimmed() : QString();
+}
+
+void DebugModePage::setCallStackPanelRows(const QStringList& rows) {
+  if (!callStackList_) return;
+  callStackList_->clear();
+  if (rows.isEmpty()) {
+    callStackList_->addItem(QStringLiteral("（无帧）"));
+    return;
+  }
+  for (const QString& row : rows) callStackList_->addItem(row);
+}
+
+void DebugModePage::setMemoryMapPanelRows(const QStringList& rows) {
+  if (!memoryMapList_) return;
+  memoryMapList_->clear();
+  if (rows.isEmpty()) {
+    memoryMapList_->addItem(QStringLiteral("（空）"));
+    return;
+  }
+  for (const QString& row : rows) memoryMapList_->addItem(row);
+}
+
+void DebugModePage::setPrivilegePanelRows(const QStringList& rows) {
+  if (!privilegeList_) return;
+  privilegeList_->clear();
+  if (rows.isEmpty()) {
+    privilegeList_->addItem(QStringLiteral("（空）"));
+    return;
+  }
+  for (const QString& row : rows) privilegeList_->addItem(row);
 }
 
 void DebugModePage::applyModuleFilter() {

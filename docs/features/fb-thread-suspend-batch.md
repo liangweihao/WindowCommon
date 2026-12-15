@@ -43,3 +43,8 @@ flowchart LR
 
 `NtQueryInformationThread(ThreadSuspendCount)`；易取则 `[挂起]`；取不到诚实「—」。复制/导出含标。  
 **写入本面，禁新微文。**
+
+## 加厚 · 线程导出记路径（R-1201～R-1208 · 编通待手测）
+
+线程列表导出 `threadsExport/lastPath`；完整挂起态列 GUI 仍后。  
+**写入本面，禁新微文。**

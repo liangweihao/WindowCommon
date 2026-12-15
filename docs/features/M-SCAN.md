@@ -56,6 +56,139 @@
 | R-596 | AOB | 非 AOB 扫不改本提示 |
 | R-597 | AOB | 对话框限模块文案加厚 |
 | R-598 | AOB | 文档 |
+| R-1351 | SCAN | 扫描结果导出记住上次路径（`scanResultsExport`） |
+| R-1352 | SCAN | 空路径回落默认文件名 |
+| R-1353 | SCAN | 失败不写坏路径 |
+| R-1354 | SCAN | 空结果诚实拒 |
+| R-1355 | SCAN | 与地址表文本导出键分家 |
+| R-1356 | SCAN | 复制结果址不回归 |
+| R-1357 | SCAN | 本刀不做 CE 结果格式对齐 |
+| R-1358 | SCAN | 加厚 [fb-scan-core.md](fb-scan-core.md) / [fb-table-suite.md](fb-table-suite.md) |
+| R-1361 | TABLE | 地址表文本导出记住上次路径（`tableTextExport`） |
+| R-1362 | TABLE | 空路径回落默认文件名 |
+| R-1363 | TABLE | 失败不写坏路径 |
+| R-1364 | TABLE | 空表诚实拒 |
+| R-1365 | TABLE | 与扫描结果键分家 |
+| R-1366 | TABLE | 存盘 CT/nltable 不回归 |
+| R-1367 | TABLE | 本刀不做 CT 文本双写 |
+| R-1368 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+
+- 2026-12-15 **编通待手测**：扫描结果导出路径 R-1351～1358 · 地址表文本导出路径 R-1361～1368。
+
+| ID | 域 | 要点 |
+|----|----|------|
+| R-1391 | TABLE | 冻行导出记住上次路径（`frozenExport`） |
+| R-1392 | TABLE | 空路径回落默认文件名 |
+| R-1393 | TABLE | 失败不写坏路径 |
+| R-1394 | TABLE | 无冻行诚实拒 |
+| R-1395 | TABLE | 与未冻/文本键分家 |
+| R-1396 | TABLE | 全冻/解冻不回归 |
+| R-1397 | TABLE | 本刀不做 CT 冻态双写 |
+| R-1398 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-1401 | TABLE | 未冻行导出记住上次路径（`unfrozenExport`） |
+| R-1402 | TABLE | 空路径回落默认文件名 |
+| R-1403 | TABLE | 失败不写坏路径 |
+| R-1404 | TABLE | 无未冻行诚实拒 |
+| R-1405 | TABLE | 与冻行键分家 |
+| R-1406 | TABLE | 复制未冻址不回归 |
+| R-1407 | TABLE | 本刀不做 CT 文本双写 |
+| R-1408 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-1411 | TABLE | 有备注行导出记住上次路径（`describedExport`） |
+| R-1412 | TABLE | 空路径回落默认文件名 |
+| R-1413 | TABLE | 失败不写坏路径 |
+| R-1414 | TABLE | 无备注行诚实拒 |
+| R-1415 | TABLE | 与分组键分家 |
+| R-1416 | TABLE | 粘贴备注不回归 |
+| R-1417 | TABLE | 本刀不做备注列编辑器 |
+| R-1418 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-1421 | TABLE | 有分组行导出记住上次路径（`groupedExport`） |
+| R-1422 | TABLE | 空路径回落默认文件名 |
+| R-1423 | TABLE | 失败不写坏路径 |
+| R-1424 | TABLE | 无分组行诚实拒 |
+| R-1425 | TABLE | 与备注键分家 |
+| R-1426 | TABLE | 粘贴分组不回归 |
+| R-1427 | TABLE | 本刀不做分组树 GUI |
+| R-1428 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-1431 | TABLE | 地址表存盘记住上次路径（`tableSave`；加载同键） |
+| R-1432 | TABLE | 空路径允许空起步 |
+| R-1433 | TABLE | 成功才写路径 |
+| R-1434 | TABLE | CT / nltable.json 均可 |
+| R-1435 | TABLE | 与文本导出键分家 |
+| R-1436 | TABLE | 清空表不回归 |
+| R-1437 | TABLE | 本刀不做自动持久化 |
+| R-1438 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+
+- 2026-12-15 **编通待手测**：冻/未冻/备注/分组导出 + 存盘路径 R-1391～1438。
+
+| ID | 域 | 要点 |
+|----|----|------|
+| R-1511 | TABLE | 工具「导出冻行」接 `frozenExport`（与扫表入口同键） |
+| R-1512 | TABLE | 空路径回落默认文件名 |
+| R-1513 | TABLE | 失败不写坏路径 |
+| R-1514 | TABLE | 无冻行诚实拒 |
+| R-1515 | TABLE | 与扫表冻行导出不打架 |
+| R-1516 | TABLE | 全冻/解冻不回归 |
+| R-1517 | TABLE | 本刀不做 CT 冻态双写 |
+| R-1518 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+
+- 2026-12-15 **编通待手测**：工具冻行导出同键 R-1511～1518。
+
+| ID | 域 | 要点 |
+|----|----|------|
+| R-1611 | TABLE | 无备注行导出记住上次路径（`undescribedExport`） |
+| R-1612 | TABLE | 空路径回落默认文件名 |
+| R-1613 | TABLE | 失败不写坏路径 |
+| R-1614 | TABLE | 无命中诚实拒 |
+| R-1615 | TABLE | 与有备注键分家 |
+| R-1616 | TABLE | 粘贴备注不回归 |
+| R-1617 | TABLE | 本刀不做备注列编辑器 |
+| R-1618 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-1621 | TABLE | 有组有备注导出记住上次路径（`groupedDescribedExport`） |
+| R-1622 | TABLE | 空路径回落默认文件名 |
+| R-1623 | TABLE | 失败不写坏路径 |
+| R-1624 | TABLE | 无命中诚实拒 |
+| R-1625 | TABLE | 与分组/备注单键分家 |
+| R-1626 | TABLE | 分组粘贴不回归 |
+| R-1627 | TABLE | 本刀不做分组树 GUI |
+| R-1628 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-1631 | TABLE | 有组无备注导出记住上次路径（`groupedUndescribedExport`） |
+| R-1632 | TABLE | 空路径回落默认文件名 |
+| R-1633 | TABLE | 失败不写坏路径 |
+| R-1634 | TABLE | 无命中诚实拒 |
+| R-1635 | TABLE | 与有组有备注键分家 |
+| R-1636 | TABLE | 全冻不回归 |
+| R-1637 | TABLE | 本刀不做分组树 GUI |
+| R-1638 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-1641 | TABLE | 无分组行导出记住上次路径（`ungroupedExport`） |
+| R-1642 | TABLE | 空路径回落默认文件名 |
+| R-1643 | TABLE | 失败不写坏路径 |
+| R-1644 | TABLE | 无命中诚实拒 |
+| R-1645 | TABLE | 与有分组键分家 |
+| R-1646 | TABLE | 文本导出不回归 |
+| R-1647 | TABLE | 本刀不做分组树 GUI |
+| R-1648 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-1681 | TABLE | 无组有备注导出记住上次路径（`ungroupedDescribedExport`） |
+| R-1682 | TABLE | 空路径回落默认文件名 |
+| R-1683 | TABLE | 失败不写坏路径 |
+| R-1684 | TABLE | 无命中诚实拒 |
+| R-1685 | TABLE | 与无组无备注/有组有备注分家 |
+| R-1686 | TABLE | 存盘不回归 |
+| R-1687 | TABLE | 本刀不做分组树 GUI |
+| R-1688 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-1691 | TABLE | 无组无备注导出记住上次路径（`ungroupedUndescribedExport`） |
+| R-1692 | TABLE | 空路径回落默认文件名 |
+| R-1693 | TABLE | 失败不写坏路径 |
+| R-1694 | TABLE | 无命中诚实拒 |
+| R-1695 | TABLE | 与无组有备注键分家 |
+| R-1696 | TABLE | 存盘不回归 |
+| R-1697 | TABLE | 本刀不做分组树 GUI |
+| R-1698 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+
+- 2026-12-15 **编通待手测**：表组合导出路径 R-1611～1648 · R-1681～1688 · R-1691～1698。
+
+| 宿主 | 取块 | 关系 | 仍欠宿主 |
+|------|------|------|----------|
+| 【ForgeLab】 | 地址表组合导出对话框 | 复刻子集 | 分组树 GUI / 完整组合过滤器 |
 
 _另见下方 FB 链接与归档 wave done 行_
 

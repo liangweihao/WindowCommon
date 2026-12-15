@@ -76,7 +76,7 @@ public slots:
                                 int* failOut = nullptr, int* changedOut = nullptr);
   /** D100 ★B：附加态 hex Dump（非调试亦可）。 */
   QString buildAttachedHexDump(quint64 addr, quint32 byteCount = 256,
-                               bool withAsciiRuns = true) const;
+                               bool withAsciiRuns = true, bool withUtf16Runs = false) const;
   /** D103 ★A：附加态 Memory map（VirtualQueryEx）。 */
   QStringList buildMemoryMapRows() const;
   /** D73 ★B：设分组标签（空=清）。 */

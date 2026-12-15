@@ -69,9 +69,11 @@ bool DebugBackendClient::buildTcpRowsForDebugPid(QStringList* rows, QString* err
   QStringList body;
   int n4 = 0;
   int n6 = 0;
+  int nu4 = 0;
+  int nu6 = 0;
   QString lastErr;
 
-  // IPv4
+  // IPv4 TCP
   {
     DWORD size = 0;
     const DWORD probe = GetExtendedTcpTable(nullptr, &size, FALSE, AF_INET,
@@ -107,7 +109,7 @@ bool DebugBackendClient::buildTcpRowsForDebugPid(QStringList* rows, QString* err
     }
   }
 
-  // R-711～714：IPv6 同面板
+  // IPv6 TCP
   {
     DWORD size = 0;
     const DWORD probe = GetExtendedTcpTable(nullptr, &size, FALSE, AF_INET6,
@@ -142,18 +144,80 @@ bool DebugBackendClient::buildTcpRowsForDebugPid(QStringList* rows, QString* err
     }
   }
 
-  if (n4 == 0 && n6 == 0 && !lastErr.isEmpty()) {
+  // R-941～948：本 PID UDP v4/v6（同面板）
+  {
+    DWORD size = 0;
+    const DWORD probe =
+        GetExtendedUdpTable(nullptr, &size, FALSE, AF_INET, UDP_TABLE_OWNER_PID, 0);
+    if (size != 0 || probe == ERROR_INSUFFICIENT_BUFFER) {
+      std::vector<char> buf(size ? size : 16);
+      auto* table = reinterpret_cast<MIB_UDPTABLE_OWNER_PID*>(buf.data());
+      const DWORD st =
+          GetExtendedUdpTable(table, &size, FALSE, AF_INET, UDP_TABLE_OWNER_PID, 0);
+      if (st == NO_ERROR) {
+        for (DWORD i = 0; i < table->dwNumEntries && nu4 < 400; ++i) {
+          const auto& r = table->table[i];
+          if (r.dwOwningPid != debugPid_) continue;
+          body.append(QStringLiteral("[udp-v4] %1:%2  pid=%3")
+                          .arg(ipv4Dot(r.dwLocalAddr))
+                          .arg(ntohs(static_cast<u_short>(r.dwLocalPort)))
+                          .arg(r.dwOwningPid));
+          ++nu4;
+        }
+      } else if (st == ERROR_ACCESS_DENIED && lastErr.isEmpty()) {
+        lastErr = QStringLiteral("GetExtendedUdpTable 权限不足（ACCESS_DENIED）");
+      } else if (st != NO_ERROR && lastErr.isEmpty()) {
+        lastErr = QStringLiteral("GetExtendedUdpTable v4 失败 err=%1").arg(st);
+      }
+    }
+  }
+
+  {
+    DWORD size = 0;
+    const DWORD probe =
+        GetExtendedUdpTable(nullptr, &size, FALSE, AF_INET6, UDP_TABLE_OWNER_PID, 0);
+    if (size != 0 || probe == ERROR_INSUFFICIENT_BUFFER) {
+      std::vector<char> buf(size ? size : 16);
+      auto* table = reinterpret_cast<MIB_UDP6TABLE_OWNER_PID*>(buf.data());
+      const DWORD st =
+          GetExtendedUdpTable(table, &size, FALSE, AF_INET6, UDP_TABLE_OWNER_PID, 0);
+      if (st == NO_ERROR) {
+        for (DWORD i = 0; i < table->dwNumEntries && nu6 < 400; ++i) {
+          const auto& r = table->table[i];
+          if (r.dwOwningPid != debugPid_) continue;
+          IN6_ADDR loc{};
+          memcpy(&loc, r.ucLocalAddr, sizeof(loc));
+          body.append(QStringLiteral("[udp-v6] %1:%2  pid=%3")
+                          .arg(ipv6Bracket(loc))
+                          .arg(ntohs(static_cast<u_short>(r.dwLocalPort)))
+                          .arg(r.dwOwningPid));
+          ++nu6;
+        }
+      } else if (st == ERROR_ACCESS_DENIED && lastErr.isEmpty()) {
+        lastErr = QStringLiteral("GetExtendedUdpTable(v6) 权限不足（ACCESS_DENIED）");
+      } else if (st != NO_ERROR && lastErr.isEmpty()) {
+        lastErr = QStringLiteral("GetExtendedUdpTable v6 失败 err=%1").arg(st);
+      }
+    }
+  }
+
+  const int nTcp = n4 + n6;
+  const int nUdp = nu4 + nu6;
+  if (nTcp == 0 && nUdp == 0 && !lastErr.isEmpty()) {
     if (errorOut) *errorOut = lastErr;
     return false;
   }
-  if (!rows) return (n4 + n6) > 0;
-  rows->append(QStringLiteral("pid=%1  tcp=%2 (v4=%3 v6=%4)")
+  if (!rows) return (nTcp + nUdp) > 0;
+  rows->append(QStringLiteral("pid=%1  tcp=%2 (v4=%3 v6=%4)  udp=%5 (v4=%6 v6=%7)")
                    .arg(debugPid_)
-                   .arg(n4 + n6)
+                   .arg(nTcp)
                    .arg(n4)
-                   .arg(n6));
+                   .arg(n6)
+                   .arg(nUdp)
+                   .arg(nu4)
+                   .arg(nu6));
   if (body.isEmpty()) {
-    rows->append(QStringLiteral("（本 PID 0 条 TCP 连接）"));
+    rows->append(QStringLiteral("（本 PID 0 条 TCP/UDP）"));
     return true;
   }
   *rows += body;

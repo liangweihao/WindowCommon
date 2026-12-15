@@ -39,6 +39,26 @@ flowchart LR
 | 顶栏 | populateTopMenus「地址表」 |
 | 过滤 | 	ableFilterHost_ 对话框 |
 
+## 加厚 · 地址表文本导出记路径（R-1361～R-1368 · 编通待手测）
+
+地址表文本导出 `tableTextExport/lastPath`；与扫描结果键分家；CT 文本双写仍后。  
+**写入本面，禁新微文。**
+
+## 加厚 · 冻/未冻/备注/分组导出 + 存盘记路径（R-1391～R-1438 · 编通待手测）
+
+`frozenExport` / `unfrozenExport` / `describedExport` / `groupedExport` / `tableSave`（加载同键）；分组树 GUI 仍后。  
+**写入本面，禁新微文。**
+
+## 加厚 · 工具冻行导出同键（R-1511～R-1518 · 编通待手测）
+
+工具「导出冻行」接同一 `frozenExport/lastPath`；CT 冻态双写仍后。  
+**写入本面，禁新微文。**
+
+## 加厚 · 组合导出记路径（R-1611～R-1648 · R-1681～R-1698 · 编通待手测）
+
+`undescribedExport` · `groupedDescribedExport` · `groupedUndescribedExport` · `ungroupedExport` · `ungroupedDescribedExport` · `ungroupedUndescribedExport`；分组树 GUI 仍后。  
+**写入本面，禁新微文。**
+
 ## 校准
 
 | 日 | 内容 |
@@ -47,3 +67,5 @@ flowchart LR
 | 2026-12-14 | FB-Chrome：顶栏+右键；过滤进对话框 |
 | 2026-12-14 | 执行下个待办：CPU 加厚手测通过后队首=本块；无新码；落盘 F2 |
 | 2026-12-14 | 用户口令：手测通过（FB-Table-Suite） |
+| 2026-12-15 | 地址表文本导出记路径 R-1361～R-1368 · 编通待手测 |
+| 2026-12-15 | 无组无备注导出记路径 R-1691～R-1698 · 编通待手测 |

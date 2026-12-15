@@ -30,3 +30,23 @@ flowchart LR
 3. 双击 → 反汇到该 PC  
 4. 复制/导出调用栈非空  
 5. 双击另一 TID → TEB 行 TID= 变；调用栈/栈槽刷新  
+
+## 加厚 · 帧模块短名（R-811～R-818 · 编通待手测）
+
+`mod!sym` 优先 Enum 短名；切 TID 同刷；完整 CallStack GUI 仍后。  
+**写入本面，禁新微文。**
+
+## 加厚 · Dump 帧PC（R-931～R-938 · 编通待手测）
+
+调用栈「Dump 帧PC」开 MapDump 跟选中帧 PC；与双击跟反汇不打架；完整 CallStack GUI 仍后。  
+**写入本面，禁新微文。**
+
+## 加厚 · 导出记路径（R-1151～R-1158 · 编通待手测）
+
+调用栈导出 `callStackExport/lastPath`；完整 CallStack GUI 仍后。
+
+## 加厚 · 菜单导出同键（R-1331～R-1338 · 编通待手测）
+
+菜单「导出调用栈」接同一 `callStackExport/lastPath`（与面板）；完整 CallStack GUI 仍后。  
+**写入本面，禁新微文。**
+**写入本面，禁新微文。**

@@ -57,6 +57,8 @@ public:
   QString privilegePanelText() const;
   QString tcpPanelText() const;
   void setTcpPanelRows(const QStringList& rows);
+  /** R-954：Trace 导出跟可见过滤行。 */
+  QString tracePanelText() const;
   QString sehPanelText() const;
   void setSehPanelRows(const QStringList& rows, const QVector<quint64>& addrs = {});
   QString patchPanelText() const;
@@ -82,6 +84,8 @@ public:
   void setPrivilegePanelRows(const QStringList& rows);
   bool traceColModule() const;
   bool traceColRaw() const;
+  /** R-821：刷新 Trace 过滤用的当前 CIP 模块短名。 */
+  void setTraceCurrentModuleName(const QString& mod);
   void setThreadRows(const QStringList& rows);
 
   /**
@@ -580,6 +584,12 @@ signals:
   void mnemonicHelpRequested();
   void registerHelpRequested();
   void moduleGotoBaseRequested(quint64 moduleBase);
+  /** R-871/874：模块/LDR 行 → MapDump 工作台跟基址。 */
+  void moduleDumpBaseRequested(quint64 moduleBase);
+  /** R-851：清选中断点 hits。 */
+  void clearBreakpointHitsRequested(const QVector<quint64>& addrs);
+  /** R-821：勾选变化时请刷新当前模块名。 */
+  void traceCurrentModuleFilterToggled();
   void stackSlotsRequested();
   /** 二十五刀工具批：id 见 fb-batch-25。 */
   void toolActionRequested(const QString& toolId);
@@ -895,10 +905,12 @@ private:
   QCheckBox* traceColModuleBox_ = nullptr;
   QCheckBox* traceColRawBox_ = nullptr;
   QCheckBox* traceFollowBox_ = nullptr;
+  QCheckBox* traceOnlyModuleBox_ = nullptr;  // R-821
   QLineEdit* traceFilterEdit_ = nullptr;
   QLabel* traceCapacityLabel_ = nullptr;
   QListWidget* traceList_ = nullptr;
   QStringList allTraceRows_;
+  QString traceCurrentModuleName_;  // R-821
   QListWidget* tebList_ = nullptr;
   QLineEdit* handleTypeFilterEdit_ = nullptr;
   QListWidget* handleTypeList_ = nullptr;
@@ -951,6 +963,10 @@ private:
   QLineEdit* bpFilterEdit_ = nullptr;
   QCheckBox* bpCondOnlyBox_ = nullptr;    // D144 ★A
   QCheckBox* bpUncondOnlyBox_ = nullptr;  // D154 ★A
+  QCheckBox* bpHitsOnlyBox_ = nullptr;    // R-921
+  QCheckBox* bpDisabledOnlyBox_ = nullptr;  // R-981
+  QCheckBox* bpEnabledOnlyBox_ = nullptr;   // R-1061
+  QCheckBox* bpCondErrOnlyBox_ = nullptr;   // R-1191
   QCheckBox* bpSoftOnlyBox_ = nullptr;    // D146 ★A
   QCheckBox* bpHwOnlyBox_ = nullptr;      // D148 ★A
   QCheckBox* bpMemOnlyBox_ = nullptr;     // D150 ★A
@@ -963,6 +979,7 @@ private:
   QPushButton* disasmNavFwdBtn_ = nullptr;   // FB-CPU 加厚：→
   QPushButton* disasmFollowBtn_ = nullptr;   // R-672：跟跳目标
   QListWidget* disasmNavHistoryList_ = nullptr;  // R-731：跟跳历史迷你列表
+  QLineEdit* disasmGotoEdit_ = nullptr;          // R-861：转到地址
   QLabel* insnHelpLabel_ = nullptr;          // R-443：当前行助记符帮助
   QLabel* cipBannerLabel_ = nullptr;         // R-483：CIP 高亮横幅
   quint64 lastHighlightCip_ = 0;

@@ -186,9 +186,114 @@
 - 2026-12-15 **编通待手测**：仅错误/警告 R-771～778 · JSON 记住路径 R-781～788。  
 - 硬闸仍有效：编译等用户通知；禁止擅自 commit/push（见 INDEX）。
 
+### 已交付 · 本批加厚（编通待手测）
+
+| ID | 域 | 要点 |
+|----|----|------|
+| R-831 | NOTE | Notes 导出记住上次路径（QSettings） |
+| R-832 | NOTE | 空路径回落默认文件名 |
+| R-833 | NOTE | 失败不写坏路径 |
+| R-834 | NOTE | 复制仍跟可见行 |
+| R-835 | NOTE | 与 JSON 会话库路径键不打架（分键） |
+| R-836 | NOTE | 本刀不做跨会话自动落盘 |
+| R-837 | NOTE | 导入/加删笔记不回归 |
+| R-838 | NOTE | 加厚 [fb-notes.md](fb-notes.md) |
+
+- 2026-12-15 **编通待手测**：Notes 导出记路径 R-831～838。
+
+| ID | 域 | 要点 |
+|----|----|------|
+| R-901 | LIB | 书签导出记住上次路径（QSettings，分键） |
+| R-902 | LIB | 标签导出记住上次路径（分键） |
+| R-903 | LIB | 空路径回落默认文件名 |
+| R-904 | LIB | 失败不写坏路径 |
+| R-905 | LIB | 与 notes/annoJson 路径键不打架 |
+| R-906 | LIB | 复制仍跟可见行 |
+| R-907 | LIB | 本刀不做自动落盘 |
+| R-908 | LIB | 加厚 [fb-bookmarks-labels.md](fb-bookmarks-labels.md) |
+
+- 2026-12-15 **编通待手测**：书签/标签导出记路径 R-901～908。
+
+| ID | 域 | 要点 |
+|----|----|------|
+| R-1161 | RECENT | 最近跟跳导出记住上次路径（QSettings） |
+| R-1162 | RECENT | 空路径回落默认文件名 |
+| R-1163 | RECENT | 失败不写坏路径 |
+| R-1164 | RECENT | 导出跟可见行 |
+| R-1165 | RECENT | 与 JSON/书签键不打架 |
+| R-1166 | RECENT | 复制不回归 |
+| R-1167 | RECENT | 本刀不做跨会话持久化 |
+| R-1168 | RECENT | 加厚 [fb-recent-gotos.md](fb-recent-gotos.md) |
+| R-1171 | XREF | 入边导出记住上次路径（分键） |
+| R-1172 | XREF | 出边导出记住上次路径（分键） |
+| R-1173 | XREF | 空路径回落默认文件名 |
+| R-1174 | XREF | 失败不写坏路径 |
+| R-1175 | XREF | 与 recent 键不打架 |
+| R-1176 | XREF | 复制不回归 |
+| R-1177 | XREF | 本刀不做全库 xref |
+| R-1178 | XREF | 加厚 [fb-xref.md](fb-xref.md) / [fb-xref-thicken.md](fb-xref-thicken.md) |
+
+- 2026-12-15 **编通待手测**：最近跟跳导出路径 R-1161～1168 · xref 导出路径 R-1171～1178。
+
+| ID | 域 | 要点 |
+|----|----|------|
+| R-1311 | LOG | 日志导出记住上次路径（`logExport`） |
+| R-1312 | LOG | 空路径回落默认文件名 |
+| R-1313 | LOG | 失败不写坏路径 |
+| R-1314 | LOG | 文件菜单与底栏导出同键 |
+| R-1315 | LOG | 与仅结论/仅错过滤不打架（导出全量可见文本） |
+| R-1316 | LOG | 清日志不回归 |
+| R-1317 | LOG | 本刀不做独立日志窗 |
+| R-1318 | LOG | 加厚 [fb-log-conclusion-filter.md](fb-log-conclusion-filter.md) |
+
+- 2026-12-15 **编通待手测**：日志导出记路径 R-1311～1318。
+
+| ID | 域 | 要点 |
+|----|----|------|
+| R-1471 | LIB | 工具「导出注解 JSON」接 `annoJson`（与面板同键） |
+| R-1472 | LIB | 空路径回落默认文件名 |
+| R-1473 | LIB | 失败不写坏路径 |
+| R-1474 | LIB | 与面板导出不打架 |
+| R-1475 | LIB | 书签/标签导出不回归 |
+| R-1476 | LIB | Notes 导出不回归 |
+| R-1477 | LIB | 本刀不做自动持久化 |
+| R-1478 | LIB | 加厚 [fb-anno-session-json.md](fb-anno-session-json.md) |
+| R-1481 | LIB | 工具「导入注解 JSON」接 `annoJson`（与导出同键） |
+| R-1482 | LIB | 空路径允许空起步 |
+| R-1483 | LIB | 失败不写坏路径 |
+| R-1484 | LIB | 成功才写路径 |
+| R-1485 | LIB | 与面板导入不打架 |
+| R-1486 | LIB | 导入后面板刷新不回归（工具入口可后置刷） |
+| R-1487 | LIB | 本刀不做合并冲突 UI |
+| R-1488 | LIB | 加厚 [fb-anno-session-json.md](fb-anno-session-json.md) |
+
+- 2026-12-15 **编通待手测**：工具注解 JSON 进出同键 R-1471～1488。
+
+| ID | 域 | 要点 |
+|----|----|------|
+| R-1561 | SHELL | 「打开文件调试」记住上次路径（`openExe`） |
+| R-1562 | SHELL | 空路径允许空起步 |
+| R-1563 | SHELL | 文件存在才写路径 |
+| R-1564 | SHELL | 与 Inspect `openPe` 分家 |
+| R-1565 | SHELL | Init 参数对话框不回归 |
+| R-1566 | SHELL | Attach 不回归 |
+| R-1567 | SHELL | 本刀不做最近文件菜单 |
+| R-1568 | SHELL | 加厚 [fb-meta-shell.md](fb-meta-shell.md) |
+| R-1571 | SHELL | Inspect「打开 PE」记住上次路径（`openPe`；成功才写） |
+| R-1572 | SHELL | 空路径允许空起步 |
+| R-1573 | SHELL | 失败不写坏路径 |
+| R-1574 | SHELL | 与 `openExe` 分家 |
+| R-1575 | SHELL | PE 字段查看不回归 |
+| R-1576 | SHELL | 调试 Init 不回归 |
+| R-1577 | SHELL | 本刀不做最近 PE 菜单 |
+| R-1578 | SHELL | 加厚 [fb-meta-shell.md](fb-meta-shell.md) |
+
+- 2026-12-15 **编通待手测**：打开 exe/PE 记路径 R-1561～1578。
+
 ## 待办
 
-（空）
+| ID | 域 | 要点 |
+|----|----|------|
 
 ## 说明
 

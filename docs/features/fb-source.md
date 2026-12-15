@@ -31,3 +31,13 @@ flowchart LR
 4. Source 复制/导出非空文本  
 5. 改 PDB 路径 → 重启仍在 → 刷新 Source  
 6. 符号树输入过滤子串 → 只见命中模块/导出；复制树有内容  
+
+## 加厚 · 导出记路径（R-1181～R-1188 · 编通待手测）
+
+Source 导出 `sourceExport/lastPath`（与 PDB 路径键分家）；完整浏览仍后。  
+**写入本面，禁新微文。**
+
+## 加厚 · 源提示导出记路径（R-1281～R-1288 · 编通待手测）
+
+源提示导出 `sourceHintExport/lastPath`（与 Source 面板 `sourceExport` 分家）；完整浏览仍后。  
+**写入本面，禁新微文。**

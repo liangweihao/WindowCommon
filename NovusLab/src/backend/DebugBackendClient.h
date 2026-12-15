@@ -150,9 +150,12 @@ public slots:
   /**
    * N-16 Dump。
    * @param withAsciiRuns R-531：附加 `; ascii: "…"` 串旁注。
+   * @param withUtf16Runs R-841：附加 `; u16: "…"` 串旁注。
    */
   QString buildMemoryDump(quint64 addr = 0, quint32 byteCount = 256,
-                          bool withAsciiRuns = true) const;
+                          bool withAsciiRuns = true, bool withUtf16Runs = false) const;
+  /** R-851：清选中 Soft/HW/Mem 的 hitCount；返回清了几条。 */
+  int clearHitCountsForAddresses(const QVector<quint64>& addrs);
   /**
    * D96 ★A：Dump 写回（MemoryWriteSafe）。
    * @param data 原始字节；上限 4096。
@@ -170,6 +173,36 @@ public slots:
   quint64 currentCip() const;
   /** D72：当前视图线程 CSP（栈顶）；0=失败。 */
   quint64 currentCsp() const;
+  /** R-911：当前视图线程 RAX（x86=EAX）；0=失败。 */
+  quint64 currentRax() const;
+  /** R-971：当前视图线程 RBX（x86=EBX）；0=失败。 */
+  quint64 currentRbx() const;
+  /** R-1051：当前视图线程 RCX（x86=ECX）；0=失败。 */
+  quint64 currentRcx() const;
+  /** R-1131：当前视图线程 RDX（x86=EDX）；0=失败。 */
+  quint64 currentRdx() const;
+  /** R-1211：当前视图线程 RSI（x86=ESI）；0=失败。 */
+  quint64 currentRsi() const;
+  /** R-1221：当前视图线程 RDI（x86=EDI）；0=失败。 */
+  quint64 currentRdi() const;
+  /** R-1291：当前视图线程 RBP（x86=EBP）；0=失败。 */
+  quint64 currentRbp() const;
+  /** R-1301：当前视图线程 R8（仅 x64；x86=0）。 */
+  quint64 currentR8() const;
+  /** R-1371：当前视图线程 R9（仅 x64；x86=0）。 */
+  quint64 currentR9() const;
+  /** R-1381：当前视图线程 R10（仅 x64；x86=0）。 */
+  quint64 currentR10() const;
+  /** R-1451：当前视图线程 R11（仅 x64；x86=0）。 */
+  quint64 currentR11() const;
+  /** R-1461：当前视图线程 R12（仅 x64；x86=0）。 */
+  quint64 currentR12() const;
+  /** R-1521：当前视图线程 R13（仅 x64；x86=0）。 */
+  quint64 currentR13() const;
+  /** R-1531：当前视图线程 R14（仅 x64；x86=0）。 */
+  quint64 currentR14() const;
+  /** R-1541：当前视图线程 R15（仅 x64；x86=0）。 */
+  quint64 currentR15() const;
   /** D72 ★A：切换视图线程；成功则填 disasm/regs。 */
   bool selectViewThread(quint32 tid, QStringList* disasmOut, QString* regsOut, QString* errorOut);
   quint32 viewThreadId() const { return viewThreadId_.load(); }
@@ -344,6 +377,7 @@ public slots:
   static QString handleObjectTypeName(int typeIndex);
   /** DuplicateHandle + NtQueryObject(ObjectTypeInformation) 解析类型名。 */
   QString resolveHandleTypeNameLive(quint32 handleValue) const;
+  /** 本 PID TCP + UDP（v4/v6）；行标 [v4]/[v6]/[udp-v4]/[udp-v6]。 */
   bool buildTcpRowsForDebugPid(QStringList* rows, QString* errorOut = nullptr) const;
   bool buildPrivilegeRows(QStringList* rows, QString* errorOut = nullptr) const;
   QString peHeaderField(quint64 tip, const QString& which, QString* errorOut = nullptr) const;

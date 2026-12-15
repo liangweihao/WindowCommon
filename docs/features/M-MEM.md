@@ -97,9 +97,222 @@ Memory Map/Dump、内存图常驻
 - 2026-12-15 Map/Dump 常驻 + 保护过滤/节名/改保护 + ASCII 旁注；统一见 [fb-map-dump.md](fb-map-dump.md)（ASCII 细节暂 [fb-dump-ascii-runs.md](fb-dump-ascii-runs.md)，宜并入）。
 - 2026-12-15 **编通待手测**：Dump 跟 CIP/CSP R-741～748。
 
+### 已交付 · 本批加厚（编通待手测）
+
+| ID | 域 | 要点 |
+|----|----|------|
+| R-841 | DUMP | Dump 工作台 UTF-16 串旁注勾选（对偶 ASCII） |
+| R-842 | DUMP | `; u16: "…"` 旁注行 |
+| R-843 | DUMP | 默认关或与 ASCII 可叠须标明 |
+| R-844 | DUMP | 跳转/刷新后旁注同步 |
+| R-845 | DUMP | 复制 Dump 含旁注 |
+| R-846 | DUMP | 无串诚实（仅 hex） |
+| R-847 | DUMP | 本刀不做多类型 Dump 窗 |
+| R-848 | DUMP | 加厚 [fb-map-dump.md](fb-map-dump.md)（禁新微文） |
+
+- 2026-12-15 **编通待手测**：Dump UTF-16 旁注 R-841～848。
+
+| ID | 域 | 要点 |
+|----|----|------|
+| R-911 | DUMP | 工作台「RAX」旁钮（对偶 CIP/CSP） |
+| R-912 | DUMP | 未调试/寄存器=0 诚实拒 |
+| R-913 | DUMP | 跳转后刷 hex |
+| R-914 | DUMP | 与 CIP/CSP 不打架 |
+| R-915 | DUMP | x86 用 EAX 同钮文案或 tooltip 标明 |
+| R-916 | DUMP | ASCII/U16 旁注不回归 |
+| R-917 | DUMP | 本刀不做多寄存器多窗跟随 |
+| R-918 | DUMP | 加厚 [fb-map-dump.md](fb-map-dump.md) |
+
+- 2026-12-15 **编通待手测**：Dump 跟 RAX R-911～918。
+
+| ID | 域 | 要点 |
+|----|----|------|
+| R-971 | DUMP | 工作台「RBX」旁钮（对偶 RAX；x86=EBX） |
+| R-972 | DUMP | 未调试/寄存器=0 诚实拒 |
+| R-973 | DUMP | 跳转后刷 hex |
+| R-974 | DUMP | 与 CIP/CSP/RAX 不打架 |
+| R-975 | DUMP | tooltip 标明 x86=EBX |
+| R-976 | DUMP | ASCII/U16 旁注不回归 |
+| R-977 | DUMP | 本刀不做多寄存器多窗跟随 |
+| R-978 | DUMP | 加厚 [fb-map-dump.md](fb-map-dump.md) |
+
+- 2026-12-15 **编通待手测**：Dump 跟 RBX R-971～978。
+
+| ID | 域 | 要点 |
+|----|----|------|
+| R-1051 | DUMP | 工作台「RCX」旁钮（对偶 RBX；x86=ECX） |
+| R-1052 | DUMP | 未调试/寄存器=0 诚实拒 |
+| R-1053 | DUMP | 跳转后刷 hex |
+| R-1054 | DUMP | 与 CIP/CSP/RAX/RBX 不打架 |
+| R-1055 | DUMP | tooltip 标明 x86=ECX |
+| R-1056 | DUMP | ASCII/U16 旁注不回归 |
+| R-1057 | DUMP | 本刀不做多寄存器多窗跟随 |
+| R-1058 | DUMP | 加厚 [fb-map-dump.md](fb-map-dump.md) |
+| R-1081 | MAP | 内存图导出记住上次路径（QSettings） |
+| R-1082 | MAP | 空路径回落默认文件名 |
+| R-1083 | MAP | 失败不写坏路径 |
+| R-1084 | MAP | 导出跟可见过滤行 |
+| R-1085 | MAP | 与 Dump 工作台不打架 |
+| R-1086 | MAP | 复制不回归 |
+| R-1087 | MAP | 本刀不做完整 Map GUI |
+| R-1088 | MAP | 加厚 [fb-map-dump.md](fb-map-dump.md) |
+
+- 2026-12-15 **编通待手测**：Dump 跟 RCX R-1051～1058 · 内存图导出路径 R-1081～1088。
+
+| ID | 域 | 要点 |
+|----|----|------|
+| R-1131 | DUMP | 工作台「RDX」旁钮（对偶 RCX；x86=EDX） |
+| R-1132 | DUMP | 未调试/寄存器=0 诚实拒 |
+| R-1133 | DUMP | 跳转后刷 hex |
+| R-1134 | DUMP | 与 CIP/CSP/RAX/RBX/RCX 不打架 |
+| R-1135 | DUMP | tooltip 标明 x86=EDX |
+| R-1136 | DUMP | ASCII/U16 旁注不回归 |
+| R-1137 | DUMP | 本刀不做多寄存器多窗跟随 |
+| R-1138 | DUMP | 加厚 [fb-map-dump.md](fb-map-dump.md) |
+
+- 2026-12-15 **编通待手测**：Dump 跟 RDX R-1131～1138。
+
+| ID | 域 | 要点 |
+|----|----|------|
+| R-1211 | DUMP | 工作台「RSI」旁钮（x86=ESI） |
+| R-1212 | DUMP | 未调试/寄存器=0 诚实拒 |
+| R-1213 | DUMP | 跳转后刷 hex |
+| R-1214 | DUMP | 与既有寄存器钮不打架 |
+| R-1215 | DUMP | tooltip 标明 x86=ESI |
+| R-1216 | DUMP | ASCII/U16 旁注不回归 |
+| R-1217 | DUMP | 本刀不做多寄存器多窗跟随 |
+| R-1218 | DUMP | 加厚 [fb-map-dump.md](fb-map-dump.md) |
+| R-1221 | DUMP | 工作台「RDI」旁钮（x86=EDI） |
+| R-1222 | DUMP | 未调试/寄存器=0 诚实拒 |
+| R-1223 | DUMP | 跳转后刷 hex |
+| R-1224 | DUMP | 与 RSI 等不打架 |
+| R-1225 | DUMP | tooltip 标明 x86=EDI |
+| R-1226 | DUMP | ASCII/U16 旁注不回归 |
+| R-1227 | DUMP | 本刀不做多寄存器多窗跟随 |
+| R-1228 | DUMP | 加厚 [fb-map-dump.md](fb-map-dump.md) |
+| R-1251 | DUMP | CIP Dump 导出记住上次路径（`cipDumpExport`） |
+| R-1252 | DUMP | 空路径回落默认文件名 |
+| R-1253 | DUMP | 失败不写坏路径 |
+| R-1254 | DUMP | 未调试诚实拒 |
+| R-1255 | DUMP | 与工作台导出不打架 |
+| R-1256 | DUMP | 复制 Dump 不回归 |
+| R-1257 | DUMP | 本刀不做多类型 Dump 窗 |
+| R-1258 | DUMP | 加厚 [fb-map-dump.md](fb-map-dump.md) |
+
+- 2026-12-15 **编通待手测**：Dump RSI/RDI R-1211～1228 · CIP Dump 导出路径 R-1251～1258。
+
+| ID | 域 | 要点 |
+|----|----|------|
+| R-1291 | DUMP | 工作台「RBP」旁钮（x86=EBP） |
+| R-1292 | DUMP | 未调试/寄存器=0 诚实拒 |
+| R-1293 | DUMP | 跳转后刷 hex |
+| R-1294 | DUMP | 与 RSI/RDI 等不打架 |
+| R-1295 | DUMP | tooltip 标明 x86=EBP |
+| R-1296 | DUMP | ASCII/U16 旁注不回归 |
+| R-1297 | DUMP | 本刀不做多寄存器多窗跟随 |
+| R-1298 | DUMP | 加厚 [fb-map-dump.md](fb-map-dump.md) |
+| R-1301 | DUMP | 工作台「R8」旁钮（仅 x64；x86 诚实拒） |
+| R-1302 | DUMP | 未调试/寄存器=0 诚实拒 |
+| R-1303 | DUMP | 跳转后刷 hex |
+| R-1304 | DUMP | 与 RBP 等不打架 |
+| R-1305 | DUMP | tooltip 标明仅 x64 |
+| R-1306 | DUMP | ASCII/U16 旁注不回归 |
+| R-1307 | DUMP | 本刀不做多寄存器多窗跟随 |
+| R-1308 | DUMP | 加厚 [fb-map-dump.md](fb-map-dump.md) |
+| R-1321 | MAP | 菜单「导出 Memory map」接 `memMapExport`（与常驻面板同键） |
+| R-1322 | MAP | 空路径回落默认文件名 |
+| R-1323 | MAP | 失败不写坏路径 |
+| R-1324 | MAP | 未附加/调试诚实拒 |
+| R-1325 | MAP | 与常驻面板导出不打架 |
+| R-1326 | MAP | 复制不回归 |
+| R-1327 | MAP | 本刀不做完整 Map GUI |
+| R-1328 | MAP | 加厚 [fb-map-dump.md](fb-map-dump.md) |
+
+- 2026-12-15 **编通待手测**：Dump RBP/R8 R-1291～1308 · 菜单 MemMap 导出路径 R-1321～1328。
+
+| ID | 域 | 要点 |
+|----|----|------|
+| R-1371 | DUMP | 工作台「R9」旁钮（仅 x64；x86 诚实拒） |
+| R-1372 | DUMP | 未调试/寄存器=0 诚实拒 |
+| R-1373 | DUMP | 跳转后刷 hex |
+| R-1374 | DUMP | 与 R8/R10 不打架 |
+| R-1375 | DUMP | tooltip 标明仅 x64 |
+| R-1376 | DUMP | ASCII/U16 旁注不回归 |
+| R-1377 | DUMP | 本刀不做多寄存器多窗跟随 |
+| R-1378 | DUMP | 加厚 [fb-map-dump.md](fb-map-dump.md) |
+| R-1381 | DUMP | 工作台「R10」旁钮（仅 x64；x86 诚实拒） |
+| R-1382 | DUMP | 未调试/寄存器=0 诚实拒 |
+| R-1383 | DUMP | 跳转后刷 hex |
+| R-1384 | DUMP | 与 R9 等不打架 |
+| R-1385 | DUMP | tooltip 标明仅 x64 |
+| R-1386 | DUMP | ASCII/U16 旁注不回归 |
+| R-1387 | DUMP | 本刀不做多寄存器多窗跟随 |
+| R-1388 | DUMP | 加厚 [fb-map-dump.md](fb-map-dump.md) |
+| R-1441 | MEM | 工具「保存内存」记住上次路径（`saveMem`） |
+| R-1442 | MEM | 空路径回落默认文件名 |
+| R-1443 | MEM | 失败不写坏路径 |
+| R-1444 | MEM | 「加载内存」同键起步 |
+| R-1445 | MEM | 与 MapDump 导出不打架 |
+| R-1446 | MEM | CIP Dump 导出不回归 |
+| R-1447 | MEM | 本刀不做多区段批存 |
+| R-1448 | MEM | 加厚 [fb-map-dump.md](fb-map-dump.md) |
+
+- 2026-12-15 **编通待手测**：Dump R9/R10 R-1371～1388 · 保存内存记路径 R-1441～1448。
+
+| ID | 域 | 要点 |
+|----|----|------|
+| R-1451 | DUMP | 工作台「R11」旁钮（仅 x64；x86 诚实拒） |
+| R-1452 | DUMP | 未调试/寄存器=0 诚实拒 |
+| R-1453 | DUMP | 跳转后刷 hex |
+| R-1454 | DUMP | 与 R10/R12 不打架 |
+| R-1455 | DUMP | tooltip 标明仅 x64 |
+| R-1456 | DUMP | ASCII/U16 旁注不回归 |
+| R-1457 | DUMP | 本刀不做多寄存器多窗跟随 |
+| R-1458 | DUMP | 加厚 [fb-map-dump.md](fb-map-dump.md) |
+| R-1461 | DUMP | 工作台「R12」旁钮（仅 x64；x86 诚实拒） |
+| R-1462 | DUMP | 未调试/寄存器=0 诚实拒 |
+| R-1463 | DUMP | 跳转后刷 hex |
+| R-1464 | DUMP | 与 R11/R13 不打架 |
+| R-1465 | DUMP | tooltip 标明仅 x64 |
+| R-1466 | DUMP | ASCII/U16 旁注不回归 |
+| R-1467 | DUMP | 本刀不做多寄存器多窗跟随 |
+| R-1468 | DUMP | 加厚 [fb-map-dump.md](fb-map-dump.md) |
+| R-1521 | DUMP | 工作台「R13」旁钮（仅 x64；x86 诚实拒） |
+| R-1522 | DUMP | 未调试/寄存器=0 诚实拒 |
+| R-1523 | DUMP | 跳转后刷 hex |
+| R-1524 | DUMP | 与 R12 等不打架 |
+| R-1525 | DUMP | tooltip 标明仅 x64 |
+| R-1526 | DUMP | ASCII/U16 旁注不回归 |
+| R-1527 | DUMP | 本刀不做多寄存器多窗跟随 |
+| R-1528 | DUMP | 加厚 [fb-map-dump.md](fb-map-dump.md) |
+
+- 2026-12-15 **编通待手测**：Dump R11/R12/R13 R-1451～1468 · R-1521～1528。
+
+| ID | 域 | 要点 |
+|----|----|------|
+| R-1531 | DUMP | 工作台「R14」旁钮（仅 x64；x86 诚实拒） |
+| R-1532 | DUMP | 未调试/寄存器=0 诚实拒 |
+| R-1533 | DUMP | 跳转后刷 hex |
+| R-1534 | DUMP | 与 R13/R15 不打架 |
+| R-1535 | DUMP | tooltip 标明仅 x64 |
+| R-1536 | DUMP | ASCII/U16 旁注不回归 |
+| R-1537 | DUMP | 本刀不做多寄存器多窗跟随 |
+| R-1538 | DUMP | 加厚 [fb-map-dump.md](fb-map-dump.md) |
+| R-1541 | DUMP | 工作台「R15」旁钮（仅 x64；x86 诚实拒） |
+| R-1542 | DUMP | 未调试/寄存器=0 诚实拒 |
+| R-1543 | DUMP | 跳转后刷 hex |
+| R-1544 | DUMP | 与 R14 等不打架 |
+| R-1545 | DUMP | tooltip 标明仅 x64 |
+| R-1546 | DUMP | ASCII/U16 旁注不回归 |
+| R-1547 | DUMP | 本刀不做多寄存器多窗跟随 |
+| R-1548 | DUMP | 加厚 [fb-map-dump.md](fb-map-dump.md) |
+
+- 2026-12-15 **编通待手测**：Dump R14/R15 R-1531～1548。
+
 ## 待办
 
-（空）
+| ID | 域 | 要点 |
+|----|----|------|
 
 ## 说明
 

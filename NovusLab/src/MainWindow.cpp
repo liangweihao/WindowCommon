@@ -222,6 +222,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
             }
             debugPage_->setTracePanelRows(debugBackend_->traceRowsFormatted(
                 debugPage_->traceColModule(), debugPage_->traceColRaw()));
+            debugPage_->setTraceCurrentModuleName(
+                debugBackend_->moduleShortNameFromAddress(debugBackend_->currentCip()));
             debugPage_->setThreadRows(debugBackend_->buildThreadRows());
             {
               QStringList rows;
@@ -416,14 +418,17 @@ void MainWindow::buildUi() {
   connect(modeBar, &QTabBar::currentChanged, this, &MainWindow::onModeChanged);
   connect(emptyPage_, &AttachEmptyPage::attachRequested, this, &MainWindow::onAttach);
   connect(emptyPage_, &AttachEmptyPage::openFileRequested, this, [this]() {
+    QSettings s;
+    const QString last = s.value(QStringLiteral("openExe/lastPath")).toString();
     const QString path = QFileDialog::getOpenFileName(
-        this, QStringLiteral("打开文件调试（【NovusDbg】Init）"), QString(),
+        this, QStringLiteral("打开文件调试（【NovusDbg】Init）"), last,
         QStringLiteral("PE (*.exe *.dll);;Executable (*.exe);;DLL (*.dll);;All (*.*)"));
     if (path.isEmpty()) return;
     if (!QFileInfo::exists(path)) {
       session_->markAttachFailed(QStringLiteral("文件不存在：%1").arg(path));
       return;
     }
+    s.setValue(QStringLiteral("openExe/lastPath"), path);
     const bool dllInit =
         QFileInfo(path).suffix().compare(QStringLiteral("dll"), Qt::CaseInsensitive) == 0;
 
@@ -592,8 +597,10 @@ void MainWindow::buildUi() {
                                  regex);
   });
   connect(scanPage_, &ScanModePage::tableSaveRequested, this, [this]() {
+    QSettings s;
+    const QString last = s.value(QStringLiteral("tableSave/lastPath")).toString();
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("保存地址表"), QString(),
+        this, QStringLiteral("保存地址表"), last,
         QStringLiteral("Cheat Engine table (*.CT);;NovusLab table (*.nltable.json)"));
     if (path.isEmpty()) return;
     if (path.endsWith(QStringLiteral(".CT"), Qt::CaseInsensitive) ||
@@ -602,10 +609,13 @@ void MainWindow::buildUi() {
     } else {
       addressTable_->saveToFile(path);
     }
+    s.setValue(QStringLiteral("tableSave/lastPath"), path);
   });
   connect(scanPage_, &ScanModePage::tableLoadRequested, this, [this]() {
+    QSettings s;
+    const QString last = s.value(QStringLiteral("tableSave/lastPath")).toString();
     const QString path = QFileDialog::getOpenFileName(
-        this, QStringLiteral("加载地址表"), QString(),
+        this, QStringLiteral("加载地址表"), last,
         QStringLiteral("Cheat Engine table (*.CT);;NovusLab table (*.nltable.json);;All (*.*)"));
     if (path.isEmpty()) return;
     if (path.endsWith(QStringLiteral(".CT"), Qt::CaseInsensitive) ||
@@ -614,6 +624,7 @@ void MainWindow::buildUi() {
     } else {
       addressTable_->loadFromFile(path);
     }
+    s.setValue(QStringLiteral("tableSave/lastPath"), path);
   });
   connect(scanPage_, &ScanModePage::tableGroupRequested, this,
           [this](int index, const QString& group) { addressTable_->setGroupAt(index, group); });
@@ -778,9 +789,12 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("地址表为空，无法导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("tableTextExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-table.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出地址表文本（D107 · F-26 旁路）"),
-        QStringLiteral("novuslab-table.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出地址表文本（D107 · F-26 旁路）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -789,6 +803,7 @@ void MainWindow::buildUi() {
     }
     QTextStream out(&f);
     for (const QString& row : texts) out << row << '\n';
+    s.setValue(QStringLiteral("tableTextExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出文本 %1 行 → %2").arg(texts.size()).arg(path));
   });
   connect(scanPage_, &ScanModePage::tableDumpRequested, this, [this](int index) {
@@ -888,6 +903,26 @@ void MainWindow::buildUi() {
             if (n == 0) bottom_->setProblem(QStringLiteral("选中项无可启停断点"));
             else bottom_->setProblem(QString());
           });
+  connect(debugPage_, &DebugModePage::clearBreakpointHitsRequested, this,
+          [this](const QVector<quint64>& addrs) {
+            if (!isDebugging()) {
+              bottom_->setProblem(QStringLiteral("请先进入调试"));
+              return;
+            }
+            if (!debugPage_->breakpointUiEnabled()) {
+              bottom_->setProblem(QStringLiteral("须闸停后才可清 hits"));
+              return;
+            }
+            if (addrs.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("未选中断点"));
+              return;
+            }
+            const int n = debugBackend_->clearHitCountsForAddresses(addrs);
+            debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+            bottom_->appendLog(QStringLiteral("结论：已清 hits %1 条").arg(n));
+            if (n == 0) bottom_->setProblem(QStringLiteral("选中项无 hits 可清"));
+            else bottom_->setProblem(QString());
+          });
   connect(debugPage_, &DebugModePage::clearAllBreakpointsRequested, this, [this]() {
     if (QMessageBox::question(this, QStringLiteral("清空全部断点"),
                               QStringLiteral("删除全部 Soft / HW / Mem 用户断点？"),
@@ -903,8 +938,10 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("请先进入调试再导入条件"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpCondImport/lastPath")).toString();
     const QString path = QFileDialog::getOpenFileName(
-        this, QStringLiteral("导入断点条件（R-048）"), QString(),
+        this, QStringLiteral("导入断点条件（R-048）"), last,
         QStringLiteral("Text (*.txt);;All (*.*)"));
     if (path.isEmpty()) return;
     QFile f(path);
@@ -915,6 +952,7 @@ void MainWindow::buildUi() {
     const QString text = QString::fromUtf8(f.readAll());
     const int n = debugBackend_->importBreakpointConditionsFromText(text);
     debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+    s.setValue(QStringLiteral("bpCondImport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：条件导入 %1 条 ← %2").arg(n).arg(path));
     if (n == 0) bottom_->setProblem(QStringLiteral("未解析到可导入的条件行"));
   });
@@ -938,8 +976,11 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("无断点可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-bps.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出断点（D107 · N-27 子集）"), QStringLiteral("novuslab-bps.txt"),
+        this, QStringLiteral("导出断点（D107 · N-27 子集）"), start,
         QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
@@ -949,6 +990,7 @@ void MainWindow::buildUi() {
     }
     QTextStream out(&f);
     for (const QString& row : rows) out << row << '\n';
+    s.setValue(QStringLiteral("bpsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：已导出 %1 行 → %2").arg(rows.size()).arg(path));
   });
   connect(debugPage_, &DebugModePage::breakpointConditionRequested, this,
@@ -1142,9 +1184,11 @@ void MainWindow::buildUi() {
         for (int i = 0; i < list->count(); ++i) {
           if (auto* it = list->item(i)) lines << it->text();
         }
+        QSettings s;
+        const QString last = s.value(QStringLiteral("traceExport/lastPath")).toString();
+        const QString start = last.isEmpty() ? QStringLiteral("novuslab-trace.txt") : last;
         const QString path = QFileDialog::getSaveFileName(
-            this, QStringLiteral("导出 Trace"), QStringLiteral("novuslab-trace.txt"),
-            QStringLiteral("Text (*.txt)"));
+            this, QStringLiteral("导出 Trace"), start, QStringLiteral("Text (*.txt)"));
         if (path.isEmpty()) return;
         QFile f(path);
         if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -1153,6 +1197,7 @@ void MainWindow::buildUi() {
         }
         QTextStream out(&f);
         out << lines.join(QLatin1Char('\n'));
+        s.setValue(QStringLiteral("traceExport/lastPath"), path);
         bottom_->appendLog(QStringLiteral("Trace：已导出 %1").arg(path));
       });
       auto* okBtn = new QPushButton(QStringLiteral("关闭"), &dlg);
@@ -1253,8 +1298,12 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("无线程可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("threadsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-threads.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出线程（D114 · N-11 子集）"), QStringLiteral("novuslab-threads.txt"),
+        this, QStringLiteral("导出线程（D114 · N-11 子集）"), start,
         QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
@@ -1264,6 +1313,7 @@ void MainWindow::buildUi() {
     }
     QTextStream out(&f);
     for (const QString& row : rows) out << row << '\n';
+    s.setValue(QStringLiteral("threadsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("线程：已导出 %1 行 → %2").arg(rows.size()).arg(path));
   });
   connect(scanPage_, &ScanModePage::exportResultsRequested, this, [this](const QStringList& rows) {
@@ -1271,9 +1321,12 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("无结果可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("scanResultsExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-results.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出扫描结果（D113 · F-04 子集）"),
-        QStringLiteral("novuslab-results.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出扫描结果（D113 · F-04 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -1282,6 +1335,7 @@ void MainWindow::buildUi() {
     }
     QTextStream out(&f);
     for (const QString& row : rows) out << row << '\n';
+    s.setValue(QStringLiteral("scanResultsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("扫描：已导出结果 %1 行 → %2").arg(rows.size()).arg(path));
   });
   connect(scanPage_, &ScanModePage::copyTableRowRequested, this, [this](const QString& line) {
@@ -1303,8 +1357,12 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("无模块可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("modulesExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-modules.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出模块（D111 · N-09 子集）"), QStringLiteral("novuslab-modules.txt"),
+        this, QStringLiteral("导出模块（D111 · N-09 子集）"), start,
         QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
@@ -1314,6 +1372,7 @@ void MainWindow::buildUi() {
     }
     QTextStream out(&f);
     for (const QString& row : rows) out << row << '\n';
+    s.setValue(QStringLiteral("modulesExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("模块：已导出 %1 行 → %2").arg(rows.size()).arg(path));
   });
   connect(debugPage_, &DebugModePage::exportMemoryMapRequested, this, [this]() {
@@ -1327,9 +1386,12 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("Memory map 为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("memMapExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-memmap.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Memory map（D112 · N-08 子集）"),
-        QStringLiteral("novuslab-memmap.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 Memory map（D112 · N-08 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -1338,6 +1400,7 @@ void MainWindow::buildUi() {
     }
     QTextStream out(&f);
     for (const QString& row : rows) out << row << '\n';
+    s.setValue(QStringLiteral("memMapExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("Memory map：已导出 %1 行 → %2").arg(rows.size()).arg(path));
   });
   connect(debugPage_, &DebugModePage::exportCallStackRequested, this, [this]() {
@@ -1350,9 +1413,12 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("调用栈为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("callStackExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-callstack.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出调用栈（D110 · N-13 子集）"),
-        QStringLiteral("novuslab-callstack.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出调用栈（D110 · N-13 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -1362,6 +1428,7 @@ void MainWindow::buildUi() {
     QTextStream out(&f);
     out << sketch;
     if (!sketch.endsWith(QLatin1Char('\n'))) out << '\n';
+    s.setValue(QStringLiteral("callStackExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("调用栈：已导出 → %1").arg(path));
   });
   connect(debugPage_, &DebugModePage::copyCipRequested, this, [this](quint64 addr) {
@@ -1432,6 +1499,16 @@ void MainWindow::buildUi() {
                                    .arg(incoming.size()));
           });
   connect(debugPage_, &DebugModePage::gotoDisasmRequested, this, [this](quint64 addr) {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      debugPage_->abortDisasmNavApply();
+      return;
+    }
+    if (addr == 0) {
+      bottom_->setProblem(QStringLiteral("无效地址"));
+      debugPage_->abortDisasmNavApply();
+      return;
+    }
     QStringList disasm;
     QString regs;
     QString err;
@@ -1476,9 +1553,12 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("寄存器为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("regsExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-regs.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出寄存器（D116 · N-12 子集）"),
-        QStringLiteral("novuslab-regs.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出寄存器（D116 · N-12 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -1488,6 +1568,7 @@ void MainWindow::buildUi() {
     QTextStream out(&f);
     out << text;
     if (!text.endsWith(QLatin1Char('\n'))) out << '\n';
+    s.setValue(QStringLiteral("regsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("寄存器：已导出 → %1").arg(path));
   });
   connect(debugPage_, &DebugModePage::returnToCipRequested, this, [this]() {
@@ -1522,8 +1603,11 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("Dump 为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("cipDumpExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-dump.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Dump（D118 · N-16 子集）"), QStringLiteral("novuslab-dump.txt"),
+        this, QStringLiteral("导出 Dump（D118 · N-16 子集）"), start,
         QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
@@ -1534,6 +1618,7 @@ void MainWindow::buildUi() {
     QTextStream out(&f);
     out << dump;
     if (!dump.endsWith(QLatin1Char('\n'))) out << '\n';
+    s.setValue(QStringLiteral("cipDumpExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("Dump：已导出 → %1").arg(path));
   });
   connect(scanPage_, &ScanModePage::exportFrozenRowsRequested, this, [this]() {
@@ -1551,9 +1636,11 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("无冻结行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("frozenExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-frozen.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出冻行（D117 · F-06 子集）"), QStringLiteral("novuslab-frozen.txt"),
-        QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出冻行（D117 · F-06 子集）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -1562,6 +1649,7 @@ void MainWindow::buildUi() {
     }
     QTextStream out(&f);
     for (const QString& row : frozen) out << row << '\n';
+    s.setValue(QStringLiteral("frozenExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出冻行 %1 → %2").arg(frozen.size()).arg(path));
   });
   connect(scanPage_, &ScanModePage::pasteDescriptionRequested, this, [this](int index) {
@@ -1624,9 +1712,12 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("栈 Dump 为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("stackDumpExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-stack.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出栈 Dump（D120 · N-17 子集）"),
-        QStringLiteral("novuslab-stack.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出栈 Dump（D120 · N-17 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -1637,6 +1728,7 @@ void MainWindow::buildUi() {
     out << QStringLiteral("; CSP=0x%1\n").arg(csp, 0, 16);
     out << dump;
     if (!dump.endsWith(QLatin1Char('\n'))) out << '\n';
+    s.setValue(QStringLiteral("stackDumpExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("栈：已导出 CSP Dump → %1").arg(path));
   });
   connect(scanPage_, &ScanModePage::tableFoldAllRequested, this, [this](bool collapsed) {
@@ -1652,9 +1744,11 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("Graph 为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("graphExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-graph.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Graph（CFG）"), QStringLiteral("novuslab-graph.txt"),
-        QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 Graph（CFG）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -1664,6 +1758,7 @@ void MainWindow::buildUi() {
     QTextStream out(&f);
     out << sketch;
     if (!sketch.endsWith(QLatin1Char('\n'))) out << '\n';
+    s.setValue(QStringLiteral("graphExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("Graph：已导出 CFG → %1").arg(path));
   });
   connect(scanPage_, &ScanModePage::tableClearGroupsRequested, this, [this]() {
@@ -1715,9 +1810,13 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("Source 提示为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("sourceHintExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-source-hint.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Source（D123 · N-10 子集）"),
-        QStringLiteral("novuslab-source.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 Source（D123 · N-10 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -1727,6 +1826,7 @@ void MainWindow::buildUi() {
     QTextStream out(&f);
     out << hint;
     if (!hint.endsWith(QLatin1Char('\n'))) out << '\n';
+    s.setValue(QStringLiteral("sourceHintExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("Source：已导出 → %1").arg(path));
   });
   connect(scanPage_, &ScanModePage::tableClearDescriptionsRequested, this, [this]() {
@@ -1804,6 +1904,18 @@ void MainWindow::buildUi() {
       return;
     }
     jumpViewAt(base, QStringLiteral("模块基址"));
+  });
+  connect(debugPage_, &DebugModePage::moduleDumpBaseRequested, this, [this](quint64 base) {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    if (base == 0) {
+      bottom_->setProblem(QStringLiteral("无模块基址"));
+      return;
+    }
+    bottom_->setProblem(QString());
+    showMapDumpWorkspace(base);
   });
   connect(debugPage_, &DebugModePage::stackSlotsRequested, this, [this, showAddrListDialog]() {
     if (!isDebugging()) {
@@ -2152,25 +2264,29 @@ void MainWindow::buildUi() {
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::tracePanelCopyRequested, this, [this]() {
-    const QStringList rows = debugBackend_->traceRowsFormatted(
-        debugPage_->traceColModule(), debugPage_->traceColRaw());
-    if (rows.isEmpty()) {
-      bottom_->setProblem(QStringLiteral("Trace 为空"));
+    const QString text = debugPage_->tracePanelText();
+    if (text.trimmed().isEmpty() || text.contains(QStringLiteral("（无 Trace")) ||
+        text.contains(QStringLiteral("（过滤后无匹配")) ||
+        text.contains(QStringLiteral("（仅当前模块：无模块名"))) {
+      bottom_->setProblem(QStringLiteral("Trace 为空（可见过滤）"));
       return;
     }
-    QApplication::clipboard()->setText(rows.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("面板Trace已复制 %1 行").arg(rows.size()));
+    QApplication::clipboard()->setText(text);
+    bottom_->appendLog(QStringLiteral("面板Trace已复制（可见行）"));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::tracePanelExportRequested, this, [this]() {
-    const QStringList rows = debugBackend_->traceRowsFormatted(
-        debugPage_->traceColModule(), debugPage_->traceColRaw());
-    if (rows.isEmpty()) {
-      bottom_->setProblem(QStringLiteral("Trace 为空"));
+    const QString text = debugPage_->tracePanelText();
+    if (text.trimmed().isEmpty() || text.contains(QStringLiteral("（无 Trace")) ||
+        text.contains(QStringLiteral("（过滤后无匹配"))) {
+      bottom_->setProblem(QStringLiteral("Trace 为空（可见过滤）"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("traceExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("trace.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Trace"), QStringLiteral("trace.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 Trace"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -2178,8 +2294,9 @@ void MainWindow::buildUi() {
       return;
     }
     QTextStream out(&f);
-    out << rows.join(QLatin1Char('\n'));
-    bottom_->appendLog(QStringLiteral("面板Trace已导出 %1 行").arg(rows.size()));
+    out << text;
+    s.setValue(QStringLiteral("traceExport/lastPath"), path);
+    bottom_->appendLog(QStringLiteral("面板Trace已导出（可见行）%1").arg(path));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::ldrRefreshRequested, this, [this]() {
@@ -2215,9 +2332,11 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("LDR 为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("ldrExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-ldr.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 LDR"), QStringLiteral("novuslab-ldr.txt"),
-        QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 LDR"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -2226,6 +2345,7 @@ void MainWindow::buildUi() {
     }
     QTextStream out(&f);
     out << text;
+    s.setValue(QStringLiteral("ldrExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("LDR 已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
@@ -2251,9 +2371,11 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("TEB 为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("tebExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-teb.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 TEB"), QStringLiteral("novuslab-teb.txt"),
-        QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 TEB"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -2262,6 +2384,7 @@ void MainWindow::buildUi() {
     }
     QTextStream out(&f);
     out << text;
+    s.setValue(QStringLiteral("tebExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("TEB 已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
@@ -2281,9 +2404,12 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("栈槽为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("stackSlotsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-stack-slots.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出栈槽"), QStringLiteral("novuslab-stack-slots.txt"),
-        QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出栈槽"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -2292,6 +2418,7 @@ void MainWindow::buildUi() {
     }
     QTextStream out(&f);
     out << text;
+    s.setValue(QStringLiteral("stackSlotsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("栈槽已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
@@ -2311,9 +2438,12 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("调用栈为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("callStackExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-callstack.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出调用栈"), QStringLiteral("novuslab-callstack.txt"),
-        QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出调用栈"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -2322,6 +2452,7 @@ void MainWindow::buildUi() {
     }
     QTextStream out(&f);
     out << text;
+    s.setValue(QStringLiteral("callStackExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("调用栈已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
@@ -2361,9 +2492,12 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("Source 为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("sourceExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-source.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Source"), QStringLiteral("novuslab-source.txt"),
-        QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 Source"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -2372,6 +2506,7 @@ void MainWindow::buildUi() {
     }
     QTextStream out(&f);
     out << text;
+    s.setValue(QStringLiteral("sourceExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("Source 已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
@@ -2410,9 +2545,12 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("内存图为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("memMapExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-memory-map.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出内存图"), QStringLiteral("novuslab-memory-map.txt"),
-        QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出内存图"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -2421,6 +2559,7 @@ void MainWindow::buildUi() {
     }
     QTextStream out(&f);
     out << text;
+    s.setValue(QStringLiteral("memMapExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("内存图已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
@@ -2558,9 +2697,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("句柄汇总为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("handlesExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-handles.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出句柄汇总"), QStringLiteral("novuslab-handles.txt"),
-        QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出句柄汇总"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -2569,6 +2711,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     out << text;
+    s.setValue(QStringLiteral("handlesExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("句柄汇总已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
@@ -2588,9 +2731,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("特权为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("privilegeExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-privileges.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出特权"), QStringLiteral("novuslab-privileges.txt"),
-        QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出特权"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -2599,6 +2745,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     out << text;
+    s.setValue(QStringLiteral("privilegeExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("特权已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
@@ -2632,21 +2779,24 @@ QStringList disasm;
   connect(debugPage_, &DebugModePage::tcpPanelExportRequested, this, [this]() {
     const QString text = debugPage_->tcpPanelText();
     if (text.trimmed().isEmpty()) {
-      bottom_->setProblem(QStringLiteral("TCP 为空"));
+      bottom_->setProblem(QStringLiteral("TCP/UDP 为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("tcpExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-tcp.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 TCP"), QStringLiteral("novuslab-tcp.txt"),
-        QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 TCP/UDP"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
-      bottom_->setProblem(QStringLiteral("无法写 TCP 文件"));
+      bottom_->setProblem(QStringLiteral("无法写 TCP/UDP 文件"));
       return;
     }
     QTextStream out(&f);
     out << text;
-    bottom_->appendLog(QStringLiteral("TCP 已导出 %1").arg(path));
+    s.setValue(QStringLiteral("tcpExport/lastPath"), path);
+    bottom_->appendLog(QStringLiteral("TCP/UDP 已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::sehPanelRefreshRequested, this, [this]() {
@@ -2687,9 +2837,11 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("SEH 为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("sehExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-seh.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 SEH"), QStringLiteral("novuslab-seh.txt"),
-        QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 SEH"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -2698,6 +2850,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     out << text;
+    s.setValue(QStringLiteral("sehExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("结论：SEH 已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
@@ -2759,9 +2912,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("补丁日志为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("patchExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-patchlog.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出补丁日志"), QStringLiteral("novuslab-patchlog.txt"),
-        QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出补丁日志"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -2770,6 +2926,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     out << text;
+    s.setValue(QStringLiteral("patchExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("结论：补丁日志已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
@@ -2828,9 +2985,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("笔记为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("notesExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-notes.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出笔记"), QStringLiteral("novuslab-notes.txt"),
-        QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出笔记"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -2839,6 +2999,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     out << text;
+    s.setValue(QStringLiteral("notesExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("结论：笔记已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
@@ -2879,9 +3040,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("书签为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bookmarksExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-bookmarks.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出书签"), QStringLiteral("novuslab-bookmarks.txt"),
-        QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出书签"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -2890,6 +3054,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     out << text;
+    s.setValue(QStringLiteral("bookmarksExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("结论：书签已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
@@ -2945,9 +3110,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("标签为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("labelsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-labels.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出标签"), QStringLiteral("novuslab-labels.txt"),
-        QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出标签"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -2956,6 +3124,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     out << text;
+    s.setValue(QStringLiteral("labelsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("结论：标签已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
@@ -2999,9 +3168,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("字符串为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("stringsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-strings.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出字符串"), QStringLiteral("novuslab-strings.txt"),
-        QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出字符串"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -3010,6 +3182,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     out << text;
+    s.setValue(QStringLiteral("stringsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("结论：字符串已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
@@ -3053,9 +3226,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("UTF-16 为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("utf16Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-utf16.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 UTF-16"), QStringLiteral("novuslab-utf16.txt"),
-        QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 UTF-16"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -3064,6 +3240,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     out << text;
+    s.setValue(QStringLiteral("utf16Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("结论：UTF-16 已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
@@ -3093,9 +3270,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("最近跟跳为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("recentExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-recent.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出最近跟跳"), QStringLiteral("novuslab-recent.txt"),
-        QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出最近跟跳"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -3104,6 +3284,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     out << text;
+    s.setValue(QStringLiteral("recentExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("结论：最近跟跳已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
@@ -3127,9 +3308,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("入边为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("xrefInExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-xref-in.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出入边"), QStringLiteral("novuslab-xref-in.txt"),
-        QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出入边"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -3138,6 +3322,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     out << text;
+    s.setValue(QStringLiteral("xrefInExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("结论：xref 入边已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
@@ -3157,9 +3342,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("出边为空"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("xrefOutExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-xref-out.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出出边"), QStringLiteral("novuslab-xref-out.txt"),
-        QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出出边"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -3168,6 +3356,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     out << text;
+    s.setValue(QStringLiteral("xrefOutExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("结论：xref 出边已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
@@ -3175,6 +3364,13 @@ QStringList disasm;
     if (!debugPage_ || !debugBackend_) return;
     debugPage_->setTracePanelRows(debugBackend_->traceRowsFormatted(
         debugPage_->traceColModule(), debugPage_->traceColRaw()));
+    debugPage_->setTraceCurrentModuleName(
+        debugBackend_->moduleShortNameFromAddress(debugBackend_->currentCip()));
+  });
+  connect(debugPage_, &DebugModePage::traceCurrentModuleFilterToggled, this, [this]() {
+    if (!debugPage_ || !debugBackend_) return;
+    debugPage_->setTraceCurrentModuleName(
+        debugBackend_->moduleShortNameFromAddress(debugBackend_->currentCip()));
   });
   connect(debugPage_, &DebugModePage::toolActionRequested, this,
           [this, jumpViewAt, showAddrListDialog](const QString& id) {
@@ -3263,9 +3459,12 @@ QStringList disasm;
               }
               showAddrListDialog(QStringLiteral("TLS 回调"), rows, addrs, QStringLiteral("双击跟回调"));
             } else if (id == QStringLiteral("anno-export")) {
+              QSettings s;
+              const QString last = s.value(QStringLiteral("annoJson/lastPath")).toString();
+              const QString start =
+                  last.isEmpty() ? QStringLiteral("novuslab-anno.json") : last;
               const QString path = QFileDialog::getSaveFileName(
-                  this, QStringLiteral("导出注解 JSON"), QStringLiteral("novuslab-anno.json"),
-                  QStringLiteral("JSON (*.json)"));
+                  this, QStringLiteral("导出注解 JSON"), start, QStringLiteral("JSON (*.json)"));
               if (path.isEmpty()) return;
               QFile f(path);
               if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -3274,10 +3473,13 @@ QStringList disasm;
               }
               QTextStream out(&f);
               out << debugBackend_->sessionAnnotationsToJson();
+              s.setValue(QStringLiteral("annoJson/lastPath"), path);
               bottom_->appendLog(QStringLiteral("注解：已导出 → %1").arg(path));
             } else if (id == QStringLiteral("anno-import")) {
+              QSettings s;
+              const QString last = s.value(QStringLiteral("annoJson/lastPath")).toString();
               const QString path = QFileDialog::getOpenFileName(
-                  this, QStringLiteral("导入注解 JSON"), QString(), QStringLiteral("JSON (*.json)"));
+                  this, QStringLiteral("导入注解 JSON"), last, QStringLiteral("JSON (*.json)"));
               if (path.isEmpty()) return;
               QFile f(path);
               if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
@@ -3288,6 +3490,7 @@ QStringList disasm;
                 bottom_->setProblem(err);
                 return;
               }
+              s.setValue(QStringLiteral("annoJson/lastPath"), path);
               bottom_->appendLog(QStringLiteral("注解：已导入 %1").arg(path));
             } else if (id == QStringLiteral("fill-nop") || id == QStringLiteral("fill-int3")) {
               quint64 addr = tip();
@@ -3685,23 +3888,31 @@ QStringList disasm;
               const int n = QInputDialog::getInt(this, QStringLiteral("保存内存"), QStringLiteral("字节"),
                                                  256, 1, 8 * 1024 * 1024, 1, &ok);
               if (!ok) return;
+              QSettings s;
+              const QString last = s.value(QStringLiteral("saveMem/lastPath")).toString();
+              const QString start = last.isEmpty() ? QStringLiteral("region.bin") : last;
               const QString path = QFileDialog::getSaveFileName(
-                  this, QStringLiteral("保存内存"), QStringLiteral("region.bin"),
+                  this, QStringLiteral("保存内存"), start,
                   QStringLiteral("Bin (*.bin);;All (*.*)"));
               if (path.isEmpty()) return;
               if (!debugBackend_->saveMemoryRegion(tip(), n, path, &err)) {
                 bottom_->setProblem(err);
                 return;
               }
+              s.setValue(QStringLiteral("saveMem/lastPath"), path);
               bottom_->appendLog(QStringLiteral("已保存 → %1").arg(path));
             } else if (id == QStringLiteral("load-mem")) {
+              QSettings s;
+              const QString last = s.value(QStringLiteral("saveMem/lastPath")).toString();
               const QString path = QFileDialog::getOpenFileName(
-                  this, QStringLiteral("加载内存"), QString(), QStringLiteral("Bin (*.bin);;All (*.*)"));
+                  this, QStringLiteral("加载内存"), last,
+                  QStringLiteral("Bin (*.bin);;All (*.*)"));
               if (path.isEmpty()) return;
               if (!debugBackend_->loadMemoryRegion(tip(), path, &err)) {
                 bottom_->setProblem(err);
                 return;
               }
+              s.setValue(QStringLiteral("saveMem/lastPath"), path);
               bottom_->appendLog(QStringLiteral("已加载 ← %1").arg(path));
               jumpViewAt(tip(), QStringLiteral("LoadMem"));
             } else if (id == QStringLiteral("copy-disasm-n")) {
@@ -3951,9 +4162,12 @@ QStringList disasm;
               }
               showAddrListDialog(id, rows, addrs, QStringLiteral("双击跟"));
             } else if (id == QStringLiteral("export-patchlog")) {
+              QSettings s;
+              const QString last = s.value(QStringLiteral("patchExport/lastPath")).toString();
+              const QString start =
+                  last.isEmpty() ? QStringLiteral("patchlog.txt") : last;
               const QString path = QFileDialog::getSaveFileName(
-                  this, QStringLiteral("导出补丁日志"), QStringLiteral("patchlog.txt"),
-                  QStringLiteral("Text (*.txt)"));
+                  this, QStringLiteral("导出补丁日志"), start, QStringLiteral("Text (*.txt)"));
               if (path.isEmpty()) return;
               QFile f(path);
               if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -3962,6 +4176,7 @@ QStringList disasm;
               }
               QTextStream out(&f);
               out << debugBackend_->sessionPatchLogRows().join(QLatin1Char('\n'));
+              s.setValue(QStringLiteral("patchExport/lastPath"), path);
               bottom_->appendLog(QStringLiteral("补丁日志已导出"));
             } else if (id == QStringLiteral("pe-machine") || id == QStringLiteral("pe-chars") ||
                        id == QStringLiteral("pe-dllchars") || id == QStringLiteral("pe-pref-base")) {
@@ -4173,9 +4388,11 @@ QStringList disasm;
               debugBackend_->setTraceRecording(false);
               bottom_->appendLog(QStringLiteral("Trace 停录"));
             } else if (id == QStringLiteral("trace-export")) {
+              QSettings s;
+              const QString last = s.value(QStringLiteral("traceExport/lastPath")).toString();
+              const QString start = last.isEmpty() ? QStringLiteral("trace.txt") : last;
               const QString path = QFileDialog::getSaveFileName(
-                  this, QStringLiteral("导出 Trace"), QStringLiteral("trace.txt"),
-                  QStringLiteral("Text (*.txt)"));
+                  this, QStringLiteral("导出 Trace"), start, QStringLiteral("Text (*.txt)"));
               if (path.isEmpty()) return;
               QFile f(path);
               if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -4184,6 +4401,7 @@ QStringList disasm;
               }
               QTextStream out(&f);
               out << debugBackend_->traceLogRows().join(QLatin1Char('\n'));
+              s.setValue(QStringLiteral("traceExport/lastPath"), path);
               bottom_->appendLog(QStringLiteral("Trace 已导出"));
             } else if (id == QStringLiteral("trace-copy-last")) {
               const QStringList rows = debugBackend_->traceLogRows();
@@ -4321,9 +4539,11 @@ QStringList disasm;
                 bottom_->setProblem(QStringLiteral("无冻行"));
                 return;
               }
+              QSettings s;
+              const QString last = s.value(QStringLiteral("frozenExport/lastPath")).toString();
+              const QString start = last.isEmpty() ? QStringLiteral("frozen.txt") : last;
               const QString path = QFileDialog::getSaveFileName(
-                  this, QStringLiteral("导出冻行"), QStringLiteral("frozen.txt"),
-                  QStringLiteral("Text (*.txt)"));
+                  this, QStringLiteral("导出冻行"), start, QStringLiteral("Text (*.txt)"));
               if (path.isEmpty()) return;
               QFile f(path);
               if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -4332,6 +4552,7 @@ QStringList disasm;
               }
               QTextStream out(&f);
               out << frozen.join(QLatin1Char('\n'));
+              s.setValue(QStringLiteral("frozenExport/lastPath"), path);
               bottom_->appendLog(QStringLiteral("冻行已导出 %1").arg(frozen.size()));
             } else if (id == QStringLiteral("scan-path-hint")) {
               showText(QStringLiteral("扫表路径"),
@@ -4401,9 +4622,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无未冻行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("unfrozenExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-unfrozen.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出未冻行（D124 · F-06 子集）"),
-        QStringLiteral("novuslab-unfrozen.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出未冻行（D124 · F-06 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -4412,6 +4636,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : unfrozen) out << row << '\n';
+    s.setValue(QStringLiteral("unfrozenExport/lastPath"), path);
     bottom_->appendLog(
         QStringLiteral("AddressTable：已导出未冻行 %1 → %2").arg(unfrozen.size()).arg(path));
   });
@@ -4534,9 +4759,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无有备注行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("describedExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-described.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出有备注行（D128 · F-05 子集）"),
-        QStringLiteral("novuslab-described.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出有备注行（D128 · F-05 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -4545,6 +4773,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : described) out << row << '\n';
+    s.setValue(QStringLiteral("describedExport/lastPath"), path);
     bottom_->appendLog(
         QStringLiteral("AddressTable：已导出有备注行 %1 → %2").arg(described.size()).arg(path));
   });
@@ -4578,9 +4807,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无有分组行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("groupedExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-grouped.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出有分组行（D129 · F-05 子集）"),
-        QStringLiteral("novuslab-grouped.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出有分组行（D129 · F-05 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -4589,6 +4821,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : grouped) out << row << '\n';
+    s.setValue(QStringLiteral("groupedExport/lastPath"), path);
     bottom_->appendLog(
         QStringLiteral("AddressTable：已导出有分组行 %1 → %2").arg(grouped.size()).arg(path));
   });
@@ -4661,9 +4894,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无无分组行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("ungroupedExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-ungrouped.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出无分组行（D131 · F-05 子集）"),
-        QStringLiteral("novuslab-ungrouped.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出无分组行（D131 · F-05 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -4672,6 +4908,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : ungrouped) out << row << '\n';
+    s.setValue(QStringLiteral("ungroupedExport/lastPath"), path);
     bottom_->appendLog(
         QStringLiteral("AddressTable：已导出无分组行 %1 → %2").arg(ungrouped.size()).arg(path));
   });
@@ -4708,11 +4945,11 @@ QStringList disasm;
   });
   connect(debugPage_, &DebugModePage::copyDisasmRequested, this, [this](const QString& text) {
     if (text.trimmed().isEmpty()) {
-      bottom_->setProblem(QStringLiteral("反汇为空"));
+      bottom_->setProblem(QStringLiteral("反汇为空 / 未选中行"));
       return;
     }
     QApplication::clipboard()->setText(text);
-    bottom_->appendLog(QStringLiteral("反汇：已复制到剪贴板（D133 ★A）"));
+    bottom_->appendLog(QStringLiteral("反汇：已复制到剪贴板"));
     bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::copyGroupedAddressesRequested, this, [this]() {
@@ -5021,9 +5258,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 Soft 断点可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsSoftExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-soft-bps.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Soft 断点（D145 · N-27 子集）"),
-        QStringLiteral("novuslab-soft-bps.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 Soft 断点（D145 · N-27 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -5032,6 +5272,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : soft) out << row << '\n';
+    s.setValue(QStringLiteral("bpsSoftExport/lastPath"), path);
     bottom_->appendLog(
         QStringLiteral("断点：已导出 Soft %1 行 → %2（D145 ★A）").arg(soft.size()).arg(path));
     bottom_->setProblem(QString());
@@ -5052,9 +5293,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无无备注行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("undescribedExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-undescribed.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出无备注行（D145 · F-05 子集）"),
-        QStringLiteral("novuslab-undescribed.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出无备注行（D145 · F-05 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -5063,6 +5307,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : undescribed) out << row << '\n';
+    s.setValue(QStringLiteral("undescribedExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出无备注行 %1 → %2（D145 ★B）")
                            .arg(undescribed.size())
                            .arg(path));
@@ -5078,9 +5323,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 HW 断点可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsHwExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-hw-bps.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 HW 断点（D147 · N-27 子集）"),
-        QStringLiteral("novuslab-hw-bps.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 HW 断点（D147 · N-27 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -5089,6 +5337,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : hw) out << row << '\n';
+    s.setValue(QStringLiteral("bpsHwExport/lastPath"), path);
     bottom_->appendLog(
         QStringLiteral("断点：已导出 HW %1 行 → %2（D147 ★A）").arg(hw.size()).arg(path));
     bottom_->setProblem(QString());
@@ -5110,9 +5359,13 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无有组有备注行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("groupedDescribedExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-grouped-described.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出有组有备注行（D147 · F-05 子集）"),
-        QStringLiteral("novuslab-grouped-described.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出有组有备注行（D147 · F-05 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -5121,6 +5374,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : both) out << row << '\n';
+    s.setValue(QStringLiteral("groupedDescribedExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出有组有备注行 %1 → %2（D147 ★B）")
                            .arg(both.size())
                            .arg(path));
@@ -5136,9 +5390,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 Mem 断点可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsMemExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-mem-bps.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Mem 断点（D149 · N-27 子集）"),
-        QStringLiteral("novuslab-mem-bps.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 Mem 断点（D149 · N-27 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -5147,6 +5404,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : mem) out << row << '\n';
+    s.setValue(QStringLiteral("bpsMemExport/lastPath"), path);
     bottom_->appendLog(
         QStringLiteral("断点：已导出 Mem %1 行 → %2（D149 ★A）").arg(mem.size()).arg(path));
     bottom_->setProblem(QString());
@@ -5168,9 +5426,13 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无有组无备注行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("groupedUndescribedExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-grouped-undescribed.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出有组无备注行（D150 · F-05 子集）"),
-        QStringLiteral("novuslab-grouped-undescribed.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出有组无备注行（D150 · F-05 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -5179,6 +5441,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : outRows) out << row << '\n';
+    s.setValue(QStringLiteral("groupedUndescribedExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出有组无备注行 %1 → %2（D150 ★B）")
                            .arg(outRows.size())
                            .arg(path));
@@ -5226,9 +5489,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无无条件断点可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsUncondExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-uncond-bps.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出无条件断点（D152 · N-27 子集）"),
-        QStringLiteral("novuslab-uncond-bps.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出无条件断点（D152 · N-27 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -5237,6 +5503,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : uncond) out << row << '\n';
+    s.setValue(QStringLiteral("bpsUncondExport/lastPath"), path);
     bottom_->appendLog(
         QStringLiteral("断点：已导出无条件 %1 行 → %2（D152 ★A）").arg(uncond.size()).arg(path));
     bottom_->setProblem(QString());
@@ -5258,9 +5525,13 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无无组有备注行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("ungroupedDescribedExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-ungrouped-described.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出无组有备注行（D152 · F-05 子集）"),
-        QStringLiteral("novuslab-ungrouped-described.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出无组有备注行（D152 · F-05 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -5269,6 +5540,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : outRows) out << row << '\n';
+    s.setValue(QStringLiteral("ungroupedDescribedExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出无组有备注行 %1 → %2（D152 ★B）")
                            .arg(outRows.size())
                            .arg(path));
@@ -5284,9 +5556,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无有条件断点可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsCondExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-cond-bps.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出有条件断点（D153 · N-27 子集）"),
-        QStringLiteral("novuslab-cond-bps.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出有条件断点（D153 · N-27 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -5295,6 +5570,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : cond) out << row << '\n';
+    s.setValue(QStringLiteral("bpsCondExport/lastPath"), path);
     bottom_->appendLog(
         QStringLiteral("断点：已导出有条件 %1 行 → %2（D153 ★A）").arg(cond.size()).arg(path));
     bottom_->setProblem(QString());
@@ -5316,9 +5592,13 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无无组无备注行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("ungroupedUndescribedExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-ungrouped-undescribed.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出无组无备注行（D153 · F-05 子集）"),
-        QStringLiteral("novuslab-ungrouped-undescribed.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出无组无备注行（D153 · F-05 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -5327,6 +5607,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : outRows) out << row << '\n';
+    s.setValue(QStringLiteral("ungroupedUndescribedExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出无组无备注行 %1 → %2（D153 ★B）")
                            .arg(outRows.size())
                            .arg(path));
@@ -5543,9 +5824,13 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 Soft 断点址可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsSoftAddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-soft-bp-addrs.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Soft 断点址（D162 · N-27 子集）"),
-        QStringLiteral("novuslab-soft-bp-addrs.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 Soft 断点址（D162 · N-27 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -5554,6 +5839,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& a : addrs) out << a << '\n';
+    s.setValue(QStringLiteral("bpsSoftAddrsExport/lastPath"), path);
     bottom_->appendLog(
         QStringLiteral("断点：已导出 Soft 址 %1 行 → %2（D162 ★A）").arg(addrs.size()).arg(path));
     bottom_->setProblem(QString());
@@ -6675,9 +6961,13 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 Soft 有条件断点行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsSoftCondExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-soft-cond-bps.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Soft 有条件断点行（D189 · N-27 子集）"),
-        QStringLiteral("novuslab-soft-cond-bps.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 Soft 有条件断点行（D189 · N-27 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -6686,6 +6976,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : soft) out << row << '\n';
+    s.setValue(QStringLiteral("bpsSoftCondExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：已导出 Soft 有条件行 %1 → %2（D189 ★A）")
                            .arg(soft.size())
                            .arg(path));
@@ -6703,9 +6994,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 HW 有条件断点行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsHwCondExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-hw-cond-bps.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 HW 有条件断点行（D190 · N-27 子集）"),
-        QStringLiteral("novuslab-hw-cond-bps.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 HW 有条件断点行（D190 · N-27 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -6714,6 +7008,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : hw) out << row << '\n';
+    s.setValue(QStringLiteral("bpsHwCondExport/lastPath"), path);
     bottom_->appendLog(
         QStringLiteral("断点：已导出 HW 有条件行 %1 → %2（D190 ★A）").arg(hw.size()).arg(path));
     bottom_->setProblem(QString());
@@ -6730,9 +7025,13 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 Mem 有条件断点行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsMemCondExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-mem-cond-bps.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Mem 有条件断点行（D191 · N-27 子集）"),
-        QStringLiteral("novuslab-mem-cond-bps.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 Mem 有条件断点行（D191 · N-27 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -6741,6 +7040,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : mem) out << row << '\n';
+    s.setValue(QStringLiteral("bpsMemCondExport/lastPath"), path);
     bottom_->appendLog(
         QStringLiteral("断点：已导出 Mem 有条件行 %1 → %2（D191 ★A）").arg(mem.size()).arg(path));
     bottom_->setProblem(QString());
@@ -6757,9 +7057,13 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 Soft 无条件断点行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsSoftUncondExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-soft-uncond-bps.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Soft 无条件断点行（D192 · N-27 子集）"),
-        QStringLiteral("novuslab-soft-uncond-bps.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 Soft 无条件断点行（D192 · N-27 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -6768,6 +7072,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : soft) out << row << '\n';
+    s.setValue(QStringLiteral("bpsSoftUncondExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：已导出 Soft 无条件行 %1 → %2（D192 ★A）")
                            .arg(soft.size())
                            .arg(path));
@@ -6785,9 +7090,13 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 HW 无条件断点行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsHwUncondExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-hw-uncond-bps.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 HW 无条件断点行（D193 · N-27 子集）"),
-        QStringLiteral("novuslab-hw-uncond-bps.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 HW 无条件断点行（D193 · N-27 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -6796,6 +7105,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : hw) out << row << '\n';
+    s.setValue(QStringLiteral("bpsHwUncondExport/lastPath"), path);
     bottom_->appendLog(
         QStringLiteral("断点：已导出 HW 无条件行 %1 → %2（D193 ★A）").arg(hw.size()).arg(path));
     bottom_->setProblem(QString());
@@ -6812,9 +7122,13 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 Mem 无条件断点行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsMemUncondExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-mem-uncond-bps.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Mem 无条件断点行（D194 · N-27 子集）"),
-        QStringLiteral("novuslab-mem-uncond-bps.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 Mem 无条件断点行（D194 · N-27 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -6823,6 +7137,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : mem) out << row << '\n';
+    s.setValue(QStringLiteral("bpsMemUncondExport/lastPath"), path);
     bottom_->appendLog(
         QStringLiteral("断点：已导出 Mem 无条件行 %1 → %2（D194 ★A）").arg(mem.size()).arg(path));
     bottom_->setProblem(QString());
@@ -18570,13 +18885,17 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
   });
 
   connect(inspectPage_, &InspectModePage::loadPeRequested, this, [this]() {
+    QSettings s;
+    const QString last = s.value(QStringLiteral("openPe/lastPath")).toString();
     const QString path = QFileDialog::getOpenFileName(
-        this, QStringLiteral("打开 PE"), QString(), QStringLiteral("PE (*.exe *.dll);;All (*.*)"));
+        this, QStringLiteral("打开 PE"), last, QStringLiteral("PE (*.exe *.dll);;All (*.*)"));
     if (path.isEmpty()) return;
     QString err;
     if (!inspectPage_->loadPeFile(path, &err)) {
       bottom_->setProblem(err.isEmpty() ? QStringLiteral("PE 加载失败") : err);
+      return;
     }
+    s.setValue(QStringLiteral("openPe/lastPath"), path);
   });
   connect(inspectPage_, &InspectModePage::pathHostActionRequested, this, [this]() {
     if (!hostBridge_->hostReady()) {
@@ -18665,10 +18984,70 @@ void MainWindow::showMapDumpWorkspace(quint64 initialDumpAddr) {
   auto* cspBtn = new QPushButton(QStringLiteral("CSP"), right);
   cspBtn->setEnabled(isDebugging());
   cspBtn->setToolTip(QStringLiteral("R-741/742：调试中 Dump 跟当前 CSP"));
+  auto* raxBtn = new QPushButton(QStringLiteral("RAX"), right);
+  raxBtn->setEnabled(isDebugging());
+  raxBtn->setToolTip(QStringLiteral("R-911：调试中 Dump 跟当前 RAX（x86=EAX）"));
+  auto* rbxBtn = new QPushButton(QStringLiteral("RBX"), right);
+  rbxBtn->setEnabled(isDebugging());
+  rbxBtn->setToolTip(QStringLiteral("R-971：调试中 Dump 跟当前 RBX（x86=EBX）"));
+  auto* rcxBtn = new QPushButton(QStringLiteral("RCX"), right);
+  rcxBtn->setEnabled(isDebugging());
+  rcxBtn->setToolTip(QStringLiteral("R-1051：调试中 Dump 跟当前 RCX（x86=ECX）"));
+  auto* rdxBtn = new QPushButton(QStringLiteral("RDX"), right);
+  rdxBtn->setEnabled(isDebugging());
+  rdxBtn->setToolTip(QStringLiteral("R-1131：调试中 Dump 跟当前 RDX（x86=EDX）"));
+  auto* rsiBtn = new QPushButton(QStringLiteral("RSI"), right);
+  rsiBtn->setEnabled(isDebugging());
+  rsiBtn->setToolTip(QStringLiteral("R-1211：调试中 Dump 跟当前 RSI（x86=ESI）"));
+  auto* rdiBtn = new QPushButton(QStringLiteral("RDI"), right);
+  rdiBtn->setEnabled(isDebugging());
+  rdiBtn->setToolTip(QStringLiteral("R-1221：调试中 Dump 跟当前 RDI（x86=EDI）"));
+  auto* rbpBtn = new QPushButton(QStringLiteral("RBP"), right);
+  rbpBtn->setEnabled(isDebugging());
+  rbpBtn->setToolTip(QStringLiteral("R-1291：调试中 Dump 跟当前 RBP（x86=EBP）"));
+  auto* r8Btn = new QPushButton(QStringLiteral("R8"), right);
+  r8Btn->setEnabled(isDebugging());
+  r8Btn->setToolTip(QStringLiteral("R-1301：调试中 Dump 跟当前 R8（仅 x64）"));
+  auto* r9Btn = new QPushButton(QStringLiteral("R9"), right);
+  r9Btn->setEnabled(isDebugging());
+  r9Btn->setToolTip(QStringLiteral("R-1371：调试中 Dump 跟当前 R9（仅 x64）"));
+  auto* r10Btn = new QPushButton(QStringLiteral("R10"), right);
+  r10Btn->setEnabled(isDebugging());
+  r10Btn->setToolTip(QStringLiteral("R-1381：调试中 Dump 跟当前 R10（仅 x64）"));
+  auto* r11Btn = new QPushButton(QStringLiteral("R11"), right);
+  r11Btn->setEnabled(isDebugging());
+  r11Btn->setToolTip(QStringLiteral("R-1451：调试中 Dump 跟当前 R11（仅 x64）"));
+  auto* r12Btn = new QPushButton(QStringLiteral("R12"), right);
+  r12Btn->setEnabled(isDebugging());
+  r12Btn->setToolTip(QStringLiteral("R-1461：调试中 Dump 跟当前 R12（仅 x64）"));
+  auto* r13Btn = new QPushButton(QStringLiteral("R13"), right);
+  r13Btn->setEnabled(isDebugging());
+  r13Btn->setToolTip(QStringLiteral("R-1521：调试中 Dump 跟当前 R13（仅 x64）"));
+  auto* r14Btn = new QPushButton(QStringLiteral("R14"), right);
+  r14Btn->setEnabled(isDebugging());
+  r14Btn->setToolTip(QStringLiteral("R-1531：调试中 Dump 跟当前 R14（仅 x64）"));
+  auto* r15Btn = new QPushButton(QStringLiteral("R15"), right);
+  r15Btn->setEnabled(isDebugging());
+  r15Btn->setToolTip(QStringLiteral("R-1541：调试中 Dump 跟当前 R15（仅 x64）"));
   addrRow->addWidget(addrEdit, 1);
   addrRow->addWidget(goBtn);
   addrRow->addWidget(cipBtn);
   addrRow->addWidget(cspBtn);
+  addrRow->addWidget(raxBtn);
+  addrRow->addWidget(rbxBtn);
+  addrRow->addWidget(rcxBtn);
+  addrRow->addWidget(rdxBtn);
+  addrRow->addWidget(rsiBtn);
+  addrRow->addWidget(rdiBtn);
+  addrRow->addWidget(rbpBtn);
+  addrRow->addWidget(r8Btn);
+  addrRow->addWidget(r9Btn);
+  addrRow->addWidget(r10Btn);
+  addrRow->addWidget(r11Btn);
+  addrRow->addWidget(r12Btn);
+  addrRow->addWidget(r13Btn);
+  addrRow->addWidget(r14Btn);
+  addrRow->addWidget(r15Btn);
   rightLay->addLayout(addrRow);
   auto* dumpText = new QPlainTextEdit(right);
   dumpText->setReadOnly(true);
@@ -18677,7 +19056,11 @@ void MainWindow::showMapDumpWorkspace(quint64 initialDumpAddr) {
   auto* asciiRunsBox = new QCheckBox(QStringLiteral("ASCII 串旁注"), right);
   asciiRunsBox->setChecked(true);
   asciiRunsBox->setToolTip(QStringLiteral("R-533：≥4 可打印串 → ; ascii: \"…\""));
+  auto* utf16RunsBox = new QCheckBox(QStringLiteral("UTF-16 串旁注"), right);
+  utf16RunsBox->setChecked(false);
+  utf16RunsBox->setToolTip(QStringLiteral("R-841：≥4 可打印 → ; u16: \"…\"；可与 ASCII 叠"));
   rightLay->addWidget(asciiRunsBox);
+  rightLay->addWidget(utf16RunsBox);
   auto* dumpBtns = new QHBoxLayout();
   auto* refreshBtn = new QPushButton(QStringLiteral("刷新"), right);
   auto* writeBtn = new QPushButton(QStringLiteral("写字节…"), right);
@@ -18718,7 +19101,7 @@ void MainWindow::showMapDumpWorkspace(quint64 initialDumpAddr) {
 
   // dumpBase 用堆上共享，便于写字节刷新
   auto* dumpBase = new quint64(0);
-  auto fillDump = [this, dumpText, addrEdit, dumpBase, asciiRunsBox](quint64 addr) {
+  auto fillDump = [this, dumpText, addrEdit, dumpBase, asciiRunsBox, utf16RunsBox](quint64 addr) {
     if (addr == 0) {
       dumpText->setPlainText(QStringLiteral("（无有效地址）"));
       return;
@@ -18726,12 +19109,16 @@ void MainWindow::showMapDumpWorkspace(quint64 initialDumpAddr) {
     *dumpBase = addr;
     addrEdit->setText(QStringLiteral("0x%1").arg(addr, 0, 16));
     const bool runs = asciiRunsBox && asciiRunsBox->isChecked();
+    const bool u16 = utf16RunsBox && utf16RunsBox->isChecked();
     if (isDebugging())
-      dumpText->setPlainText(debugBackend_->buildMemoryDump(addr, 256, runs));
+      dumpText->setPlainText(debugBackend_->buildMemoryDump(addr, 256, runs, u16));
     else
-      dumpText->setPlainText(addressTable_->buildAttachedHexDump(addr, 256, runs));
+      dumpText->setPlainText(addressTable_->buildAttachedHexDump(addr, 256, runs, u16));
   };
   connect(asciiRunsBox, &QCheckBox::toggled, &dlg, [fillDump, dumpBase](bool) {
+    if (dumpBase && *dumpBase != 0) fillDump(*dumpBase);
+  });
+  connect(utf16RunsBox, &QCheckBox::toggled, &dlg, [fillDump, dumpBase](bool) {
     if (dumpBase && *dumpBase != 0) fillDump(*dumpBase);
   });
 
@@ -18803,6 +19190,201 @@ void MainWindow::showMapDumpWorkspace(quint64 initialDumpAddr) {
     }
     bottom_->setProblem(QString());
     fillDump(csp);
+  });
+  connect(raxBtn, &QPushButton::clicked, &dlg, [this, fillDump]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const quint64 rax = debugBackend_->currentRax();
+    if (rax == 0) {
+      bottom_->setProblem(QStringLiteral("无 RAX（x86=EAX）"));
+      return;
+    }
+    bottom_->setProblem(QString());
+    fillDump(rax);
+  });
+  connect(rbxBtn, &QPushButton::clicked, &dlg, [this, fillDump]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const quint64 rbx = debugBackend_->currentRbx();
+    if (rbx == 0) {
+      bottom_->setProblem(QStringLiteral("无 RBX（x86=EBX）"));
+      return;
+    }
+    bottom_->setProblem(QString());
+    fillDump(rbx);
+  });
+  connect(rcxBtn, &QPushButton::clicked, &dlg, [this, fillDump]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const quint64 rcx = debugBackend_->currentRcx();
+    if (rcx == 0) {
+      bottom_->setProblem(QStringLiteral("无 RCX（x86=ECX）"));
+      return;
+    }
+    bottom_->setProblem(QString());
+    fillDump(rcx);
+  });
+  connect(rdxBtn, &QPushButton::clicked, &dlg, [this, fillDump]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const quint64 rdx = debugBackend_->currentRdx();
+    if (rdx == 0) {
+      bottom_->setProblem(QStringLiteral("无 RDX（x86=EDX）"));
+      return;
+    }
+    bottom_->setProblem(QString());
+    fillDump(rdx);
+  });
+  connect(rsiBtn, &QPushButton::clicked, &dlg, [this, fillDump]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const quint64 rsi = debugBackend_->currentRsi();
+    if (rsi == 0) {
+      bottom_->setProblem(QStringLiteral("无 RSI（x86=ESI）"));
+      return;
+    }
+    bottom_->setProblem(QString());
+    fillDump(rsi);
+  });
+  connect(rdiBtn, &QPushButton::clicked, &dlg, [this, fillDump]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const quint64 rdi = debugBackend_->currentRdi();
+    if (rdi == 0) {
+      bottom_->setProblem(QStringLiteral("无 RDI（x86=EDI）"));
+      return;
+    }
+    bottom_->setProblem(QString());
+    fillDump(rdi);
+  });
+  connect(rbpBtn, &QPushButton::clicked, &dlg, [this, fillDump]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const quint64 rbp = debugBackend_->currentRbp();
+    if (rbp == 0) {
+      bottom_->setProblem(QStringLiteral("无 RBP（x86=EBP）"));
+      return;
+    }
+    bottom_->setProblem(QString());
+    fillDump(rbp);
+  });
+  connect(r8Btn, &QPushButton::clicked, &dlg, [this, fillDump]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const quint64 r8 = debugBackend_->currentR8();
+    if (r8 == 0) {
+      bottom_->setProblem(QStringLiteral("无 R8（仅 x64）"));
+      return;
+    }
+    bottom_->setProblem(QString());
+    fillDump(r8);
+  });
+  connect(r9Btn, &QPushButton::clicked, &dlg, [this, fillDump]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const quint64 r9 = debugBackend_->currentR9();
+    if (r9 == 0) {
+      bottom_->setProblem(QStringLiteral("无 R9（仅 x64）"));
+      return;
+    }
+    bottom_->setProblem(QString());
+    fillDump(r9);
+  });
+  connect(r10Btn, &QPushButton::clicked, &dlg, [this, fillDump]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const quint64 r10 = debugBackend_->currentR10();
+    if (r10 == 0) {
+      bottom_->setProblem(QStringLiteral("无 R10（仅 x64）"));
+      return;
+    }
+    bottom_->setProblem(QString());
+    fillDump(r10);
+  });
+  connect(r11Btn, &QPushButton::clicked, &dlg, [this, fillDump]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const quint64 r11 = debugBackend_->currentR11();
+    if (r11 == 0) {
+      bottom_->setProblem(QStringLiteral("无 R11（仅 x64）"));
+      return;
+    }
+    bottom_->setProblem(QString());
+    fillDump(r11);
+  });
+  connect(r12Btn, &QPushButton::clicked, &dlg, [this, fillDump]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const quint64 r12 = debugBackend_->currentR12();
+    if (r12 == 0) {
+      bottom_->setProblem(QStringLiteral("无 R12（仅 x64）"));
+      return;
+    }
+    bottom_->setProblem(QString());
+    fillDump(r12);
+  });
+  connect(r13Btn, &QPushButton::clicked, &dlg, [this, fillDump]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const quint64 r13 = debugBackend_->currentR13();
+    if (r13 == 0) {
+      bottom_->setProblem(QStringLiteral("无 R13（仅 x64）"));
+      return;
+    }
+    bottom_->setProblem(QString());
+    fillDump(r13);
+  });
+  connect(r14Btn, &QPushButton::clicked, &dlg, [this, fillDump]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const quint64 r14 = debugBackend_->currentR14();
+    if (r14 == 0) {
+      bottom_->setProblem(QStringLiteral("无 R14（仅 x64）"));
+      return;
+    }
+    bottom_->setProblem(QString());
+    fillDump(r14);
+  });
+  connect(r15Btn, &QPushButton::clicked, &dlg, [this, fillDump]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const quint64 r15 = debugBackend_->currentR15();
+    if (r15 == 0) {
+      bottom_->setProblem(QStringLiteral("无 R15（仅 x64）"));
+      return;
+    }
+    bottom_->setProblem(QString());
+    fillDump(r15);
   });
   connect(refreshBtn, &QPushButton::clicked, &dlg, [fillDump, dumpBase]() { fillDump(*dumpBase); });
   connect(copyDumpBtn, &QPushButton::clicked, &dlg, [dumpText]() {
@@ -19077,9 +19659,11 @@ void MainWindow::onBreakpointConditionRequested(quint64 addr, const QString& exp
 }
 
 void MainWindow::onExportLog() {
+  QSettings s;
+  const QString last = s.value(QStringLiteral("logExport/lastPath")).toString();
+  const QString start = last.isEmpty() ? QStringLiteral("novuslab-log.txt") : last;
   const QString path = QFileDialog::getSaveFileName(
-      this, QStringLiteral("导出日志（D95 · N-06 子集）"), QStringLiteral("novuslab-log.txt"),
-      QStringLiteral("Text (*.txt)"));
+      this, QStringLiteral("导出日志（D95 · N-06 子集）"), start, QStringLiteral("Text (*.txt)"));
   if (path.isEmpty()) return;
   QFile f(path);
   if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -19088,6 +19672,7 @@ void MainWindow::onExportLog() {
   }
   QTextStream out(&f);
   out << bottom_->logPlainText();
+  s.setValue(QStringLiteral("logExport/lastPath"), path);
   bottom_->appendLog(QStringLiteral("日志：已导出 %1").arg(path));
 }
 
@@ -19787,9 +20372,11 @@ bool MainWindow::tryToolActionBatch185(const QString& id) {
     return true;
   }
   if (id == QStringLiteral("bp-export-conds")) {
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsCondExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("bp-conds.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出条件"), QStringLiteral("bp-conds.txt"),
-        QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出条件"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return true;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -19798,6 +20385,7 @@ bool MainWindow::tryToolActionBatch185(const QString& id) {
     }
     QTextStream out(&f);
     out << debugBackend_->breakpointRowsWithCondition().join(QLatin1Char('\n'));
+    s.setValue(QStringLiteral("bpsCondExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("条件已导出"));
     return true;
   }

@@ -3314,7 +3314,13 @@ bool DebugBackendClient::buildSehRows(quint64 tip, QStringList* rows, QVector<qu
       break;
     const quint64 begin = base + rf.BeginAddress;
     const quint64 end = base + rf.EndAddress;
-    rows->append(QStringLiteral("#%1  0x%2 .. 0x%3").arg(i).arg(begin, 0, 16).arg(end, 0, 16));
+    const quint64 span = (end > begin) ? (end - begin) : 0;
+    // R-881：行尾跨度旁注
+    rows->append(QStringLiteral("#%1  0x%2 .. 0x%3  sz=0x%4")
+                     .arg(i)
+                     .arg(begin, 0, 16)
+                     .arg(end, 0, 16)
+                     .arg(span, 0, 16));
     addrs->append(begin);
   }
   if (rows->isEmpty()) {
@@ -5810,21 +5816,11 @@ bool DebugBackendClient::buildCallStackFrames(QStringList* frameLines, QVector<q
       if (disp != 0) symName += QStringLiteral("+0x%1").arg(disp, 0, 16);
     }
 
-    HMODULE mod = reinterpret_cast<HMODULE>(
-        SymGetModuleBase64(pi->hProcess, frame.AddrPC.Offset));
-    QString modName = QStringLiteral("?");
-    if (mod) {
-      wchar_t path[MAX_PATH] = {};
-      if (GetModuleFileNameExW(pi->hProcess, mod, path, MAX_PATH)) {
-        const QString full = QString::fromWCharArray(path);
-        const int slashBs = full.lastIndexOf(QLatin1Char(0x5c));
-        const int slashFw = full.lastIndexOf(QLatin1Char('/'));
-        const int slash = (slashBs > slashFw) ? slashBs : slashFw;
-        modName = slash >= 0 ? full.mid(slash + 1) : full;
-      }
-    }
-
     const quint64 pc = static_cast<quint64>(frame.AddrPC.Offset);
+    // R-811：优先 Enum 映像短名（Sym 基址当 HMODULE 常失败）
+    QString modName = moduleShortNameFromAddress(pc);
+    if (modName.isEmpty()) modName = moduleShortLabel(pc);
+    if (modName.isEmpty()) modName = QStringLiteral("?");
     frameLines->append(QStringLiteral("#%1  0x%2  %3!%4")
                            .arg(i, 2, 10, QLatin1Char(' '))
                            .arg(pc, 0, 16)
@@ -6032,6 +6028,344 @@ quint64 DebugBackendClient::currentCsp() const {
   PROCESS_INFORMATION* pi = TitanGetProcessInformation();
   if (!pi || !pi->hThread) return 0;
   return static_cast<quint64>(GetContextDataEx(pi->hThread, UE_CSP));
+}
+
+quint64 DebugBackendClient::currentRax() const {
+  if (!debugging_.load()) return 0;
+  const quint32 viewTid = viewThreadId_.load();
+  if (viewTid != 0) {
+    HANDLE th = nullptr;
+    CONTEXT ctx{};
+    QString err;
+    if (openThreadContext(viewTid, &th, &ctx, &err)) {
+#ifdef _WIN64
+      const quint64 rax = ctx.Rax;
+#else
+      const quint64 rax = ctx.Eax;
+#endif
+      CloseHandle(th);
+      return rax;
+    }
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hThread) return 0;
+  return static_cast<quint64>(GetContextDataEx(pi->hThread, UE_RAX));
+}
+
+quint64 DebugBackendClient::currentRbx() const {
+  if (!debugging_.load()) return 0;
+  const quint32 viewTid = viewThreadId_.load();
+  if (viewTid != 0) {
+    HANDLE th = nullptr;
+    CONTEXT ctx{};
+    QString err;
+    if (openThreadContext(viewTid, &th, &ctx, &err)) {
+#ifdef _WIN64
+      const quint64 rbx = ctx.Rbx;
+#else
+      const quint64 rbx = ctx.Ebx;
+#endif
+      CloseHandle(th);
+      return rbx;
+    }
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hThread) return 0;
+  return static_cast<quint64>(GetContextDataEx(pi->hThread, UE_RBX));
+}
+
+quint64 DebugBackendClient::currentRcx() const {
+  if (!debugging_.load()) return 0;
+  const quint32 viewTid = viewThreadId_.load();
+  if (viewTid != 0) {
+    HANDLE th = nullptr;
+    CONTEXT ctx{};
+    QString err;
+    if (openThreadContext(viewTid, &th, &ctx, &err)) {
+#ifdef _WIN64
+      const quint64 rcx = ctx.Rcx;
+#else
+      const quint64 rcx = ctx.Ecx;
+#endif
+      CloseHandle(th);
+      return rcx;
+    }
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hThread) return 0;
+  return static_cast<quint64>(GetContextDataEx(pi->hThread, UE_RCX));
+}
+
+quint64 DebugBackendClient::currentRdx() const {
+  if (!debugging_.load()) return 0;
+  const quint32 viewTid = viewThreadId_.load();
+  if (viewTid != 0) {
+    HANDLE th = nullptr;
+    CONTEXT ctx{};
+    QString err;
+    if (openThreadContext(viewTid, &th, &ctx, &err)) {
+#ifdef _WIN64
+      const quint64 rdx = ctx.Rdx;
+#else
+      const quint64 rdx = ctx.Edx;
+#endif
+      CloseHandle(th);
+      return rdx;
+    }
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hThread) return 0;
+  return static_cast<quint64>(GetContextDataEx(pi->hThread, UE_RDX));
+}
+
+quint64 DebugBackendClient::currentRsi() const {
+  if (!debugging_.load()) return 0;
+  const quint32 viewTid = viewThreadId_.load();
+  if (viewTid != 0) {
+    HANDLE th = nullptr;
+    CONTEXT ctx{};
+    QString err;
+    if (openThreadContext(viewTid, &th, &ctx, &err)) {
+#ifdef _WIN64
+      const quint64 rsi = ctx.Rsi;
+#else
+      const quint64 rsi = ctx.Esi;
+#endif
+      CloseHandle(th);
+      return rsi;
+    }
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hThread) return 0;
+  return static_cast<quint64>(GetContextDataEx(pi->hThread, UE_RSI));
+}
+
+quint64 DebugBackendClient::currentRdi() const {
+  if (!debugging_.load()) return 0;
+  const quint32 viewTid = viewThreadId_.load();
+  if (viewTid != 0) {
+    HANDLE th = nullptr;
+    CONTEXT ctx{};
+    QString err;
+    if (openThreadContext(viewTid, &th, &ctx, &err)) {
+#ifdef _WIN64
+      const quint64 rdi = ctx.Rdi;
+#else
+      const quint64 rdi = ctx.Edi;
+#endif
+      CloseHandle(th);
+      return rdi;
+    }
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hThread) return 0;
+  return static_cast<quint64>(GetContextDataEx(pi->hThread, UE_RDI));
+}
+
+quint64 DebugBackendClient::currentRbp() const {
+  if (!debugging_.load()) return 0;
+  const quint32 viewTid = viewThreadId_.load();
+  if (viewTid != 0) {
+    HANDLE th = nullptr;
+    CONTEXT ctx{};
+    QString err;
+    if (openThreadContext(viewTid, &th, &ctx, &err)) {
+#ifdef _WIN64
+      const quint64 rbp = ctx.Rbp;
+#else
+      const quint64 rbp = ctx.Ebp;
+#endif
+      CloseHandle(th);
+      return rbp;
+    }
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hThread) return 0;
+  return static_cast<quint64>(GetContextDataEx(pi->hThread, UE_RBP));
+}
+
+quint64 DebugBackendClient::currentR8() const {
+#ifndef _WIN64
+  Q_UNUSED(this);
+  return 0;
+#else
+  if (!debugging_.load()) return 0;
+  const quint32 viewTid = viewThreadId_.load();
+  if (viewTid != 0) {
+    HANDLE th = nullptr;
+    CONTEXT ctx{};
+    QString err;
+    if (openThreadContext(viewTid, &th, &ctx, &err)) {
+      const quint64 r8 = ctx.R8;
+      CloseHandle(th);
+      return r8;
+    }
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hThread) return 0;
+  return static_cast<quint64>(GetContextDataEx(pi->hThread, UE_R8));
+#endif
+}
+
+quint64 DebugBackendClient::currentR9() const {
+#ifndef _WIN64
+  Q_UNUSED(this);
+  return 0;
+#else
+  if (!debugging_.load()) return 0;
+  const quint32 viewTid = viewThreadId_.load();
+  if (viewTid != 0) {
+    HANDLE th = nullptr;
+    CONTEXT ctx{};
+    QString err;
+    if (openThreadContext(viewTid, &th, &ctx, &err)) {
+      const quint64 r9 = ctx.R9;
+      CloseHandle(th);
+      return r9;
+    }
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hThread) return 0;
+  return static_cast<quint64>(GetContextDataEx(pi->hThread, UE_R9));
+#endif
+}
+
+quint64 DebugBackendClient::currentR10() const {
+#ifndef _WIN64
+  Q_UNUSED(this);
+  return 0;
+#else
+  if (!debugging_.load()) return 0;
+  const quint32 viewTid = viewThreadId_.load();
+  if (viewTid != 0) {
+    HANDLE th = nullptr;
+    CONTEXT ctx{};
+    QString err;
+    if (openThreadContext(viewTid, &th, &ctx, &err)) {
+      const quint64 r10 = ctx.R10;
+      CloseHandle(th);
+      return r10;
+    }
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hThread) return 0;
+  return static_cast<quint64>(GetContextDataEx(pi->hThread, UE_R10));
+#endif
+}
+
+quint64 DebugBackendClient::currentR11() const {
+#ifndef _WIN64
+  Q_UNUSED(this);
+  return 0;
+#else
+  if (!debugging_.load()) return 0;
+  const quint32 viewTid = viewThreadId_.load();
+  if (viewTid != 0) {
+    HANDLE th = nullptr;
+    CONTEXT ctx{};
+    QString err;
+    if (openThreadContext(viewTid, &th, &ctx, &err)) {
+      const quint64 r11 = ctx.R11;
+      CloseHandle(th);
+      return r11;
+    }
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hThread) return 0;
+  return static_cast<quint64>(GetContextDataEx(pi->hThread, UE_R11));
+#endif
+}
+
+quint64 DebugBackendClient::currentR12() const {
+#ifndef _WIN64
+  Q_UNUSED(this);
+  return 0;
+#else
+  if (!debugging_.load()) return 0;
+  const quint32 viewTid = viewThreadId_.load();
+  if (viewTid != 0) {
+    HANDLE th = nullptr;
+    CONTEXT ctx{};
+    QString err;
+    if (openThreadContext(viewTid, &th, &ctx, &err)) {
+      const quint64 r12 = ctx.R12;
+      CloseHandle(th);
+      return r12;
+    }
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hThread) return 0;
+  return static_cast<quint64>(GetContextDataEx(pi->hThread, UE_R12));
+#endif
+}
+
+quint64 DebugBackendClient::currentR13() const {
+#ifndef _WIN64
+  Q_UNUSED(this);
+  return 0;
+#else
+  if (!debugging_.load()) return 0;
+  const quint32 viewTid = viewThreadId_.load();
+  if (viewTid != 0) {
+    HANDLE th = nullptr;
+    CONTEXT ctx{};
+    QString err;
+    if (openThreadContext(viewTid, &th, &ctx, &err)) {
+      const quint64 r13 = ctx.R13;
+      CloseHandle(th);
+      return r13;
+    }
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hThread) return 0;
+  return static_cast<quint64>(GetContextDataEx(pi->hThread, UE_R13));
+#endif
+}
+
+quint64 DebugBackendClient::currentR14() const {
+#ifndef _WIN64
+  Q_UNUSED(this);
+  return 0;
+#else
+  if (!debugging_.load()) return 0;
+  const quint32 viewTid = viewThreadId_.load();
+  if (viewTid != 0) {
+    HANDLE th = nullptr;
+    CONTEXT ctx{};
+    QString err;
+    if (openThreadContext(viewTid, &th, &ctx, &err)) {
+      const quint64 r14 = ctx.R14;
+      CloseHandle(th);
+      return r14;
+    }
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hThread) return 0;
+  return static_cast<quint64>(GetContextDataEx(pi->hThread, UE_R14));
+#endif
+}
+
+quint64 DebugBackendClient::currentR15() const {
+#ifndef _WIN64
+  Q_UNUSED(this);
+  return 0;
+#else
+  if (!debugging_.load()) return 0;
+  const quint32 viewTid = viewThreadId_.load();
+  if (viewTid != 0) {
+    HANDLE th = nullptr;
+    CONTEXT ctx{};
+    QString err;
+    if (openThreadContext(viewTid, &th, &ctx, &err)) {
+      const quint64 r15 = ctx.R15;
+      CloseHandle(th);
+      return r15;
+    }
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hThread) return 0;
+  return static_cast<quint64>(GetContextDataEx(pi->hThread, UE_R15));
+#endif
 }
 
 bool DebugBackendClient::selectViewThread(quint32 tid, QStringList* disasmOut, QString* regsOut,
@@ -6249,10 +6583,44 @@ void appendAsciiRunNotes(QString* out, const unsigned char* data, size_t n, quin
     ++runs;
   }
 }
+
+void appendUtf16RunNotes(QString* out, const unsigned char* data, size_t n, quint64 base,
+                         int maxRuns) {
+  if (!out || !data || n < 8 || maxRuns <= 0) return;
+  int runs = 0;
+  size_t i = 0;
+  auto isPrintU16 = [](quint16 c) -> bool {
+    return c >= 32 && c < 127;  // 薄刀：BMP 可打印 ASCII 区
+  };
+  while (i + 1 < n && runs < maxRuns) {
+    while (i + 1 < n) {
+      quint16 c = 0;
+      memcpy(&c, data + i, 2);
+      if (isPrintU16(c)) break;
+      i += 2;
+    }
+    if (i + 1 >= n) break;
+    const size_t start = i;
+    QString s;
+    while (i + 1 < n) {
+      quint16 c = 0;
+      memcpy(&c, data + i, 2);
+      if (!isPrintU16(c)) break;
+      s += QChar(c);
+      i += 2;
+    }
+    if (s.size() < 4) continue;
+    s.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
+    s.replace(QLatin1Char('"'), QStringLiteral("\\\""));
+    *out += QStringLiteral("; u16 @+0x%1: \"%2\"\n").arg(start, 0, 16).arg(s);
+    Q_UNUSED(base);
+    ++runs;
+  }
+}
 }  // namespace
 
 QString DebugBackendClient::buildMemoryDump(quint64 addr, quint32 byteCount,
-                                            bool withAsciiRuns) const {
+                                            bool withAsciiRuns, bool withUtf16Runs) const {
   if (!debugging_.load()) return QStringLiteral("（未在调试）");
   PROCESS_INFORMATION* pi = TitanGetProcessInformation();
   if (!pi || !pi->hProcess) return QStringLiteral("（无进程句柄）");
@@ -6327,7 +6695,56 @@ QString DebugBackendClient::buildMemoryDump(quint64 addr, quint32 byteCount,
     if (out.size() == before)
       out += QStringLiteral("; （无 ≥4 可打印串）\n");
   }
+  if (withUtf16Runs) {
+    out += QStringLiteral("\n; --- UTF-16LE 串旁注（≥4 可打印 · 上限 24 · R-841）---\n");
+    const int before = out.size();
+    appendUtf16RunNotes(&out, buf.data(), n, base, 24);
+    if (out.size() == before)
+      out += QStringLiteral("; （无 ≥4 UTF-16 可打印串）\n");
+  }
   return out;
+}
+
+int DebugBackendClient::clearHitCountsForAddresses(const QVector<quint64>& addrs) {
+  if (addrs.isEmpty()) return 0;
+  std::lock_guard<std::mutex> lock(userBpMu_);
+  int n = 0;
+  auto match = [&](quint64 a) {
+    for (quint64 x : addrs) {
+      if (x == a) return true;
+    }
+    return false;
+  };
+  for (UserBp& bp : userBps_) {
+    if (match(bp.addr) && bp.hitCount != 0) {
+      bp.hitCount = 0;
+      ++n;
+    }
+  }
+  for (UserHwBp& bp : userHwBps_) {
+    if (match(bp.addr) && bp.hitCount != 0) {
+      bp.hitCount = 0;
+      ++n;
+    }
+  }
+  for (UserMemBp& bp : userMemBps_) {
+    bool hit = false;
+    for (quint64 x : addrs) {
+      if (x == bp.base || (x >= bp.base && x < bp.base + bp.size)) {
+        hit = true;
+        break;
+      }
+    }
+    if (hit && bp.hitCount != 0) {
+      bp.hitCount = 0;
+      ++n;
+    }
+  }
+  if (n > 0) {
+    QMetaObject::invokeMethod(
+        this, [this]() { emitBreakpointsChanged(); }, Qt::QueuedConnection);
+  }
+  return n;
 }
 
 bool DebugBackendClient::readMemoryBytes(quint64 addr, int nbytes, QByteArray* out,

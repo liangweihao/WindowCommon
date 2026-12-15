@@ -549,7 +549,7 @@ QStringList AddressTableClient::buildMemoryMapRows() const {
 }
 
 QString AddressTableClient::buildAttachedHexDump(quint64 addr, quint32 byteCount,
-                                                 bool withAsciiRuns) const {
+                                                 bool withAsciiRuns, bool withUtf16Runs) const {
   if (pid_ == 0) return QStringLiteral("（无 pid · 请先附加）");
   if (addr == 0) return QStringLiteral("（地址为 0）");
   const auto rd = novus_scan::readBytes(pid_, addr, byteCount);
@@ -596,6 +596,36 @@ QString AddressTableClient::buildAttachedHexDump(quint64 addr, quint32 byteCount
       ++runs;
     }
     if (runs == 0) out += QStringLiteral("; （无 ≥4 可打印串）\n");
+  }
+  if (withUtf16Runs) {
+    out += QStringLiteral("\n; --- UTF-16LE 串旁注（≥4 可打印 · 上限 24 · R-841）---\n");
+    int runs = 0;
+    size_t i = 0;
+    auto isPrintU16 = [](quint16 c) -> bool { return c >= 32 && c < 127; };
+    while (i + 1 < n && runs < 24) {
+      while (i + 1 < n) {
+        quint16 c = 0;
+        memcpy(&c, rd.data.data() + i, 2);
+        if (isPrintU16(c)) break;
+        i += 2;
+      }
+      if (i + 1 >= n) break;
+      const size_t start = i;
+      QString s;
+      while (i + 1 < n) {
+        quint16 c = 0;
+        memcpy(&c, rd.data.data() + i, 2);
+        if (!isPrintU16(c)) break;
+        s += QChar(c);
+        i += 2;
+      }
+      if (s.size() < 4) continue;
+      s.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
+      s.replace(QLatin1Char('"'), QStringLiteral("\\\""));
+      out += QStringLiteral("; u16 @+0x%1: \"%2\"\n").arg(start, 0, 16).arg(s);
+      ++runs;
+    }
+    if (runs == 0) out += QStringLiteral("; （无 ≥4 UTF-16 可打印串）\n");
   }
   return out;
 }

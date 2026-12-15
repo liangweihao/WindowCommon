@@ -873,15 +873,18 @@ void MainWindow::buildUi() {
             }
             int n = 0;
             for (quint64 a : addrs) {
-              if (!debugBackend_->hasUserBreakpoint(a)) continue;
-              debugBackend_->setUserBreakpointEnabled(a, enabled);
+              if (!debugBackend_->hasUserBreakpoint(a) &&
+                  !debugBackend_->hasUserHardwareBreakpoint(a) &&
+                  !debugBackend_->hasUserMemoryBreakpoint(a))
+                continue;
+              debugBackend_->setAnyUserBreakpointEnabled(a, enabled);
               ++n;
             }
             debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
-            bottom_->appendLog(QStringLiteral("结论：断点%1 %2 个 Soft")
+            bottom_->appendLog(QStringLiteral("结论：断点%1 %2 个（Soft/HW/Mem）")
                                    .arg(enabled ? QStringLiteral("启用") : QStringLiteral("禁用"))
                                    .arg(n));
-            if (n == 0) bottom_->setProblem(QStringLiteral("选中项无 SoftBP 可启停"));
+            if (n == 0) bottom_->setProblem(QStringLiteral("选中项无可启停断点"));
             else bottom_->setProblem(QString());
           });
   connect(debugPage_, &DebugModePage::clearAllBreakpointsRequested, this, [this]() {
@@ -2691,7 +2694,7 @@ connect(debugPage_, &DebugModePage::handleTypesRefreshRequested, this, [this]() 
     bottom_->appendLog(QStringLiteral("结论：SEH 已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
-  connect(debugPage_, &DebugModePage::sehBeginGotoRequested, this, [this](quint64 addr) {
+  connect(debugPage_, &DebugModePage::sehBeginGotoRequested, this, [this, jumpViewAt](quint64 addr) {
     if (addr == 0) return;
     jumpViewAt(addr, QStringLiteral("SEH Begin"));
   });
@@ -2763,7 +2766,7 @@ connect(debugPage_, &DebugModePage::handleTypesRefreshRequested, this, [this]() 
     bottom_->appendLog(QStringLiteral("结论：补丁日志已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
-  connect(debugPage_, &DebugModePage::patchLogGotoRequested, this, [this](quint64 addr) {
+  connect(debugPage_, &DebugModePage::patchLogGotoRequested, this, [this, jumpViewAt](quint64 addr) {
     if (addr == 0) return;
     jumpViewAt(addr, QStringLiteral("Patch"));
   });
@@ -2832,7 +2835,7 @@ connect(debugPage_, &DebugModePage::handleTypesRefreshRequested, this, [this]() 
     bottom_->appendLog(QStringLiteral("结论：笔记已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
-  connect(debugPage_, &DebugModePage::notesGotoRequested, this, [this](quint64 addr) {
+  connect(debugPage_, &DebugModePage::notesGotoRequested, this, [this, jumpViewAt](quint64 addr) {
     if (addr == 0) return;
     jumpViewAt(addr, QStringLiteral("Notes"));
   });
@@ -2883,7 +2886,7 @@ connect(debugPage_, &DebugModePage::handleTypesRefreshRequested, this, [this]() 
     bottom_->appendLog(QStringLiteral("结论：书签已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
-  connect(debugPage_, &DebugModePage::bookmarksGotoRequested, this, [this](quint64 addr) {
+  connect(debugPage_, &DebugModePage::bookmarksGotoRequested, this, [this, jumpViewAt](quint64 addr) {
     if (addr == 0) return;
     jumpViewAt(addr, QStringLiteral("Bookmark"));
   });
@@ -2949,7 +2952,7 @@ connect(debugPage_, &DebugModePage::handleTypesRefreshRequested, this, [this]() 
     bottom_->appendLog(QStringLiteral("结论：标签已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
-  connect(debugPage_, &DebugModePage::labelsGotoRequested, this, [this](quint64 addr) {
+  connect(debugPage_, &DebugModePage::labelsGotoRequested, this, [this, jumpViewAt](quint64 addr) {
     if (addr == 0) return;
     jumpViewAt(addr, QStringLiteral("Label"));
   });
@@ -3003,7 +3006,7 @@ connect(debugPage_, &DebugModePage::handleTypesRefreshRequested, this, [this]() 
     bottom_->appendLog(QStringLiteral("结论：字符串已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
-  connect(debugPage_, &DebugModePage::stringsGotoRequested, this, [this](quint64 addr) {
+  connect(debugPage_, &DebugModePage::stringsGotoRequested, this, [this, jumpViewAt](quint64 addr) {
     if (addr == 0) return;
     jumpViewAt(addr, QStringLiteral("String"));
   });
@@ -3057,7 +3060,7 @@ connect(debugPage_, &DebugModePage::handleTypesRefreshRequested, this, [this]() 
     bottom_->appendLog(QStringLiteral("结论：UTF-16 已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
-  connect(debugPage_, &DebugModePage::utf16GotoRequested, this, [this](quint64 addr) {
+  connect(debugPage_, &DebugModePage::utf16GotoRequested, this, [this, jumpViewAt](quint64 addr) {
     if (addr == 0) return;
     jumpViewAt(addr, QStringLiteral("UTF16"));
   });
@@ -3097,7 +3100,7 @@ connect(debugPage_, &DebugModePage::handleTypesRefreshRequested, this, [this]() 
     bottom_->appendLog(QStringLiteral("结论：最近跟跳已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
-  connect(debugPage_, &DebugModePage::recentGotoRequested, this, [this](quint64 addr) {
+  connect(debugPage_, &DebugModePage::recentGotoRequested, this, [this, jumpViewAt](quint64 addr) {
     if (addr == 0) return;
     jumpViewAt(addr, QStringLiteral("Recent"));
   });
@@ -18367,6 +18370,109 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
             else
               bottom_->setProblem(QString());
           });
+  connect(debugPage_, &DebugModePage::threadSetPrioritySelectionEmpty, this, [this]() {
+    bottom_->setProblem(QStringLiteral("请先选中线程行"));
+  });
+  connect(debugPage_, &DebugModePage::threadSetPriorityRequested, this,
+          [this](const QVector<quint32>& tids, int priority) {
+            if (!isDebugging()) {
+              bottom_->setProblem(QStringLiteral("请先进入调试"));
+              return;
+            }
+            if (!debugPage_->breakpointUiEnabled()) {
+              bottom_->setProblem(QStringLiteral("须闸停后才可改优先级"));
+              return;
+            }
+            int ok = 0;
+            int fail = 0;
+            QString lastErr;
+            for (quint32 tid : tids) {
+              QString err;
+              if (debugBackend_->setThreadPriorityById(tid, priority, &err))
+                ++ok;
+              else {
+                ++fail;
+                lastErr = err;
+              }
+            }
+            debugPage_->setThreadRows(debugBackend_->buildThreadRows());
+            bottom_->appendLog(QStringLiteral("结论：改优先级成功 %1 / 失败 %2（选中 %3 · prio=%4）")
+                                   .arg(ok)
+                                   .arg(fail)
+                                   .arg(tids.size())
+                                   .arg(priority));
+            if (fail > 0)
+              bottom_->setProblem(lastErr.isEmpty() ? QStringLiteral("部分改优先级失败") : lastErr);
+            else
+              bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::flagBitSetRequested, this,
+          [this](const QString& bitName, bool on) {
+            if (!isDebugging()) {
+              bottom_->setProblem(QStringLiteral("请先进入调试"));
+              return;
+            }
+            if (!debugPage_->breakpointUiEnabled()) {
+              bottom_->setProblem(QStringLiteral("须闸停后才可改 FLAGS"));
+              return;
+            }
+            QString err;
+            if (!debugBackend_->setFlagBit(bitName, on, &err)) {
+              bottom_->setProblem(err.isEmpty() ? QStringLiteral("改 FLAGS 失败") : err);
+              return;
+            }
+            bottom_->appendLog(QStringLiteral("结论：FLAGS %1=%2")
+                                   .arg(bitName)
+                                   .arg(on ? QStringLiteral("1") : QStringLiteral("0")));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::memoryProtectSelectionEmpty, this, [this]() {
+    bottom_->setProblem(QStringLiteral("请先选中内存图行"));
+  });
+  connect(debugPage_, &DebugModePage::memoryProtectChangeRequested, this,
+          [this](quint64 base, quint64 size, quint32 prot) {
+            if (!isDebugging()) {
+              bottom_->setProblem(QStringLiteral("请先进入调试"));
+              return;
+            }
+            if (!debugPage_->breakpointUiEnabled()) {
+              bottom_->setProblem(QStringLiteral("须闸停后才可改保护"));
+              return;
+            }
+            QString err;
+            if (!debugBackend_->changeMemoryProtect(base, size, prot, &err)) {
+              bottom_->setProblem(err.isEmpty() ? QStringLiteral("改保护失败") : err);
+              return;
+            }
+            debugPage_->setMemoryMapPanelRows(debugBackend_->buildMemoryMapRows());
+            bottom_->appendLog(QStringLiteral("结论：改保护 0x%1 size=0x%2 → 0x%3")
+                                   .arg(base, 0, 16)
+                                   .arg(size, 0, 16)
+                                   .arg(prot, 0, 16));
+            bottom_->setProblem(QString());
+          });
+  connect(debugPage_, &DebugModePage::followDisasmTargetRequested, this, [this](quint64 target) {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    if (target == 0) {
+      bottom_->setProblem(QStringLiteral("当前行无跟跳目标（无 → 0x…）"));
+      return;
+    }
+    QString err;
+    QStringList disasm;
+    QString regs;
+    if (!debugBackend_->viewDisasmAt(target, &disasm, &regs, &err)) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("跟跳失败") : err);
+      return;
+    }
+    debugBackend_->recentGotoPush(target);
+    debugPage_->setRecentPanelRows(debugBackend_->recentGotoRows());
+    debugPage_->applyDisasmView(disasm, regs);
+    bottom_->appendLog(QStringLiteral("结论：跟跳目标 0x%1").arg(target, 0, 16));
+    bottom_->setProblem(QString());
+  });
   connect(debugPage_, &DebugModePage::annotationsJsonExportRequested, this, [this]() {
     const QString path = QFileDialog::getSaveFileName(
         this, QStringLiteral("导出会话库 JSON"), QStringLiteral("novuslab-anno.json"),

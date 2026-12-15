@@ -1,12 +1,13 @@
 # FB-BP · Soft 启用/禁用选中（N-27）
 
-> **宿主对照**：【NovusDbg】断点启用/禁用。关系=复刻子集。仍欠宿主=分组树、条件红字。
+> **宿主对照**：【NovusDbg】断点启用/禁用。关系=复刻子集。仍欠宿主=分组树、条件红字。  
+> **续开**：HW/Mem 启停 → [fb-bp-hw-mem-enable.md](fb-bp-hw-mem-enable.md)（R-601～R-608 open）。
 
 ## 对照
 
 | 宿主 | 取块 | 关系 | 仍欠宿主 |
 |------|------|------|----------|
-| 【NovusDbg】BP on/off | `setUserBreakpointEnabled` + 列表 `[禁用]` | 复刻子集 | HW/Mem 启停、分组 |
+| 【NovusDbg】BP on/off | `setUserBreakpointEnabled` + 列表 `[禁用]` | 复刻子集 | 分组（HW/Mem 启停已开待办） |
 
 ## 改后主路径
 

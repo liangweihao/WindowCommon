@@ -27,7 +27,7 @@ flowchart LR
   F --> C
 ```
 
-仍欠：交叉引用面板 / 完整跟跳侧栏 UI（本刀只做箭头栈）。
+仍欠：交叉引用面板 / 完整跟跳栈 GUI。CIP ▶ + 行级跟跳加厚见 [fb-cip-highlight.md](fb-cip-highlight.md)（同面勿再拆微文）。
 
 ## 完成定义（手测 · 加厚）
 

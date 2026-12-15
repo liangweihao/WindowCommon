@@ -1,7 +1,7 @@
 # NovusLab · 工程脊梁（架构 SSOT）
 
 > **拍板**：多维度探索选项 **B**（2026-14）· 用户确认「调试为主 + 扫表为辅」  
-> **叠**：D2162 功能块（FB）改口 · [feature-blocks.md](../features/INDEX.md) · [doc-writing-rules.md](doc-writing-rules.md)  
+> **叠**：D2162 改口 · [INDEX.md](../features/INDEX.md)（`M-*` 待办/已完成）· [doc-writing-rules.md](doc-writing-rules.md) §6～§7 防零散  
 > **目的**：稳定扩展点 + 低上下文税 + 高质量生成落点——**禁止**再按 Dn 微刀长目录。  
 > **本文件不写产品行为码**；挪文件/拆模块须另开 FB 或显式重构刀。
 
@@ -33,40 +33,42 @@ UI (pages/widgets)
 | **检视** | `inspect/InspectHostBridge` · Inspect 页 | PE/Path/API 桥 | 抢调试主场 |
 | **引擎** | `third_party/novus_engine` · `novus_scan` | C++ 核、smoke | Qt / 账本 D 号文件 |
 
-**新功能落点规则**：先选层 → 再选/开 **一个** `docs/features/fb-*.md` → 再改对应目录。禁止「新 API = 新 `d*-batch.md`」。
+**新功能落点规则**：先选层 → 在对应 **`M-*.md` 待办**写条目 → 加厚写入**已有父** `fb-*.md`（无父面才新开）→ 再改对应目录。禁止「新 API = 新 `d*-batch.md` / 新微 `fb-*.md`」。
 
 ## 3. 与功能块（FB）的关系
 
 | 概念 | 管什么 |
 |------|--------|
 | **本脊梁** | 代码落哪、谁依赖谁、主辅优先级 |
-| **FB** | 用户可感知能力面 + 手测完成定义 + 宿主对照 |
+| **`M-*.md`** | **主枢纽**：待办 / 已完成任务账本（按大功能模块） |
+| **`fb-*.md`** | **大能力面**说明书（对照 · 手测 · 落点）；同类加厚并入，禁一薄刀一文 |
 | **账本 D\*** | 历史决策与已归档微切片；**不再**当主开发单位 |
 
-推荐 FB 序（调试主 · 扫表辅）：
+推荐大面序（调试主 · 扫表辅）：
 
-1. **FB-CPU**（虚拟反汇）  
-2. **FB-BP-Suite**  
-3. **FB-MapDump**（停住上下文可视）  
-4. **FB-Scan-Core** / **FB-Table-Suite**（辅；主路径清晰即可）
+1. **CPU / CIP**（虚拟反汇 + 高亮跟跳）  
+2. **BP-Suite**  
+3. **MapDump**（停住上下文可视）  
+4. **Scan-Core / Table-Suite**（辅；主路径清晰即可）
 
-细则排队以 [feature-blocks.md](../features/INDEX.md) 为准；改序须回写该文 + 本 §1。
+细则排队以 [INDEX.md](../features/INDEX.md) 为准；文档聚合规则见 [doc-writing-rules.md](doc-writing-rules.md) §6～§7。
 
 ## 4. 文档生态（降熵）
 
 | 类 | 怎么办 |
 |----|--------|
-| `docs/features/fb-*.md` | **唯一**开搞单位正文 |
-| `docs/*-batch.md` / `d*-*.md` 螺旋 | **归档**：见 [batch-archive-index.md](batch-archive-index.md)；保留不删；禁止同构加厚 |
-| `line-L-*.md` · G1/G2/G3 · session-contract | 能力线/核心思路 SSOT；FB 引用它们，不复制成长文 |
-| `product-decision-ledger.md` | 拍板与状态；新主节奏条目写 FB/脊梁，不写微滤镜 |
+| `docs/features/M-*.md` | **任务 SSOT**：待办 / 已完成 |
+| `docs/features/fb-*.md` | 大能力面聚合说明；**禁止一薄刀一文件** |
+| `docs/*-batch.md` / 微 D 螺旋 | **禁止再增**；旧文无用即删 |
+| `line-L-*.md` · G1/G2/G3 · session-contract | 能力线/核心思路；`M-*`/`fb-*` 引用，不复制成长文 |
 
 ## 5. 高质量生成约束（给 Agent）
 
-1. 改调试：默认只加载 **本脊梁 + 当前 `fb-*.md` + `line-L-debug` + DebugBackend/DebugMode 相关源**；禁止整账本进上下文。  
-2. 一轮交付 = **一个 FB 的可手测增量**，不是一个菜单项。  
-3. 确认闸门：行为冲突/出口语义才浅磨合；扩展点清晰时 **按 FB 开搞**，勿六步拆到单 Titan 调用。  
-4. 重构：先改本文件扩展点表，再挪代码；一次只收敛一层（例：先拆 Debug 页子控件，再动后端）。
+1. 改调试：默认只加载 **本脊梁 + 对应 `M-*.md` + 父 `fb-*.md` + DebugBackend/DebugMode 相关源**；禁止整账本进上下文。  
+2. 一轮交付 = **一个大能力面的可手测增量**（写进同一 `M-*` / 父 fb），不是一个菜单项另开一文。  
+3. 确认闸门：行为冲突/出口语义才浅磨合；扩展点清晰时 **按模块开搞**，勿六步拆到单 Titan 调用。  
+4. 重构：先改本文件扩展点表，再挪代码；一次只收敛一层（例：先拆 Debug 页子控件，再动后端）。  
+5. **发现文档已碎**：先并回父文档并删微文件，再继续加厚。
 
 ## 6. 待办方向（脊梁落地后）
 

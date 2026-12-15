@@ -67,25 +67,40 @@
 凡推进必写清 **现况 / 待办方向**；改节奏或落地后 **回写旧文**（能力线、账本 A/B、L-\*、索引）。  
 聊天里拍板的文档规则 → **当日写入本文件或账本**，禁止「说过就算」。
 
-## 6. 开发单位 = 功能块 FB（叠 D2162 · 多维探索 B）
+## 6. 开发单位 = 大功能模块（叠 D2162 · 用户 2026-12-15 纠偏）
 
 | 规则 | 说明 |
 |------|------|
-| **主单位** | `docs/features/fb-*.md` + [feature-blocks.md](../features/INDEX.md)；一块 = 可手测能力面 |
+| **主枢纽** | `docs/features/M-*.md`（按大功能划模块）+ [INDEX.md](../features/INDEX.md) |
+| **唯一节奏面** | 每个 `M-*.md` **只维护两大节**：**待办** / **已完成**；开搞写待办，做完挪已完成 |
+| **功能说明** | 同目录 `fb-*.md` = **大能力面**说明书（对照表 · 手测 · 落点），**不是**每薄刀一篇 |
 | **禁止** | 再为同构组合新增 `*-batch.md` / 微 D 号作为主节奏 |
-| **旧 batch** | 保留；索引见 [batch-archive-index.md](batch-archive-index.md)；只读考古 |
 | **工程落点** | 先读 [novuslab-architecture.md](novuslab-architecture.md)；新码落约定层 |
 | **优先级** | **调试为主、扫表为辅**（脊梁 §1）；排期冲突保 A 主路径 |
 
 磨合六步：留给**行为冲突 / 出口语义 / 假完整**；禁止把「接一个 Titan API」拆成完整磨合闸空转。
 
-## 7. 索引入口
+## 7. 文档聚合硬闸（防零散 · 用户 2026-12-15）
+
+**目标**：同类功能进**同一文档**维护；禁止「一薄刀一文件」把 `docs/features/` 拆成碎片。
+
+| # | 硬规则 |
+|---|--------|
+| 1 | **任务账本只进 `M-*.md`**：待办 / 已完成表是 SSOT；R-xxx 切片行写在对应大模块里，不另开任务文 |
+| 2 | **`fb-*.md` 按大能力面聚合**：一例一面（如线程操作、寄存器、Map/Dump、CIP/跟跳），**加厚写进已有 fb**，禁止为 R-641、改 FLAGS、改保护、跟跳箭头等再各开新 `fb-*.md` |
+| 3 | **开新 `fb-*.md` 的唯一条件**：确认**没有**可挂靠的同面父文档，且该面是可独立手测的**大能力**（不是同面加厚） |
+| 4 | **开新 `M-*.md` 的唯一条件**：跨现有模块边界的新产品域；默认只扩已有 M-BP / M-CPU / M-THR / M-MEM … |
+| 5 | **交叉引用**：他模块只链到 `M-*.md` 或父 `fb-*.md`；禁止为交叉再建第三份说明文 |
+| 6 | **发现已零散**：优先**并回父文档后删微文件**，再改码；禁止边开搞边再拆 |
+
+**反例（禁止）**：`fb-thread-priority-write.md`、`fb-rflags-write.md`、`fb-map-protect-write.md`、`fb-cpu-follow-arrows.md` 这类「一刀一文」。  
+**正例**：优先级读写 → 写入线程操作面；FLAGS 旁注+改写 → 同一寄存器面；Map 过滤/节名/改保护 → 写入 `fb-map-dump.md`；CIP+跟跳箭头 → 写入 CIP/反汇面。
+
+## 8. 索引入口
 
 - 工程脊梁：[novuslab-architecture.md](novuslab-architecture.md)  
-- 功能块：[feature-blocks.md](../features/INDEX.md)  
-- batch 归档：[batch-archive-index.md](batch-archive-index.md)  
-- 决策账本：[product-decision-ledger.md](product-decision-ledger.md)  
-- 核心技术索引：[core-tech-doc-index.md](core-tech-doc-index.md)  
+- 功能任务索引：[INDEX.md](../features/INDEX.md)（`M-*.md` 待办/已完成）  
+- 决策账本：[product-decision-ledger.md](product-decision-ledger.md)（若仍存在）  
 - 能力线：[novuslab-capability-lines.md](novuslab-capability-lines.md)
 
 ### 校准
@@ -94,6 +109,8 @@
 |----|------|
 | 2026-12-13 | 初版：done≠全集、对照表、宿主标、出处；用户要求同步进 WindowCommon 文档规则 |
 | 2026-12-14 | §6：FB 单位、禁 batch 螺旋、脊梁、调试主扫表辅 |
+| 2026-12-15 | 三类硬闸：arch / M 待办 / M 已完成 |
+| 2026-12-15 | **§6/§7 纠偏**：主枢纽=`M-*.md`；禁薄刀拆 `fb-*.md`；同类进同一文档；并回本轮微文件（优先级/FLAGS/保护/跟跳） |
 
 
 ---
@@ -104,6 +121,6 @@
 
 1. `docs/arch/` — 技术架构 · 实现关键原理 · 踩坑  
 2. `docs/features/M-*.md` **待办**  
-3. `docs/features/M-*.md` **已完成**（+ 同目录 `fb-*.md` 功能说明）
+3. `docs/features/M-*.md` **已完成**（+ 同目录 **聚合型** `fb-*.md` 大能力说明）
 
-禁止：`*-batch.md`、浪潮大表、进度螺旋账本、归档堆。无用即删，不进 archive。
+禁止：`*-batch.md`、浪潮大表、进度螺旋账本、归档堆、**一薄刀一 `fb-*.md`**。无用即删，不进 archive。

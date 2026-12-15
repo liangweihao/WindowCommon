@@ -7,14 +7,17 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMap>
+#include <QVector>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <Psapi.h>
 
 #include <cstring>
 #include <functional>
+#include <vector>
 
 AddressTableClient::AddressTableClient(QObject* parent)
     : QObject(parent), freeze_(std::make_unique<novus_scan::DwordFreezeService>()) {}
@@ -423,7 +426,65 @@ QStringList AddressTableClient::buildMemoryMapRows() const {
     rows << QStringLiteral("（OpenProcess 失败）");
     return rows;
   }
-  rows << QStringLiteral("基址              大小        状态     类型  保护");
+  struct SecSpan {
+    quint64 start = 0;
+    quint64 end = 0;
+    QString name;
+  };
+  auto rpmExact = [](HANDLE ph, quint64 a, void* buf, SIZE_T n) -> bool {
+    SIZE_T got = 0;
+    return ReadProcessMemory(ph, reinterpret_cast<LPCVOID>(a), buf, n, &got) && got == n;
+  };
+  QVector<SecSpan> spans;
+  {
+    HMODULE mods[512] = {};
+    DWORD needed = 0;
+    if (EnumProcessModules(h, mods, sizeof(mods), &needed)) {
+      const int n = static_cast<int>(needed / sizeof(HMODULE));
+      for (int i = 0; i < n && i < 512; ++i) {
+        const quint64 base = reinterpret_cast<quintptr>(mods[i]);
+        IMAGE_DOS_HEADER dos{};
+        if (!rpmExact(h, base, &dos, sizeof(dos)) || dos.e_magic != IMAGE_DOS_SIGNATURE) continue;
+        IMAGE_NT_HEADERS64 nt64{};
+        if (!rpmExact(h, base + dos.e_lfanew, &nt64, sizeof(nt64)) ||
+            nt64.Signature != IMAGE_NT_SIGNATURE)
+          continue;
+        WORD nSec = 0;
+        quint64 secOff = 0;
+        if (nt64.OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC) {
+          nSec = nt64.FileHeader.NumberOfSections;
+          secOff = base + dos.e_lfanew + offsetof(IMAGE_NT_HEADERS64, OptionalHeader) +
+                   nt64.FileHeader.SizeOfOptionalHeader;
+        } else if (nt64.OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR32_MAGIC) {
+          IMAGE_NT_HEADERS32 nt32{};
+          if (!rpmExact(h, base + dos.e_lfanew, &nt32, sizeof(nt32))) continue;
+          nSec = nt32.FileHeader.NumberOfSections;
+          secOff = base + dos.e_lfanew + offsetof(IMAGE_NT_HEADERS32, OptionalHeader) +
+                   nt32.FileHeader.SizeOfOptionalHeader;
+        } else {
+          continue;
+        }
+        for (WORD si = 0; si < nSec && si < 96; ++si) {
+          IMAGE_SECTION_HEADER sh{};
+          if (!rpmExact(h, secOff + si * sizeof(sh), &sh, sizeof(sh))) break;
+          char name[9] = {};
+          memcpy(name, sh.Name, 8);
+          const quint64 va = base + sh.VirtualAddress;
+          quint64 vsz = sh.Misc.VirtualSize;
+          if (vsz == 0) vsz = sh.SizeOfRawData;
+          if (vsz == 0) continue;
+          spans.push_back(SecSpan{va, va + vsz, QString::fromLatin1(name).trimmed()});
+        }
+      }
+    }
+  }
+  auto secAt = [&spans](quint64 a) -> QString {
+    for (const SecSpan& s : spans) {
+      if (a >= s.start && a < s.end && !s.name.isEmpty()) return s.name;
+    }
+    return QStringLiteral("—");
+  };
+  rows << QStringLiteral("基址              大小        状态     类型  保护   节名");
   MEMORY_BASIC_INFORMATION mbi{};
   quint64 addr = 0;
   int count = 0;
@@ -466,12 +527,14 @@ QStringList AddressTableClient::buildMemoryMapRows() const {
     SIZE_T got = VirtualQueryEx(h, reinterpret_cast<LPCVOID>(addr), &mbi, sizeof(mbi));
     if (got == 0) break;
     if (mbi.State != MEM_FREE) {
-      rows << QStringLiteral("0x%1  0x%2  %3  %4  %5")
-                  .arg(reinterpret_cast<quintptr>(mbi.BaseAddress), 16, 16, QLatin1Char('0'))
+      const quint64 base = reinterpret_cast<quintptr>(mbi.BaseAddress);
+      rows << QStringLiteral("0x%1  0x%2  %3  %4  %5  %6")
+                  .arg(base, 16, 16, QLatin1Char('0'))
                   .arg(static_cast<quint64>(mbi.RegionSize), 8, 16, QLatin1Char('0'))
                   .arg(stateLabel(mbi.State), -8)
                   .arg(typeLabel(mbi.Type), -4)
-                  .arg(protectLabel(mbi.Protect));
+                  .arg(protectLabel(mbi.Protect), -6)
+                  .arg(secAt(base));
       ++count;
     }
     const quint64 next =
@@ -481,7 +544,7 @@ QStringList AddressTableClient::buildMemoryMapRows() const {
   }
   CloseHandle(h);
   if (count == 0) rows << QStringLiteral("（0 区划）");
-  rows.prepend(QStringLiteral("（D103 ★A · 附加 Map · %1 区）").arg(count));
+  rows.prepend(QStringLiteral("（D103/R-621 ★A · 附加 Map · %1 区）").arg(count));
   return rows;
 }
 

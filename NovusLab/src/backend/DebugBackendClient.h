@@ -80,6 +80,12 @@ public slots:
   /** R-521/522：Soft 启停（禁用卸 Titan 留表；启用重挂）。 */
   void setUserBreakpointEnabled(quint64 addr, bool enabled);
   bool userBreakpointEnabled(quint64 addr) const;
+  /** R-601～604：HW 启停（卸 DR 留表 / 重挂）。 */
+  void setUserHardwareBreakpointEnabled(quint64 addr, bool enabled);
+  /** R-603～604：Mem 启停（卸内存断留表 / 重挂）。 */
+  void setUserMemoryBreakpointEnabled(quint64 base, bool enabled);
+  /** Soft→HW→Mem：对址启停；找不到则 breakpointFailed。 */
+  void setAnyUserBreakpointEnabled(quint64 addr, bool enabled);
   /**
    * D58 ★A：【NovusDbg】执行型 HW（UE_HARDWARE_EXECUTE + SIZE_1）。
    * 无空槽 → breakpointFailed「硬件断点槽已满（最多4）」。
@@ -170,6 +176,8 @@ public slots:
   /** D74 ★A：挂起/恢复目标线程（非调试引擎线程时更安全）。 */
   bool suspendThreadById(quint32 tid, QString* errorOut);
   bool resumeThreadById(quint32 tid, QString* errorOut);
+  /** R-641：改目标线程优先级（THREAD_PRIORITY_*）。 */
+  bool setThreadPriorityById(quint32 tid, int priority, QString* errorOut);
   /** 引擎当前调试线程 TID（0=无）。 */
   quint32 engineThreadId() const;
   /** D66 ★C：薄 Trace — 每次闸停记录 CIP（非完整引擎）。 */
@@ -196,9 +204,16 @@ public slots:
   bool isSoftPaused() const { return softPaused_.load(); }
   /**
    * D101 ★A：闸上改寄存器（【NovusDbg】N-12 子集）。
-   * name：rax/rbx/…/rip/rsp（大小写不敏感）；成功后刷新停住快照。
+   * name：rax/rbx/…/rip/rsp/rflags（大小写不敏感）；成功后刷新停住快照。
    */
   bool setRegisterValue(const QString& name, quint64 value, QString* errorOut = nullptr);
+  /**
+   * R-651：闸上切换 FLAGS 位（CF/PF/AF/ZF/SF/DF/OF；可选 TF/IF）。
+   * on=true 置位，false 清位。
+   */
+  bool setFlagBit(const QString& bitName, bool on, QString* errorOut = nullptr);
+  /** R-661：改选中映射区保护（VirtualProtectEx）；prot 为 PAGE_*。 */
+  bool changeMemoryProtect(quint64 base, quint64 size, quint32 prot, QString* errorOut = nullptr);
   /**
    * D115 ★A：视图反汇跳转（不改 CIP）；填 disasm + 当前寄存器文本。
    */
@@ -416,6 +431,7 @@ private:
     quint32 sizeBytes = 1;  // D63：写断 1/2/4/8；执行型固定 1
     QString condition;
     quint32 hitCount = 0;
+    bool enabled = true;  // R-601：false=表在、DR 已卸
   };
   struct UserMemBp {
     quint64 base = 0;
@@ -423,6 +439,7 @@ private:
     MemKind kind = MemKind::Write;
     QString condition;
     quint32 hitCount = 0;
+    bool enabled = true;  // R-603：false=表在、MemBP 已卸
   };
 
   bool connected_ = false;

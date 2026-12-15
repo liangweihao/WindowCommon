@@ -10,14 +10,15 @@ FB-CPU、指令旁注、CIP/跳转、栈槽跟跳入口
 ## 附件 / FB 文档
 
 - [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md)
+- [fb-cip-highlight.md](fb-cip-highlight.md)（CIP ▶ + 跟跳箭头）
+- [fb-rflags-annotate.md](fb-rflags-annotate.md)（FLAGS 旁注 + 改写）
+- [fb-seg-regs-annotate.md](fb-seg-regs-annotate.md)
+- [fb-regs-change-highlight.md](fb-regs-change-highlight.md)
 - [fb-cpu-assemble-writeback.md](fb-cpu-assemble-writeback.md)
 - [fb-patch-log.md](fb-patch-log.md)
+- [fb-patch-rollback.md](fb-patch-rollback.md)
 - [fb-xref-thicken.md](fb-xref-thicken.md)
 - [fb-insn-help.md](fb-insn-help.md)
-- [fb-cip-highlight.md](fb-cip-highlight.md)
-- [fb-rflags-annotate.md](fb-rflags-annotate.md)
-- [fb-patch-rollback.md](fb-patch-rollback.md)
-- [fb-regs-change-highlight.md](fb-regs-change-highlight.md)
 
 ## 交叉引用
 
@@ -144,6 +145,30 @@ FB-CPU、指令旁注、CIP/跳转、栈槽跟跳入口
 | R-576 | REG | 跟跳/切线程同刷仍比变化 |
 | R-577 | REG | 复制/导出仍纯文本 |
 | R-578 | REG | 文档 |
+| R-611 | REG | 寄存器面板输出 CS/DS/ES/FS/GS/SS |
+| R-612 | REG | 段值十六进制旁注（选择子） |
+| R-613 | REG | `buildRegs` / `formatRegsFromContext` 接入 |
+| R-614 | REG | 视图线程 GetThreadContext 同显 |
+| R-615 | REG | 复制/导出含段寄存器行 |
+| R-616 | REG | x86/x64 字段名诚实（缺则跳过） |
+| R-617 | REG | 未调试诚实占位 |
+| R-618 | REG | 文档对照 [fb-seg-regs-annotate.md](fb-seg-regs-annotate.md) |
+| R-651 | REG | FLAGS 旁注行可切换常用位（CF/PF/AF/ZF/SF/DF/OF） |
+| R-652 | REG | 切换后写回调试上下文 |
+| R-653 | REG | 闸停可写才可操作 |
+| R-654 | REG | 写失败明文 |
+| R-655 | REG | 写后刷新旁注；可叠变化黄底 |
+| R-656 | REG | 复制/导出含新 FLAGS |
+| R-657 | REG | 本刀不改段选择子 |
+| R-658 | REG | 文档对照 [fb-rflags-annotate.md](fb-rflags-annotate.md) |
+| R-671 | CPU | 反汇窗 call/jmp 行侧栏跟跳箭头 |
+| R-672 | CPU | 跟跳到窗内/可解目标 |
+| R-673 | CPU | 薄回跳栈（压栈） |
+| R-674 | CPU | 「返回」弹栈回上一址 |
+| R-675 | CPU | 无目标/窗外诚实提示 |
+| R-676 | CPU | 与 CIP ▶ / 最近跟跳不打架 |
+| R-677 | CPU | 本刀不做完整跟跳栈 GUI |
+| R-678 | CPU | 文档对照 [fb-cip-highlight.md](fb-cip-highlight.md) |
 
 ### 已交付能力摘要（代码侧，待统一编译验证）
 
@@ -153,9 +178,11 @@ FB-CPU、指令旁注、CIP/跳转、栈槽跟跳入口
 - 2026-12-15 xref 过滤/复制/导出加厚；见 [fb-xref-thicken.md](fb-xref-thicken.md)。
 - 2026-12-15 N-32 迷你助记符/寄存器帮助；见 [fb-insn-help.md](fb-insn-help.md)。
 - 2026-12-15 N-29 CIP `▶` 高亮+横幅+滚到；见 [fb-cip-highlight.md](fb-cip-highlight.md)。
-- 2026-12-15 N-12 RFLAGS 位旁注；见 [fb-rflags-annotate.md](fb-rflags-annotate.md)。
+- 2026-12-15 N-12 FLAGS 旁注+改写；见 [fb-rflags-annotate.md](fb-rflags-annotate.md)。
 - 2026-12-15 N-18 补丁回滚选中；见 [fb-patch-rollback.md](fb-patch-rollback.md)。
 - 2026-12-15 N-12 寄存器变化黄底；见 [fb-regs-change-highlight.md](fb-regs-change-highlight.md)。
+- 2026-12-15 N-12 段寄存器旁注；见 [fb-seg-regs-annotate.md](fb-seg-regs-annotate.md)。
+- 2026-12-15 N-29 CIP 高亮+跟跳箭头；见 [fb-cip-highlight.md](fb-cip-highlight.md)。
 
 ## 待办
 

@@ -671,6 +671,16 @@ signals:
   void threadResumeSelectedRequested(const QVector<quint32>& tids);
   void threadSuspendSelectionEmpty();
   void threadResumeSelectionEmpty();
+  /** R-641：改选中线程优先级（THREAD_PRIORITY_*）。 */
+  void threadSetPriorityRequested(const QVector<quint32>& tids, int priority);
+  void threadSetPrioritySelectionEmpty();
+  /** R-651：闸上切换 FLAGS 位。 */
+  void flagBitSetRequested(const QString& bitName, bool on);
+  /** R-661：改选中内存图区保护（PAGE_*）。 */
+  void memoryProtectChangeRequested(quint64 base, quint64 size, quint32 prot);
+  void memoryProtectSelectionEmpty();
+  /** R-672：跟跳当前行分支目标。 */
+  void followDisasmTargetRequested(quint64 target);
   /** R-581/R-582：会话注解 JSON 导出/导入。 */
   void annotationsJsonExportRequested();
   void annotationsJsonImportRequested();
@@ -803,6 +813,8 @@ protected:
 private:
   static bool parseHexAddr(const QString& token, quint64* out);
   bool parseAddrFromDisasmLine(const QString& line, quint64* out) const;
+  /** R-671：解析行内 `→ 0xDEST` 跟跳目标。 */
+  bool parseFollowTargetFromDisasmLine(const QString& line, quint64* out) const;
   bool parseAddrFromBpRow(const QString& row, quint64* out) const;
   /** highlightCip=0 → 不高亮；否则匹配该址行为 CIP 行。 */
   void fillDisasmList(const QStringList& disasmLines, quint64 highlightCip = 0);
@@ -944,6 +956,7 @@ private:
   QListWidget* disasm_ = nullptr;  // FB-CPU：虚拟续解列表（非固定文本窗）
   QPushButton* disasmNavBackBtn_ = nullptr;  // FB-CPU 加厚：←
   QPushButton* disasmNavFwdBtn_ = nullptr;   // FB-CPU 加厚：→
+  QPushButton* disasmFollowBtn_ = nullptr;   // R-672：跟跳目标
   QLabel* insnHelpLabel_ = nullptr;          // R-443：当前行助记符帮助
   QLabel* cipBannerLabel_ = nullptr;         // R-483：CIP 高亮横幅
   quint64 lastHighlightCip_ = 0;

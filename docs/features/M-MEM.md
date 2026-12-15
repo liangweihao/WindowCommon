@@ -9,9 +9,8 @@ Memory Map/Dump、内存图常驻
 
 ## 附件 / FB 文档
 
-- [fb-map-dump.md](fb-map-dump.md)
-- [fb-dump-ascii-runs.md](fb-dump-ascii-runs.md)
-- [fb-map-protect-filter.md](fb-map-protect-filter.md)
+- [fb-map-dump.md](fb-map-dump.md)（Map/Dump · 过滤 · 节名 · 改保护）
+- [fb-dump-ascii-runs.md](fb-dump-ascii-runs.md)（宜择机并入 map-dump）
 
 ## 交叉引用
 
@@ -67,13 +66,27 @@ Memory Map/Dump、内存图常驻
 | R-545 | MAP | 全不勾=全显 |
 | R-546 | MAP | 无命中诚实文案 |
 | R-547 | MAP | 着色不回归 |
-| R-548 | MAP | 文档 |
+| R-548 | MAP | 文档对照 [fb-map-dump.md](fb-map-dump.md) |
+| R-621 | MAP | 内存图行附节名列（有则显示） |
+| R-622 | MAP | 无节名诚实空/「—」 |
+| R-623 | MAP | 节名参与子串过滤 |
+| R-624 | MAP | 与保护勾选叠加 |
+| R-625 | MAP | 复制/导出行含节名 |
+| R-626 | MAP | 刷新后节名不丢 |
+| R-627 | MAP | 附加/调试态均可（有模块映射时） |
+| R-628 | MAP | 文档对照 [fb-map-dump.md](fb-map-dump.md) |
+| R-661 | MAP | 选中映射行可改保护 |
+| R-662 | MAP | 常用档：R / RW / RX / RWX（及本已有枚举对齐） |
+| R-663 | MAP | VirtualProtectEx；失败 ACCESS_DENIED 明文 |
+| R-664 | MAP | 闸停可写才可操作 |
+| R-665 | MAP | 底栏结论：成功/失败 |
+| R-666 | MAP | 改后刷新图与保护列；过滤仍有效 |
+| R-667 | MAP | 无选中诚实提示 |
+| R-668 | MAP | 文档对照 [fb-map-dump.md](fb-map-dump.md) |
 
 ### 已交付能力摘要（代码侧，待统一编译验证）
 
-- 2026-12-15 本批：`setupMemPanel`（过滤 · 复制/导出 · 双击/Dump选中开工作台 · 可执行保护着色 · 不可读试读提示）。细节见 [fb-map-dump.md](fb-map-dump.md)。
-- 2026-12-15 ASCII 串旁注；见 [fb-dump-ascii-runs.md](fb-dump-ascii-runs.md)。
-- 2026-12-15 保护过滤；见 [fb-map-protect-filter.md](fb-map-protect-filter.md)。
+- 2026-12-15 Map/Dump 常驻 + 保护过滤/节名/改保护 + ASCII 旁注；统一见 [fb-map-dump.md](fb-map-dump.md)（ASCII 细节暂 [fb-dump-ascii-runs.md](fb-dump-ascii-runs.md)，宜并入）。
 
 ## 待办
 

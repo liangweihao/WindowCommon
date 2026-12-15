@@ -135,6 +135,7 @@ QStringList DebugBackendClient::userBreakpointRows() const {
     } else {
       row = QStringLiteral("HW · %1 · 0x%2").arg(drLabel(bp.drIndex)).arg(bp.addr, 0, 16);
     }
+    if (!bp.enabled) row += QStringLiteral(" [禁用]");
     appendHits(&row, bp.hitCount);
     if (!bp.condition.isEmpty()) row += QStringLiteral("  ·  %1").arg(bp.condition);
     rows << row;
@@ -144,6 +145,7 @@ QStringList DebugBackendClient::userBreakpointRows() const {
                       .arg(memTag(bp.kind))
                       .arg(bp.base, 0, 16)
                       .arg(bp.size);
+    if (!bp.enabled) row += QStringLiteral(" [禁用]");
     appendHits(&row, bp.hitCount);
     if (!bp.condition.isEmpty()) row += QStringLiteral("  ·  %1").arg(bp.condition);
     rows << row;
@@ -278,6 +280,169 @@ void DebugBackendClient::setUserBreakpointEnabled(quint64 addr, bool enabled) {
   Q_UNUSED(cond);
   emit log(QStringLiteral("断点：已启用 Soft @ 0x%1").arg(addr, 0, 16));
   emitBreakpointsChanged();
+}
+
+void DebugBackendClient::setUserHardwareBreakpointEnabled(quint64 addr, bool enabled) {
+  if (!debugging_.load()) {
+    emit breakpointFailed(QStringLiteral("未在调试会话中"));
+    return;
+  }
+  if (addr == 0) {
+    emit breakpointFailed(QStringLiteral("无效断点地址"));
+    return;
+  }
+  UserHwBp snap{};
+  bool found = false;
+  {
+    std::lock_guard<std::mutex> lock(userBpMu_);
+    for (UserHwBp& bp : userHwBps_) {
+      if (bp.addr != addr) continue;
+      found = true;
+      snap = bp;
+      if (bp.enabled == enabled) {
+        emit log(enabled ? QStringLiteral("HW 已是启用 @ 0x%1").arg(addr, 0, 16)
+                         : QStringLiteral("HW 已是禁用 @ 0x%1").arg(addr, 0, 16));
+        return;
+      }
+      break;
+    }
+  }
+  if (!found) {
+    emit breakpointFailed(QStringLiteral("无 HW @ 0x%1").arg(addr, 0, 16));
+    return;
+  }
+  if (!enabled) {
+    DeleteHardwareBreakPoint(snap.drIndex);
+    {
+      std::lock_guard<std::mutex> lock(userBpMu_);
+      for (UserHwBp& bp : userHwBps_) {
+        if (bp.addr == addr) {
+          bp.enabled = false;
+          break;
+        }
+      }
+    }
+    emit log(QStringLiteral("断点：已禁用 HW @ 0x%1（留表）").arg(addr, 0, 16));
+    emitBreakpointsChanged();
+    return;
+  }
+  DWORD drIndex = 0;
+  if (!GetUnusedHardwareBreakPointRegister(&drIndex)) {
+    emit breakpointFailed(QStringLiteral("硬件断点槽已满（最多4），无法启用"));
+    return;
+  }
+  bool ok = false;
+  if (snap.kind == HwKind::Write) {
+    TitanHardwareBreakpointSize hwSize = UE_HARDWARE_SIZE_1;
+    if (!mapHwWriteSize(snap.sizeBytes, &hwSize)) {
+      emit breakpointFailed(QStringLiteral("启用失败：写断 size 非法 %1").arg(snap.sizeBytes));
+      return;
+    }
+    ok = SetHardwareBreakPoint(static_cast<ULONG_PTR>(addr), drIndex, UE_HARDWARE_WRITE, hwSize,
+                               &DebugBackendClient::onUserHwBpCallback);
+  } else {
+    ok = SetHardwareBreakPoint(static_cast<ULONG_PTR>(addr), drIndex, UE_HARDWARE_EXECUTE,
+                               UE_HARDWARE_SIZE_1, &DebugBackendClient::onUserHwBpCallback);
+  }
+  if (!ok) {
+    emit breakpointFailed(QStringLiteral("启用失败 SetHardwareBreakPoint @ 0x%1").arg(addr, 0, 16));
+    return;
+  }
+  {
+    std::lock_guard<std::mutex> lock(userBpMu_);
+    for (UserHwBp& bp : userHwBps_) {
+      if (bp.addr == addr) {
+        bp.enabled = true;
+        bp.drIndex = static_cast<quint32>(drIndex);
+        break;
+      }
+    }
+  }
+  emit log(QStringLiteral("断点：已启用 HW %1 @ 0x%2")
+               .arg(drLabel(drIndex))
+               .arg(addr, 0, 16));
+  emitBreakpointsChanged();
+}
+
+void DebugBackendClient::setUserMemoryBreakpointEnabled(quint64 base, bool enabled) {
+  if (!debugging_.load()) {
+    emit breakpointFailed(QStringLiteral("未在调试会话中"));
+    return;
+  }
+  if (base == 0) {
+    emit breakpointFailed(QStringLiteral("无效内存断基址"));
+    return;
+  }
+  UserMemBp snap{};
+  bool found = false;
+  {
+    std::lock_guard<std::mutex> lock(userBpMu_);
+    for (UserMemBp& bp : userMemBps_) {
+      if (bp.base != base) continue;
+      found = true;
+      snap = bp;
+      if (bp.enabled == enabled) {
+        emit log(enabled ? QStringLiteral("Mem 已是启用 @ 0x%1").arg(base, 0, 16)
+                         : QStringLiteral("Mem 已是禁用 @ 0x%1").arg(base, 0, 16));
+        return;
+      }
+      break;
+    }
+  }
+  if (!found) {
+    emit breakpointFailed(QStringLiteral("无 MemBP @ 0x%1").arg(base, 0, 16));
+    return;
+  }
+  if (!enabled) {
+    RemoveMemoryBPX(static_cast<ULONG_PTR>(snap.base), static_cast<SIZE_T>(snap.size));
+    {
+      std::lock_guard<std::mutex> lock(userBpMu_);
+      for (UserMemBp& bp : userMemBps_) {
+        if (bp.base == base) {
+          bp.enabled = false;
+          break;
+        }
+      }
+    }
+    emit log(QStringLiteral("断点：已禁用 %1 @ 0x%2（留表）")
+                 .arg(memTag(snap.kind))
+                 .arg(base, 0, 16));
+    emitBreakpointsChanged();
+    return;
+  }
+  const TitanMemoryBreakpointType ueType = memUeType(snap.kind);
+  if (!SetMemoryBPXEx(static_cast<ULONG_PTR>(snap.base), static_cast<SIZE_T>(snap.size), ueType,
+                      true, &DebugBackendClient::onUserMemBpCallback)) {
+    emit breakpointFailed(QStringLiteral("启用失败 SetMemoryBPXEx @ 0x%1").arg(base, 0, 16));
+    return;
+  }
+  {
+    std::lock_guard<std::mutex> lock(userBpMu_);
+    for (UserMemBp& bp : userMemBps_) {
+      if (bp.base == base) {
+        bp.enabled = true;
+        break;
+      }
+    }
+  }
+  emit log(QStringLiteral("断点：已启用 %1 @ 0x%2").arg(memTag(snap.kind)).arg(base, 0, 16));
+  emitBreakpointsChanged();
+}
+
+void DebugBackendClient::setAnyUserBreakpointEnabled(quint64 addr, bool enabled) {
+  if (hasUserBreakpoint(addr)) {
+    setUserBreakpointEnabled(addr, enabled);
+    return;
+  }
+  if (hasUserHardwareBreakpoint(addr)) {
+    setUserHardwareBreakpointEnabled(addr, enabled);
+    return;
+  }
+  if (hasUserMemoryBreakpoint(addr)) {
+    setUserMemoryBreakpointEnabled(addr, enabled);
+    return;
+  }
+  emit breakpointFailed(QStringLiteral("列表中无断点 0x%1").arg(addr, 0, 16));
 }
 
 void DebugBackendClient::setUserHardwareBreakpoint(quint64 addr) {
@@ -566,13 +731,14 @@ void DebugBackendClient::clearUserBreakpoints() {
   }
   if (debugging_.load()) {
     for (const UserBp& bp : softCopy) {
-      DeleteBPX(static_cast<ULONG_PTR>(bp.addr));
+      if (bp.enabled) DeleteBPX(static_cast<ULONG_PTR>(bp.addr));
     }
     for (const UserHwBp& bp : hwCopy) {
-      DeleteHardwareBreakPoint(bp.drIndex);
+      if (bp.enabled) DeleteHardwareBreakPoint(bp.drIndex);
     }
     for (const UserMemBp& bp : memCopy) {
-      RemoveMemoryBPX(static_cast<ULONG_PTR>(bp.base), static_cast<SIZE_T>(bp.size));
+      if (bp.enabled)
+        RemoveMemoryBPX(static_cast<ULONG_PTR>(bp.base), static_cast<SIZE_T>(bp.size));
     }
   }
   if (!softCopy.empty() || !hwCopy.empty() || !memCopy.empty()) {
@@ -717,6 +883,8 @@ bool DebugBackendClient::setRegisterValue(const QString& name, quint64 value, QS
     reg = UE_R8;
   else if (n == QLatin1String("r9"))
     reg = UE_R9;
+  else if (n == QLatin1String("rflags") || n == QLatin1String("eflags") || n == QLatin1String("flags"))
+    reg = UE_RFLAGS;
   else
     mapped = false;
 #else
@@ -738,6 +906,8 @@ bool DebugBackendClient::setRegisterValue(const QString& name, quint64 value, QS
     reg = UE_ESP;
   else if (n == QLatin1String("eip") || n == QLatin1String("rip") || n == QLatin1String("cip"))
     reg = UE_EIP;
+  else if (n == QLatin1String("rflags") || n == QLatin1String("eflags") || n == QLatin1String("flags"))
+    reg = UE_EFLAGS;
   else
     mapped = false;
 #endif
@@ -748,6 +918,94 @@ bool DebugBackendClient::setRegisterValue(const QString& name, quint64 value, QS
   }
   emit log(QStringLiteral("寄存器：已写 %1=0x%2").arg(n).arg(value, 0, 16));
   emitStoppedSnapshotFromProcess();
+  return true;
+}
+
+bool DebugBackendClient::setFlagBit(const QString& bitName, bool on, QString* errorOut) {
+  auto fail = [&](const QString& m) {
+    if (errorOut) *errorOut = m;
+    return false;
+  };
+  if (!debugging_.load()) return fail(QStringLiteral("未在调试"));
+  if (!atGate_.load()) return fail(QStringLiteral("仅闸上可改 FLAGS"));
+
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hThread) return fail(QStringLiteral("无线程句柄"));
+
+  const QString n = bitName.trimmed().toUpper();
+  int bit = -1;
+  if (n == QLatin1String("CF"))
+    bit = 0;
+  else if (n == QLatin1String("PF"))
+    bit = 2;
+  else if (n == QLatin1String("AF"))
+    bit = 4;
+  else if (n == QLatin1String("ZF"))
+    bit = 6;
+  else if (n == QLatin1String("SF"))
+    bit = 7;
+  else if (n == QLatin1String("TF"))
+    bit = 8;
+  else if (n == QLatin1String("IF"))
+    bit = 9;
+  else if (n == QLatin1String("DF"))
+    bit = 10;
+  else if (n == QLatin1String("OF"))
+    bit = 11;
+  else
+    return fail(QStringLiteral("不支持的 FLAGS 位：%1").arg(bitName));
+
+#ifdef _WIN64
+  const TitanRegister flagsReg = UE_RFLAGS;
+#else
+  const TitanRegister flagsReg = UE_EFLAGS;
+#endif
+  const ULONG_PTR cur = GetContextDataEx(pi->hThread, flagsReg);
+  ULONG_PTR next = cur;
+  if (on)
+    next |= (static_cast<ULONG_PTR>(1) << bit);
+  else
+    next &= ~(static_cast<ULONG_PTR>(1) << bit);
+  if (next == cur) {
+    emit log(QStringLiteral("FLAGS：%1 已是 %2").arg(n).arg(on ? 1 : 0));
+    return true;
+  }
+  if (!SetContextDataEx(pi->hThread, flagsReg, next)) {
+    return fail(QStringLiteral("SetContextDataEx(FLAGS) 失败"));
+  }
+  emit log(QStringLiteral("FLAGS：已写 %1=%2（0x%3 → 0x%4）")
+               .arg(n)
+               .arg(on ? 1 : 0)
+               .arg(static_cast<quint64>(cur), 0, 16)
+               .arg(static_cast<quint64>(next), 0, 16));
+  emitStoppedSnapshotFromProcess();
+  return true;
+}
+
+bool DebugBackendClient::changeMemoryProtect(quint64 base, quint64 size, quint32 prot,
+                                             QString* errorOut) {
+  auto fail = [&](const QString& m) {
+    if (errorOut) *errorOut = m;
+    return false;
+  };
+  if (!debugging_.load()) return fail(QStringLiteral("未在调试"));
+  if (base == 0 || size == 0) return fail(QStringLiteral("基址/大小无效"));
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) return fail(QStringLiteral("无进程句柄"));
+
+  DWORD oldProt = 0;
+  if (!VirtualProtectEx(pi->hProcess, reinterpret_cast<LPVOID>(base),
+                        static_cast<SIZE_T>(size), static_cast<DWORD>(prot), &oldProt)) {
+    const DWORD err = GetLastError();
+    if (err == ERROR_ACCESS_DENIED || err == ERROR_NOACCESS)
+      return fail(QStringLiteral("ACCESS_DENIED（VirtualProtectEx err=%1）").arg(err));
+    return fail(QStringLiteral("VirtualProtectEx 失败 err=%1").arg(err));
+  }
+  emit log(QStringLiteral("内存保护：0x%1 size=0x%2 → 0x%3（旧 0x%4）")
+               .arg(base, 0, 16)
+               .arg(size, 0, 16)
+               .arg(prot, 0, 16)
+               .arg(oldProt, 0, 16));
   return true;
 }
 
@@ -1034,16 +1292,19 @@ void DebugBackendClient::onUserHwBpCallback(const void* exceptionAddress) {
       exceptionAddress ? static_cast<quint64>(reinterpret_cast<uintptr_t>(exceptionAddress)) : 0;
   bool isWrite = false;
   QString cond;
+  bool enabled = true;
   if (hit != 0) {
     std::lock_guard<std::mutex> lock(g_dbgClient->userBpMu_);
     for (const UserHwBp& bp : g_dbgClient->userHwBps_) {
       if (bp.addr == hit) {
         isWrite = (bp.kind == HwKind::Write);
         cond = bp.condition;
+        enabled = bp.enabled;
         break;
       }
     }
   }
+  if (!enabled) return;
   if (!g_dbgClient->shouldStopOnCondition(cond)) {
     QMetaObject::invokeMethod(
         g_dbgClient, [hit]() {
@@ -1062,6 +1323,7 @@ void DebugBackendClient::onUserMemBpCallback(const void* accessAddress) {
   MemKind kind = MemKind::Write;
   QString cond;
   quint64 hit = 0;
+  bool enabled = true;
   if (accessAddress) {
     hit = static_cast<quint64>(reinterpret_cast<uintptr_t>(accessAddress));
     std::lock_guard<std::mutex> lock(g_dbgClient->userBpMu_);
@@ -1069,10 +1331,12 @@ void DebugBackendClient::onUserMemBpCallback(const void* accessAddress) {
       if (hit >= bp.base && hit < bp.base + bp.size) {
         kind = bp.kind;
         cond = bp.condition;
+        enabled = bp.enabled;
         break;
       }
     }
   }
+  if (!enabled) return;
   if (!g_dbgClient->shouldStopOnCondition(cond)) {
     QMetaObject::invokeMethod(
         g_dbgClient, [hit]() {
@@ -1155,9 +1419,18 @@ bool disassembleWindowHp(quintptr hProcess, quint64 start, int maxInstr, QString
       out->append(QStringLiteral("%1  ???").arg(addr, 16, 16, QLatin1Char('0')));
       break;
     }
-    out->append(QStringLiteral("%1  %2")
+    QString edge;
+    if (zy.IsJump() || zy.IsCall() || zy.IsLoop()) {
+      const quint64 dest = zy.BranchDestination();
+      if (dest)
+        edge = QStringLiteral("  → 0x%1").arg(dest, 0, 16);
+      else
+        edge = QStringLiteral("  → ?");
+    }
+    out->append(QStringLiteral("%1  %2%3")
                     .arg(addr, 16, 16, QLatin1Char('0'))
-                    .arg(QString::fromStdString(zy.InstructionText())));
+                    .arg(QString::fromStdString(zy.InstructionText()))
+                    .arg(edge));
     const auto sz = zy.Size();
     if (sz == 0) break;
     offset += sz;
@@ -2505,9 +2778,16 @@ QString DebugBackendClient::buildRegs(quintptr hThread) const {
   const auto r8 = GetContextDataEx(th, UE_R8);
   const auto r9 = GetContextDataEx(th, UE_R9);
   const auto flags = GetContextDataEx(th, UE_RFLAGS);
+  const auto cs = GetContextDataEx(th, UE_SEG_CS);
+  const auto ds = GetContextDataEx(th, UE_SEG_DS);
+  const auto es = GetContextDataEx(th, UE_SEG_ES);
+  const auto fs = GetContextDataEx(th, UE_SEG_FS);
+  const auto gs = GetContextDataEx(th, UE_SEG_GS);
+  const auto ss = GetContextDataEx(th, UE_SEG_SS);
   return QStringLiteral(
              "RIP %1\nRSP %2\nRAX %3\nRBX %4\nRCX %5\nRDX %6\nRSI %7\nRDI %8\nRBP %9\n"
-             "R8  %10\nR9  %11\nRFLAGS %12\n%13")
+             "R8  %10\nR9  %11\nRFLAGS %12\n%13\n"
+             "CS %14  DS %15  ES %16\nFS %17  GS %18  SS %19")
       .arg(cip, 0, 16)
       .arg(csp, 0, 16)
       .arg(rax, 0, 16)
@@ -2520,7 +2800,13 @@ QString DebugBackendClient::buildRegs(quintptr hThread) const {
       .arg(r8, 0, 16)
       .arg(r9, 0, 16)
       .arg(flags, 0, 16)
-      .arg(formatFlagsBitsLine(flags));
+      .arg(formatFlagsBitsLine(flags))
+      .arg(cs, 0, 16)
+      .arg(ds, 0, 16)
+      .arg(es, 0, 16)
+      .arg(fs, 0, 16)
+      .arg(gs, 0, 16)
+      .arg(ss, 0, 16);
 #else
   const auto rax = GetContextDataEx(th, UE_EAX);
   const auto rbx = GetContextDataEx(th, UE_EBX);
@@ -2530,9 +2816,16 @@ QString DebugBackendClient::buildRegs(quintptr hThread) const {
   const auto rdi = GetContextDataEx(th, UE_EDI);
   const auto rbp = GetContextDataEx(th, UE_EBP);
   const auto flags = GetContextDataEx(th, UE_EFLAGS);
+  const auto cs = GetContextDataEx(th, UE_SEG_CS);
+  const auto ds = GetContextDataEx(th, UE_SEG_DS);
+  const auto es = GetContextDataEx(th, UE_SEG_ES);
+  const auto fs = GetContextDataEx(th, UE_SEG_FS);
+  const auto gs = GetContextDataEx(th, UE_SEG_GS);
+  const auto ss = GetContextDataEx(th, UE_SEG_SS);
   return QStringLiteral(
              "EIP %1\nESP %2\nEAX %3\nEBX %4\nECX %5\nEDX %6\nESI %7\nEDI %8\nEBP %9\n"
-             "EFLAGS %10\n%11")
+             "EFLAGS %10\n%11\n"
+             "CS %12  DS %13  ES %14\nFS %15  GS %16  SS %17")
       .arg(cip, 0, 16)
       .arg(csp, 0, 16)
       .arg(rax, 0, 16)
@@ -2543,7 +2836,13 @@ QString DebugBackendClient::buildRegs(quintptr hThread) const {
       .arg(rdi, 0, 16)
       .arg(rbp, 0, 16)
       .arg(flags, 0, 16)
-      .arg(formatFlagsBitsLine(flags));
+      .arg(formatFlagsBitsLine(flags))
+      .arg(cs, 0, 16)
+      .arg(ds, 0, 16)
+      .arg(es, 0, 16)
+      .arg(fs, 0, 16)
+      .arg(gs, 0, 16)
+      .arg(ss, 0, 16);
 #endif
 }
 
@@ -4974,6 +5273,27 @@ QStringList DebugBackendClient::buildModuleExportRows(quint64 moduleBase) const 
 }
 
 QStringList DebugBackendClient::buildThreadRows() const {
+  auto prioLabel = [](int prio) -> QString {
+    if (prio == THREAD_PRIORITY_ERROR_RETURN) return QStringLiteral("—");
+    switch (prio) {
+      case THREAD_PRIORITY_IDLE:
+        return QStringLiteral("Idle");
+      case THREAD_PRIORITY_LOWEST:
+        return QStringLiteral("Lowest");
+      case THREAD_PRIORITY_BELOW_NORMAL:
+        return QStringLiteral("BelowNormal");
+      case THREAD_PRIORITY_NORMAL:
+        return QStringLiteral("Normal");
+      case THREAD_PRIORITY_ABOVE_NORMAL:
+        return QStringLiteral("AboveNormal");
+      case THREAD_PRIORITY_HIGHEST:
+        return QStringLiteral("Highest");
+      case THREAD_PRIORITY_TIME_CRITICAL:
+        return QStringLiteral("TimeCritical");
+      default:
+        return QStringLiteral("—");
+    }
+  };
   QStringList rows;
   if (!debugging_.load()) {
     rows << QStringLiteral("（未在调试）");
@@ -5006,6 +5326,7 @@ QStringList DebugBackendClient::buildThreadRows() const {
       QString mark = QStringLiteral("  ");
       if (star) mark = QStringLiteral("* ");
       QString cipStr = QStringLiteral("?");
+      QString prioStr = QStringLiteral("—");
       HANDLE th = OpenThread(THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION | THREAD_SUSPEND_RESUME,
                              FALSE, te.th32ThreadID);
       if (th) {
@@ -5024,12 +5345,14 @@ QStringList DebugBackendClient::buildThreadRows() const {
           cipStr = QStringLiteral("0x%1").arg(ctx.Eip, 0, 16);
 #endif
         }
+        prioStr = prioLabel(GetThreadPriority(th));
         CloseHandle(th);
       }
-      rows << QStringLiteral("%1TID=%2  CIP=%3%4")
+      rows << QStringLiteral("%1TID=%2  CIP=%3  pri=%4%5")
                   .arg(mark)
                   .arg(te.th32ThreadID)
                   .arg(cipStr)
+                  .arg(prioStr)
                   .arg(eng ? QStringLiteral("  [engine]") : QString());
     } while (Thread32Next(snap, &te));
   }
@@ -5037,7 +5360,7 @@ QStringList DebugBackendClient::buildThreadRows() const {
   if (rows.isEmpty()) {
     rows << QStringLiteral("（pid=%1 下无线程）").arg(pid);
   } else {
-    rows.prepend(QStringLiteral("（* = 视图线程 · 双击切换 · D72/D74 CIP）"));
+    rows.prepend(QStringLiteral("（* = 视图线程 · 双击切换 · pri 可改 · D72/R-631/R-641）"));
   }
   return rows;
 }
@@ -5100,6 +5423,32 @@ bool DebugBackendClient::resumeThreadById(quint32 tid, QString* errorOut) {
   if (prev == static_cast<DWORD>(-1)) {
     if (errorOut)
       *errorOut = QStringLiteral("ResumeThread 失败 tid=%1 err=%2").arg(tid).arg(GetLastError());
+    return false;
+  }
+  return true;
+}
+
+bool DebugBackendClient::setThreadPriorityById(quint32 tid, int priority, QString* errorOut) {
+  if (!debugging_.load()) {
+    if (errorOut) *errorOut = QStringLiteral("未在调试");
+    return false;
+  }
+  if (tid == 0) {
+    if (errorOut) *errorOut = QStringLiteral("无效 TID");
+    return false;
+  }
+  HANDLE th = OpenThread(THREAD_SET_INFORMATION | THREAD_QUERY_INFORMATION, FALSE, tid);
+  if (!th) {
+    if (errorOut)
+      *errorOut = QStringLiteral("OpenThread 失败 tid=%1 err=%2").arg(tid).arg(GetLastError());
+    return false;
+  }
+  const BOOL ok = SetThreadPriority(th, priority);
+  const DWORD err = GetLastError();
+  CloseHandle(th);
+  if (!ok) {
+    if (errorOut)
+      *errorOut = QStringLiteral("SetThreadPriority 失败 tid=%1 err=%2").arg(tid).arg(err);
     return false;
   }
   return true;
@@ -5269,7 +5618,9 @@ QString formatRegsFromContext(const CONTEXT& ctx) {
 #ifdef _WIN64
   return QStringLiteral(
              "RIP %1\nRSP %2\nRAX %3\nRBX %4\nRCX %5\nRDX %6\nRSI %7\nRDI %8\nRBP %9\n"
-             "R8  %10\nR9  %11\nRFLAGS %12\n%13\n（D72 视图线程 · GetThreadContext）")
+             "R8  %10\nR9  %11\nRFLAGS %12\n%13\n"
+             "CS %14  DS %15  ES %16\nFS %17  GS %18  SS %19\n"
+             "（D72 视图线程 · GetThreadContext）")
       .arg(ctx.Rip, 0, 16)
       .arg(ctx.Rsp, 0, 16)
       .arg(ctx.Rax, 0, 16)
@@ -5282,11 +5633,19 @@ QString formatRegsFromContext(const CONTEXT& ctx) {
       .arg(ctx.R8, 0, 16)
       .arg(ctx.R9, 0, 16)
       .arg(ctx.EFlags, 0, 16)
-      .arg(formatFlagsBitsLineLocal(ctx.EFlags));
+      .arg(formatFlagsBitsLineLocal(ctx.EFlags))
+      .arg(ctx.SegCs, 0, 16)
+      .arg(ctx.SegDs, 0, 16)
+      .arg(ctx.SegEs, 0, 16)
+      .arg(ctx.SegFs, 0, 16)
+      .arg(ctx.SegGs, 0, 16)
+      .arg(ctx.SegSs, 0, 16);
 #else
   return QStringLiteral(
              "EIP %1\nESP %2\nEAX %3\nEBX %4\nECX %5\nEDX %6\nESI %7\nEDI %8\nEBP %9\n"
-             "EFLAGS %10\n%11\n（D72 视图线程 · GetThreadContext）")
+             "EFLAGS %10\n%11\n"
+             "CS %12  DS %13  ES %14\nFS %15  GS %16  SS %17\n"
+             "（D72 视图线程 · GetThreadContext）")
       .arg(ctx.Eip, 0, 16)
       .arg(ctx.Esp, 0, 16)
       .arg(ctx.Eax, 0, 16)
@@ -5297,7 +5656,13 @@ QString formatRegsFromContext(const CONTEXT& ctx) {
       .arg(ctx.Edi, 0, 16)
       .arg(ctx.Ebp, 0, 16)
       .arg(ctx.EFlags, 0, 16)
-      .arg(formatFlagsBitsLineLocal(ctx.EFlags));
+      .arg(formatFlagsBitsLineLocal(ctx.EFlags))
+      .arg(ctx.SegCs, 0, 16)
+      .arg(ctx.SegDs, 0, 16)
+      .arg(ctx.SegEs, 0, 16)
+      .arg(ctx.SegFs, 0, 16)
+      .arg(ctx.SegGs, 0, 16)
+      .arg(ctx.SegSs, 0, 16);
 #endif
 }
 
@@ -5491,6 +5856,74 @@ QString typeLabel(DWORD type) {
   if (type == 0) return QStringLiteral("-");
   return QStringLiteral("0x%1").arg(type, 0, 16);
 }
+
+struct SecSpan {
+  quint64 start = 0;
+  quint64 end = 0;
+  QString name;
+};
+
+bool rpmExact(HANDLE h, quint64 addr, void* buf, SIZE_T n) {
+  SIZE_T got = 0;
+  return ReadProcessMemory(h, reinterpret_cast<LPCVOID>(addr), buf, n, &got) && got == n;
+}
+
+void appendModuleSections(HANDLE h, quint64 base, QVector<SecSpan>* out) {
+  if (!h || !out || base == 0) return;
+  IMAGE_DOS_HEADER dos{};
+  if (!rpmExact(h, base, &dos, sizeof(dos)) || dos.e_magic != IMAGE_DOS_SIGNATURE) return;
+  IMAGE_NT_HEADERS64 nt64{};
+  if (!rpmExact(h, base + dos.e_lfanew, &nt64, sizeof(nt64)) ||
+      nt64.Signature != IMAGE_NT_SIGNATURE)
+    return;
+  WORD nSec = 0;
+  quint64 secOff = 0;
+  if (nt64.OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC) {
+    nSec = nt64.FileHeader.NumberOfSections;
+    secOff = base + dos.e_lfanew + offsetof(IMAGE_NT_HEADERS64, OptionalHeader) +
+             nt64.FileHeader.SizeOfOptionalHeader;
+  } else if (nt64.OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR32_MAGIC) {
+    IMAGE_NT_HEADERS32 nt32{};
+    if (!rpmExact(h, base + dos.e_lfanew, &nt32, sizeof(nt32))) return;
+    nSec = nt32.FileHeader.NumberOfSections;
+    secOff = base + dos.e_lfanew + offsetof(IMAGE_NT_HEADERS32, OptionalHeader) +
+             nt32.FileHeader.SizeOfOptionalHeader;
+  } else {
+    return;
+  }
+  for (WORD i = 0; i < nSec && i < 96; ++i) {
+    IMAGE_SECTION_HEADER sh{};
+    if (!rpmExact(h, secOff + i * sizeof(sh), &sh, sizeof(sh))) break;
+    char name[9] = {};
+    memcpy(name, sh.Name, 8);
+    const quint64 va = base + sh.VirtualAddress;
+    quint64 vsz = sh.Misc.VirtualSize;
+    if (vsz == 0) vsz = sh.SizeOfRawData;
+    if (vsz == 0) continue;
+    out->push_back(SecSpan{va, va + vsz, QString::fromLatin1(name).trimmed()});
+  }
+}
+
+QVector<SecSpan> collectSectionSpans(HANDLE h) {
+  QVector<SecSpan> spans;
+  if (!h) return spans;
+  HMODULE mods[512] = {};
+  DWORD needed = 0;
+  if (!EnumProcessModules(h, mods, sizeof(mods), &needed)) return spans;
+  const int n = static_cast<int>(needed / sizeof(HMODULE));
+  for (int i = 0; i < n && i < 512; ++i) {
+    appendModuleSections(h, reinterpret_cast<quintptr>(mods[i]), &spans);
+  }
+  return spans;
+}
+
+QString sectionNameAt(const QVector<SecSpan>& spans, quint64 addr) {
+  for (const SecSpan& s : spans) {
+    if (addr >= s.start && addr < s.end && !s.name.isEmpty()) return s.name;
+  }
+  return QStringLiteral("—");
+}
+
 }  // namespace
 
 QStringList DebugBackendClient::buildMemoryMapRows() const {
@@ -5505,7 +5938,8 @@ QStringList DebugBackendClient::buildMemoryMapRows() const {
     return rows;
   }
 
-  rows << QStringLiteral("基址              大小        状态     类型  保护");
+  const QVector<SecSpan> spans = collectSectionSpans(pi->hProcess);
+  rows << QStringLiteral("基址              大小        状态     类型  保护   节名");
   MEMORY_BASIC_INFORMATION mbi{};
   quint64 addr = 0;
   int count = 0;
@@ -5514,12 +5948,14 @@ QStringList DebugBackendClient::buildMemoryMapRows() const {
     SIZE_T got = VirtualQueryEx(pi->hProcess, reinterpret_cast<LPCVOID>(addr), &mbi, sizeof(mbi));
     if (got == 0) break;
     if (mbi.State != MEM_FREE) {
-      rows << QStringLiteral("0x%1  0x%2  %3  %4  %5")
-                  .arg(reinterpret_cast<quintptr>(mbi.BaseAddress), 16, 16, QLatin1Char('0'))
+      const quint64 base = reinterpret_cast<quintptr>(mbi.BaseAddress);
+      rows << QStringLiteral("0x%1  0x%2  %3  %4  %5  %6")
+                  .arg(base, 16, 16, QLatin1Char('0'))
                   .arg(static_cast<quint64>(mbi.RegionSize), 8, 16, QLatin1Char('0'))
                   .arg(stateLabel(mbi.State), -8)
                   .arg(typeLabel(mbi.Type), -4)
-                  .arg(protectLabel(mbi.Protect));
+                  .arg(protectLabel(mbi.Protect), -6)
+                  .arg(sectionNameAt(spans, base));
       ++count;
     }
     const quint64 next =
@@ -5528,7 +5964,7 @@ QStringList DebugBackendClient::buildMemoryMapRows() const {
     addr = next;
   }
   if (count == 0) rows << QStringLiteral("（0 区划 / VirtualQueryEx 无结果）");
-  rows.prepend(QStringLiteral("（D68 ★A · 【NovusDbg】N-08 子集 · %1 区）").arg(count));
+  rows.prepend(QStringLiteral("（D68/R-621 ★A · 【NovusDbg】N-08 子集 · %1 区）").arg(count));
   return rows;
 }
 

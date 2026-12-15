@@ -11,6 +11,7 @@ Soft/HW/Mem、条件红字、双击编辑、筛选/导出、分栏、导入、�
 
 - [fb-bp-suite.md](fb-bp-suite.md)
 - [fb-bp-enable-disable.md](fb-bp-enable-disable.md)
+- [fb-bp-hw-mem-enable.md](fb-bp-hw-mem-enable.md)
 
 ## 交叉引用
 
@@ -73,11 +74,20 @@ Soft/HW/Mem、条件红字、双击编辑、筛选/导出、分栏、导入、�
 | R-526 | BP | 多选批量启停 |
 | R-527 | BP | 闸停可写才可操作 |
 | R-528 | BP | 文档 |
+| R-601 | BP | HW 禁用=卸硬件断但留表 |
+| R-602 | BP | HW 启用=重新挂硬件断 |
+| R-603 | BP | Mem 禁用=卸内存断但留表 |
+| R-604 | BP | Mem 启用=重新挂内存断 |
+| R-605 | BP | 列表行标 `[禁用]`（HW/Mem 同 Soft） |
+| R-606 | BP | 「禁用选中」「启用选中」覆盖 HW/Mem |
+| R-607 | BP | 多选混 Soft/HW/Mem 批量启停；闸停可写才可操作 |
+| R-608 | BP | 文档对照 [fb-bp-hw-mem-enable.md](fb-bp-hw-mem-enable.md) |
 
 ### 已交付能力摘要（代码侧，待统一编译验证）
 
 - 2026-12-15 本批：就地编辑 · Soft/HW/Mem Tab · 批量应用 · 条件导入 · hits 计数。细节见 [fb-bp-suite.md](fb-bp-suite.md)。
 - 2026-12-15 Soft 启停选中；见 [fb-bp-enable-disable.md](fb-bp-enable-disable.md)。
+- 2026-12-15 HW/Mem 启停选中；见 [fb-bp-hw-mem-enable.md](fb-bp-hw-mem-enable.md)。
 
 ## 待办
 

@@ -12,7 +12,7 @@ TEB 字段、调用栈常驻、线程切换
 - [fb-callstack.md](fb-callstack.md)
 - [fb-seh.md](fb-seh.md)
 - [fb-stack-sym-annotate.md](fb-stack-sym-annotate.md)
-- [fb-thread-suspend-batch.md](fb-thread-suspend-batch.md)
+- [fb-thread-suspend-batch.md](fb-thread-suspend-batch.md)（线程操作：挂起 + 优先级）
 
 ## 交叉引用
 
@@ -145,13 +145,29 @@ TEB 字段、调用栈常驻、线程切换
 | R-566 | THR | 行 UserRole 存 TID |
 | R-567 | THR | 无选中诚实提示 |
 | R-568 | THR | 文档 |
+| R-631 | THR | 线程列表优先级列（只读） |
+| R-632 | THR | 显示 GetThreadPriority 口语档（Idle/Normal/…） |
+| R-633 | THR | 失败/未知诚实「—」 |
+| R-634 | THR | 刷新线程时同刷优先级 |
+| R-635 | THR | 复制/导出行含优先级 |
+| R-636 | THR | 引擎线程同样显示（不另禁） |
+| R-637 | THR | 本刀不改优先级（无写入口） |
+| R-638 | THR | 文档对照 [fb-thread-suspend-batch.md](fb-thread-suspend-batch.md) |
+| R-641 | THR | 选中线程可改优先级（写入口） |
+| R-642 | THR | 口语档菜单：Idle/Lowest/Below/Normal/Above/Highest/TimeCritical |
+| R-643 | THR | SetThreadPriority；失败明文 |
+| R-644 | THR | 闸停可写才可操作 |
+| R-645 | THR | 底栏结论：成功/失败 |
+| R-646 | THR | 改后刷新优先级列 |
+| R-647 | THR | 无选中诚实提示 |
+| R-648 | THR | 文档对照 [fb-thread-suspend-batch.md](fb-thread-suspend-batch.md) |
 
 ### 已交付能力摘要（代码侧，待统一编译验证）
 
 - 2026-12-15 本批：`setupThrPanels`（TEB/栈槽/调用栈复制导出 + UserRole 双击跟址）· 切线程连刷 · 调用栈跟视图 TID · 线程命令行入布局。细节见 [fb-callstack.md](fb-callstack.md)。
 - 2026-12-15 N-14 子集：SEH / `.pdata` 常驻（过滤/复制/导出/双击 Begin；停住同刷）。见 [fb-seh.md](fb-seh.md)。
 - 2026-12-15 N-17 栈槽符号旁注；见 [fb-stack-sym-annotate.md](fb-stack-sym-annotate.md)。
-- 2026-12-15 N-11 选中线程批量挂起/恢复；见 [fb-thread-suspend-batch.md](fb-thread-suspend-batch.md)。
+- 2026-12-15 N-11 线程操作（挂起/恢复 · 优先级列 · 改优先级）；见 [fb-thread-suspend-batch.md](fb-thread-suspend-batch.md)。
 
 ## 待办
 

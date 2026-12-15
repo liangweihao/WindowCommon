@@ -181,6 +181,40 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
     left->addWidget(b);
   }
 
+  left->addWidget(new QLabel(QStringLiteral("PDB 搜索路径"), this));
+  pdbPathEdit_ = new QLineEdit(this);
+  pdbPathEdit_->setPlaceholderText(QStringLiteral("可选；空=系统默认 Sym 路径"));
+  connect(pdbPathEdit_, &QLineEdit::editingFinished, this, [this]() {
+    emit pdbSearchPathEdited(pdbPathEdit_ ? pdbPathEdit_->text() : QString());
+  });
+  left->addWidget(pdbPathEdit_);
+  left->addWidget(new QLabel(QStringLiteral("Source（常驻）"), this));
+  sourcePanel_ = new QPlainTextEdit(this);
+  sourcePanel_->setReadOnly(true);
+  sourcePanel_->setMaximumBlockCount(4000);
+  sourcePanel_->setPlainText(QStringLiteral("（进入调试后刷新）"));
+  left->addWidget(sourcePanel_, 1);
+  {
+    auto* b = new QPushButton(QStringLiteral("刷新Source"), this);
+    connect(b, &QPushButton::clicked, this, [this]() { emit sourcePanelRefreshRequested(); });
+    left->addWidget(b);
+  }
+  left->addWidget(new QLabel(QStringLiteral("栈槽（常驻）"), this));
+  stackSlotList_ = new QListWidget(this);
+  stackSlotList_->addItem(QStringLiteral("（进入调试后刷新）"));
+  connect(stackSlotList_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
+    if (!item) return;
+    quint64 addr = 0;
+    if (!parseHexAddr(item->text().section(QLatin1Char(' '), 0, 0), &addr) || addr == 0) return;
+    emit stackSlotGotoRequested(addr);
+  });
+  left->addWidget(stackSlotList_, 1);
+  {
+    auto* b = new QPushButton(QStringLiteral("刷新栈槽"), this);
+    connect(b, &QPushButton::clicked, this, [this]() { emit stackSlotsPanelRefreshRequested(); });
+    left->addWidget(b);
+  }
+
   left->addWidget(new QLabel(QStringLiteral("线程（D67/D72/D108 · 双击切换）"), this));
   threadFilterEdit_ = new QLineEdit(this);
   threadFilterEdit_->setPlaceholderText(QStringLiteral("过滤线程（D108 · N-11 子集 · 子串）"));
@@ -12352,6 +12386,25 @@ bool DebugModePage::traceColModule() const {
 
 bool DebugModePage::traceColRaw() const {
   return traceColRawBox_ && traceColRawBox_->isChecked();
+}
+
+void DebugModePage::setSourcePanelText(const QString& text) {
+  if (!sourcePanel_) return;
+  sourcePanel_->setPlainText(text.isEmpty() ? QStringLiteral("（空）") : text);
+}
+
+void DebugModePage::setStackSlotRows(const QStringList& rows) {
+  if (!stackSlotList_) return;
+  stackSlotList_->clear();
+  if (rows.isEmpty()) {
+    stackSlotList_->addItem(QStringLiteral("（无栈槽）"));
+    return;
+  }
+  for (const QString& row : rows) stackSlotList_->addItem(row);
+}
+
+QString DebugModePage::pdbSearchPathText() const {
+  return pdbPathEdit_ ? pdbPathEdit_->text().trimmed() : QString();
 }
 
 void DebugModePage::applyModuleFilter() {

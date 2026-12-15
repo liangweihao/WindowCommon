@@ -42,6 +42,9 @@ public:
   void setTracePanelRows(const QStringList& rows);
   void setTebViewRows(const QStringList& rows);
   void setHandleTypeRows(const QStringList& rows);
+  void setSourcePanelText(const QString& text);
+  void setStackSlotRows(const QStringList& rows);
+  QString pdbSearchPathText() const;
   bool traceColModule() const;
   bool traceColRaw() const;
   void setThreadRows(const QStringList& rows);
@@ -536,6 +539,10 @@ signals:
   void tracePanelExportRequested();
   void tebRefreshRequested();
   void handleTypesRefreshRequested();
+  void sourcePanelRefreshRequested();
+  void stackSlotsPanelRefreshRequested();
+  void pdbSearchPathEdited(const QString& path);
+  void stackSlotGotoRequested(quint64 addr);
   /** D74 ★A：挂起/恢复选中线程。 */
   void threadSuspendRequested(quint32 tid);
   void threadResumeRequested(quint32 tid);
@@ -715,6 +722,9 @@ private:
   QListWidget* traceList_ = nullptr;
   QListWidget* tebList_ = nullptr;
   QListWidget* handleTypeList_ = nullptr;
+  QLineEdit* pdbPathEdit_ = nullptr;
+  QPlainTextEdit* sourcePanel_ = nullptr;
+  QListWidget* stackSlotList_ = nullptr;
   QStringList allModuleRows_;  // D106：过滤源
   QLineEdit* threadFilterEdit_ = nullptr;
   QListWidget* threads_ = nullptr;

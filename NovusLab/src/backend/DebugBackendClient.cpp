@@ -1103,6 +1103,39 @@ QStringList DebugBackendClient::buildDisasm(quintptr hProcess, quint64 cip) cons
 }
 
 
+
+void DebugBackendClient::setPdbSearchPath(const QString& path) {
+  pdbSearchPath_ = path.trimmed();
+}
+
+namespace {
+bool nlEnsureSym(HANDLE hProcess, const QString& searchPath) {
+  if (!hProcess) return false;
+  // Idempotent-ish: SymInitialize is safe to call; ignore already-init failures.
+  SymInitialize(hProcess, nullptr, TRUE);
+  if (!searchPath.isEmpty()) {
+    const std::wstring w = searchPath.toStdWString();
+    SymSetSearchPathW(hProcess, w.c_str());
+  }
+  return true;
+}
+}  // namespace
+
+QString DebugBackendClient::symbolNameFromAddress(quint64 addr) const {
+  if (!debugging_.load() || addr == 0) return {};
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) return {};
+  nlEnsureSym(pi->hProcess, pdbSearchPath_);
+  char buf[sizeof(SYMBOL_INFO) + 512] = {};
+  auto* sym = reinterpret_cast<PSYMBOL_INFO>(buf);
+  sym->SizeOfStruct = sizeof(SYMBOL_INFO);
+  sym->MaxNameLen = 512;
+  DWORD64 disp = 0;
+  if (!SymFromAddr(pi->hProcess, addr, &disp, sym)) return {};
+  QString name = QString::fromLocal8Bit(sym->Name);
+  if (disp) name += QStringLiteral("+0x%1").arg(disp, 0, 16);
+  return name;
+}
 void DebugBackendClient::annotateDisasmLines(QStringList* rows) const {
   if (!rows || rows->isEmpty() || !debugging_.load()) return;
   const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
@@ -1117,6 +1150,13 @@ void DebugBackendClient::annotateDisasmLines(QStringList* rows) const {
     const QString mod = moduleShortLabel(addr);
     QString note;
     if (!mod.isEmpty()) note += mod;
+    {
+      const QString sn = symbolNameFromAddress(addr);
+      if (!sn.isEmpty()) {
+        if (!note.isEmpty()) note += QLatin1Char(' ');
+        note += sn;
+      }
+    }
     // Absolute address as "symbol" attempt: resolve only if line looks like call/jmp imm
     if (line.contains(QStringLiteral("call"), Qt::CaseInsensitive) ||
         line.contains(QStringLiteral("jmp"), Qt::CaseInsensitive)) {
@@ -4193,7 +4233,7 @@ QString DebugBackendClient::buildSourceHint() const {
   if (cip == 0) return QStringLiteral("（CIP=0）");
 
   // D64 ★F：dbghelp 行号；无 PDB 诚实说明（非假 Source 视图）
-  if (!SymInitialize(pi->hProcess, nullptr, TRUE)) {
+  if (!nlEnsureSym(pi->hProcess, pdbSearchPath_)) {
     return QStringLiteral("Source：SymInitialize 失败（err=%1）").arg(GetLastError());
   }
   IMAGEHLP_LINE64 line{};

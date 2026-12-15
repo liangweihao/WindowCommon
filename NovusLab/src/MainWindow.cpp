@@ -1951,7 +1951,55 @@ void MainWindow::buildUi() {
     if (debugBackend_->buildTebViewRows(0, &teb, &err)) debugPage_->setTebViewRows(teb);
     else debugPage_->setTebViewRows(QStringList{err.isEmpty() ? QStringLiteral("TEB失败") : err});
   });
-  connect(debugPage_, &DebugModePage::handleTypesRefreshRequested, this, [this]() {
+  
+  connect(debugPage_, &DebugModePage::pdbSearchPathEdited, this, [this](const QString& path) {
+    debugBackend_->setPdbSearchPath(path);
+    bottom_->appendLog(QStringLiteral("PDB搜索路径已更新"));
+  });
+  connect(debugPage_, &DebugModePage::sourcePanelRefreshRequested, this, [this]() {
+    if (!isDebugging()) {
+      debugPage_->setSourcePanelText(QStringLiteral("未调试"));
+      return;
+    }
+    QString text;
+    quint64 cip = 0;
+    QString err;
+    if (!debugBackend_->buildSourceFollow(&text, &cip, &err)) {
+      debugPage_->setSourcePanelText(err.isEmpty() ? QStringLiteral("Source失败") : err);
+      return;
+    }
+    debugPage_->setSourcePanelText(
+        QStringLiteral("CIP=0x%1\n%2").arg(cip, 0, 16).arg(text));
+  });
+  connect(debugPage_, &DebugModePage::stackSlotsPanelRefreshRequested, this, [this]() {
+    if (!isDebugging()) {
+      debugPage_->setStackSlotRows(QStringList{QStringLiteral("未调试")});
+      return;
+    }
+    QStringList rows;
+    QVector<quint64> addrs;
+    QString err;
+    if (!debugBackend_->buildStackSlotRows(&rows, &addrs, &err)) {
+      debugPage_->setStackSlotRows(QStringList{err.isEmpty() ? QStringLiteral("栈槽失败") : err});
+      return;
+    }
+    debugPage_->setStackSlotRows(rows);
+  });
+  connect(debugPage_, &DebugModePage::stackSlotGotoRequested, this, [this](quint64 addr) {
+QStringList disasm;
+    QString regs;
+    QString err;
+    if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &err)) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("反汇跳转失败") : err);
+      debugPage_->abortDisasmNavApply();
+      return;
+    }
+    debugBackend_->recentGotoPush(addr);
+    debugPage_->applyDisasmView(disasm, regs);
+    bottom_->appendLog(QStringLiteral("反汇：视图跳转 0x%1（D115 ★A · 未改 CIP）").arg(addr, 0, 16));
+    bottom_->setProblem(QString());
+  });
+connect(debugPage_, &DebugModePage::handleTypesRefreshRequested, this, [this]() {
     QStringList hnd;
     QString err;
     if (debugBackend_->buildHandleTypeSummaryRows(&hnd, &err)) debugPage_->setHandleTypeRows(hnd);

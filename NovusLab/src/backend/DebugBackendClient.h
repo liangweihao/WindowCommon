@@ -322,6 +322,11 @@ public slots:
   int clearAllBreakpointConditions();
   int applyConditionToAllSoft(const QString& expression);
   QStringList symbolTreeText(int exportsPerMod = 8) const;
+  /** PDB/符号搜索路径（SymSetSearchPath；空=系统默认）。 */
+  void setPdbSearchPath(const QString& path);
+  QString pdbSearchPath() const { return pdbSearchPath_; }
+  /** CIP/任意地址 → 符号名（需 dbghelp；失败空串）。 */
+  QString symbolNameFromAddress(quint64 addr) const;
 
 signals:
   void connectedChanged(bool on);

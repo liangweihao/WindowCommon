@@ -107,3 +107,5 @@
 | 26 | **真接·红字/符号树/LDR** | 条件断点红字 · QTree 符号 · PEB LDR | N-09… | 调试页左栏 | **主 · 待手测** → [novuslab-grind-progress-sync](novuslab-grind-progress-sync.md) |
 
 | 27 | **Wave2 真接×350** | 句柄名·反汇编旁注·Trace导出对齐·TEB加厚 | — | 调试页 | **主 · 等编译** → [fb-real-wave2-350-2026-12-15.md](fb-real-wave2-350-2026-12-15.md) |
+
+| 28 | **Wave3 真接×350** | PDB路径·Source/栈槽常驻·Sym旁注 | — | 调试页 | **主 · 等编译** → [fb-real-wave3-350-2026-12-15.md](fb-real-wave3-350-2026-12-15.md) |

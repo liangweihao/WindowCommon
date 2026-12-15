@@ -1914,7 +1914,50 @@ void MainWindow::buildUi() {
       debugPage_->applyDisasmView(disasm, regs);
     bottom_->setProblem(QString());
   });
-    connect(debugPage_, &DebugModePage::traceColumnsChanged, this, [this]() {
+      connect(debugPage_, &DebugModePage::tracePanelCopyRequested, this, [this]() {
+    const QStringList rows = debugBackend_->traceRowsFormatted(
+        debugPage_->traceColModule(), debugPage_->traceColRaw());
+    if (rows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("Trace 为空"));
+      return;
+    }
+    QApplication::clipboard()->setText(rows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("面板Trace已复制 %1 行").arg(rows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::tracePanelExportRequested, this, [this]() {
+    const QStringList rows = debugBackend_->traceRowsFormatted(
+        debugPage_->traceColModule(), debugPage_->traceColRaw());
+    if (rows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("Trace 为空"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Trace"), QStringLiteral("trace.txt"), QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写文件"));
+      return;
+    }
+    QTextStream out(&f);
+    out << rows.join(QLatin1Char('\n'));
+    bottom_->appendLog(QStringLiteral("面板Trace已导出 %1 行").arg(rows.size()));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::tebRefreshRequested, this, [this]() {
+    QStringList teb;
+    QString err;
+    if (debugBackend_->buildTebViewRows(0, &teb, &err)) debugPage_->setTebViewRows(teb);
+    else debugPage_->setTebViewRows(QStringList{err.isEmpty() ? QStringLiteral("TEB失败") : err});
+  });
+  connect(debugPage_, &DebugModePage::handleTypesRefreshRequested, this, [this]() {
+    QStringList hnd;
+    QString err;
+    if (debugBackend_->buildHandleTypeSummaryRows(&hnd, &err)) debugPage_->setHandleTypeRows(hnd);
+    else debugPage_->setHandleTypeRows(QStringList{err.isEmpty() ? QStringLiteral("句柄失败") : err});
+  });
+connect(debugPage_, &DebugModePage::traceColumnsChanged, this, [this]() {
     if (!debugPage_ || !debugBackend_) return;
     debugPage_->setTracePanelRows(debugBackend_->traceRowsFormatted(
         debugPage_->traceColModule(), debugPage_->traceColRaw()));
@@ -3443,13 +3486,14 @@ void MainWindow::buildUi() {
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::copyTraceRequested, this, [this]() {
-    const QStringList rows = debugBackend_->traceLogRows();
+    const QStringList rows = debugBackend_->traceRowsFormatted(
+        debugPage_->traceColModule(), debugPage_->traceColRaw());
     if (rows.isEmpty()) {
-      bottom_->setProblem(QStringLiteral("Trace 为空（先 Trace 记录）"));
+      bottom_->setProblem(QStringLiteral("Trace 为空；先 Trace 记录。"));
       return;
     }
     QApplication::clipboard()->setText(rows.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("Trace：已复制 %1 行（D134 ★A）").arg(rows.size()));
+    bottom_->appendLog(QStringLiteral("Trace已复制 %1 行（对齐面板列）").arg(rows.size()));
     bottom_->setProblem(QString());
   });
   connect(bottom_, &BottomStatusPanel::copyLogRequested, this, [this]() {

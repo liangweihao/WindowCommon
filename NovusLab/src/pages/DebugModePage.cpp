@@ -151,14 +151,35 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
   traceList_ = new QListWidget(this);
   traceList_->addItem(QStringLiteral("（开 Trace 录制后刷新）"));
   left->addWidget(traceList_, 1);
+  {
+    auto* row = new QHBoxLayout();
+    auto* copyBtn = new QPushButton(QStringLiteral("复制Trace"), this);
+    auto* expBtn = new QPushButton(QStringLiteral("导出Trace"), this);
+    connect(copyBtn, &QPushButton::clicked, this, [this]() { emit tracePanelCopyRequested(); });
+    connect(expBtn, &QPushButton::clicked, this, [this]() { emit tracePanelExportRequested(); });
+    row->addWidget(copyBtn);
+    row->addWidget(expBtn);
+    row->addStretch(1);
+    left->addLayout(row);
+  }
   left->addWidget(new QLabel(QStringLiteral("TEB"), this));
   tebList_ = new QListWidget(this);
   tebList_->addItem(QStringLiteral("（进入调试后刷新）"));
   left->addWidget(tebList_);
+  {
+    auto* b = new QPushButton(QStringLiteral("刷新TEB"), this);
+    connect(b, &QPushButton::clicked, this, [this]() { emit tebRefreshRequested(); });
+    left->addWidget(b);
+  }
   left->addWidget(new QLabel(QStringLiteral("句柄类型汇总"), this));
   handleTypeList_ = new QListWidget(this);
   handleTypeList_->addItem(QStringLiteral("（进入调试后刷新）"));
   left->addWidget(handleTypeList_);
+  {
+    auto* b = new QPushButton(QStringLiteral("刷新句柄类型"), this);
+    connect(b, &QPushButton::clicked, this, [this]() { emit handleTypesRefreshRequested(); });
+    left->addWidget(b);
+  }
 
   left->addWidget(new QLabel(QStringLiteral("线程（D67/D72/D108 · 双击切换）"), this));
   threadFilterEdit_ = new QLineEdit(this);

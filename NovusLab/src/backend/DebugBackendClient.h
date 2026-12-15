@@ -294,6 +294,10 @@ public slots:
   bool buildHandleTypeSummaryRows(QStringList* rows, QString* errorOut = nullptr) const;
   /** Trace 行格式化：withModule / withRaw。 */
   QStringList traceRowsFormatted(bool withModule, bool withRaw) const;
+  /** 给反汇编行追加模块/符号旁注（就地改 rows）。 */
+  void annotateDisasmLines(QStringList* rows) const;
+  /** ObjectTypeIndex → 常见类型名（未知则 type#N）。 */
+  static QString handleObjectTypeName(int typeIndex);
   bool buildTcpRowsForDebugPid(QStringList* rows, QString* errorOut = nullptr) const;
   bool buildPrivilegeRows(QStringList* rows, QString* errorOut = nullptr) const;
   QString peHeaderField(quint64 tip, const QString& which, QString* errorOut = nullptr) const;

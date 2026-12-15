@@ -1102,6 +1102,46 @@ QStringList DebugBackendClient::buildDisasm(quintptr hProcess, quint64 cip) cons
   return lines;
 }
 
+
+void DebugBackendClient::annotateDisasmLines(QStringList* rows) const {
+  if (!rows || rows->isEmpty() || !debugging_.load()) return;
+  const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+  for (int i = 0; i < rows->size(); ++i) {
+    QString line = rows->at(i);
+    if (line.startsWith(QLatin1Char(';'))) continue;
+    const auto m = hx.match(line);
+    if (!m.hasMatch()) continue;
+    bool ok = false;
+    const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+    if (!ok || !addr) continue;
+    const QString mod = moduleShortLabel(addr);
+    QString note;
+    if (!mod.isEmpty()) note += mod;
+    // Absolute address as "symbol" attempt: resolve only if line looks like call/jmp imm
+    if (line.contains(QStringLiteral("call"), Qt::CaseInsensitive) ||
+        line.contains(QStringLiteral("jmp"), Qt::CaseInsensitive)) {
+      // try second hex as target
+      auto it = hx.globalMatch(line);
+      QStringList hexs;
+      while (it.hasNext()) hexs << it.next().captured(1);
+      if (hexs.size() >= 2) {
+        bool ok2 = false;
+        const quint64 tgt = hexs[1].toULongLong(&ok2, 16);
+        if (ok2 && tgt) {
+          const QString tmod = moduleShortLabel(tgt);
+          if (!tmod.isEmpty()) {
+            if (!note.isEmpty()) note += QLatin1Char(' ');
+            note += QStringLiteral("->%1").arg(tmod);
+          }
+        }
+      }
+    }
+    if (note.isEmpty()) continue;
+    if (line.contains(note)) continue;
+    line += QStringLiteral("  ; %1").arg(note);
+    (*rows)[i] = line;
+  }
+}
 bool DebugBackendClient::disassembleWindow(quint64 addr, int maxInstr, QStringList* out,
                                            QString* errorOut) const {
   auto fail = [&](const QString& m) {
@@ -1119,6 +1159,7 @@ bool DebugBackendClient::disassembleWindow(quint64 addr, int maxInstr, QStringLi
   if (!disassembleWindowHp(hp, addr, maxInstr, out)) {
     return fail(out->isEmpty() ? QStringLiteral("反汇失败") : out->first());
   }
+  annotateDisasmLines(out);
   if (errorOut) errorOut->clear();
   return true;
 }
@@ -3541,10 +3582,86 @@ bool DebugBackendClient::buildTebViewRows(quint32 tid, QStringList* rows, QStrin
     if (rd(offClientId + sizeof(void*), &v))
       rows->append(QStringLiteral("ClientId.Thread=0x%1").arg(v, 0, 16));
     if (rd(offPeb, &v)) rows->append(QStringLiteral("PEB*=0x%1").arg(v, 0, 16));
+#if defined(_WIN64)
+    const quint64 offEnv = 0x20;           // EnvironmentPointer historically varies; also try LastError
+    const quint64 offLastError = 0x68;     // LastErrorValue
+    const quint64 offTlsSlots = 0x1480;    // ThreadLocalStoragePointer region (Win10 x64 approx)
+    quint64 env = 0, lastErrPtr = 0;
+    if (rd(offEnv, &env)) rows->append(QStringLiteral("EnvPtr?=0x%1").arg(env, 0, 16));
+    // LastErrorValue is ULONG at TEB+0x68
+    {
+      PROCESS_INFORMATION* pi2 = TitanGetProcessInformation();
+      if (pi2 && pi2->hProcess) {
+        ULONG lastErr = 0;
+        SIZE_T got2 = 0;
+        if (MemoryReadSafe(pi2->hProcess, reinterpret_cast<LPVOID>(teb + offLastError), &lastErr,
+                           sizeof(lastErr), &got2) &&
+            got2 == sizeof(lastErr)) {
+          rows->append(QStringLiteral("LastErrorValue=%1").arg(lastErr));
+        }
+        quint64 tls = 0;
+        if (readPointerAt(teb + 0x58, &tls, nullptr))  // ThreadLocalStoragePointer
+          rows->append(QStringLiteral("TlsPtr=0x%1").arg(tls, 0, 16));
+      }
+    }
+    Q_UNUSED(offTlsSlots);
+    Q_UNUSED(lastErrPtr);
+#else
+    {
+      PROCESS_INFORMATION* pi2 = TitanGetProcessInformation();
+      if (pi2 && pi2->hProcess) {
+        ULONG lastErr = 0;
+        SIZE_T got2 = 0;
+        if (MemoryReadSafe(pi2->hProcess, reinterpret_cast<LPVOID>(teb + 0x34), &lastErr, sizeof(lastErr),
+                           &got2) &&
+            got2 == sizeof(lastErr)) {
+          rows->append(QStringLiteral("LastErrorValue=%1").arg(lastErr));
+        }
+      }
+    }
+#endif
   }
   return true;
 }
 
+
+QString DebugBackendClient::handleObjectTypeName(int typeIndex) {
+  // Common Win10+ user-mode ObjectTypeIndex mapping (approximate; unknown → type#N).
+  static const char* kNames[] = {
+      "Type",          // 0
+      "Directory",     // 1? varies — keep generic below
+  };
+  Q_UNUSED(kNames);
+  switch (typeIndex) {
+    case 2: return QStringLiteral("Type");
+    case 3: return QStringLiteral("Directory");
+    case 4: return QStringLiteral("SymbolicLink");
+    case 5: return QStringLiteral("Token");
+    case 6: return QStringLiteral("Job");
+    case 7: return QStringLiteral("Process");
+    case 8: return QStringLiteral("Thread");
+    case 10: return QStringLiteral("IoCompletion");
+    case 12: return QStringLiteral("Event");
+    case 13: return QStringLiteral("Mutant");
+    case 14: return QStringLiteral("Callback");
+    case 15: return QStringLiteral("Semaphore");
+    case 16: return QStringLiteral("Timer");
+    case 17: return QStringLiteral("IRTimer");
+    case 19: return QStringLiteral("WindowStation");
+    case 20: return QStringLiteral("Desktop");
+    case 21: return QStringLiteral("Composition");
+    case 24: return QStringLiteral("TpWorkerFactory");
+    case 28: return QStringLiteral("IoCompletionReserve");
+    case 30: return QStringLiteral("File");
+    case 31: return QStringLiteral("Section");
+    case 36: return QStringLiteral("Key");
+    case 37: return QStringLiteral("ALPC Port");
+    case 42: return QStringLiteral("WmiGuid");
+    case 47: return QStringLiteral("WaitCompletionPacket");
+    default: break;
+  }
+  return QStringLiteral("type#%1").arg(typeIndex);
+}
 bool DebugBackendClient::buildHandleTypeSummaryRows(QStringList* rows, QString* errorOut) const {
   if (rows) rows->clear();
   if (!debugging_.load() || debugPid_ == 0) {
@@ -3644,7 +3761,10 @@ bool DebugBackendClient::buildHandleTypeSummaryRows(QStringList* rows, QString* 
     QList<int> keys = counts.keys();
     std::sort(keys.begin(), keys.end(), [&](int a, int b) { return counts[a] > counts[b]; });
     for (int k : keys) {
-      rows->append(QStringLiteral("typeIndex=%1  count=%2").arg(k).arg(counts[k]));
+      rows->append(QStringLiteral("typeIndex=%1  %2  count=%3")
+                       .arg(k)
+                       .arg(handleObjectTypeName(k))
+                       .arg(counts[k]));
     }
   }
   return matched > 0 || counts.isEmpty();

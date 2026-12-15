@@ -532,6 +532,10 @@ signals:
   void toolActionRequested(const QString& toolId);
   /** Trace 列开关变化 → 壳重刷 Trace 面板。 */
   void traceColumnsChanged();
+  void tracePanelCopyRequested();
+  void tracePanelExportRequested();
+  void tebRefreshRequested();
+  void handleTypesRefreshRequested();
   /** D74 ★A：挂起/恢复选中线程。 */
   void threadSuspendRequested(quint32 tid);
   void threadResumeRequested(quint32 tid);

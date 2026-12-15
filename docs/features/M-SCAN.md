@@ -304,6 +304,79 @@
 |------|------|------|----------|
 | 【ForgeLab】 | 地址表冻态×组/备注组合导出 | 复刻子集 | 冻无备注 · 分组树 GUI 仍后 |
 
+| ID | 域 | 要点 |
+|----|----|------|
+| R-2091 | TABLE | 冻且无备注导出记住上次路径（`frozenUndescribedExport`） |
+| R-2092 | TABLE | 空路径回落默认文件名 |
+| R-2093 | TABLE | 失败不写坏路径 |
+| R-2094 | TABLE | 无命中诚实拒 |
+| R-2095 | TABLE | 与未冻无备注键分家 |
+| R-2096 | TABLE | 存盘不回归 |
+| R-2097 | TABLE | 本刀不做分组树 GUI |
+| R-2098 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-2101 | TABLE | 未冻无指针导出记住上次路径（`unfrozenNonPointerExport`） |
+| R-2102 | TABLE | 空路径回落默认文件名 |
+| R-2103 | TABLE | 失败不写坏路径 |
+| R-2104 | TABLE | 无命中诚实拒 |
+| R-2105 | TABLE | 与冻无指针键分家 |
+| R-2106 | TABLE | 存盘不回归 |
+| R-2107 | TABLE | 本刀不做分组树 GUI |
+| R-2108 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-2111 | TABLE | 冻且无指针导出记住上次路径（`frozenNonPointerExport`） |
+| R-2112 | TABLE | 空路径回落默认文件名 |
+| R-2113 | TABLE | 失败不写坏路径 |
+| R-2114 | TABLE | 无命中诚实拒 |
+| R-2115 | TABLE | 与未冻无指针键分家 |
+| R-2116 | TABLE | 存盘不回归 |
+| R-2117 | TABLE | 本刀不做分组树 GUI |
+| R-2118 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-2121 | TABLE | 有备注无指针导出记住上次路径（`describedNonPointerExport`） |
+| R-2122 | TABLE | 空路径回落默认文件名 |
+| R-2123 | TABLE | 失败不写坏路径 |
+| R-2124 | TABLE | 无命中诚实拒 |
+| R-2125 | TABLE | 与无备注无指针键分家 |
+| R-2126 | TABLE | 存盘不回归 |
+| R-2127 | TABLE | 本刀不做分组树 GUI |
+| R-2128 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-2131 | TABLE | 无备注无指针导出记住上次路径（`undescribedNonPointerExport`） |
+| R-2132 | TABLE | 空路径回落默认文件名 |
+| R-2133 | TABLE | 失败不写坏路径 |
+| R-2134 | TABLE | 无命中诚实拒 |
+| R-2135 | TABLE | 与有备注无指针键分家 |
+| R-2136 | TABLE | 存盘不回归 |
+| R-2137 | TABLE | 本刀不做分组树 GUI |
+| R-2138 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-2141 | TABLE | 无组无指针导出记住上次路径（`ungroupedNonPointerExport`） |
+| R-2142 | TABLE | 空路径回落默认文件名 |
+| R-2143 | TABLE | 失败不写坏路径 |
+| R-2144 | TABLE | 无命中诚实拒 |
+| R-2145 | TABLE | 与有组无指针键分家 |
+| R-2146 | TABLE | 存盘不回归 |
+| R-2147 | TABLE | 本刀不做分组树 GUI |
+| R-2148 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-2151 | TABLE | 有组无指针导出记住上次路径（`groupedNonPointerExport`） |
+| R-2152 | TABLE | 空路径回落默认文件名 |
+| R-2153 | TABLE | 失败不写坏路径 |
+| R-2154 | TABLE | 无命中诚实拒 |
+| R-2155 | TABLE | 与无组无指针键分家 |
+| R-2156 | TABLE | 存盘不回归 |
+| R-2157 | TABLE | 本刀不做分组树 GUI |
+| R-2158 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-2161 | TABLE | 无备注有指针导出记住上次路径（`undescribedPointerExport`） |
+| R-2162 | TABLE | 空路径回落默认文件名 |
+| R-2163 | TABLE | 失败不写坏路径 |
+| R-2164 | TABLE | 无命中诚实拒 |
+| R-2165 | TABLE | 与有备注有指针键分家 |
+| R-2166 | TABLE | 存盘不回归 |
+| R-2167 | TABLE | 本刀不做分组树 GUI |
+| R-2168 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+
+- 2026-12-15 **编通待手测**：冻无备注 + 无指针组合 + 无备注有指针导出路径 R-2091～2168。
+
+| 宿主 | 取块 | 关系 | 仍欠宿主 |
+|------|------|------|----------|
+| 【ForgeLab】 | 地址表无指针/指针组合导出 | 复刻子集 | *Only 址导出变体 · 分组树 GUI 仍后 |
+
 _另见下方 FB 链接与归档 wave done 行_
 
 ### 已交付能力摘要（代码侧，待统一编译验证）

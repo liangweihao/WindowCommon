@@ -18236,9 +18236,13 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       bottom_->setProblem(QStringLiteral("无冻且无备注行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("frozenUndescribedExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-frozen-undescribed.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出冻且无备注行（D188 · F-06∩F-05 子集）"),
-        QStringLiteral("novuslab-frozen-undescribed.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出冻且无备注行（D188 · F-06∩F-05 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -18247,6 +18251,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     QTextStream out(&f);
     for (const QString& row : both) out << row << '\n';
+    s.setValue(QStringLiteral("frozenUndescribedExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出冻且无备注行 %1 → %2（D188 ★B）")
                            .arg(both.size())
                            .arg(path));
@@ -18341,9 +18346,13 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       bottom_->setProblem(QStringLiteral("无未冻且无指针行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("unfrozenNonPointerExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-unfrozen-nonpointer.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出未冻且无指针行（D193 · F-06∩F-07 子集）"),
-        QStringLiteral("novuslab-unfrozen-nonpointer.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出未冻且无指针行（D193 · F-06∩F-07 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -18352,6 +18361,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     QTextStream out(&f);
     for (const QString& row : both) out << row << '\n';
+    s.setValue(QStringLiteral("unfrozenNonPointerExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出未冻且无指针行 %1 → %2（D193 ★B）")
                            .arg(both.size())
                            .arg(path));
@@ -18374,9 +18384,13 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       bottom_->setProblem(QStringLiteral("无冻且无指针行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("frozenNonPointerExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-frozen-nonpointer.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出冻且无指针行（D194 · F-06∩F-07 子集）"),
-        QStringLiteral("novuslab-frozen-nonpointer.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出冻且无指针行（D194 · F-06∩F-07 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -18385,6 +18399,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     QTextStream out(&f);
     for (const QString& row : both) out << row << '\n';
+    s.setValue(QStringLiteral("frozenNonPointerExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出冻且无指针行 %1 → %2（D194 ★B）")
                            .arg(both.size())
                            .arg(path));
@@ -18407,9 +18422,13 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       bottom_->setProblem(QStringLiteral("无有备注且无指针行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("describedNonPointerExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-described-nonpointer.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出有备注且无指针行（D203 · F-05∩F-07 子集）"),
-        QStringLiteral("novuslab-described-nonpointer.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出有备注且无指针行（D203 · F-05∩F-07 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -18418,6 +18437,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     QTextStream out(&f);
     for (const QString& row : both) out << row << '\n';
+    s.setValue(QStringLiteral("describedNonPointerExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出有备注且无指针行 %1 → %2（D203 ★B）")
                            .arg(both.size())
                            .arg(path));
@@ -18440,9 +18460,13 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       bottom_->setProblem(QStringLiteral("无无备注且无指针行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("undescribedNonPointerExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-undescribed-nonpointer.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出无备注且无指针行（D204 · F-05∩F-07 子集）"),
-        QStringLiteral("novuslab-undescribed-nonpointer.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出无备注且无指针行（D204 · F-05∩F-07 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -18451,6 +18475,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     QTextStream out(&f);
     for (const QString& row : both) out << row << '\n';
+    s.setValue(QStringLiteral("undescribedNonPointerExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出无备注且无指针行 %1 → %2（D204 ★B）")
                            .arg(both.size())
                            .arg(path));
@@ -18509,9 +18534,13 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       bottom_->setProblem(QStringLiteral("无无组且无指针行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("ungroupedNonPointerExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-ungrouped-nonpointer.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出无组且无指针行（D207 · F-05∩F-07 子集）"),
-        QStringLiteral("novuslab-ungrouped-nonpointer.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出无组且无指针行（D207 · F-05∩F-07 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -18520,6 +18549,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     QTextStream out(&f);
     for (const QString& row : both) out << row << '\n';
+    s.setValue(QStringLiteral("ungroupedNonPointerExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出无组且无指针行 %1 → %2（D207 ★B）")
                            .arg(both.size())
                            .arg(path));
@@ -18542,9 +18572,13 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       bottom_->setProblem(QStringLiteral("无有组且无指针行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("groupedNonPointerExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-grouped-nonpointer.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出有组且无指针行（D208 · F-05∩F-07 子集）"),
-        QStringLiteral("novuslab-grouped-nonpointer.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出有组且无指针行（D208 · F-05∩F-07 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -18553,6 +18587,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     QTextStream out(&f);
     for (const QString& row : both) out << row << '\n';
+    s.setValue(QStringLiteral("groupedNonPointerExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出有组且无指针行 %1 → %2（D208 ★B）")
                            .arg(both.size())
                            .arg(path));
@@ -18629,9 +18664,13 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       bottom_->setProblem(QStringLiteral("无无备注且有指针行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("undescribedPointerExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-undescribed-pointer.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出无备注且有指针行（D213 · F-05∩F-07 子集）"),
-        QStringLiteral("novuslab-undescribed-pointer.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出无备注且有指针行（D213 · F-05∩F-07 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -18640,6 +18679,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     QTextStream out(&f);
     for (const QString& row : both) out << row << '\n';
+    s.setValue(QStringLiteral("undescribedPointerExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出无备注且有指针行 %1 → %2（D213 ★B）")
                            .arg(both.size())
                            .arg(path));

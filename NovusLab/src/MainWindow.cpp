@@ -7292,9 +7292,13 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 Soft 断点条件可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsSoftConditionsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-soft-conditions.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Soft 断点条件（D201 · N-27 子集）"),
-        QStringLiteral("novuslab-soft-conditions.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 Soft 断点条件（D201 · N-27 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -7303,6 +7307,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& e : exprs) out << e << '\n';
+    s.setValue(QStringLiteral("bpsSoftConditionsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：已导出 Soft 条件 %1 条 → %2（D201 ★A）")
                            .arg(exprs.size())
                            .arg(path));
@@ -7324,9 +7329,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 HW 断点条件可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsHwConditionsExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-hw-conditions.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 HW 断点条件（D202 · N-27 子集）"),
-        QStringLiteral("novuslab-hw-conditions.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 HW 断点条件（D202 · N-27 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -7335,6 +7343,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& e : exprs) out << e << '\n';
+    s.setValue(QStringLiteral("bpsHwConditionsExport/lastPath"), path);
     bottom_->appendLog(
         QStringLiteral("断点：已导出 HW 条件 %1 条 → %2（D202 ★A）").arg(exprs.size()).arg(path));
     bottom_->setProblem(QString());
@@ -7355,9 +7364,13 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 Mem 断点条件可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsMemConditionsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-mem-conditions.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Mem 断点条件（D203 · N-27 子集）"),
-        QStringLiteral("novuslab-mem-conditions.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 Mem 断点条件（D203 · N-27 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -7366,6 +7379,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& e : exprs) out << e << '\n';
+    s.setValue(QStringLiteral("bpsMemConditionsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：已导出 Mem 条件 %1 条 → %2（D203 ★A）")
                            .arg(exprs.size())
                            .arg(path));
@@ -7508,9 +7522,14 @@ QStringList disasm;
               bottom_->setProblem(QStringLiteral("无 Soft 条件带址可导出"));
               return;
             }
+            QSettings s;
+            const QString last =
+                s.value(QStringLiteral("bpsSoftCondAddrPairsExport/lastPath")).toString();
+            const QString start =
+                last.isEmpty() ? QStringLiteral("novuslab-soft-cond-addr-pairs.txt") : last;
             const QString path = QFileDialog::getSaveFileName(
-                this, QStringLiteral("导出 Soft 条件带址（D210 · N-27 子集）"),
-                QStringLiteral("novuslab-soft-cond-addr-pairs.txt"), QStringLiteral("Text (*.txt)"));
+                this, QStringLiteral("导出 Soft 条件带址（D210 · N-27 子集）"), start,
+                QStringLiteral("Text (*.txt)"));
             if (path.isEmpty()) return;
             QFile f(path);
             if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -7519,6 +7538,7 @@ QStringList disasm;
             }
             QTextStream out(&f);
             for (const QString& p : pairs) out << p << '\n';
+            s.setValue(QStringLiteral("bpsSoftCondAddrPairsExport/lastPath"), path);
             bottom_->appendLog(QStringLiteral("断点：已导出 Soft 条件带址 %1 行 → %2（D210 ★A）")
                                    .arg(pairs.size())
                                    .arg(path));
@@ -7544,9 +7564,14 @@ QStringList disasm;
               bottom_->setProblem(QStringLiteral("无 HW 条件带址可导出"));
               return;
             }
+            QSettings s;
+            const QString last =
+                s.value(QStringLiteral("bpsHwCondAddrPairsExport/lastPath")).toString();
+            const QString start =
+                last.isEmpty() ? QStringLiteral("novuslab-hw-cond-addr-pairs.txt") : last;
             const QString path = QFileDialog::getSaveFileName(
-                this, QStringLiteral("导出 HW 条件带址（D211 · N-27 子集）"),
-                QStringLiteral("novuslab-hw-cond-addr-pairs.txt"), QStringLiteral("Text (*.txt)"));
+                this, QStringLiteral("导出 HW 条件带址（D211 · N-27 子集）"), start,
+                QStringLiteral("Text (*.txt)"));
             if (path.isEmpty()) return;
             QFile f(path);
             if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -7555,6 +7580,7 @@ QStringList disasm;
             }
             QTextStream out(&f);
             for (const QString& p : pairs) out << p << '\n';
+            s.setValue(QStringLiteral("bpsHwCondAddrPairsExport/lastPath"), path);
             bottom_->appendLog(QStringLiteral("断点：已导出 HW 条件带址 %1 行 → %2（D211 ★A）")
                                    .arg(pairs.size())
                                    .arg(path));
@@ -7580,9 +7606,14 @@ QStringList disasm;
               bottom_->setProblem(QStringLiteral("无 Mem 条件带址可导出"));
               return;
             }
+            QSettings s;
+            const QString last =
+                s.value(QStringLiteral("bpsMemCondAddrPairsExport/lastPath")).toString();
+            const QString start =
+                last.isEmpty() ? QStringLiteral("novuslab-mem-cond-addr-pairs.txt") : last;
             const QString path = QFileDialog::getSaveFileName(
-                this, QStringLiteral("导出 Mem 条件带址（D212 · N-27 子集）"),
-                QStringLiteral("novuslab-mem-cond-addr-pairs.txt"), QStringLiteral("Text (*.txt)"));
+                this, QStringLiteral("导出 Mem 条件带址（D212 · N-27 子集）"), start,
+                QStringLiteral("Text (*.txt)"));
             if (path.isEmpty()) return;
             QFile f(path);
             if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -7591,6 +7622,7 @@ QStringList disasm;
             }
             QTextStream out(&f);
             for (const QString& p : pairs) out << p << '\n';
+            s.setValue(QStringLiteral("bpsMemCondAddrPairsExport/lastPath"), path);
             bottom_->appendLog(QStringLiteral("断点：已导出 Mem 条件带址 %1 行 → %2（D212 ★A）")
                                    .arg(pairs.size())
                                    .arg(path));
@@ -8383,9 +8415,13 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 Soft 有址断点行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsSoftWithAddrExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-soft-with-addr.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Soft 有址断点行（D240 · N-27 子集）"),
-        QStringLiteral("novuslab-soft-with-addr.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 Soft 有址断点行（D240 · N-27 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -8394,6 +8430,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : soft) out << row << '\n';
+    s.setValue(QStringLiteral("bpsSoftWithAddrExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：已导出 Soft 有址行 %1 → %2（D240 ★A）")
                            .arg(soft.size())
                            .arg(path));
@@ -8412,9 +8449,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 HW 有址断点行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsHwWithAddrExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-hw-with-addr.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 HW 有址断点行（D241 · N-27 子集）"),
-        QStringLiteral("novuslab-hw-with-addr.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 HW 有址断点行（D241 · N-27 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -8423,6 +8463,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : hw) out << row << '\n';
+    s.setValue(QStringLiteral("bpsHwWithAddrExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：已导出 HW 有址行 %1 → %2（D241 ★A）")
                            .arg(hw.size())
                            .arg(path));

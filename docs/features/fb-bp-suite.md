@@ -98,6 +98,11 @@ flowchart LR
 `bpsHwAddrsExport` · `bpsMemAddrsExport` · `bpsSoftUncondAddrsExport` · `bpsHwUncondAddrsExport` · `bpsMemUncondAddrsExport` · `bpsSoftCondAddrsExport` · `bpsHwCondAddrsExport` · `bpsMemCondAddrsExport`；日志断点面板仍后。  
 **写入本面，禁新微文。**
 
+## 加厚 · Soft/HW/Mem 条件·条件带址·Soft/HW 有址行导出记路径（R-1851～R-1928 · 编通待手测）
+
+`bpsSoftConditionsExport` · `bpsHwConditionsExport` · `bpsMemConditionsExport` · `bpsSoftCondAddrPairsExport` · `bpsHwCondAddrPairsExport` · `bpsMemCondAddrPairsExport` · `bpsSoftWithAddrExport` · `bpsHwWithAddrExport`；日志断点面板仍后。  
+**写入本面，禁新微文。**
+
 ## 代码落点
 
 | 层 | 路径 |

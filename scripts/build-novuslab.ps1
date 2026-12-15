@@ -7,6 +7,7 @@
   .\scripts\build-novuslab.ps1
   .\scripts\build-novuslab.ps1 -Clean -Smoke
   .\scripts\build-novuslab.ps1 -Run
+  .\scripts\build-novuslab.ps1 -Verbosity n -HeartbeatSec 3
 #>
 [CmdletBinding()]
 param(
@@ -15,7 +16,11 @@ param(
   [switch]$Clean,
   [switch]$Smoke,
   [switch]$NoDeploy,
-  [switch]$Run
+  [switch]$Run,
+  [ValidateSet("q", "m", "n", "d", "diag")]
+  [string]$Verbosity = "m",
+  [ValidateRange(2, 60)]
+  [int]$HeartbeatSec = 5
 )
 
 $ErrorActionPreference = "Stop"
@@ -28,6 +33,8 @@ if (-not (Test-Path $target)) {
 
 $forward = @{
   Config = $Config
+  Verbosity = $Verbosity
+  HeartbeatSec = $HeartbeatSec
 }
 if ($Clean) { $forward.Clean = $true }
 if ($Smoke) { $forward.Smoke = $true }

@@ -135,7 +135,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
             session_->markDebugPaused();
             debugPage_->setStoppedSnapshot(disasm, regs);
             debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
-            debugPage_->setBreakpointUiEnabled(true);
+            debugPage_->setPausedShellEnabled(true);
+            // 对齐刷新：模块↔符号、线程↔TEB、LDR↔模块、Trace、栈/调用栈/内存/特权/源
             debugPage_->setModuleRows(debugBackend_->buildModuleRows());
             debugPage_->setSymbolTreeFlat(debugBackend_->symbolTreeText(12));
             {
@@ -162,60 +163,86 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
               else if (!hndErr.isEmpty())
                 debugPage_->setHandleTypeRows(QStringList{hndErr});
             }
+            {
+              QStringList tcp;
+              QString tcpErr;
+              if (debugBackend_->buildTcpRowsForDebugPid(&tcp, &tcpErr))
+                debugPage_->setTcpPanelRows(tcp);
+              else
+                debugPage_->setTcpPanelRows(
+                    QStringList{tcpErr.isEmpty() ? QStringLiteral("TCP失败") : tcpErr});
+            }
+            {
+              quint64 tip = 0;
+              if (!debugPage_->currentDisasmAddr(&tip) || tip == 0) tip = debugBackend_->currentCip();
+              QStringList seh;
+              QVector<quint64> sehAddrs;
+              QString sehErr;
+              if (debugBackend_->buildSehRows(tip, &seh, &sehAddrs, &sehErr))
+                debugPage_->setSehPanelRows(seh, sehAddrs);
+              else
+                debugPage_->setSehPanelRows(
+                    QStringList{sehErr.isEmpty() ? QStringLiteral("SEH失败") : sehErr});
+            }
             debugPage_->setTracePanelRows(debugBackend_->traceRowsFormatted(
                 debugPage_->traceColModule(), debugPage_->traceColRaw()));
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
             debugPage_->setThreadRows(debugBackend_->buildThreadRows());
+            {
+              QStringList rows;
+              QVector<quint64> addrs;
+              QString err;
+              if (debugBackend_->buildStackSlotRows(&rows, &addrs, &err))
+                debugPage_->setStackSlotRows(rows);
+              else
+                debugPage_->setStackSlotRows(
+                    QStringList{err.isEmpty() ? QStringLiteral("栈槽失败") : err});
+            }
+            {
+              QStringList frames;
+              QVector<quint64> pcs;
+              QString err;
+              if (debugBackend_->buildCallStackFrames(&frames, &pcs, &err))
+                debugPage_->setCallStackPanelRows(frames);
+              else
+                debugPage_->setCallStackPanelRows(
+                    QStringList{err.isEmpty() ? QStringLiteral("调用栈失败") : err});
+            }
+            debugPage_->setMemoryMapPanelRows(debugBackend_->buildMemoryMapRows());
+            {
+              QStringList priv;
+              QString perr;
+              if (debugBackend_->buildPrivilegeRows(&priv, &perr))
+                debugPage_->setPrivilegePanelRows(priv);
+              else
+                debugPage_->setPrivilegePanelRows(
+                    QStringList{perr.isEmpty() ? QStringLiteral("特权失败") : perr});
+            }
+            {
+              QString textSrc;
+              quint64 cip = 0;
+              QString err;
+              if (debugBackend_->buildSourceFollow(&textSrc, &cip, &err))
+                debugPage_->setSourcePanelText(
+                    QStringLiteral("CIP=0x%1\n%2").arg(cip, 0, 16).arg(textSrc));
+              else
+                debugPage_->setSourcePanelText(
+                    err.isEmpty() ? QStringLiteral("Source失败") : err);
+            }
             modes_->setCurrentWidget(debugPage_);
+            bottom_->appendLog(QStringLiteral("结论：已停住 · 左栏面板已对齐刷新"));
+            bottom_->setProblem(QString());
           });
   connect(debugBackend_, &DebugBackendClient::debugContinued, this, [this]() {
     session_->markDebugRunning();
+    debugPage_->setPausedShellEnabled(false);
+    bottom_->appendLog(QStringLiteral("结论：已继续 · 写操作灰显"));
   });
   connect(debugBackend_, &DebugBackendClient::debugEnded, this, [this](bool targetAlive) {
     hostBridge_->uninstall();
-    debugPage_->setBreakpointUiEnabled(false);
+    debugPage_->setPausedShellEnabled(false);
     debugPage_->setBreakpointRows({});
+    bottom_->appendLog(targetAlive ? QStringLiteral("结论：调试结束 · 锚定保留")
+                                   : QStringLiteral("结论：调试结束 · 已断开"));
     if (targetAlive) {
       session_->markDebugEndedKeepAnchor();
     } else {
@@ -224,6 +251,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   });
   connect(debugBackend_, &DebugBackendClient::debugFailed, this, [this](const QString& reason) {
     bottom_->setProblem(reason);
+    bottom_->appendLog(QStringLiteral("结论：调试失败 · %1").arg(reason));
+    debugPage_->setPausedShellEnabled(false);
     if (session_->isDebugging()) {
       session_->markDebugEndedKeepAnchor();
     }
@@ -785,6 +814,40 @@ void MainWindow::buildUi() {
     debugBackend_->clearUserBreakpoints();
     bottom_->appendLog(QStringLiteral("断点：已清空全部用户断点（D105 ★A）"));
   });
+  connect(debugPage_, &DebugModePage::importBreakpointConditionsRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试再导入条件"));
+      return;
+    }
+    const QString path = QFileDialog::getOpenFileName(
+        this, QStringLiteral("导入断点条件（R-048）"), QString(),
+        QStringLiteral("Text (*.txt);;All (*.*)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法读取条件文件"));
+      return;
+    }
+    const QString text = QString::fromUtf8(f.readAll());
+    const int n = debugBackend_->importBreakpointConditionsFromText(text);
+    debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+    bottom_->appendLog(QStringLiteral("断点：条件导入 %1 条 ← %2").arg(n).arg(path));
+    if (n == 0) bottom_->setProblem(QStringLiteral("未解析到可导入的条件行"));
+  });
+  connect(debugPage_, &DebugModePage::batchBreakpointConditionRequested, this,
+          [this](const QVector<quint64>& addrs, const QString& expression) {
+            if (!isDebugging()) {
+              bottom_->setProblem(QStringLiteral("请先进入调试再批量写条件"));
+              return;
+            }
+            const int n = debugBackend_->applyConditionToAddresses(addrs, expression);
+            debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+            bottom_->appendLog(
+                QStringLiteral("断点：批量条件 %1 个 @ expr=%2")
+                    .arg(n)
+                    .arg(expression.trimmed().isEmpty() ? QStringLiteral("（清）")
+                                                        : expression.trimmed()));
+          });
   connect(debugPage_, &DebugModePage::exportBreakpointsRequested, this, [this]() {
     const QStringList rows = debugBackend_->userBreakpointRows();
     if (rows.isEmpty()) {
@@ -1897,6 +1960,10 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("请先进入调试"));
       return;
     }
+    if (!debugPage_->breakpointUiEnabled()) {
+      bottom_->setProblem(QStringLiteral("须闸停后才可写"));
+      return;
+    }
     quint64 addr = 0;
     if (!debugPage_->currentDisasmAddr(&addr) || addr == 0) {
       bottom_->setProblem(QStringLiteral("无当前反汇行"));
@@ -1907,14 +1974,76 @@ void MainWindow::buildUi() {
       bottom_->setProblem(err.isEmpty() ? QStringLiteral("NOP 失败") : err);
       return;
     }
-    bottom_->appendLog(QStringLiteral("Patch：NOP @ 0x%1").arg(addr, 0, 16));
+    bottom_->appendLog(QStringLiteral("结论：NOP @ 0x%1").arg(addr, 0, 16));
     QStringList disasm;
     QString regs;
     if (debugBackend_->viewDisasmAt(addr, &disasm, &regs, &err))
       debugPage_->applyDisasmView(disasm, regs);
     bottom_->setProblem(QString());
   });
-      connect(debugPage_, &DebugModePage::tracePanelCopyRequested, this, [this]() {
+  connect(debugPage_, &DebugModePage::assembleAtRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    if (!debugPage_->breakpointUiEnabled()) {
+      bottom_->setProblem(QStringLiteral("须闸停后才可汇编写回"));
+      return;
+    }
+    quint64 addr = 0;
+    int slot = 0;
+    if (!debugPage_->currentDisasmInsnSpan(&addr, &slot) || addr == 0) {
+      bottom_->setProblem(QStringLiteral("无当前反汇行址"));
+      return;
+    }
+    bool ok = false;
+    const QString text = QInputDialog::getText(
+        this, QStringLiteral("汇编 @ 0x%1").arg(addr, 0, 16),
+        QStringLiteral("助记符(nop/ret/int3/cli/sti/hlt/jmp $) 或 hex；槽=%1%2")
+            .arg(slot > 0 ? QString::number(slot) : QStringLiteral("?"))
+            .arg(slot > 0 ? QStringLiteral(" 字节（短填NOP/超长拒）")
+                          : QStringLiteral("（未知槽·按编码长度写）")),
+        QLineEdit::Normal, QStringLiteral("nop"), &ok);
+    if (!ok) return;
+    QByteArray bytes;
+    QString preview;
+    QString err;
+    if (!debugBackend_->prepareAssemblePatch(text, slot, &bytes, &preview, &err)) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("汇编失败") : err);
+      return;
+    }
+    const auto reply = QMessageBox::question(
+        this, QStringLiteral("确认写回"),
+        QStringLiteral("址 0x%1\n输入：%2\n预览：%3（%4 字节）\n%5\n写回？")
+            .arg(addr, 0, 16)
+            .arg(text)
+            .arg(preview)
+            .arg(bytes.size())
+            .arg(slot > 0 ? QStringLiteral("原槽 %1 · 短已填 NOP").arg(slot)
+                          : QStringLiteral("未知原槽 · 按编码长度")),
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (reply != QMessageBox::Yes) return;
+    if (!debugBackend_->writeMemoryBytes(addr, bytes, &err)) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("写回失败") : err);
+      return;
+    }
+    debugBackend_->sessionPatchLogAppend(
+        QStringLiteral("asm \"%1\" → %2 @ 0x%3").arg(text).arg(preview).arg(addr, 0, 16));
+    QStringList disasm;
+    QString regs;
+    if (debugBackend_->viewDisasmAt(addr, &disasm, &regs, &err))
+      debugPage_->applyDisasmView(disasm, regs);
+    bottom_->appendLog(
+        QStringLiteral("结论：汇编已写 %1 字节 @ 0x%2（%3）").arg(bytes.size()).arg(addr, 0, 16).arg(preview));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::tracePanelClearRequested, this, [this]() {
+    debugBackend_->clearTraceLog();
+    debugPage_->setTracePanelRows({});
+    bottom_->appendLog(QStringLiteral("Trace：面板已清空"));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::tracePanelCopyRequested, this, [this]() {
     const QStringList rows = debugBackend_->traceRowsFormatted(
         debugPage_->traceColModule(), debugPage_->traceColRaw());
     if (rows.isEmpty()) {
@@ -1945,18 +2074,200 @@ void MainWindow::buildUi() {
     bottom_->appendLog(QStringLiteral("面板Trace已导出 %1 行").arg(rows.size()));
     bottom_->setProblem(QString());
   });
+  connect(debugPage_, &DebugModePage::ldrRefreshRequested, this, [this]() {
+    if (!isDebugging()) {
+      debugPage_->setLdrModuleRows(QStringList{QStringLiteral("未调试")});
+      return;
+    }
+    QStringList ldr;
+    QString err;
+    if (debugBackend_->buildLdrModuleRows(&ldr, &err)) {
+      debugPage_->setLdrModuleRows(ldr);
+      bottom_->setProblem(QString());
+      bottom_->appendLog(QStringLiteral("LDR 已刷新 %1 行").arg(ldr.size()));
+    } else {
+      const QString msg = err.isEmpty() ? QStringLiteral("LDR失败") : err;
+      debugPage_->setLdrModuleRows(QStringList{msg});
+      bottom_->setProblem(msg);
+    }
+  });
+  connect(debugPage_, &DebugModePage::ldrPanelCopyRequested, this, [this]() {
+    const QString text = debugPage_->ldrPanelText();
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("LDR 为空"));
+      return;
+    }
+    QApplication::clipboard()->setText(text);
+    bottom_->appendLog(QStringLiteral("LDR 已复制"));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::ldrPanelExportRequested, this, [this]() {
+    const QString text = debugPage_->ldrPanelText();
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("LDR 为空"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 LDR"), QStringLiteral("novuslab-ldr.txt"),
+        QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写 LDR 文件"));
+      return;
+    }
+    QTextStream out(&f);
+    out << text;
+    bottom_->appendLog(QStringLiteral("LDR 已导出 %1").arg(path));
+    bottom_->setProblem(QString());
+  });
   connect(debugPage_, &DebugModePage::tebRefreshRequested, this, [this]() {
     QStringList teb;
     QString err;
     if (debugBackend_->buildTebViewRows(0, &teb, &err)) debugPage_->setTebViewRows(teb);
     else debugPage_->setTebViewRows(QStringList{err.isEmpty() ? QStringLiteral("TEB失败") : err});
   });
-  
+  connect(debugPage_, &DebugModePage::tebPanelCopyRequested, this, [this]() {
+    const QString text = debugPage_->tebPanelText();
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("TEB 为空"));
+      return;
+    }
+    QApplication::clipboard()->setText(text);
+    bottom_->appendLog(QStringLiteral("TEB 已复制"));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::tebPanelExportRequested, this, [this]() {
+    const QString text = debugPage_->tebPanelText();
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("TEB 为空"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 TEB"), QStringLiteral("novuslab-teb.txt"),
+        QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写 TEB 文件"));
+      return;
+    }
+    QTextStream out(&f);
+    out << text;
+    bottom_->appendLog(QStringLiteral("TEB 已导出 %1").arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::stackSlotsPanelCopyRequested, this, [this]() {
+    const QString text = debugPage_->stackSlotPanelText();
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("栈槽为空"));
+      return;
+    }
+    QApplication::clipboard()->setText(text);
+    bottom_->appendLog(QStringLiteral("栈槽已复制"));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::stackSlotsPanelExportRequested, this, [this]() {
+    const QString text = debugPage_->stackSlotPanelText();
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("栈槽为空"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出栈槽"), QStringLiteral("novuslab-stack-slots.txt"),
+        QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写栈槽文件"));
+      return;
+    }
+    QTextStream out(&f);
+    out << text;
+    bottom_->appendLog(QStringLiteral("栈槽已导出 %1").arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::callStackPanelCopyRequested, this, [this]() {
+    const QString text = debugPage_->callStackPanelText();
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("调用栈为空"));
+      return;
+    }
+    QApplication::clipboard()->setText(text);
+    bottom_->appendLog(QStringLiteral("调用栈已复制"));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::callStackPanelExportRequested, this, [this]() {
+    const QString text = debugPage_->callStackPanelText();
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("调用栈为空"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出调用栈"), QStringLiteral("novuslab-callstack.txt"),
+        QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写调用栈文件"));
+      return;
+    }
+    QTextStream out(&f);
+    out << text;
+    bottom_->appendLog(QStringLiteral("调用栈已导出 %1").arg(path));
+    bottom_->setProblem(QString());
+  });
+
   connect(debugPage_, &DebugModePage::pdbSearchPathEdited, this, [this](const QString& path) {
     debugBackend_->setPdbSearchPath(path);
     bottom_->appendLog(QStringLiteral("PDB搜索路径已更新"));
   });
-  
+  // 启动时吃下面板已持久化的 PDB 路径
+  if (debugPage_) {
+    const QString savedPdb = debugPage_->pdbSearchPathText().trimmed();
+    if (!savedPdb.isEmpty()) debugBackend_->setPdbSearchPath(savedPdb);
+  }
+  connect(debugPage_, &DebugModePage::symbolTreeCopyRequested, this, [this]() {
+    const QString text = debugBackend_->symbolTreeText(12).join(QLatin1Char('\n'));
+    if (text.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("符号树为空"));
+      return;
+    }
+    QApplication::clipboard()->setText(text);
+    bottom_->appendLog(QStringLiteral("符号树已复制"));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::sourcePanelCopyRequested, this, [this]() {
+    const QString text = debugPage_->sourcePanelText();
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("Source 为空"));
+      return;
+    }
+    QApplication::clipboard()->setText(text);
+    bottom_->appendLog(QStringLiteral("Source 已复制"));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::sourcePanelExportRequested, this, [this]() {
+    const QString text = debugPage_->sourcePanelText();
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("Source 为空"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Source"), QStringLiteral("novuslab-source.txt"),
+        QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写 Source 文件"));
+      return;
+    }
+    QTextStream out(&f);
+    out << text;
+    bottom_->appendLog(QStringLiteral("Source 已导出 %1").arg(path));
+    bottom_->setProblem(QString());
+  });
+
   connect(debugPage_, &DebugModePage::callStackPanelRefreshRequested, this, [this]() {
     if (!isDebugging()) {
       debugPage_->setCallStackPanelRows(QStringList{QStringLiteral("未调试")});
@@ -1974,6 +2285,57 @@ void MainWindow::buildUi() {
       return;
     }
     debugPage_->setMemoryMapPanelRows(debugBackend_->buildMemoryMapRows());
+  });
+  connect(debugPage_, &DebugModePage::memoryMapPanelCopyRequested, this, [this]() {
+    const QString text = debugPage_->memoryMapPanelText();
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("内存图为空"));
+      return;
+    }
+    QApplication::clipboard()->setText(text);
+    bottom_->appendLog(QStringLiteral("内存图已复制"));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::memoryMapPanelExportRequested, this, [this]() {
+    const QString text = debugPage_->memoryMapPanelText();
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("内存图为空"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出内存图"), QStringLiteral("novuslab-memory-map.txt"),
+        QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写内存图文件"));
+      return;
+    }
+    QTextStream out(&f);
+    out << text;
+    bottom_->appendLog(QStringLiteral("内存图已导出 %1").arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::memoryMapDumpAtRequested, this, [this](quint64 addr) {
+    if (!isDebugging() && !isAttached()) {
+      bottom_->setProblem(QStringLiteral("请先附加/调试"));
+      return;
+    }
+    if (addr == 0) {
+      bottom_->setProblem(QStringLiteral("Dump 基址无效"));
+      return;
+    }
+    // 先试读：失败诚实提示（R-306）
+    if (isDebugging()) {
+      const QString probe = debugBackend_->buildMemoryDump(addr, 64);
+      if (probe.contains(QStringLiteral("0 字节")) || probe.contains(QStringLiteral("不可读"))) {
+        bottom_->setProblem(QStringLiteral("该址不可读 · 仍打开工作台对照"));
+      } else {
+        bottom_->setProblem(QString());
+      }
+    }
+    showMapDumpWorkspace(addr);
+    bottom_->appendLog(QStringLiteral("Map/Dump 工作台 → 0x%1").arg(addr, 0, 16));
   });
   connect(debugPage_, &DebugModePage::privilegePanelRefreshRequested, this, [this]() {
     if (!isDebugging()) {
@@ -2057,8 +2419,177 @@ QStringList disasm;
 connect(debugPage_, &DebugModePage::handleTypesRefreshRequested, this, [this]() {
     QStringList hnd;
     QString err;
-    if (debugBackend_->buildHandleTypeSummaryRows(&hnd, &err)) debugPage_->setHandleTypeRows(hnd);
-    else debugPage_->setHandleTypeRows(QStringList{err.isEmpty() ? QStringLiteral("句柄失败") : err});
+    if (debugBackend_->buildHandleTypeSummaryRows(&hnd, &err)) {
+      debugPage_->setHandleTypeRows(hnd);
+      bottom_->setProblem(QString());
+    } else {
+      const QString msg = err.isEmpty() ? QStringLiteral("句柄失败") : err;
+      debugPage_->setHandleTypeRows(QStringList{msg});
+      bottom_->setProblem(msg);
+    }
+  });
+  connect(debugPage_, &DebugModePage::handleTypesPanelCopyRequested, this, [this]() {
+    const QString text = debugPage_->handleTypePanelText();
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("句柄汇总为空"));
+      return;
+    }
+    QApplication::clipboard()->setText(text);
+    bottom_->appendLog(QStringLiteral("句柄汇总已复制"));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::handleTypesPanelExportRequested, this, [this]() {
+    const QString text = debugPage_->handleTypePanelText();
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("句柄汇总为空"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出句柄汇总"), QStringLiteral("novuslab-handles.txt"),
+        QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写句柄文件"));
+      return;
+    }
+    QTextStream out(&f);
+    out << text;
+    bottom_->appendLog(QStringLiteral("句柄汇总已导出 %1").arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::privilegePanelCopyRequested, this, [this]() {
+    const QString text = debugPage_->privilegePanelText();
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("特权为空"));
+      return;
+    }
+    QApplication::clipboard()->setText(text);
+    bottom_->appendLog(QStringLiteral("特权已复制"));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::privilegePanelExportRequested, this, [this]() {
+    const QString text = debugPage_->privilegePanelText();
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("特权为空"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出特权"), QStringLiteral("novuslab-privileges.txt"),
+        QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写特权文件"));
+      return;
+    }
+    QTextStream out(&f);
+    out << text;
+    bottom_->appendLog(QStringLiteral("特权已导出 %1").arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::tcpPanelRefreshRequested, this, [this]() {
+    if (!isDebugging()) {
+      debugPage_->setTcpPanelRows(QStringList{QStringLiteral("未调试")});
+      return;
+    }
+    QStringList rows;
+    QString err;
+    if (debugBackend_->buildTcpRowsForDebugPid(&rows, &err)) {
+      debugPage_->setTcpPanelRows(rows);
+      bottom_->setProblem(QString());
+      bottom_->appendLog(QStringLiteral("TCP 已刷新 %1 行").arg(rows.size()));
+    } else {
+      const QString msg = err.isEmpty() ? QStringLiteral("TCP失败") : err;
+      debugPage_->setTcpPanelRows(QStringList{msg});
+      bottom_->setProblem(msg);
+    }
+  });
+  connect(debugPage_, &DebugModePage::tcpPanelCopyRequested, this, [this]() {
+    const QString text = debugPage_->tcpPanelText();
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("TCP 为空"));
+      return;
+    }
+    QApplication::clipboard()->setText(text);
+    bottom_->appendLog(QStringLiteral("TCP 已复制"));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::tcpPanelExportRequested, this, [this]() {
+    const QString text = debugPage_->tcpPanelText();
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("TCP 为空"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 TCP"), QStringLiteral("novuslab-tcp.txt"),
+        QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写 TCP 文件"));
+      return;
+    }
+    QTextStream out(&f);
+    out << text;
+    bottom_->appendLog(QStringLiteral("TCP 已导出 %1").arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::sehPanelRefreshRequested, this, [this]() {
+    if (!isDebugging()) {
+      debugPage_->setSehPanelRows(QStringList{QStringLiteral("未调试")});
+      return;
+    }
+    quint64 tip = 0;
+    if (!debugPage_->currentDisasmAddr(&tip) || tip == 0) tip = debugBackend_->currentCip();
+    QStringList rows;
+    QVector<quint64> addrs;
+    QString err;
+    if (debugBackend_->buildSehRows(tip, &rows, &addrs, &err)) {
+      debugPage_->setSehPanelRows(rows, addrs);
+      bottom_->setProblem(QString());
+      bottom_->appendLog(QStringLiteral("结论：SEH 已刷新 %1 行（tip 0x%2）")
+                             .arg(rows.size())
+                             .arg(tip, 0, 16));
+    } else {
+      const QString msg = err.isEmpty() ? QStringLiteral("SEH失败") : err;
+      debugPage_->setSehPanelRows(QStringList{msg});
+      bottom_->setProblem(msg);
+    }
+  });
+  connect(debugPage_, &DebugModePage::sehPanelCopyRequested, this, [this]() {
+    const QString text = debugPage_->sehPanelText();
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("SEH 为空"));
+      return;
+    }
+    QApplication::clipboard()->setText(text);
+    bottom_->appendLog(QStringLiteral("结论：SEH 已复制"));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::sehPanelExportRequested, this, [this]() {
+    const QString text = debugPage_->sehPanelText();
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("SEH 为空"));
+      return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 SEH"), QStringLiteral("novuslab-seh.txt"),
+        QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写 SEH 文件"));
+      return;
+    }
+    QTextStream out(&f);
+    out << text;
+    bottom_->appendLog(QStringLiteral("结论：SEH 已导出 %1").arg(path));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::sehBeginGotoRequested, this, [this](quint64 addr) {
+    if (addr == 0) return;
+    jumpViewAt(addr, QStringLiteral("SEH Begin"));
   });
 connect(debugPage_, &DebugModePage::traceColumnsChanged, this, [this]() {
     if (!debugPage_ || !debugBackend_) return;
@@ -2391,33 +2922,65 @@ connect(debugPage_, &DebugModePage::traceColumnsChanged, this, [this]() {
               }
               jumpViewAt(addr, QStringLiteral("输入址"));
             } else if (id == QStringLiteral("assemble")) {
+              if (!debugPage_->breakpointUiEnabled()) {
+                bottom_->setProblem(QStringLiteral("须闸停后才可汇编写回"));
+                return;
+              }
               quint64 addr = tip();
               if (addr == 0) {
                 bottom_->setProblem(QStringLiteral("无当前址"));
                 return;
               }
+              int slot = 0;
+              {
+                quint64 spanAddr = 0;
+                int spanLen = 0;
+                if (debugPage_->currentDisasmInsnSpan(&spanAddr, &spanLen) && spanAddr == addr)
+                  slot = spanLen;
+              }
               bool ok = false;
               const QString text = QInputDialog::getText(
-                  this, QStringLiteral("迷你汇编"),
-                  QStringLiteral("助记符(nop/ret/int3/…)或 hex；完整汇编器后置"),
+                  this, QStringLiteral("汇编 @ 0x%1").arg(addr, 0, 16),
+                  QStringLiteral("助记符(nop/ret/int3/cli/sti/hlt/jmp $) 或 hex；槽=%1%2")
+                      .arg(slot > 0 ? QString::number(slot) : QStringLiteral("?"))
+                      .arg(slot > 0 ? QStringLiteral(" 字节（短填NOP/超长拒）")
+                                    : QStringLiteral("（未知槽·按编码长度写）")),
                   QLineEdit::Normal, QStringLiteral("nop"), &ok);
               if (!ok) return;
               QByteArray bytes;
-              if (!debugBackend_->assembleMini(text, &bytes, &err)) {
-                bottom_->setProblem(err);
+              QString preview;
+              if (!debugBackend_->prepareAssemblePatch(text, slot, &bytes, &preview, &err)) {
+                bottom_->setProblem(err.isEmpty() ? QStringLiteral("汇编失败") : err);
                 return;
               }
+              const auto reply = QMessageBox::question(
+                  this, QStringLiteral("确认写回"),
+                  QStringLiteral("址 0x%1\n输入：%2\n预览：%3（%4 字节）\n%5\n写回？")
+                      .arg(addr, 0, 16)
+                      .arg(text)
+                      .arg(preview)
+                      .arg(bytes.size())
+                      .arg(slot > 0 ? QStringLiteral("原槽 %1 · 短已填 NOP").arg(slot)
+                                    : QStringLiteral("未知原槽 · 按编码长度")),
+                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+              if (reply != QMessageBox::Yes) return;
               if (!debugBackend_->writeMemoryBytes(addr, bytes, &err)) {
-                bottom_->setProblem(err);
+                bottom_->setProblem(err.isEmpty() ? QStringLiteral("写回失败") : err);
                 return;
               }
               debugBackend_->sessionPatchLogAppend(
-                  QStringLiteral("asm \"%1\" → %2 bytes @ 0x%3")
-                      .arg(text)
+                  QStringLiteral("asm \"%1\" → %2 @ 0x%3").arg(text).arg(preview).arg(addr, 0, 16));
+              QStringList disasm;
+              QString regs;
+              if (debugBackend_->viewDisasmAt(addr, &disasm, &regs, &err))
+                debugPage_->applyDisasmView(disasm, regs);
+              else
+                jumpViewAt(addr, QStringLiteral("Assemble"));
+              bottom_->appendLog(
+                  QStringLiteral("结论：汇编已写 %1 字节 @ 0x%2（%3）")
                       .arg(bytes.size())
-                      .arg(addr, 0, 16));
-              bottom_->appendLog(QStringLiteral("Assemble：已写 %1 字节").arg(bytes.size()));
-              jumpViewAt(addr, QStringLiteral("Assemble"));
+                      .arg(addr, 0, 16)
+                      .arg(preview));
             } else if (id == QStringLiteral("u16-strings")) {
               QStringList rows;
               QVector<quint64> addrs;
@@ -17131,7 +17694,32 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     debugPage_->setStoppedSnapshot(disasm, regs);
     debugPage_->setThreadRows(debugBackend_->buildThreadRows());
-    bottom_->appendLog(QStringLiteral("已切换视图线程 TID=%1").arg(tid));
+    // R-208：切线程后连刷 TEB / 栈槽 / 调用栈（跟视图 TID）
+    {
+      QStringList teb;
+      QString terr;
+      if (debugBackend_->buildTebViewRows(tid, &teb, &terr)) debugPage_->setTebViewRows(teb);
+      else debugPage_->setTebViewRows(QStringList{terr.isEmpty() ? QStringLiteral("TEB失败") : terr});
+    }
+    {
+      QStringList rows;
+      QVector<quint64> addrs;
+      QString serr;
+      if (debugBackend_->buildStackSlotRows(&rows, &addrs, &serr)) debugPage_->setStackSlotRows(rows);
+      else debugPage_->setStackSlotRows(QStringList{serr.isEmpty() ? QStringLiteral("栈槽失败") : serr});
+    }
+    {
+      QStringList frames;
+      QVector<quint64> pcs;
+      QString cerr;
+      if (debugBackend_->buildCallStackFrames(&frames, &pcs, &cerr))
+        debugPage_->setCallStackPanelRows(frames);
+      else
+        debugPage_->setCallStackPanelRows(
+            QStringList{cerr.isEmpty() ? QStringLiteral("调用栈失败") : cerr});
+    }
+    bottom_->appendLog(QStringLiteral("已切换视图线程 TID=%1（TEB/栈/调用栈已刷新）").arg(tid));
+    bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::threadSuspendRequested, this, [this](quint32 tid) {
     QString err;
@@ -17653,11 +18241,11 @@ void MainWindow::showCapabilityLedger() {
   auto* text = new QPlainTextEdit(dlg);
   text->setReadOnly(true);
   text->setPlainText(QStringLiteral(
-      "A 链：../docs/capability-ledger-A-novus.md\n"
-      "B 链：../docs/capability-ledger-B-forgelab.md\n"
-      "决策：../docs/product-decision-ledger.md\n"
-      "文档规则：../docs/doc-writing-rules.md\n"
-      "M0：../docs/milestone-M0.md\n"));
+      "A 链：../docs/arch/capability-ledger-A-novus.md\n"
+      "B 链：../docs/arch/capability-ledger-B-forgelab.md\n"
+      "决策：../docs/arch/（已删决策账本）\n"
+      "文档规则：../docs/arch/doc-writing-rules.md\n"
+      "M0：../docs/features/INDEX.md\n"));
   layout->addWidget(text);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, dlg);
   connect(buttons, &QDialogButtonBox::accepted, dlg, &QDialog::accept);

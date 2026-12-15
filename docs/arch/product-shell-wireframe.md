@@ -31,7 +31,7 @@
 | 中 | 反汇主视图 + IP | N-04, N-29 |
 | 右 | 寄存器 | N-12 |
 | 底叠 | Call stack · Dump · Log（近） | N-13, N-16, N-06 |
-| 灰锚 | Graph · Source · SEH · Trace · 脚本… | 入账保留，灰+tooltip |
+| 灰锚 | Graph · Source · Trace · 脚本… | 入账保留，灰+tooltip（**SEH/.pdata 常驻已接通子集** · N-14） |
 
 ## 模式 B · 扫描（与 A 同级；实现可后于 K2）
 

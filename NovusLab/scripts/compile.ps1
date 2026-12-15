@@ -7,12 +7,20 @@ param(
   [switch]$Clean,
   [switch]$Smoke,
   [switch]$NoDeploy,
-  [switch]$Run
+  [switch]$Run,
+  [ValidateSet("q", "m", "n", "d", "diag")]
+  [string]$Verbosity = "m",
+  [ValidateRange(2, 60)]
+  [int]$HeartbeatSec = 5
 )
 
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$forward = @{ Config = $Config }
+$forward = @{
+  Config = $Config
+  Verbosity = $Verbosity
+  HeartbeatSec = $HeartbeatSec
+}
 if ($Clean) { $forward.Clean = $true }
 if ($Smoke) { $forward.Smoke = $true }
 if ($NoDeploy) { $forward.NoDeploy = $true }

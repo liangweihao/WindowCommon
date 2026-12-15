@@ -6,6 +6,7 @@
 .DESCRIPTION
   依赖：先跑 scripts/init-env.ps1（写出 .local/env.ps1），或已设 CMAKE_PREFIX_PATH。
   默认：Visual Studio 2022 生成器 · Release · windeployqt 部署 Qt DLL。
+  编译阶段会打心跳（每几秒一行）+ 滚动最近编译输出，避免「假死感」。
 
 .PARAMETER Config
   Release | Debug | RelWithDebInfo。默认 Release。
@@ -22,10 +23,17 @@
 .PARAMETER Run
   编完启动 NovusLab.exe。
 
+.PARAMETER Verbosity
+  MSBuild 详细度：q|m|n|d|diag。默认 m（minimal，有文件名）。
+
+.PARAMETER HeartbeatSec
+  心跳间隔秒数。默认 5。
+
 .EXAMPLE
   .\scripts\build.ps1
   .\scripts\build.ps1 -Clean -Smoke
   .\scripts\build.ps1 -Config Debug -Run
+  .\scripts\build.ps1 -Verbosity n -HeartbeatSec 3
 #>
 [CmdletBinding()]
 param(
@@ -34,7 +42,11 @@ param(
   [switch]$Clean,
   [switch]$Smoke,
   [switch]$NoDeploy,
-  [switch]$Run
+  [switch]$Run,
+  [ValidateSet("q", "m", "n", "d", "diag")]
+  [string]$Verbosity = "m",
+  [ValidateRange(2, 60)]
+  [int]$HeartbeatSec = 5
 )
 
 $ErrorActionPreference = "Stop"
@@ -42,8 +54,18 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $NovusRoot = Split-Path -Parent $ScriptDir
 Set-Location $NovusRoot
 
-function Write-Step([string]$msg) { Write-Host "==> $msg" -ForegroundColor Cyan }
-function Write-Ok([string]$msg) { Write-Host "OK: $msg" -ForegroundColor Green }
+function Write-Step([string]$msg) {
+  $ts = Get-Date -Format "HH:mm:ss"
+  Write-Host "[$ts] ==> $msg" -ForegroundColor Cyan
+}
+function Write-Ok([string]$msg) {
+  $ts = Get-Date -Format "HH:mm:ss"
+  Write-Host "[$ts] OK: $msg" -ForegroundColor Green
+}
+function Write-Info([string]$msg) {
+  $ts = Get-Date -Format "HH:mm:ss"
+  Write-Host "[$ts] -- $msg" -ForegroundColor DarkGray
+}
 
 # --- env ---
 $envPs1 = Join-Path $NovusRoot ".local\env.ps1"
@@ -82,7 +104,6 @@ function Ensure-LibraryLoader {
     return
   }
   Write-Step "ensure Titan LibraryLoader (RC embed)"
-  # 旧 vcxproj 强制 1-byte packing，与新 WinSDK 冲突；用 cl 直编（默认对齐）+ user32。
   $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
   $vsPath = $null
   if (Test-Path $vswhere) {
@@ -119,7 +140,6 @@ Ensure-LibraryLoader
 $buildDir = Join-Path $NovusRoot "build"
 if ($Clean -and (Test-Path $buildDir)) {
   Write-Step "clean build/"
-  # 若 exe 被占用，提示结束进程
   Get-Process NovusLab -ErrorAction SilentlyContinue | ForEach-Object {
     Write-Host "结束占用中的 NovusLab PID=$($_.Id)" -ForegroundColor Yellow
     Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
@@ -129,15 +149,168 @@ if ($Clean -and (Test-Path $buildDir)) {
 }
 
 Write-Step "cmake configure (Qt: $prefix)"
+Write-Info "S=$NovusRoot"
+Write-Info "B=$buildDir  Config=$Config  Verbosity=$Verbosity  Heartbeat=${HeartbeatSec}s"
 & cmake -S $NovusRoot -B $buildDir -G "Visual Studio 17 2022" -A x64 "-DCMAKE_PREFIX_PATH=$prefix"
 if ($LASTEXITCODE -ne 0) { throw "cmake configure failed" }
 
-Write-Step "cmake build ($Config)"
-& cmake --build $buildDir --config $Config --parallel
-if ($LASTEXITCODE -ne 0) {
+function Invoke-CmakeBuildWithHeartbeat {
+  param(
+    [string]$BuildDir,
+    [string]$Configuration,
+    [string]$MsbuildVerbosity,
+    [int]$BeatSec
+  )
+
+  $logPath = Join-Path $BuildDir "last-build.log"
+  if (Test-Path $logPath) { Remove-Item -Force $logPath -ErrorAction SilentlyContinue }
+
+  Write-Step "cmake build ($Configuration) — 心跳每 ${BeatSec}s；完整日志: $logPath"
+  Write-Info "大文件（如 MainWindow.cpp）单编译单元可能静默 1～3 分钟，属正常"
+  Write-Info "若 LNK1104：先关掉正在跑的 NovusLab.exe"
+
+  $sw = [System.Diagnostics.Stopwatch]::StartNew()
+  $argList = @(
+    "--build", $BuildDir,
+    "--config", $Configuration,
+    "--parallel",
+    "--",
+    "/nologo",
+    "/v:$MsbuildVerbosity",
+    "/consoleloggerparameters:ShowTimestamp;Summary;PerformanceSummary;ForceNoAlign"
+  )
+
+  $stdoutPath = Join-Path $BuildDir "last-build.stdout.log"
+  $stderrPath = Join-Path $BuildDir "last-build.stderr.log"
+  foreach ($f in @($stdoutPath, $stderrPath)) {
+    if (Test-Path $f) { Remove-Item -Force $f -ErrorAction SilentlyContinue }
+  }
+
+  $proc = Start-Process -FilePath "cmake" `
+    -ArgumentList $argList `
+    -WorkingDirectory $NovusRoot `
+    -NoNewWindow `
+    -PassThru `
+    -RedirectStandardOutput $stdoutPath `
+    -RedirectStandardError $stderrPath
+
+  $lastTailLen = 0
+  $lastObjName = ""
+  while (-not $proc.HasExited) {
+    Start-Sleep -Seconds $BeatSec
+    $elapsed = $sw.Elapsed.ToString("mm\:ss")
+
+    $newest = $null
+    try {
+      $newest = Get-ChildItem -Path $BuildDir -Recurse -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Extension -match '\.(obj|tlog|lib|exe|pdb)$' } |
+        Sort-Object LastWriteTime -Descending |
+        Select-Object -First 1
+    } catch {}
+
+    $objInfo = "(no .obj/.exe touch yet)"
+    if ($newest) {
+      $age = [int]((Get-Date) - $newest.LastWriteTime).TotalSeconds
+      $rel = $newest.FullName.Replace($BuildDir, "build").TrimStart('\', '/')
+      $objInfo = "$rel  (+${age}s)"
+      if ($newest.Name -ne $lastObjName) {
+        $lastObjName = $newest.Name
+        Write-Host "[$elapsed] * 产物更新: $rel" -ForegroundColor Yellow
+      }
+    }
+
+    # 刷出新增日志行
+    $tailBits = @()
+    foreach ($lf in @($stdoutPath, $stderrPath)) {
+      if (-not (Test-Path $lf)) { continue }
+      try {
+        $lines = Get-Content -Path $lf -Tail 8 -ErrorAction SilentlyContinue
+        if ($lines) { $tailBits += $lines }
+      } catch {}
+    }
+    $tailText = ($tailBits | Select-Object -Last 4) -join " | "
+    if ($tailText.Length -gt 160) { $tailText = $tailText.Substring($tailText.Length - 160) }
+
+    Write-Host "[$elapsed] ... 仍在编译  last=$objInfo" -ForegroundColor DarkCyan
+    if ($tailText) {
+      Write-Host "         log: $tailText" -ForegroundColor DarkGray
+    }
+  }
+
+  if (-not $proc.HasExited) { $proc.WaitForExit() }
+  # Start-Process 偶发 ExitCode=$null；null -ne 0 在 PS 里为 $true，会误报失败
+  $code = 0
+  try {
+    if ($null -ne $proc.ExitCode) { $code = [int]$proc.ExitCode }
+  } catch {
+    $code = 1
+  }
+  $sw.Stop()
+
+  # 合并日志
+  $combined = New-Object System.Text.StringBuilder
+  [void]$combined.AppendLine("=== stdout ===")
+  if (Test-Path $stdoutPath) { [void]$combined.AppendLine((Get-Content $stdoutPath -Raw -ErrorAction SilentlyContinue)) }
+  [void]$combined.AppendLine("=== stderr ===")
+  if (Test-Path $stderrPath) { [void]$combined.AppendLine((Get-Content $stderrPath -Raw -ErrorAction SilentlyContinue)) }
+  Set-Content -Path $logPath -Value $combined.ToString() -Encoding UTF8
+
+  # 若 ExitCode 异常为空，用产物/日志二次判定
+  if ($code -eq 0) {
+    $exeProbe = @(
+      (Join-Path $BuildDir "$Configuration\NovusLab.exe"),
+      (Join-Path $BuildDir "NovusLab.exe")
+    ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+    $logText = ""
+    if (Test-Path $stdoutPath) {
+      $logText = Get-Content $stdoutPath -Raw -ErrorAction SilentlyContinue
+    }
+    $hasError = $false
+    if ($logText -match '(?i)\berror\s+C\d{4}\b|\berror\s+LNK\d{4}\b|:\s*error\s') {
+      $hasError = $true
+    }
+    if ($hasError) {
+      Write-Info "ExitCode 为空/0，但日志含 error — 按失败处理"
+      $code = 1
+    } elseif (-not $exeProbe) {
+      Write-Info "ExitCode 为空/0，但未找到 NovusLab.exe — 按失败处理"
+      $code = 1
+    } else {
+      Write-Info ("产物确认: {0}" -f $exeProbe)
+    }
+  }
+
+  Write-Info ("编译进程结束 exit={0} 耗时 {1}" -f $code, $sw.Elapsed.ToString("mm\:ss"))
+
+  if ($code -ne 0) {
+    Write-Host "---- 最近错误线索（stderr/stdout 尾部）----" -ForegroundColor Red
+    if (Test-Path $stderrPath) {
+      Get-Content $stderrPath -Tail 40 -ErrorAction SilentlyContinue | ForEach-Object {
+        if ($_ -match "error |错误|fatal|LNK|C[0-9]{4}") {
+          Write-Host $_ -ForegroundColor Red
+        } else {
+          Write-Host $_ -ForegroundColor DarkYellow
+        }
+      }
+    }
+    if (Test-Path $stdoutPath) {
+      Get-Content $stdoutPath -Tail 60 -ErrorAction SilentlyContinue |
+        Where-Object { $_ -match "error |错误|fatal|LNK|C[0-9]{4}" } |
+        Select-Object -Last 20 |
+        ForEach-Object { Write-Host $_ -ForegroundColor Red }
+    }
+    Write-Host "完整日志: $logPath" -ForegroundColor Yellow
+  }
+
+  return $code
+}
+
+$buildExit = Invoke-CmakeBuildWithHeartbeat -BuildDir $buildDir -Configuration $Config `
+  -MsbuildVerbosity $Verbosity -BeatSec $HeartbeatSec
+if ($buildExit -ne 0) {
   Write-Host "若 LNK1104 锁文件：先关掉正在跑的 NovusLab.exe 再编。" -ForegroundColor Yellow
   Write-Host "若 RC2135 LibraryLoader：脚本应已预编；检查 third_party/.../LibraryLoader/x64。" -ForegroundColor Yellow
-  throw "cmake build failed"
+  throw "cmake build failed (exit $buildExit)"
 }
 
 function Find-Exe([string]$name) {

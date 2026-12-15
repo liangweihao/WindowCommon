@@ -268,6 +268,9 @@ public slots:
   QString modulePathForTip(quint64 tip, QString* errorOut = nullptr) const;
   /** 批50：迷你汇编 / U16 串 / VA-RVA / 保护 / 比内存 / 符号 / 补丁日志。 */
   bool assembleMini(const QString& text, QByteArray* out, QString* errorOut = nullptr) const;
+  /** R-352～R-355：迷你汇编/hex → 字节；slotLen>0 时短填 NOP、超长拒绝。 */
+  bool prepareAssemblePatch(const QString& text, int slotLen, QByteArray* out, QString* previewHex,
+                            QString* errorOut = nullptr) const;
   bool buildUtf16StringRows(quint64 tip, QStringList* rows, QVector<quint64>* addrs,
                             QString* errorOut = nullptr) const;
   bool vaRvaConvert(quint64 tip, quint64 input, bool inputIsVa, quint64* out,
@@ -295,7 +298,7 @@ public slots:
   /** Trace 行格式化：withModule / withRaw。 */
   QStringList traceRowsFormatted(bool withModule, bool withRaw) const;
   /** 给反汇编行追加模块/符号旁注（就地改 rows）。 */
-  void annotateDisasmLines(QStringList* rows) const;
+  void annotateDisasmLines(QStringList* rows, quint64 preferCip = 0) const;
   /** ObjectTypeIndex → 常见类型名（未知则 type#N）。 */
   static QString handleObjectTypeName(int typeIndex);
   /** DuplicateHandle + NtQueryObject(ObjectTypeInformation) 解析类型名。 */
@@ -323,6 +326,12 @@ public slots:
   QStringList validateBreakpointConditions() const;
   int clearAllBreakpointConditions();
   int applyConditionToAllSoft(const QString& expression);
+  /** 对给定地址批量写 breakCondition（Soft/HW/Mem）。 */
+  int applyConditionToAddresses(const QVector<quint64>& addrs, const QString& expression);
+  /** 从文本导入条件：每行 0xADDR|expr 或导出行格式。返回成功条数。 */
+  int importBreakpointConditionsFromText(const QString& text);
+  /** Soft/HW/Mem 命中进闸时 +1，并排队刷新列表。 */
+  void noteUserBreakpointHit(quint64 addr);
   QStringList symbolTreeText(int exportsPerMod = 8) const;
   /** PDB/符号搜索路径（SymSetSearchPath；空=系统默认）。 */
   void setPdbSearchPath(const QString& path);
@@ -373,6 +382,7 @@ private:
   struct UserBp {
     quint64 addr = 0;
     QString condition;  // empty = always break
+    quint32 hitCount = 0;
   };
   enum class HwKind { Execute, Write };
   struct UserHwBp {
@@ -381,12 +391,14 @@ private:
     HwKind kind = HwKind::Execute;
     quint32 sizeBytes = 1;  // D63：写断 1/2/4/8；执行型固定 1
     QString condition;
+    quint32 hitCount = 0;
   };
   struct UserMemBp {
     quint64 base = 0;
     quint64 size = 0;
     MemKind kind = MemKind::Write;
     QString condition;
+    quint32 hitCount = 0;
   };
 
   bool connected_ = false;
@@ -412,6 +424,9 @@ private:
   std::vector<UserBp> userBps_;
   std::vector<UserHwBp> userHwBps_;
   std::vector<UserMemBp> userMemBps_;
+
+  /** PDB/符号搜索路径（SymSetSearchPath；空=系统默认）。 */
+  QString pdbSearchPath_;
 
   std::atomic<bool> traceOn_{false};
   mutable std::mutex traceMu_;

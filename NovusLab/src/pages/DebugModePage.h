@@ -11,6 +11,8 @@ class QListWidget;
 class QMenu;
 class QPlainTextEdit;
 class QPushButton;
+class QTabBar;
+class QVBoxLayout;
 class QTreeWidget;
 
 /** 模式 A：调试子集；D54 Soft；D58/59/63 HW；D60/62 Mem。 */
@@ -35,6 +37,8 @@ public:
   void prependDisasmLines(const QStringList& disasmLines);
   void setBreakpointRows(const QStringList& rows);
   void setBreakpointUiEnabled(bool on);
+  /** M-META：闸停才可写/刷；未停住灰显交互钮（R-326/R-327）。 */
+  void setPausedShellEnabled(bool on);
   /** D67 ★A/★B：闸停刷新模块/线程。 */
   void setModuleRows(const QStringList& rows);
   void setSymbolTreeFlat(const QStringList& flatRows);
@@ -45,6 +49,18 @@ public:
   void setSourcePanelText(const QString& text);
   void setStackSlotRows(const QStringList& rows);
   QString pdbSearchPathText() const;
+  QString sourcePanelText() const;
+  QString tebPanelText() const;
+  QString stackSlotPanelText() const;
+  QString callStackPanelText() const;
+  QString handleTypePanelText() const;
+  QString privilegePanelText() const;
+  QString tcpPanelText() const;
+  void setTcpPanelRows(const QStringList& rows);
+  QString sehPanelText() const;
+  void setSehPanelRows(const QStringList& rows, const QVector<quint64>& addrs = {});
+  QString memoryMapPanelText() const;
+  QString ldrPanelText() const;
   void setCallStackPanelRows(const QStringList& rows);
   void setMemoryMapPanelRows(const QStringList& rows);
   void setPrivilegePanelRows(const QStringList& rows);
@@ -60,6 +76,8 @@ public:
   bool breakpointUiEnabled() const { return bpUiEnabled_; }
   /** 反汇当前行地址；失败返回 false。 */
   bool currentDisasmAddr(quint64* out) const;
+  /** 当前行址 + 指令槽字节数（下一条址差；未知则 len=0）。 */
+  bool currentDisasmInsnSpan(quint64* addrOut, int* lenOut) const;
 
 signals:
   /** D100 ★A：模块基址 → 导出表。 */
@@ -507,6 +525,11 @@ signals:
 
   /** D107 ★A：导出断点列表为 txt。 */
   void exportBreakpointsRequested();
+  /** 条件导入：选 txt，按行写 breakCondition（可顺带下 Soft）。 */
+  void importBreakpointConditionsRequested();
+  /** 对多选断点批量写同一条件。 */
+  void batchBreakpointConditionRequested(const QVector<quint64>& addrs,
+                                       const QString& expression);
   /** D57/D64：对选中断点设 breakCondition（Soft/HW/Mem；空=清条件）。 */
   void breakpointConditionRequested(quint64 addr, const QString& expression);
   /** D64 ★C：条件语法帮助。 */
@@ -532,6 +555,8 @@ signals:
   void recentGotosRequested();
   void patchHexRequested();
   void patchNopRequested();
+  /** R-351：当前反汇行/CIP 迷你汇编写回。 */
+  void assembleAtRequested();
   void moduleGotoBaseRequested(quint64 moduleBase);
   void stackSlotsRequested();
   /** 二十五刀工具批：id 见 fb-batch-25。 */
@@ -540,14 +565,42 @@ signals:
   void traceColumnsChanged();
   void tracePanelCopyRequested();
   void tracePanelExportRequested();
+  /** 常驻 Trace 面板清空。 */
+  void tracePanelClearRequested();
+  void ldrRefreshRequested();
+  void ldrPanelCopyRequested();
+  void ldrPanelExportRequested();
   void tebRefreshRequested();
+  void tebPanelCopyRequested();
+  void tebPanelExportRequested();
   void handleTypesRefreshRequested();
+  void handleTypesPanelCopyRequested();
+  void handleTypesPanelExportRequested();
+  void privilegePanelCopyRequested();
+  void privilegePanelExportRequested();
+  void tcpPanelRefreshRequested();
+  void tcpPanelCopyRequested();
+  void tcpPanelExportRequested();
+  void sehPanelRefreshRequested();
+  void sehPanelCopyRequested();
+  void sehPanelExportRequested();
+  void sehBeginGotoRequested(quint64 addr);
   void sourcePanelRefreshRequested();
+  void sourcePanelCopyRequested();
+  void sourcePanelExportRequested();
+  void symbolTreeCopyRequested();
   void stackSlotsPanelRefreshRequested();
+  void stackSlotsPanelCopyRequested();
+  void stackSlotsPanelExportRequested();
   void pdbSearchPathEdited(const QString& path);
   void stackSlotGotoRequested(quint64 addr);
   void callStackPanelRefreshRequested();
+  void callStackPanelCopyRequested();
+  void callStackPanelExportRequested();
   void memoryMapPanelRefreshRequested();
+  void memoryMapPanelCopyRequested();
+  void memoryMapPanelExportRequested();
+  void memoryMapDumpAtRequested(quint64 addr);
   void privilegePanelRefreshRequested();
   void callStackFrameGotoRequested(quint64 addr);
   /** D74 ★A：挂起/恢复选中线程。 */
@@ -696,6 +749,20 @@ private:
   void applyModuleFilter();
   /** D108 ★A：按 threadFilterEdit_ 重刷线程列表。 */
   void applyThreadFilter();
+  void setupTracePanel(QVBoxLayout* left);
+  void applyTraceFilter();
+  void setupSymbolSourcePanel(QVBoxLayout* left);
+  void applySymbolTreeFilter();
+  void setupThrPanels(QVBoxLayout* left);
+  void setupHndPanels(QVBoxLayout* left);
+  void applyHandleTypeFilter();
+  void applyTcpFilter();
+  void applySehFilter();
+  void setupMemPanel(QVBoxLayout* left);
+  void applyMemoryMapFilter();
+  void setupLdrPanel(QVBoxLayout* left);
+  void applyLdrFilter();
+  QString listWidgetPlainText(QListWidget* w) const;
   void hidePageCommandChrome();
   void setupObjectContextMenus();
   static void addMenuActionForButton(QMenu* menu, QPushButton* btn);
@@ -722,19 +789,38 @@ private:
   QPushButton* memBpBtn_ = nullptr;
   QLineEdit* moduleFilterEdit_ = nullptr;
   QListWidget* modules_ = nullptr;
+  QLineEdit* symbolFilterEdit_ = nullptr;
   QTreeWidget* symbolTree_ = nullptr;
+  QStringList allSymbolFlatRows_;
+  QLineEdit* ldrFilterEdit_ = nullptr;
   QListWidget* ldrModules_ = nullptr;
+  QStringList allLdrRows_;
   QCheckBox* traceColModuleBox_ = nullptr;
   QCheckBox* traceColRawBox_ = nullptr;
+  QCheckBox* traceFollowBox_ = nullptr;
+  QLineEdit* traceFilterEdit_ = nullptr;
+  QLabel* traceCapacityLabel_ = nullptr;
   QListWidget* traceList_ = nullptr;
+  QStringList allTraceRows_;
   QListWidget* tebList_ = nullptr;
+  QLineEdit* handleTypeFilterEdit_ = nullptr;
   QListWidget* handleTypeList_ = nullptr;
+  QStringList allHandleTypeRows_;
   QLineEdit* pdbPathEdit_ = nullptr;
   QPlainTextEdit* sourcePanel_ = nullptr;
   QListWidget* stackSlotList_ = nullptr;
   QListWidget* callStackList_ = nullptr;
+  QLineEdit* memoryMapFilterEdit_ = nullptr;
   QListWidget* memoryMapList_ = nullptr;
+  QStringList allMemoryMapRows_;
   QListWidget* privilegeList_ = nullptr;
+  QLineEdit* tcpFilterEdit_ = nullptr;
+  QListWidget* tcpList_ = nullptr;
+  QStringList allTcpRows_;
+  QLineEdit* sehFilterEdit_ = nullptr;
+  QListWidget* sehList_ = nullptr;
+  QStringList allSehRows_;
+  QVector<quint64> allSehAddrs_;
   QStringList allModuleRows_;  // D106：过滤源
   QLineEdit* threadFilterEdit_ = nullptr;
   QListWidget* threads_ = nullptr;
@@ -745,7 +831,9 @@ private:
   QCheckBox* bpSoftOnlyBox_ = nullptr;    // D146 ★A
   QCheckBox* bpHwOnlyBox_ = nullptr;      // D148 ★A
   QCheckBox* bpMemOnlyBox_ = nullptr;     // D150 ★A
+  QTabBar* bpKindTabs_ = nullptr;         // Soft/HW/Mem 分栏
   QListWidget* breakpoints_ = nullptr;
+  bool bpRowsUpdating_ = false;
   QStringList allBreakpointRows_;  // D104：过滤源
   QListWidget* disasm_ = nullptr;  // FB-CPU：虚拟续解列表（非固定文本窗）
   QPushButton* disasmNavBackBtn_ = nullptr;  // FB-CPU 加厚：←

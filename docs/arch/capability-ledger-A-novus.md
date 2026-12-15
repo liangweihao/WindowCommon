@@ -10,20 +10,20 @@
 |----|--------------|------|------------------|------|------|----------|
 | N-01 | 调试 EXE/DLL（附加/打开） | Feature-set Basic | 共用脊柱 K1 | 复用 Novus/系统调试 API | 首里程 | 无附加则双链皆空 |
 | N-02 | x32/x64 Windows 目标 | Feature-set | 附加对话框 | 复用 | 近 | 只做 x64 会丢半边课/靶 |
-| N-03 | 内置汇编 | Feature-set | CPU/汇编面板 | 复用 XED/asmjit 类 | 近 | 只能看不能改指令 |
+| N-03 | 内置汇编 | Feature-set | CPU/汇编面板 | 复用 XED/asmjit 类 | 近（**迷你写回子集 R-351～R-358 2026-12-15 编通待手测**；全指令集/`{$}` 仍后） | 只能看不能改指令 |
 | N-04 | 快速反汇编 | Feature-set | CPU 反汇主视图 | 复用 Zydis 类 | 首里程（读）/ 近（D115/D117/D133/D160**子集手测 OK**；**FB-CPU** 列表+滚底/滚顶续解 **编通待手测**；侧栏箭头/跟跳栈仍后） | CPU 面无灵魂 |
 | N-05 | C-like 表达式 | Feature-set | 命令/断点条件 | 复用 | 近（D92 写串 + D97★A mem.write***子集手测 OK**；全量插件仍后） | 条件断点变弱 |
 | N-06 | 日志 | Feature-set / Log view | Log 面板 | 自有会话+复用 | 近（D95 导出 + D99★A 清/滤 + D134★B 复制**子集手测 OK**；独立窗仍后） | 难复盘「刚才发生了什么」 |
 | N-07 | 笔记 | Feature-set / Notes | Notes 面板 | 自有 | 后 | 注释流丢失 |
-| N-08 | Memory map | Feature-set | 内存映射视图 | 复用 | 近（D112★A 导出 + D127★A 复制**子集手测 OK**；完整 GUI 仍后） | 不知区域属性 |
-| N-09 | 模块与符号 | Feature-set | 模块/符号视图 | 复用 | 近（D128★A 复制模块 + D136★A 复制导出表**子集手测 OK**；符号树仍后） | PE/符号断层 |
+| N-08 | Memory map | Feature-set | 内存映射视图 | 复用 | 近（D112★A 导出 + D127★A 复制**子集手测 OK**；常驻过滤/双击 Dump **2026-12-15 编通待手测**；完整 GUI 仍后） | 不知区域属性 |
+| N-09 | 模块与符号 | Feature-set | 模块/符号视图 | 复用 | 近（D128★A 复制模块 + D136★A 复制导出表**子集手测 OK**；符号树过滤/复制/双击跳转 + LDR↔Enum 对照/缺失告警 **2026-12-15 编通待手测**；网络符号仍后） | PE/符号断层 |
 | N-10 | 源码视图 | Feature-set / Source | Source | 复用 PDB | **FB-Source L1 手测通过**（提示+跟 CIP；完整浏览仍后） | 见 [fb-source.md](../features/fb-source.md) |
-| N-11 | 线程视图 | Feature-set | Threads | 复用 | 近（D114★A 导出 + D129★A 复制**子集手测 OK**；批量/优先级仍后） | 多线程问题难查 |
+| N-11 | 线程视图 | Feature-set | Threads | 复用 | 近（D114★A 导出 + D129★A 复制**子集手测 OK**；切线程连刷 TEB/栈/调用栈 **2026-12-15 编通待手测**；批量/优先级仍后） | 多线程问题难查 |
 | N-12 | 寄存器视图（上下文相关） | Feature-set | CPU 寄存器 | 复用 | 首里程（读）/ 近（D116★A 导出 + D126★A 复制**子集手测 OK**） | 停住却看不懂上下文 |
-| N-13 | 调用栈 | Feature-set / CallStack | Call stack | 复用 | **FB-CallStack L1 手测通过**（帧表跟跳；完整 GUI 仍后） | 见 [fb-callstack.md](../features/fb-callstack.md) |
-| N-14 | SEH 视图 | Feature-set | SEH | 复用 | 后 | 异常路径盲区 |
-| N-15 | Handles / 特权 / TCP 枚举 | Feature-set | 系统句柄等 | 复用 | 后 | 资源类问题难查 |
-| N-16 | 多类型内存 Dump | Feature-set | Dump 视图 | 复用 | 近（D118★A 导出 + D130★A 复制**子集手测 OK**；完整编辑器仍后） | 只能看反汇不能看数据 |
+| N-13 | 调用栈 | Feature-set / CallStack | Call stack | 复用 | **FB-CallStack L1 手测通过**（帧表跟跳；**2026-12-15** 面板复制/导出+视图 TID StackWalk 编通待手测；完整 GUI 仍后） | 见 [fb-callstack.md](../features/fb-callstack.md) |
+| N-14 | SEH 视图 | Feature-set | SEH | 复用 | 近（**.pdata 常驻子集 R-361～R-368 2026-12-15 编通待手测**；完整 SEH 链/x86 仍后） | 异常路径盲区 |
+| N-15 | Handles / 特权 / TCP 枚举 | Feature-set | 系统句柄等 | 复用 | 近（句柄+特权+**TCP 本 PID 常驻 R-251～R-258 2026-12-15 编通待手测**；完整句柄表/IPv6 仍后） | 资源类问题难查 |
+| N-16 | 多类型内存 Dump | Feature-set | Dump 视图 | 复用 | 近（D118★A 导出 + D130★A 复制**子集手测 OK**；常驻选中→工作台 **2026-12-15 编通待手测**；完整编辑器仍后） | 只能看反汇不能看数据 |
 | N-17 | 动态栈视图 | Feature-set | Stack | 复用 | 近（D120★A 导出 + D131★A 复制**子集手测 OK**；参数解码仍后） | 栈参数难跟 |
 | N-18 | 可执行修补 | Feature-set | Patch | 复用 | 后 | 与 B 链「改」重叠需对齐 |
 | N-19 | 动态识别模块与字符串 | Feature-set | 引用/字符串 | 复用 | 后 | 定位变慢 |

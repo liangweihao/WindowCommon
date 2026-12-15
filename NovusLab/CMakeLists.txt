@@ -61,6 +61,8 @@ if (MSVC)
   # MainWindow ★B connects 堆肥后触发 C1128；/bigobj 放宽 COFF 节数上限
   target_compile_options(NovusLab PRIVATE /W3 /utf-8 /EHsc /bigobj)
   target_compile_definitions(NovusLab PRIVATE _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE)
+  # DebugModePage 构造函数极大（单函数上万行局部对象），默认 1MB 栈易 STATUS_STACK_OVERFLOW。
+  target_link_options(NovusLab PRIVATE "/STACK:16777216")
 endif()
 
 # I1.1 / C2+K1+R-WC: whole WindowCommon_static (pe+path+api); no SHARED in Lab.

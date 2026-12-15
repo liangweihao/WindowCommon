@@ -113,6 +113,11 @@ flowchart LR
 `bpsSoftByMultiExport` · `bpsHwByMultiExport` · `bpsMemByMultiExport` · `bpsSoftAddrsByMultiExport` · `bpsHwAddrsByMultiExport` · `bpsMemAddrsByMultiExport` · `bpsHwWByMultiExport` · `bpsMemRByMultiExport`；Mem-X / 日志断点面板仍后。  
 **写入本面，禁新微文。**
 
+## 加厚 · Mem-X + Soft/HW/Mem 有无条件按址 + HW-W 有条件按址导出记路径（R-2251～R-2328 · 编通待手测）
+
+`bpsMemXByMultiExport` · `bpsSoftCondByMultiExport` · `bpsHwCondByMultiExport` · `bpsMemCondByMultiExport` · `bpsSoftUncondByMultiExport` · `bpsHwUncondByMultiExport` · `bpsMemUncondByMultiExport` · `bpsHwWCondByMultiExport`；Mem-R/Mem-X 条件按址 / 日志断点面板仍后。  
+**写入本面，禁新微文。**
+
 ## 代码落点
 
 | 层 | 路径 |

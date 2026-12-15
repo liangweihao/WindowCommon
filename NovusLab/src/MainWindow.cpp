@@ -9890,9 +9890,11 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 Mem-X 断点命中剪贴板址"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsMemXByMultiExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-memx-by-multi.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Mem-X 按址行（D276）"),
-        QStringLiteral("novuslab-memx-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 Mem-X 按址行（D276）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -9901,6 +9903,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
+    s.setValue(QStringLiteral("bpsMemXByMultiExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：Mem-X 按址导出行 %1 → %2（D276 ★A）")
                            .arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
@@ -10289,9 +10292,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 Soft 断点命中剪贴板址"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsSoftCondByMultiExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-soft-cond-by-multi.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Soft 按址行（D286）"),
-        QStringLiteral("novuslab-soft-cond-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 Soft 按址行（D286）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -10300,6 +10306,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
+    s.setValue(QStringLiteral("bpsSoftCondByMultiExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：Soft 按址导出行 %1 → %2（D286 ★A）")
                            .arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
@@ -10340,9 +10347,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 HW 有条件 断点命中剪贴板址"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsHwCondByMultiExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-hw-cond-by-multi.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 HW 有条件（D287）"),
-        QStringLiteral("novuslab-hw-cond-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 HW 有条件（D287）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -10351,6 +10361,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
+    s.setValue(QStringLiteral("bpsHwCondByMultiExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：HW 有条件 按址导出 %1 → %2（D287 ★A）")
                            .arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
@@ -10391,9 +10402,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 Mem 有条件 断点命中剪贴板址"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsMemCondByMultiExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-mem-cond-by-multi.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Mem 有条件（D288）"),
-        QStringLiteral("novuslab-mem-cond-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 Mem 有条件（D288）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -10402,6 +10416,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
+    s.setValue(QStringLiteral("bpsMemCondByMultiExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：Mem 有条件 按址导出 %1 → %2（D288 ★A）")
                            .arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
@@ -10682,9 +10697,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 Soft 无条件 断点命中剪贴板址"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsSoftUncondByMultiExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-soft-uncond-by-multi.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Soft 无条件（D295）"),
-        QStringLiteral("novuslab-soft-uncond-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 Soft 无条件（D295）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -10693,6 +10711,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
+    s.setValue(QStringLiteral("bpsSoftUncondByMultiExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：Soft 无条件 按址导出 %1 → %2（D295 ★A）")
                            .arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
@@ -10733,9 +10752,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 HW 无条件 断点命中剪贴板址"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsHwUncondByMultiExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-hw-uncond-by-multi.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 HW 无条件（D296）"),
-        QStringLiteral("novuslab-hw-uncond-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 HW 无条件（D296）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -10744,6 +10766,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
+    s.setValue(QStringLiteral("bpsHwUncondByMultiExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：HW 无条件 按址导出 %1 → %2（D296 ★A）")
                            .arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
@@ -10784,9 +10807,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 Mem 无条件 断点命中剪贴板址"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsMemUncondByMultiExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-mem-uncond-by-multi.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Mem 无条件（D297）"),
-        QStringLiteral("novuslab-mem-uncond-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 Mem 无条件（D297）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -10795,6 +10821,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
+    s.setValue(QStringLiteral("bpsMemUncondByMultiExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：Mem 无条件 按址导出 %1 → %2（D297 ★A）")
                            .arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
@@ -10975,9 +11002,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 HW-W 有条件 断点命中剪贴板址"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsHwWCondByMultiExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-hww-cond-by-multi.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 HW-W 有条件（D302）"),
-        QStringLiteral("novuslab-hww-cond-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 HW-W 有条件（D302）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -10986,6 +11016,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
+    s.setValue(QStringLiteral("bpsHwWCondByMultiExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：HW-W 有条件 按址导出 %1 → %2（D302 ★A）")
                            .arg(hit.size()).arg(path));
     bottom_->setProblem(QString());

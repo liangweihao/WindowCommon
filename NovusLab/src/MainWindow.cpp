@@ -6359,9 +6359,13 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无有组且有指针行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("groupedPointerExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-grouped-pointer.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出有组且有指针行（D176 · F-05∩F-07 子集）"),
-        QStringLiteral("novuslab-grouped-pointer.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出有组且有指针行（D176 · F-05∩F-07 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -6370,6 +6374,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : both) out << row << '\n';
+    s.setValue(QStringLiteral("groupedPointerExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出有组且有指针行 %1 → %2（D176 ★B）")
                            .arg(both.size())
                            .arg(path));
@@ -6434,9 +6439,13 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无无组且有指针行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("ungroupedPointerExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-ungrouped-pointer.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出无组且有指针行（D177 · F-05∩F-07 子集）"),
-        QStringLiteral("novuslab-ungrouped-pointer.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出无组且有指针行（D177 · F-05∩F-07 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -6445,6 +6454,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : both) out << row << '\n';
+    s.setValue(QStringLiteral("ungroupedPointerExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出无组且有指针行 %1 → %2（D177 ★B）")
                            .arg(both.size())
                            .arg(path));
@@ -6467,9 +6477,13 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无有备注且有指针行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("describedPointerExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-described-pointer.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出有备注且有指针行（D178 · F-05∩F-07 子集）"),
-        QStringLiteral("novuslab-described-pointer.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出有备注且有指针行（D178 · F-05∩F-07 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -6478,6 +6492,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : both) out << row << '\n';
+    s.setValue(QStringLiteral("describedPointerExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出有备注且有指针行 %1 → %2（D178 ★B）")
                            .arg(both.size())
                            .arg(path));
@@ -6542,9 +6557,13 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无冻且有指针行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("frozenPointerExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-frozen-pointer.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出冻且有指针行（D179 · F-06∩F-07 子集）"),
-        QStringLiteral("novuslab-frozen-pointer.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出冻且有指针行（D179 · F-06∩F-07 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -6553,6 +6572,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : both) out << row << '\n';
+    s.setValue(QStringLiteral("frozenPointerExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("AddressTable：已导出冻且有指针行 %1 → %2（D179 ★B）")
                            .arg(both.size())
                            .arg(path));
@@ -8482,9 +8502,13 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 Mem 有址断点行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsMemWithAddrExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-mem-with-addr.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Mem 有址断点行（D242 · N-27 子集）"),
-        QStringLiteral("novuslab-mem-with-addr.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 Mem 有址断点行（D242 · N-27 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -8493,6 +8517,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : mem) out << row << '\n';
+    s.setValue(QStringLiteral("bpsMemWithAddrExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：已导出 Mem 有址行 %1 → %2（D242 ★A）")
                            .arg(mem.size())
                            .arg(path));
@@ -8511,9 +8536,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 Soft 无址断点行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsSoftNoAddrExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-soft-no-addr.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Soft 无址断点行（D243 · N-27 子集）"),
-        QStringLiteral("novuslab-soft-no-addr.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 Soft 无址断点行（D243 · N-27 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -8522,6 +8550,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : soft) out << row << '\n';
+    s.setValue(QStringLiteral("bpsSoftNoAddrExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：已导出 Soft 无址行 %1 → %2（D243 ★A）")
                            .arg(soft.size())
                            .arg(path));
@@ -8540,9 +8569,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 HW 无址断点行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsHwNoAddrExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-hw-no-addr.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 HW 无址断点行（D244 · N-27 子集）"),
-        QStringLiteral("novuslab-hw-no-addr.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 HW 无址断点行（D244 · N-27 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -8551,6 +8583,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : hw) out << row << '\n';
+    s.setValue(QStringLiteral("bpsHwNoAddrExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：已导出 HW 无址行 %1 → %2（D244 ★A）")
                            .arg(hw.size())
                            .arg(path));
@@ -8569,9 +8602,12 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无 Mem 无址断点行可导出"));
       return;
     }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("bpsMemNoAddrExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-mem-no-addr.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Mem 无址断点行（D245 · N-27 子集）"),
-        QStringLiteral("novuslab-mem-no-addr.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出 Mem 无址断点行（D245 · N-27 子集）"), start,
+        QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -8580,6 +8616,7 @@ QStringList disasm;
     }
     QTextStream out(&f);
     for (const QString& row : mem) out << row << '\n';
+    s.setValue(QStringLiteral("bpsMemNoAddrExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：已导出 Mem 无址行 %1 → %2（D245 ★A）")
                            .arg(mem.size())
                            .arg(path));

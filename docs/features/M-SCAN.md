@@ -190,6 +190,47 @@
 |------|------|------|----------|
 | 【ForgeLab】 | 地址表组合导出对话框 | 复刻子集 | 分组树 GUI / 完整组合过滤器 |
 
+| ID | 域 | 要点 |
+|----|----|------|
+| R-1971 | TABLE | 有组有指针导出记住上次路径（`groupedPointerExport`） |
+| R-1972 | TABLE | 空路径回落默认文件名 |
+| R-1973 | TABLE | 失败不写坏路径 |
+| R-1974 | TABLE | 无命中诚实拒 |
+| R-1975 | TABLE | 与无组有指针键分家 |
+| R-1976 | TABLE | 存盘不回归 |
+| R-1977 | TABLE | 本刀不做分组树 GUI |
+| R-1978 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-1981 | TABLE | 无组有指针导出记住上次路径（`ungroupedPointerExport`） |
+| R-1982 | TABLE | 空路径回落默认文件名 |
+| R-1983 | TABLE | 失败不写坏路径 |
+| R-1984 | TABLE | 无命中诚实拒 |
+| R-1985 | TABLE | 与有组有指针键分家 |
+| R-1986 | TABLE | 存盘不回归 |
+| R-1987 | TABLE | 本刀不做分组树 GUI |
+| R-1988 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-1991 | TABLE | 有备注有指针导出记住上次路径（`describedPointerExport`） |
+| R-1992 | TABLE | 空路径回落默认文件名 |
+| R-1993 | TABLE | 失败不写坏路径 |
+| R-1994 | TABLE | 无命中诚实拒 |
+| R-1995 | TABLE | 与无备注有指针键分家 |
+| R-1996 | TABLE | 存盘不回归 |
+| R-1997 | TABLE | 本刀不做分组树 GUI |
+| R-1998 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-2001 | TABLE | 冻且有指针导出记住上次路径（`frozenPointerExport`） |
+| R-2002 | TABLE | 空路径回落默认文件名 |
+| R-2003 | TABLE | 失败不写坏路径 |
+| R-2004 | TABLE | 无命中诚实拒 |
+| R-2005 | TABLE | 与未冻有指针键分家 |
+| R-2006 | TABLE | 存盘不回归 |
+| R-2007 | TABLE | 本刀不做分组树 GUI |
+| R-2008 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+
+- 2026-12-15 **编通待手测**：指针组合导出路径 R-1971～2008。
+
+| 宿主 | 取块 | 关系 | 仍欠宿主 |
+|------|------|------|----------|
+| 【ForgeLab】 | 地址表指针组合导出 | 复刻子集 | 未冻有指针 · 分组树 GUI 仍后 |
+
 _另见下方 FB 链接与归档 wave done 行_
 
 ### 已交付能力摘要（代码侧，待统一编译验证）

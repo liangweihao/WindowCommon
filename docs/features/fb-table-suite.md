@@ -59,6 +59,11 @@ flowchart LR
 `undescribedExport` · `groupedDescribedExport` · `groupedUndescribedExport` · `ungroupedExport` · `ungroupedDescribedExport` · `ungroupedUndescribedExport`；分组树 GUI 仍后。  
 **写入本面，禁新微文。**
 
+## 加厚 · 指针组合行导出记路径（R-1971～R-2008 · 编通待手测）
+
+`groupedPointerExport` · `ungroupedPointerExport` · `describedPointerExport` · `frozenPointerExport`；未冻有指针 / 分组树 GUI 仍后。  
+**写入本面，禁新微文。**
+
 ## 校准
 
 | 日 | 内容 |
@@ -69,3 +74,4 @@ flowchart LR
 | 2026-12-14 | 用户口令：手测通过（FB-Table-Suite） |
 | 2026-12-15 | 地址表文本导出记路径 R-1361～R-1368 · 编通待手测 |
 | 2026-12-15 | 无组无备注导出记路径 R-1691～R-1698 · 编通待手测 |
+| 2026-12-15 | 指针组合行导出记路径 R-1971～R-2008 · 编通待手测 |

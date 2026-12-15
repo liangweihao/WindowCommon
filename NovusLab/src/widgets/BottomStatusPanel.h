@@ -41,6 +41,7 @@ private:
   QPushButton* clearBtn_ = nullptr;
   QLineEdit* filterEdit_ = nullptr;
   QCheckBox* onlyConclusionBox_ = nullptr;  // R-461
+  QCheckBox* onlyWarnErrorBox_ = nullptr;   // R-771：仅错误/警告（可与仅结论叠 AND）
   QLabel* logMatchLabel_ = nullptr;         // R-463
   QStringList allLogLines_;  // D99：过滤源
 };

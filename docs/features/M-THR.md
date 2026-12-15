@@ -161,13 +161,38 @@ TEB 字段、调用栈常驻、线程切换
 | R-646 | THR | 改后刷新优先级列 |
 | R-647 | THR | 无选中诚实提示 |
 | R-648 | THR | 文档对照 [fb-thread-suspend-batch.md](fb-thread-suspend-batch.md) |
+| R-701 | THR | 「挂起全部非引擎」 |
+| R-702 | THR | 遍历 pid 线程；跳过 engine |
+| R-703 | THR | 底栏成功/跳过/失败计数 |
+| R-704 | THR | 「恢复全部非引擎」 |
+| R-705 | THR | 闸停可写 |
+| R-706 | THR | 操作后刷新列表 |
+| R-707 | THR | 本刀不做完整挂起态列 GUI |
+| R-708 | THR | 文档对照 [fb-thread-suspend-batch.md](fb-thread-suspend-batch.md) |
+| R-721 | THR | 线程行尾挂起态标 `[挂起]`（只读，易取则做） |
+| R-722 | THR | 刷新/挂起/恢复后同步标 |
+| R-723 | THR | engine 行不另禁显示 |
+| R-724 | THR | 复制/导出行含标 |
+| R-725 | THR | 取不到挂起计数则「—」诚实 |
+| R-726 | THR | 与 pri 列不冲突 |
+| R-727 | THR | 本刀不做完整挂起态列 GUI |
+| R-728 | THR | 加厚 [fb-thread-suspend-batch.md](fb-thread-suspend-batch.md) |
+| R-751 | STK | 栈槽旁注加「模块短名」（有则） |
+| R-752 | STK | 与符号旁注同刷 |
+| R-753 | STK | 0 值/失败静默 |
+| R-754 | STK | 复制/导出含模块短名 |
+| R-755 | STK | 性能帽与符号查找同级 |
+| R-756 | STK | 未调试占位不回归 |
+| R-757 | STK | 本刀不做完整参数解码 |
+| R-758 | STK | 加厚 [fb-stack-sym-annotate.md](fb-stack-sym-annotate.md) |
 
 ### 已交付能力摘要（代码侧，待统一编译验证）
 
 - 2026-12-15 本批：`setupThrPanels`（TEB/栈槽/调用栈复制导出 + UserRole 双击跟址）· 切线程连刷 · 调用栈跟视图 TID · 线程命令行入布局。细节见 [fb-callstack.md](fb-callstack.md)。
 - 2026-12-15 N-14 子集：SEH / `.pdata` 常驻（过滤/复制/导出/双击 Begin；停住同刷）。见 [fb-seh.md](fb-seh.md)。
 - 2026-12-15 N-17 栈槽符号旁注；见 [fb-stack-sym-annotate.md](fb-stack-sym-annotate.md)。
-- 2026-12-15 N-11 线程操作（挂起/恢复 · 优先级列 · 改优先级）；见 [fb-thread-suspend-batch.md](fb-thread-suspend-batch.md)。
+- 2026-12-15 N-11 线程操作（选中挂起 · 全部非引擎 · 优先级）；见 [fb-thread-suspend-batch.md](fb-thread-suspend-batch.md)。
+- 2026-12-15 **编通待手测**：挂起态行标 R-721～728 · 栈槽模块短名 R-751～758。
 
 ## 待办
 

@@ -598,6 +598,8 @@ signals:
   void handleTypesRefreshRequested();
   void handleTypesPanelCopyRequested();
   void handleTypesPanelExportRequested();
+  /** R-801：句柄类型汇总行双击 → 短说明。 */
+  void handleTypeExplainRequested(const QString& typeLabel);
   void privilegePanelCopyRequested();
   void privilegePanelExportRequested();
   void tcpPanelRefreshRequested();
@@ -674,6 +676,9 @@ signals:
   /** R-641：改选中线程优先级（THREAD_PRIORITY_*）。 */
   void threadSetPriorityRequested(const QVector<quint32>& tids, int priority);
   void threadSetPrioritySelectionEmpty();
+  /** R-701/R-704：挂起/恢复全部非引擎线程。 */
+  void threadSuspendAllNonEngineRequested();
+  void threadResumeAllNonEngineRequested();
   /** R-651：闸上切换 FLAGS 位。 */
   void flagBitSetRequested(const QString& bitName, bool on);
   /** R-661：改选中内存图区保护（PAGE_*）。 */
@@ -957,6 +962,7 @@ private:
   QPushButton* disasmNavBackBtn_ = nullptr;  // FB-CPU 加厚：←
   QPushButton* disasmNavFwdBtn_ = nullptr;   // FB-CPU 加厚：→
   QPushButton* disasmFollowBtn_ = nullptr;   // R-672：跟跳目标
+  QListWidget* disasmNavHistoryList_ = nullptr;  // R-731：跟跳历史迷你列表
   QLabel* insnHelpLabel_ = nullptr;          // R-443：当前行助记符帮助
   QLabel* cipBannerLabel_ = nullptr;         // R-483：CIP 高亮横幅
   quint64 lastHighlightCip_ = 0;
@@ -964,6 +970,7 @@ private:
   int disasmNavIndex_ = -1;
   bool disasmNavApplying_ = false;
   int disasmNavIndexBeforeApply_ = -1;
+  void refreshDisasmNavHistoryList();
   QPlainTextEdit* regs_ = nullptr;
   QString lastRegsText_;  // R-571：变化高亮基线
   void applyRegsTextWithChangeHighlight(const QString& regsText);

@@ -176,6 +176,9 @@ public slots:
   /** D74 ★A：挂起/恢复目标线程（非调试引擎线程时更安全）。 */
   bool suspendThreadById(quint32 tid, QString* errorOut);
   bool resumeThreadById(quint32 tid, QString* errorOut);
+  /** R-701：挂起/恢复本 pid 全部非引擎线程；返回成功数，skippedEngine/fail 可空。 */
+  int suspendAllNonEngineThreads(int* skippedEngineOut, int* failOut, QString* lastErrorOut);
+  int resumeAllNonEngineThreads(int* skippedEngineOut, int* failOut, QString* lastErrorOut);
   /** R-641：改目标线程优先级（THREAD_PRIORITY_*）。 */
   bool setThreadPriorityById(quint32 tid, int priority, QString* errorOut);
   /** 引擎当前调试线程 TID（0=无）。 */
@@ -376,6 +379,10 @@ public slots:
   QString pdbSearchPath() const { return pdbSearchPath_; }
   /** CIP/任意地址 → 符号名（需 dbghelp；失败空串）。 */
   QString symbolNameFromAddress(quint64 addr) const;
+  /** 地址落在映像内时返回模块短名（如 ntdll.dll）；失败空串。R-751。 */
+  QString moduleShortNameFromAddress(quint64 addr) const;
+  /** 句柄类型名 → 短说明（未知则 type#N / 原文）。R-801。 */
+  static QString handleTypeBriefExplain(const QString& typeLabel);
 
 signals:
   void connectedChanged(bool on);

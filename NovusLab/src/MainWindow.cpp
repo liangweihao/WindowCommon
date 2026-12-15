@@ -55,6 +55,7 @@
 #include <QDesktopServices>
 #include <QUrl>
 #include <QDir>
+#include <QSettings>
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   session_ = new SessionState(this);
@@ -2523,7 +2524,13 @@ QStringList disasm;
     bottom_->appendLog(QStringLiteral("反汇：视图跳转 0x%1（D115 ★A · 未改 CIP）").arg(addr, 0, 16));
     bottom_->setProblem(QString());
   });
-connect(debugPage_, &DebugModePage::handleTypesRefreshRequested, this, [this]() {
+  connect(debugPage_, &DebugModePage::handleTypeExplainRequested, this,
+          [this](const QString& typeLabel) {
+            const QString explain = DebugBackendClient::handleTypeBriefExplain(typeLabel);
+            bottom_->appendLog(QStringLiteral("结论：句柄类型 · %1").arg(explain));
+            QMessageBox::information(this, QStringLiteral("句柄类型说明"), explain);
+          });
+  connect(debugPage_, &DebugModePage::handleTypesRefreshRequested, this, [this]() {
     QStringList hnd;
     QString err;
     if (debugBackend_->buildHandleTypeSummaryRows(&hnd, &err)) {
@@ -18406,6 +18413,52 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
             else
               bottom_->setProblem(QString());
           });
+  connect(debugPage_, &DebugModePage::threadSuspendAllNonEngineRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    if (!debugPage_->breakpointUiEnabled()) {
+      bottom_->setProblem(QStringLiteral("须闸停后才可挂起全部"));
+      return;
+    }
+    int skipped = 0;
+    int fail = 0;
+    QString lastErr;
+    const int ok = debugBackend_->suspendAllNonEngineThreads(&skipped, &fail, &lastErr);
+    debugPage_->setThreadRows(debugBackend_->buildThreadRows());
+    bottom_->appendLog(QStringLiteral("结论：挂起全部非引擎 成功 %1 / 跳过引擎 %2 / 失败 %3")
+                           .arg(ok)
+                           .arg(skipped)
+                           .arg(fail));
+    if (fail > 0)
+      bottom_->setProblem(lastErr.isEmpty() ? QStringLiteral("部分挂起失败") : lastErr);
+    else
+      bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::threadResumeAllNonEngineRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    if (!debugPage_->breakpointUiEnabled()) {
+      bottom_->setProblem(QStringLiteral("须闸停后才可恢复全部"));
+      return;
+    }
+    int skipped = 0;
+    int fail = 0;
+    QString lastErr;
+    const int ok = debugBackend_->resumeAllNonEngineThreads(&skipped, &fail, &lastErr);
+    debugPage_->setThreadRows(debugBackend_->buildThreadRows());
+    bottom_->appendLog(QStringLiteral("结论：恢复全部非引擎 成功 %1 / 跳过引擎 %2 / 失败 %3")
+                           .arg(ok)
+                           .arg(skipped)
+                           .arg(fail));
+    if (fail > 0)
+      bottom_->setProblem(lastErr.isEmpty() ? QStringLiteral("部分恢复失败") : lastErr);
+    else
+      bottom_->setProblem(QString());
+  });
   connect(debugPage_, &DebugModePage::flagBitSetRequested, this,
           [this](const QString& bitName, bool on) {
             if (!isDebugging()) {
@@ -18474,9 +18527,12 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::annotationsJsonExportRequested, this, [this]() {
+    QSettings s;
+    const QString last = s.value(QStringLiteral("annoJson/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-anno.json") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出会话库 JSON"), QStringLiteral("novuslab-anno.json"),
-        QStringLiteral("JSON (*.json)"));
+        this, QStringLiteral("导出会话库 JSON"), start, QStringLiteral("JSON (*.json)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -18485,12 +18541,15 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     QTextStream out(&f);
     out << debugBackend_->sessionAnnotationsToJson();
+    s.setValue(QStringLiteral("annoJson/lastPath"), path);
     bottom_->appendLog(QStringLiteral("结论：会话库已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::annotationsJsonImportRequested, this, [this]() {
+    QSettings s;
+    const QString last = s.value(QStringLiteral("annoJson/lastPath")).toString();
     const QString path = QFileDialog::getOpenFileName(
-        this, QStringLiteral("导入会话库 JSON"), QString(), QStringLiteral("JSON (*.json)"));
+        this, QStringLiteral("导入会话库 JSON"), last, QStringLiteral("JSON (*.json)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
@@ -18502,6 +18561,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       bottom_->setProblem(err.isEmpty() ? QStringLiteral("JSON 导入失败") : err);
       return;
     }
+    s.setValue(QStringLiteral("annoJson/lastPath"), path);
     debugPage_->setBookmarksPanelRows(debugBackend_->sessionBookmarkRows());
     debugPage_->setLabelsPanelRows(debugBackend_->sessionLabelRows());
     debugPage_->setNotesPanelRows(debugBackend_->sessionNoteRows());
@@ -18601,10 +18661,14 @@ void MainWindow::showMapDumpWorkspace(quint64 initialDumpAddr) {
   auto* goBtn = new QPushButton(QStringLiteral("跳转"), right);
   auto* cipBtn = new QPushButton(QStringLiteral("CIP"), right);
   cipBtn->setEnabled(isDebugging());
-  cipBtn->setToolTip(QStringLiteral("调试中回到当前 CIP"));
+  cipBtn->setToolTip(QStringLiteral("R-742：调试中 Dump 跟当前 CIP"));
+  auto* cspBtn = new QPushButton(QStringLiteral("CSP"), right);
+  cspBtn->setEnabled(isDebugging());
+  cspBtn->setToolTip(QStringLiteral("R-741/742：调试中 Dump 跟当前 CSP"));
   addrRow->addWidget(addrEdit, 1);
   addrRow->addWidget(goBtn);
   addrRow->addWidget(cipBtn);
+  addrRow->addWidget(cspBtn);
   rightLay->addLayout(addrRow);
   auto* dumpText = new QPlainTextEdit(right);
   dumpText->setReadOnly(true);
@@ -18715,13 +18779,30 @@ void MainWindow::showMapDumpWorkspace(quint64 initialDumpAddr) {
     fillDump(addr);
   });
   connect(cipBtn, &QPushButton::clicked, &dlg, [this, fillDump]() {
-    if (!isDebugging()) return;
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
     const quint64 cip = debugBackend_->currentCip();
     if (cip == 0) {
       bottom_->setProblem(QStringLiteral("无 CIP"));
       return;
     }
+    bottom_->setProblem(QString());
     fillDump(cip);
+  });
+  connect(cspBtn, &QPushButton::clicked, &dlg, [this, fillDump]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const quint64 csp = debugBackend_->currentCsp();
+    if (csp == 0) {
+      bottom_->setProblem(QStringLiteral("无 CSP"));
+      return;
+    }
+    bottom_->setProblem(QString());
+    fillDump(csp);
   });
   connect(refreshBtn, &QPushButton::clicked, &dlg, [fillDump, dumpBase]() { fillDump(*dumpBase); });
   connect(copyDumpBtn, &QPushButton::clicked, &dlg, [dumpText]() {

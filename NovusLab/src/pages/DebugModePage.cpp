@@ -201,6 +201,16 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
   });
   thrRow->addWidget(susBtn);
   thrRow->addWidget(resBtn);
+  auto* susAllBtn = new QPushButton(QStringLiteral("挂起全部非引擎"), this);
+  susAllBtn->setToolTip(QStringLiteral("R-701：本 pid 全部线程 Suspend，跳过 engine"));
+  connect(susAllBtn, &QPushButton::clicked, this,
+          [this]() { emit threadSuspendAllNonEngineRequested(); });
+  auto* resAllBtn = new QPushButton(QStringLiteral("恢复全部非引擎"), this);
+  resAllBtn->setToolTip(QStringLiteral("R-704：本 pid 全部非引擎 Resume"));
+  connect(resAllBtn, &QPushButton::clicked, this,
+          [this]() { emit threadResumeAllNonEngineRequested(); });
+  thrRow->addWidget(susAllBtn);
+  thrRow->addWidget(resAllBtn);
   auto* prioBtn = new QPushButton(QStringLiteral("设优先级"), this);
   prioBtn->setToolTip(QStringLiteral("R-641：对选中 TID SetThreadPriority（闸停可写）"));
   {
@@ -12076,7 +12086,7 @@ auto* helpBtn = new QPushButton(QStringLiteral("条件语法帮助"), this);
   });
 
   setRegBtn_ = new QPushButton(QStringLiteral("改寄存器…"), this);
-  setRegBtn_->setToolTip(QStringLiteral("D101 ★A：闸上 SetContextDataEx · rax/rbx/…/rip"));
+  setRegBtn_->setToolTip(QStringLiteral("D101/R-691：闸上 SetContextDataEx · rax/…/rip/段寄存器"));
   connect(setRegBtn_, &QPushButton::clicked, this, [this]() {
     bool ok = false;
     const QString name = QInputDialog::getText(
@@ -12113,6 +12123,34 @@ auto* helpBtn = new QPushButton(QStringLiteral("条件语法帮助"), this);
     }
     flagBtn->setMenu(menu);
   }
+  auto* segBtn = new QPushButton(QStringLiteral("改段寄存器"), this);
+  segBtn->setToolTip(QStringLiteral("R-691：闸上改 CS/DS/ES/FS/GS/SS 选择子"));
+  {
+    auto* menu = new QMenu(segBtn);
+    const char* segs[] = {"CS", "DS", "ES", "FS", "GS", "SS"};
+    for (const char* s : segs) {
+      const QString name = QString::fromLatin1(s);
+      QAction* act = menu->addAction(QStringLiteral("改 %1…").arg(name));
+      connect(act, &QAction::triggered, this, [this, name]() {
+        bool ok = false;
+        const QString valText = QInputDialog::getText(
+            this, QStringLiteral("改段选择子"),
+            QStringLiteral("%1（十六进制选择子，如 0x2B）").arg(name), QLineEdit::Normal,
+            QStringLiteral("0x"), &ok);
+        if (!ok) return;
+        QString t = valText.trimmed();
+        int base = 10;
+        if (t.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) {
+          t = t.mid(2);
+          base = 16;
+        }
+        const quint64 v = t.toULongLong(&ok, base);
+        if (!ok) return;
+        emit setRegisterRequested(name.toLower(), v);
+      });
+    }
+    segBtn->setMenu(menu);
+  }
   status_ = new QLabel(QStringLiteral("A · 调试"), this);
 
   // FB-CPU 加厚：侧栏箭头（跟跳栈）— 页内保留细条，不进 hiddenChrome
@@ -12144,6 +12182,7 @@ auto* helpBtn = new QPushButton(QStringLiteral("条件语法帮助"), this);
   disasmNavRow->addWidget(disasmNavFwdBtn_);
   disasmNavRow->addWidget(disasmFollowBtn_);
   disasmNavRow->addWidget(flagBtn);
+  disasmNavRow->addWidget(segBtn);
   disasmNavRow->addWidget(new QLabel(QStringLiteral("跟跳"), this));
   auto* scrollCipBtn = new QPushButton(QStringLiteral("滚到 CIP 高亮"), this);
   scrollCipBtn->setToolTip(QStringLiteral("R-484：就地滚到 ▶ CIP 行；无则回真 CIP"));
@@ -12155,6 +12194,31 @@ auto* helpBtn = new QPushButton(QStringLiteral("条件语法帮助"), this);
   cipBannerLabel_->setStyleSheet(QStringLiteral("color:#2a6; font-weight:600;"));
   cipBannerLabel_->setToolTip(QStringLiteral("R-483：N-29 CIP 当前行高亮"));
   disasmCol->addWidget(cipBannerLabel_);
+  disasmNavHistoryList_ = new QListWidget(this);
+  disasmNavHistoryList_->setMaximumHeight(72);
+  disasmNavHistoryList_->setToolTip(
+      QStringLiteral("R-731：跟跳历史迷你列表 · 双击跟跳 · 与 ←→ 同步 · 真停住清空"));
+  disasmNavHistoryList_->addItem(QStringLiteral("（跟跳历史空）"));
+  connect(disasmNavHistoryList_, &QListWidget::itemDoubleClicked, this,
+          [this](QListWidgetItem* item) {
+            if (!item) return;
+            const quint64 addr = item->data(Qt::UserRole).toULongLong();
+            if (addr == 0) return;
+            int idx = -1;
+            for (int i = 0; i < disasmNavHistory_.size(); ++i) {
+              if (disasmNavHistory_.at(i) == addr) {
+                idx = i;
+                break;
+              }
+            }
+            if (idx < 0) return;
+            disasmNavIndexBeforeApply_ = disasmNavIndex_;
+            disasmNavIndex_ = idx;
+            disasmNavApplying_ = true;
+            updateDisasmNavButtons();
+            emit gotoDisasmRequested(addr);
+          });
+  disasmCol->addWidget(disasmNavHistoryList_);
   disasmCol->addWidget(disasm_, 1);
   insnHelpLabel_ = new QLabel(QStringLiteral("帮助：选中反汇行查看助记符释义"), this);
   insnHelpLabel_->setWordWrap(true);
@@ -12441,12 +12505,35 @@ int DebugModePage::currentPatchPanelIndex() const {
   return patchList_->currentRow();
 }
 
+void DebugModePage::refreshDisasmNavHistoryList() {
+  if (!disasmNavHistoryList_) return;
+  disasmNavHistoryList_->clear();
+  if (disasmNavHistory_.isEmpty()) {
+    disasmNavHistoryList_->addItem(QStringLiteral("（跟跳历史空）"));
+    return;
+  }
+  for (int i = 0; i < disasmNavHistory_.size(); ++i) {
+    const quint64 a = disasmNavHistory_.at(i);
+    auto* it = new QListWidgetItem(
+        QStringLiteral("%1  0x%2").arg(i + 1).arg(a, 0, 16));
+    it->setData(Qt::UserRole, a);
+    if (i == disasmNavIndex_) {
+      it->setBackground(QColor(32, 72, 40));
+      it->setForeground(QColor(210, 255, 210));
+    }
+    disasmNavHistoryList_->addItem(it);
+  }
+  if (disasmNavIndex_ >= 0 && disasmNavIndex_ < disasmNavHistoryList_->count())
+    disasmNavHistoryList_->setCurrentRow(disasmNavIndex_);
+}
+
 void DebugModePage::updateDisasmNavButtons() {
   if (disasmNavBackBtn_)
     disasmNavBackBtn_->setEnabled(disasmNavIndex_ > 0);
   if (disasmNavFwdBtn_)
     disasmNavFwdBtn_->setEnabled(disasmNavIndex_ >= 0 &&
                                  disasmNavIndex_ + 1 < disasmNavHistory_.size());
+  refreshDisasmNavHistoryList();
 }
 
 void DebugModePage::navigateDisasmHistory(int delta) {
@@ -13529,7 +13616,25 @@ void DebugModePage::setupHndPanels(QVBoxLayout* left) {
   handleTypeList_ = new QListWidget(this);
   handleTypeList_->addItem(QStringLiteral("（进入调试后刷新）"));
   handleTypeList_->setToolTip(
-      QStringLiteral("R-241～R-250：按 PID 汇总；count≥100 标高占用；复制/导出"));
+      QStringLiteral("R-241～R-250：按 PID 汇总；count≥100 标高占用；双击类型说明 R-801"));
+  connect(handleTypeList_, &QListWidget::itemDoubleClicked, this,
+          [this](QListWidgetItem* item) {
+            if (!item) return;
+            const QString row = item->text();
+            if (row.startsWith(QStringLiteral("（")) || row.startsWith(QStringLiteral("pid=")))
+              return;
+            // typeIndex=N  Name  count=…
+            QString label;
+            const QRegularExpression re(
+                QStringLiteral("typeIndex=\\d+\\s+(\\S+)"));
+            const auto m = re.match(row);
+            if (m.hasMatch())
+              label = m.captured(1);
+            else
+              label = row.section(QLatin1Char(' '), 1, 1);
+            if (label.isEmpty()) label = row;
+            emit handleTypeExplainRequested(label);
+          });
   left->addWidget(handleTypeList_, 1);
   {
     auto* row = new QHBoxLayout();
@@ -14386,9 +14491,12 @@ void DebugModePage::applyBreakpointFilter() {
     if (row.contains(QStringLiteral("[禁用]"))) {
       item->setForeground(QBrush(QColor(0x88, 0x88, 0x88)));
       item->setToolTip(QStringLiteral("R-523/605：已禁用 · 引擎断已卸 · 可「启用选中」"));
-    } else if (row.contains(QStringLiteral("  ·  "))) {
-      item->setForeground(QBrush(QColor(220, 48, 48)));
-      item->setToolTip(QStringLiteral("条件断点（红字）· 双击就地编辑"));
+    } else if (row.contains(QStringLiteral("[条件错]"))) {
+      item->setForeground(QBrush(QColor(0xC6, 0x28, 0x28)));
+      item->setToolTip(QStringLiteral("R-682：条件求值/校验失败 · 双击就地编辑"));
+    } else if (row.contains(QStringLiteral("[条件]")) || row.contains(QStringLiteral("  ·  "))) {
+      item->setForeground(QBrush(QColor(0xE6, 0x51, 0x00)));
+      item->setToolTip(QStringLiteral("R-681：有条件断点（琥珀）· 双击就地编辑"));
     } else if (row.contains(QStringLiteral(" hits="))) {
       item->setToolTip(QStringLiteral("命中计数 hits=N（R-049）"));
     }

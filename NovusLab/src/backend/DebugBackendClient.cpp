@@ -111,43 +111,61 @@ bool mapHwWriteSize(quint32 sizeBytes, TitanHardwareBreakpointSize* out) {
 }  // namespace
 
 QStringList DebugBackendClient::userBreakpointRows() const {
-  std::lock_guard<std::mutex> lock(userBpMu_);
-  QStringList rows;
-  rows.reserve(static_cast<int>(userBps_.size() + userHwBps_.size() + userMemBps_.size()));
-  auto appendHits = [](QString* row, quint32 hits) {
-    if (!row) return;
-    if (hits > 0) *row += QStringLiteral(" hits=%1").arg(hits);
+  struct RowDraft {
+    QString base;
+    QString condition;
   };
-  for (const UserBp& bp : userBps_) {
-    QString row = QStringLiteral("Soft · 0x%1").arg(bp.addr, 0, 16);
-    if (!bp.enabled) row += QStringLiteral(" [禁用]");
-    appendHits(&row, bp.hitCount);
-    if (!bp.condition.isEmpty()) row += QStringLiteral("  ·  %1").arg(bp.condition);
-    rows << row;
-  }
-  for (const UserHwBp& bp : userHwBps_) {
-    QString row;
-    if (bp.kind == HwKind::Write) {
-      row = QStringLiteral("HW-W · %1 · 0x%2 · sz=%3")
-                .arg(drLabel(bp.drIndex))
-                .arg(bp.addr, 0, 16)
-                .arg(bp.sizeBytes);
-    } else {
-      row = QStringLiteral("HW · %1 · 0x%2").arg(drLabel(bp.drIndex)).arg(bp.addr, 0, 16);
+  QVector<RowDraft> drafts;
+  {
+    std::lock_guard<std::mutex> lock(userBpMu_);
+    drafts.reserve(static_cast<int>(userBps_.size() + userHwBps_.size() + userMemBps_.size()));
+    auto appendHits = [](QString* row, quint32 hits) {
+      if (!row) return;
+      if (hits > 0) *row += QStringLiteral(" hits=%1").arg(hits);
+    };
+    for (const UserBp& bp : userBps_) {
+      QString row = QStringLiteral("Soft · 0x%1").arg(bp.addr, 0, 16);
+      if (!bp.enabled) row += QStringLiteral(" [禁用]");
+      appendHits(&row, bp.hitCount);
+      drafts.push_back({row, bp.condition});
     }
-    if (!bp.enabled) row += QStringLiteral(" [禁用]");
-    appendHits(&row, bp.hitCount);
-    if (!bp.condition.isEmpty()) row += QStringLiteral("  ·  %1").arg(bp.condition);
-    rows << row;
+    for (const UserHwBp& bp : userHwBps_) {
+      QString row;
+      if (bp.kind == HwKind::Write) {
+        row = QStringLiteral("HW-W · %1 · 0x%2 · sz=%3")
+                  .arg(drLabel(bp.drIndex))
+                  .arg(bp.addr, 0, 16)
+                  .arg(bp.sizeBytes);
+      } else {
+        row = QStringLiteral("HW · %1 · 0x%2").arg(drLabel(bp.drIndex)).arg(bp.addr, 0, 16);
+      }
+      if (!bp.enabled) row += QStringLiteral(" [禁用]");
+      appendHits(&row, bp.hitCount);
+      drafts.push_back({row, bp.condition});
+    }
+    for (const UserMemBp& bp : userMemBps_) {
+      QString row = QStringLiteral("%1 · 0x%2 · len=%3")
+                        .arg(memTag(bp.kind))
+                        .arg(bp.base, 0, 16)
+                        .arg(bp.size);
+      if (!bp.enabled) row += QStringLiteral(" [禁用]");
+      appendHits(&row, bp.hitCount);
+      drafts.push_back({row, bp.condition});
+    }
   }
-  for (const UserMemBp& bp : userMemBps_) {
-    QString row = QStringLiteral("%1 · 0x%2 · len=%3")
-                      .arg(memTag(bp.kind))
-                      .arg(bp.base, 0, 16)
-                      .arg(bp.size);
-    if (!bp.enabled) row += QStringLiteral(" [禁用]");
-    appendHits(&row, bp.hitCount);
-    if (!bp.condition.isEmpty()) row += QStringLiteral("  ·  %1").arg(bp.condition);
+  // R-681～686：锁外校验条件，避免与求值路径死锁
+  QStringList rows;
+  rows.reserve(drafts.size());
+  for (const RowDraft& d : drafts) {
+    QString row = d.base;
+    if (!d.condition.isEmpty()) {
+      const int ev = evalConditionExpr(d.condition);
+      if (ev < 0)
+        row += QStringLiteral(" [条件错]");
+      else
+        row += QStringLiteral(" [条件]");
+      row += QStringLiteral("  ·  %1").arg(d.condition);
+    }
     rows << row;
   }
   return rows;
@@ -885,6 +903,18 @@ bool DebugBackendClient::setRegisterValue(const QString& name, quint64 value, QS
     reg = UE_R9;
   else if (n == QLatin1String("rflags") || n == QLatin1String("eflags") || n == QLatin1String("flags"))
     reg = UE_RFLAGS;
+  else if (n == QLatin1String("cs"))
+    reg = UE_SEG_CS;
+  else if (n == QLatin1String("ds"))
+    reg = UE_SEG_DS;
+  else if (n == QLatin1String("es"))
+    reg = UE_SEG_ES;
+  else if (n == QLatin1String("fs"))
+    reg = UE_SEG_FS;
+  else if (n == QLatin1String("gs"))
+    reg = UE_SEG_GS;
+  else if (n == QLatin1String("ss"))
+    reg = UE_SEG_SS;
   else
     mapped = false;
 #else
@@ -908,10 +938,27 @@ bool DebugBackendClient::setRegisterValue(const QString& name, quint64 value, QS
     reg = UE_EIP;
   else if (n == QLatin1String("rflags") || n == QLatin1String("eflags") || n == QLatin1String("flags"))
     reg = UE_EFLAGS;
+  else if (n == QLatin1String("cs"))
+    reg = UE_SEG_CS;
+  else if (n == QLatin1String("ds"))
+    reg = UE_SEG_DS;
+  else if (n == QLatin1String("es"))
+    reg = UE_SEG_ES;
+  else if (n == QLatin1String("fs"))
+    reg = UE_SEG_FS;
+  else if (n == QLatin1String("gs"))
+    reg = UE_SEG_GS;
+  else if (n == QLatin1String("ss"))
+    reg = UE_SEG_SS;
   else
     mapped = false;
 #endif
   if (!mapped) return fail(QStringLiteral("不支持的寄存器：%1").arg(name));
+  if ((n == QLatin1String("cs") || n == QLatin1String("ds") || n == QLatin1String("es") ||
+       n == QLatin1String("fs") || n == QLatin1String("gs") || n == QLatin1String("ss")) &&
+      value > 0xffffu) {
+    return fail(QStringLiteral("段选择子须为 16 位（0～0xFFFF）：0x%1").arg(value, 0, 16));
+  }
 
   if (!SetContextDataEx(pi->hThread, reg, static_cast<ULONG_PTR>(value))) {
     return fail(QStringLiteral("SetContextDataEx 失败"));
@@ -1282,7 +1329,21 @@ void DebugBackendClient::onUserBpCallback() {
         Qt::QueuedConnection);
     return;
   }
+  const QString cond = g_dbgClient->conditionAtAddress(cip);
   g_dbgClient->noteUserBreakpointHit(cip);
+  QMetaObject::invokeMethod(
+      g_dbgClient,
+      [cip, cond]() {
+        if (!g_dbgClient) return;
+        if (cond.isEmpty())
+          emit g_dbgClient->log(
+              QStringLiteral("结论：断点命中 @ 0x%1").arg(cip, 0, 16));
+        else
+          emit g_dbgClient->log(QStringLiteral("结论：断点命中 @ 0x%1 · 条件 %2")
+                                   .arg(cip, 0, 16)
+                                   .arg(cond));
+      },
+      Qt::QueuedConnection);
   g_dbgClient->enterStopGate(QStringLiteral("断点停住"));
 }
 
@@ -1314,6 +1375,22 @@ void DebugBackendClient::onUserHwBpCallback(const void* exceptionAddress) {
     return;
   }
   g_dbgClient->noteUserBreakpointHit(hit);
+  QMetaObject::invokeMethod(
+      g_dbgClient,
+      [hit, cond, isWrite]() {
+        if (!g_dbgClient) return;
+        const QString kind =
+            isWrite ? QStringLiteral("写断") : QStringLiteral("硬件断");
+        if (cond.isEmpty())
+          emit g_dbgClient->log(
+              QStringLiteral("结论：%1命中 @ 0x%2").arg(kind).arg(hit, 0, 16));
+        else
+          emit g_dbgClient->log(QStringLiteral("结论：%1命中 @ 0x%2 · 条件 %3")
+                                   .arg(kind)
+                                   .arg(hit, 0, 16)
+                                   .arg(cond));
+      },
+      Qt::QueuedConnection);
   g_dbgClient->enterStopGate(isWrite ? QStringLiteral("写断停住")
                                      : QStringLiteral("硬件断停住"));
 }
@@ -1346,10 +1423,24 @@ void DebugBackendClient::onUserMemBpCallback(const void* accessAddress) {
     return;
   }
   g_dbgClient->noteUserBreakpointHit(hit);
-  QString tag = QStringLiteral("内存写断停住");
-  if (kind == MemKind::Read) tag = QStringLiteral("内存读断停住");
-  else if (kind == MemKind::Execute) tag = QStringLiteral("内存执行断停住");
-  g_dbgClient->enterStopGate(tag);
+  QString kindTag = QStringLiteral("内存写断");
+  if (kind == MemKind::Read) kindTag = QStringLiteral("内存读断");
+  else if (kind == MemKind::Execute) kindTag = QStringLiteral("内存执行断");
+  QMetaObject::invokeMethod(
+      g_dbgClient,
+      [hit, cond, kindTag]() {
+        if (!g_dbgClient) return;
+        if (cond.isEmpty())
+          emit g_dbgClient->log(
+              QStringLiteral("结论：%1命中 @ 0x%2").arg(kindTag).arg(hit, 0, 16));
+        else
+          emit g_dbgClient->log(QStringLiteral("结论：%1命中 @ 0x%2 · 条件 %3")
+                                   .arg(kindTag)
+                                   .arg(hit, 0, 16)
+                                   .arg(cond));
+      },
+      Qt::QueuedConnection);
+  g_dbgClient->enterStopGate(kindTag + QStringLiteral("停住"));
 }
 
 void DebugBackendClient::logConditionMiss(quint64 addr) {
@@ -1497,6 +1588,31 @@ QString DebugBackendClient::symbolNameFromAddress(quint64 addr) const {
   QString name = QString::fromLocal8Bit(sym->Name);
   if (disp) name += QStringLiteral("+0x%1").arg(disp, 0, 16);
   return name;
+}
+
+QString DebugBackendClient::moduleShortNameFromAddress(quint64 addr) const {
+  if (!debugging_.load() || addr == 0) return {};
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) return {};
+  HMODULE mods[1024] = {};
+  DWORD needed = 0;
+  if (!EnumProcessModules(pi->hProcess, mods, sizeof(mods), &needed)) return {};
+  const unsigned count = needed / sizeof(HMODULE);
+  for (unsigned i = 0; i < count; ++i) {
+    MODULEINFO mi{};
+    if (!GetModuleInformation(pi->hProcess, mods[i], &mi, sizeof(mi))) continue;
+    const quint64 b = reinterpret_cast<quintptr>(mi.lpBaseOfDll);
+    const quint64 s = static_cast<quint64>(mi.SizeOfImage);
+    if (addr < b || addr >= b + s) continue;
+    wchar_t path[MAX_PATH] = {};
+    if (!GetModuleFileNameExW(pi->hProcess, mods[i], path, MAX_PATH)) return {};
+    QString full = QString::fromWCharArray(path);
+    const int slashBs = full.lastIndexOf(QLatin1Char(0x5c));
+    const int slashFw = full.lastIndexOf(QLatin1Char('/'));
+    const int slash = (slashBs > slashFw) ? slashBs : slashFw;
+    return slash >= 0 ? full.mid(slash + 1) : full;
+  }
+  return {};
 }
 void DebugBackendClient::annotateDisasmLines(QStringList* rows, quint64 preferCip) const {
   if (!rows || rows->isEmpty() || !debugging_.load()) return;
@@ -4393,6 +4509,49 @@ QString DebugBackendClient::resolveHandleTypeNameLive(quint32 handleValue) const
   if (!us->Buffer || us->Length == 0) return {};
   return QString::fromWCharArray(us->Buffer, us->Length / sizeof(wchar_t));
 }
+QString DebugBackendClient::handleTypeBriefExplain(const QString& typeLabel) {
+  const QString t = typeLabel.trimmed();
+  if (t.isEmpty()) return QStringLiteral("（空类型）");
+  auto lower = t.toLower();
+  if (lower.startsWith(QStringLiteral("type#")))
+    return QStringLiteral("%1：未知/未映射对象类型索引（宿主索引因系统版本漂移）").arg(t);
+  if (lower.contains(QStringLiteral("file")))
+    return QStringLiteral("File：文件/目录/设备对象句柄");
+  if (lower.contains(QStringLiteral("key")))
+    return QStringLiteral("Key：注册表键句柄");
+  if (lower.contains(QStringLiteral("process")))
+    return QStringLiteral("Process：进程对象句柄");
+  if (lower.contains(QStringLiteral("thread")))
+    return QStringLiteral("Thread：线程对象句柄");
+  if (lower.contains(QStringLiteral("event")))
+    return QStringLiteral("Event：同步事件对象");
+  if (lower.contains(QStringLiteral("mutant")) || lower.contains(QStringLiteral("mutex")))
+    return QStringLiteral("Mutant：互斥体（Mutex）");
+  if (lower.contains(QStringLiteral("semaphore")))
+    return QStringLiteral("Semaphore：信号量");
+  if (lower.contains(QStringLiteral("section")))
+    return QStringLiteral("Section：节对象（文件映射/共享内存）");
+  if (lower.contains(QStringLiteral("token")))
+    return QStringLiteral("Token：访问令牌");
+  if (lower.contains(QStringLiteral("desktop")))
+    return QStringLiteral("Desktop：桌面对象");
+  if (lower.contains(QStringLiteral("windowstation")))
+    return QStringLiteral("WindowStation：窗口站");
+  if (lower.contains(QStringLiteral("alpc")))
+    return QStringLiteral("ALPC Port：本地过程调用端口");
+  if (lower.contains(QStringLiteral("timer")))
+    return QStringLiteral("Timer：定时器对象");
+  if (lower.contains(QStringLiteral("job")))
+    return QStringLiteral("Job：作业对象");
+  if (lower.contains(QStringLiteral("iocompletion")))
+    return QStringLiteral("IoCompletion：I/O 完成端口");
+  if (lower.contains(QStringLiteral("directory")))
+    return QStringLiteral("Directory：对象管理器目录");
+  if (lower.contains(QStringLiteral("symbolic")))
+    return QStringLiteral("SymbolicLink：对象管理器符号链接");
+  return QStringLiteral("%1：无内置短说明（见类型名；完整浏览器仍后）").arg(t);
+}
+
 QString DebugBackendClient::handleObjectTypeName(int typeIndex) {
   // Common Win10+ user-mode ObjectTypeIndex mapping (approximate; unknown → type#N).
   static const char* kNames[] = {
@@ -5071,9 +5230,16 @@ bool DebugBackendClient::buildStackSlotRows(QStringList* rows, QVector<quint64>*
                       .arg(slot, 0, 16)
                       .arg(val, 0, 16);
     if (val != 0 && symUsed < kMaxSym) {
+      QString note;
+      const QString mod = moduleShortNameFromAddress(val);
+      if (!mod.isEmpty()) note = mod;
       const QString sym = symbolNameFromAddress(val);
       if (!sym.isEmpty()) {
-        row += QStringLiteral("  ; %1").arg(sym);
+        if (!note.isEmpty()) note += QLatin1Char('!');
+        note += sym;
+      }
+      if (!note.isEmpty()) {
+        row += QStringLiteral("  ; %1").arg(note);
         ++symUsed;
       }
     }
@@ -5327,6 +5493,7 @@ QStringList DebugBackendClient::buildThreadRows() const {
       if (star) mark = QStringLiteral("* ");
       QString cipStr = QStringLiteral("?");
       QString prioStr = QStringLiteral("—");
+      QString susMark;  // R-721：空 / [挂起] / —
       HANDLE th = OpenThread(THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION | THREAD_SUSPEND_RESUME,
                              FALSE, te.th32ThreadID);
       if (th) {
@@ -5346,21 +5513,39 @@ QStringList DebugBackendClient::buildThreadRows() const {
 #endif
         }
         prioStr = prioLabel(GetThreadPriority(th));
+        // R-721：ThreadSuspendCount（易取则标 [挂起]；取不到「—」）
+        {
+          using NtQit = LONG(WINAPI*)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+          static NtQit pNtQit = reinterpret_cast<NtQit>(
+              GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationThread"));
+          ULONG sc = 0;
+          ULONG retLen = 0;
+          if (pNtQit &&
+              pNtQit(th, 35 /* ThreadSuspendCount */, &sc, sizeof(sc), &retLen) >= 0) {
+            if (sc > 0) susMark = QStringLiteral("  [挂起]");
+          } else {
+            susMark = QStringLiteral("  —");
+          }
+        }
         CloseHandle(th);
+      } else {
+        susMark = QStringLiteral("  —");
       }
-      rows << QStringLiteral("%1TID=%2  CIP=%3  pri=%4%5")
+      rows << QStringLiteral("%1TID=%2  CIP=%3  pri=%4%5%6")
                   .arg(mark)
                   .arg(te.th32ThreadID)
                   .arg(cipStr)
                   .arg(prioStr)
-                  .arg(eng ? QStringLiteral("  [engine]") : QString());
+                  .arg(eng ? QStringLiteral("  [engine]") : QString())
+                  .arg(susMark);
     } while (Thread32Next(snap, &te));
   }
   CloseHandle(snap);
   if (rows.isEmpty()) {
     rows << QStringLiteral("（pid=%1 下无线程）").arg(pid);
   } else {
-    rows.prepend(QStringLiteral("（* = 视图线程 · 双击切换 · pri 可改 · D72/R-631/R-641）"));
+    rows.prepend(QStringLiteral(
+        "（* = 视图线程 · 双击切换 · pri 可改 · [挂起]/R-721 · D72/R-631/R-641）"));
   }
   return rows;
 }
@@ -5426,6 +5611,79 @@ bool DebugBackendClient::resumeThreadById(quint32 tid, QString* errorOut) {
     return false;
   }
   return true;
+}
+
+namespace {
+QVector<quint32> collectDebugPidTids(quint32 pid) {
+  QVector<quint32> tids;
+  if (pid == 0) return tids;
+  HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+  if (snap == INVALID_HANDLE_VALUE) return tids;
+  THREADENTRY32 te{};
+  te.dwSize = sizeof(te);
+  if (Thread32First(snap, &te)) {
+    do {
+      if (te.th32OwnerProcessID != pid) continue;
+      tids.append(static_cast<quint32>(te.th32ThreadID));
+    } while (Thread32Next(snap, &te));
+  }
+  CloseHandle(snap);
+  return tids;
+}
+}  // namespace
+
+int DebugBackendClient::suspendAllNonEngineThreads(int* skippedEngineOut, int* failOut,
+                                                   QString* lastErrorOut) {
+  if (skippedEngineOut) *skippedEngineOut = 0;
+  if (failOut) *failOut = 0;
+  if (lastErrorOut) lastErrorOut->clear();
+  if (!debugging_.load()) {
+    if (lastErrorOut) *lastErrorOut = QStringLiteral("未在调试");
+    return 0;
+  }
+  const quint32 eng = engineThreadId();
+  int ok = 0;
+  for (quint32 tid : collectDebugPidTids(debugPid_)) {
+    if (eng != 0 && tid == eng) {
+      if (skippedEngineOut) ++(*skippedEngineOut);
+      continue;
+    }
+    QString err;
+    if (suspendThreadById(tid, &err))
+      ++ok;
+    else {
+      if (failOut) ++(*failOut);
+      if (lastErrorOut) *lastErrorOut = err;
+    }
+  }
+  return ok;
+}
+
+int DebugBackendClient::resumeAllNonEngineThreads(int* skippedEngineOut, int* failOut,
+                                                  QString* lastErrorOut) {
+  if (skippedEngineOut) *skippedEngineOut = 0;
+  if (failOut) *failOut = 0;
+  if (lastErrorOut) lastErrorOut->clear();
+  if (!debugging_.load()) {
+    if (lastErrorOut) *lastErrorOut = QStringLiteral("未在调试");
+    return 0;
+  }
+  const quint32 eng = engineThreadId();
+  int ok = 0;
+  for (quint32 tid : collectDebugPidTids(debugPid_)) {
+    if (eng != 0 && tid == eng) {
+      if (skippedEngineOut) ++(*skippedEngineOut);
+      continue;
+    }
+    QString err;
+    if (resumeThreadById(tid, &err))
+      ++ok;
+    else {
+      if (failOut) ++(*failOut);
+      if (lastErrorOut) *lastErrorOut = err;
+    }
+  }
+  return ok;
 }
 
 bool DebugBackendClient::setThreadPriorityById(quint32 tid, int priority, QString* errorOut) {

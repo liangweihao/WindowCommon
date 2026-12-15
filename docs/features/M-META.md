@@ -158,6 +158,22 @@
 | R-586 | LIB | 底栏结论路径 |
 | R-587 | LIB | 空/坏 JSON 诚实失败 |
 | R-588 | LIB | 文档 |
+| R-771 | LOG | 日志「仅错误/警告」薄过滤（与「仅结论」可叠或互斥须标明） |
+| R-772 | LOG | 可见行计数 |
+| R-773 | LOG | 空过滤诚实 |
+| R-774 | LOG | 本刀不做独立 Log 窗 |
+| R-775 | LOG | 复制仍跟可见行 |
+| R-776 | LOG | 开关默认关 |
+| R-777 | LOG | 与清日志不打架 |
+| R-778 | LOG | 加厚 [fb-log-conclusion-filter.md](fb-log-conclusion-filter.md) |
+| R-781 | LIB | JSON 导出记住上次路径（QSettings） |
+| R-782 | LIB | JSON 导入记住上次路径 |
+| R-783 | LIB | 空路径回落默认文件名 |
+| R-784 | LIB | 失败不写坏路径 |
+| R-785 | LIB | 本刀不做自动落盘 |
+| R-786 | LIB | 本刀不做 Favourites |
+| R-787 | LIB | 导入成功仍刷新面板 |
+| R-788 | LIB | 加厚 [fb-anno-session-json.md](fb-anno-session-json.md) |
 
 ### 已交付能力摘要（代码侧，待统一编译验证）
 
@@ -167,6 +183,7 @@
 - 2026-12-15 最近跟跳常驻；见 [fb-recent-gotos.md](fb-recent-gotos.md)。  
 - 2026-12-15 N-06「仅结论」过滤；见 [fb-log-conclusion-filter.md](fb-log-conclusion-filter.md)。  
 - 2026-12-15 N-20 会话库 JSON 进出；见 [fb-anno-session-json.md](fb-anno-session-json.md)。  
+- 2026-12-15 **编通待手测**：仅错误/警告 R-771～778 · JSON 记住路径 R-781～788。  
 - 硬闸仍有效：编译等用户通知；禁止擅自 commit/push（见 INDEX）。
 
 ## 待办

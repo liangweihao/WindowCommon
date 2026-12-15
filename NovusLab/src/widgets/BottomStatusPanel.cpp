@@ -38,11 +38,17 @@ BottomStatusPanel::BottomStatusPanel(QWidget* parent) : QWidget(parent) {
   onlyConclusionBox_ = new QCheckBox(QStringLiteral("仅结论"), this);
   onlyConclusionBox_->setToolTip(QStringLiteral("R-461：只显示含「结论：」的行"));
   connect(onlyConclusionBox_, &QCheckBox::toggled, this, [this](bool) { applyLogFilter(); });
+  onlyWarnErrorBox_ = new QCheckBox(QStringLiteral("仅错误/警告"), this);
+  onlyWarnErrorBox_->setChecked(false);
+  onlyWarnErrorBox_->setToolTip(
+      QStringLiteral("R-771：只显示含错误/警告/失败等的行；可与「仅结论」叠用（AND）"));
+  connect(onlyWarnErrorBox_, &QCheckBox::toggled, this, [this](bool) { applyLogFilter(); });
   logMatchLabel_ = new QLabel(QStringLiteral("可见 0 / 0"), this);
   logMatchLabel_->setStyleSheet(QStringLiteral("color:#555;"));
   auto* filterRow = new QHBoxLayout();
   filterRow->addWidget(filterEdit_, 1);
   filterRow->addWidget(onlyConclusionBox_);
+  filterRow->addWidget(onlyWarnErrorBox_);
   filterRow->addWidget(logMatchLabel_);
 
   log_ = new QPlainTextEdit(this);
@@ -75,10 +81,19 @@ void BottomStatusPanel::applyLogFilter() {
   if (!log_) return;
   const QString needle = filterEdit_ ? filterEdit_->text().trimmed() : QString();
   const bool onlyConc = onlyConclusionBox_ && onlyConclusionBox_->isChecked();
+  const bool onlyWarn = onlyWarnErrorBox_ && onlyWarnErrorBox_->isChecked();
+  auto isWarnOrError = [](const QString& line) -> bool {
+    const QString l = line.toLower();
+    return line.contains(QStringLiteral("错误")) || line.contains(QStringLiteral("警告")) ||
+           line.contains(QStringLiteral("失败")) || line.contains(QStringLiteral("问题：")) ||
+           l.contains(QStringLiteral("error")) || l.contains(QStringLiteral("warn")) ||
+           l.contains(QStringLiteral("fail")) || l.contains(QStringLiteral("exception"));
+  };
   log_->clear();
   int n = 0;
   for (const QString& line : allLogLines_) {
     if (onlyConc && !line.contains(QStringLiteral("结论："))) continue;
+    if (onlyWarn && !isWarnOrError(line)) continue;
     if (!needle.isEmpty() && !line.contains(needle, Qt::CaseInsensitive)) continue;
     log_->appendPlainText(line);
     ++n;

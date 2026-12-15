@@ -82,12 +82,30 @@ Soft/HW/Mem、条件红字、双击编辑、筛选/导出、分栏、导入、�
 | R-606 | BP | 「禁用选中」「启用选中」覆盖 HW/Mem |
 | R-607 | BP | 多选混 Soft/HW/Mem 批量启停；闸停可写才可操作 |
 | R-608 | BP | 文档对照 [fb-bp-hw-mem-enable.md](fb-bp-hw-mem-enable.md) |
+| R-681 | BP | 有条件行琥珀着色 |
+| R-682 | BP | 条件校验失败 `[条件错]` 红字+tooltip |
+| R-683 | BP | Soft/HW/Mem 同行；`[禁用]` 灰优先 |
+| R-684 | BP | 刷新列表着色不丢 |
+| R-685 | BP | 行标 `[条件]` / `[条件错]` |
+| R-686 | BP | 无条件默认色 |
+| R-687 | BP | 本刀不做分组树 |
+| R-688 | BP | 文档对照 [fb-bp-suite.md](fb-bp-suite.md) |
+| R-791 | BP | 命中进闸时底栏结论带出条件表达式（有则） |
+| R-792 | BP | 无条件命中仍只报址 |
+| R-793 | BP | Soft/HW/Mem 同行 |
+| R-794 | BP | 与 hits 刷新不打架 |
+| R-795 | BP | 条件错时命中路径仍诚实 |
+| R-796 | BP | 本刀不做日志断点面板 |
+| R-797 | BP | 本刀不做分组树 |
+| R-798 | BP | 加厚 [fb-bp-suite.md](fb-bp-suite.md) |
 
 ### 已交付能力摘要（代码侧，待统一编译验证）
 
 - 2026-12-15 本批：就地编辑 · Soft/HW/Mem Tab · 批量应用 · 条件导入 · hits 计数。细节见 [fb-bp-suite.md](fb-bp-suite.md)。
 - 2026-12-15 Soft 启停选中；见 [fb-bp-enable-disable.md](fb-bp-enable-disable.md)。
 - 2026-12-15 HW/Mem 启停选中；见 [fb-bp-hw-mem-enable.md](fb-bp-hw-mem-enable.md)。
+- 2026-12-15 条件红字加厚（`[条件]`/`[条件错]` + 琥珀/红）；见 [fb-bp-suite.md](fb-bp-suite.md)。
+- 2026-12-15 **编通待手测**：命中结论带条件 R-791～798。
 
 ## 待办
 

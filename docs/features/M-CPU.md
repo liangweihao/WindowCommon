@@ -169,6 +169,22 @@ FB-CPU、指令旁注、CIP/跳转、栈槽跟跳入口
 | R-676 | CPU | 与 CIP ▶ / 最近跟跳不打架 |
 | R-677 | CPU | 本刀不做完整跟跳栈 GUI |
 | R-678 | CPU | 文档对照 [fb-cip-highlight.md](fb-cip-highlight.md) |
+| R-691 | REG | 段寄存器行可改选择子（CS/DS/ES/FS/GS/SS） |
+| R-692 | REG | 闸停写回上下文（SetContextDataEx 段寄存器） |
+| R-693 | REG | 输入十六进制选择子；非法拒写明文 |
+| R-694 | REG | 写后刷新段行；可叠变化黄底 |
+| R-695 | REG | 复制/导出含新值 |
+| R-696 | REG | 未闸停拒写 |
+| R-697 | REG | 本刀不做完整段描述符解码 |
+| R-698 | REG | 文档对照 [fb-seg-regs-annotate.md](fb-seg-regs-annotate.md) |
+| R-731 | CPU | 跟跳历史迷你列表（`disasmNavHistory_` 常驻可见） |
+| R-732 | CPU | 双击历史项跟跳；与 ←→ 同步 |
+| R-733 | CPU | 真停住清历史时列表同步空 |
+| R-734 | CPU | 当前索引高亮 |
+| R-735 | CPU | 与「最近跟跳」面板不打架（可并列） |
+| R-736 | CPU | 空历史诚实占位 |
+| R-737 | CPU | 本刀不做完整跟跳栈 GUI |
+| R-738 | CPU | 加厚 [fb-cip-highlight.md](fb-cip-highlight.md) |
 
 ### 已交付能力摘要（代码侧，待统一编译验证）
 
@@ -181,8 +197,9 @@ FB-CPU、指令旁注、CIP/跳转、栈槽跟跳入口
 - 2026-12-15 N-12 FLAGS 旁注+改写；见 [fb-rflags-annotate.md](fb-rflags-annotate.md)。
 - 2026-12-15 N-18 补丁回滚选中；见 [fb-patch-rollback.md](fb-patch-rollback.md)。
 - 2026-12-15 N-12 寄存器变化黄底；见 [fb-regs-change-highlight.md](fb-regs-change-highlight.md)。
-- 2026-12-15 N-12 段寄存器旁注；见 [fb-seg-regs-annotate.md](fb-seg-regs-annotate.md)。
+- 2026-12-15 N-12 段寄存器旁注+改选择子；见 [fb-seg-regs-annotate.md](fb-seg-regs-annotate.md)。
 - 2026-12-15 N-29 CIP 高亮+跟跳箭头；见 [fb-cip-highlight.md](fb-cip-highlight.md)。
+- 2026-12-15 **编通待手测**：跟跳历史迷你列表 R-731～738。
 
 ## 待办
 

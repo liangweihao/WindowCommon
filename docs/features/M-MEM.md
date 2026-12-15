@@ -83,10 +83,19 @@ Memory Map/Dump、内存图常驻
 | R-666 | MAP | 改后刷新图与保护列；过滤仍有效 |
 | R-667 | MAP | 无选中诚实提示 |
 | R-668 | MAP | 文档对照 [fb-map-dump.md](fb-map-dump.md) |
+| R-741 | DUMP | 工作台「写选中/写字节」闸停可用不回归；加「跟 CSP」旁钮若缺 |
+| R-742 | DUMP | 跟 CIP / 跟 CSP 一键跳工作台 |
+| R-743 | DUMP | 未调试诚实拒 |
+| R-744 | DUMP | 跳转后刷新 hex |
+| R-745 | DUMP | 与常驻图 Dump选中不打架 |
+| R-746 | DUMP | 本刀不做多类型 Dump 窗 |
+| R-747 | DUMP | 本刀不做跟随多寄存器多窗 |
+| R-748 | DUMP | 加厚 [fb-map-dump.md](fb-map-dump.md) |
 
 ### 已交付能力摘要（代码侧，待统一编译验证）
 
 - 2026-12-15 Map/Dump 常驻 + 保护过滤/节名/改保护 + ASCII 旁注；统一见 [fb-map-dump.md](fb-map-dump.md)（ASCII 细节暂 [fb-dump-ascii-runs.md](fb-dump-ascii-runs.md)，宜并入）。
+- 2026-12-15 **编通待手测**：Dump 跟 CIP/CSP R-741～748。
 
 ## 待办
 

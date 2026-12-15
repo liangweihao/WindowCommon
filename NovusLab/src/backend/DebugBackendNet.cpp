@@ -8,6 +8,7 @@
 #include <Windows.h>
 #include <iphlpapi.h>
 
+#include <cstring>
 #include <vector>
 
 namespace {
@@ -50,6 +51,12 @@ QString ipv4Dot(DWORD addrNbo) {
       .arg((lip >> 8) & 255)
       .arg(lip & 255);
 }
+
+QString ipv6Bracket(const IN6_ADDR& a) {
+  char buf[INET6_ADDRSTRLEN] = {};
+  if (!InetNtopA(AF_INET6, &a, buf, sizeof(buf))) return QStringLiteral("?");
+  return QStringLiteral("[%1]").arg(QString::fromLatin1(buf));
+}
 }  // namespace
 
 bool DebugBackendClient::buildTcpRowsForDebugPid(QStringList* rows, QString* errorOut) const {
@@ -58,51 +65,96 @@ bool DebugBackendClient::buildTcpRowsForDebugPid(QStringList* rows, QString* err
     if (errorOut) *errorOut = QStringLiteral("未调试");
     return false;
   }
-  DWORD size = 0;
-  const DWORD probe = GetExtendedTcpTable(nullptr, &size, FALSE, AF_INET,
-                                          TCP_TABLE_OWNER_PID_CONNECTIONS, 0);
-  if (size == 0 && probe != ERROR_INSUFFICIENT_BUFFER) {
-    if (errorOut) {
-      if (probe == ERROR_ACCESS_DENIED)
-        *errorOut = QStringLiteral("TCP 枚举权限不足（ACCESS_DENIED）");
-      else
-        *errorOut = QStringLiteral("TCP 表空/失败 err=%1").arg(probe);
-    }
-    return false;
-  }
-  std::vector<char> buf(size ? size : 16);
-  auto* table = reinterpret_cast<MIB_TCPTABLE_OWNER_PID*>(buf.data());
-  const DWORD st =
-      GetExtendedTcpTable(table, &size, FALSE, AF_INET, TCP_TABLE_OWNER_PID_CONNECTIONS, 0);
-  if (st != NO_ERROR) {
-    if (errorOut) {
-      if (st == ERROR_ACCESS_DENIED)
-        *errorOut = QStringLiteral("GetExtendedTcpTable 权限不足（ACCESS_DENIED）");
-      else
-        *errorOut = QStringLiteral("GetExtendedTcpTable 失败 err=%1").arg(st);
-    }
-    return false;
-  }
+
   QStringList body;
-  int n = 0;
-  for (DWORD i = 0; i < table->dwNumEntries && n < 400; ++i) {
-    const auto& r = table->table[i];
-    if (r.dwOwningPid != debugPid_) continue;
-    // R-253：本地/远端/状态/PID
-    body.append(QStringLiteral("%1:%2 → %3:%4  %5  pid=%6")
-                    .arg(ipv4Dot(r.dwLocalAddr))
-                    .arg(ntohs(static_cast<u_short>(r.dwLocalPort)))
-                    .arg(ipv4Dot(r.dwRemoteAddr))
-                    .arg(ntohs(static_cast<u_short>(r.dwRemotePort)))
-                    .arg(tcpStateName(r.dwState))
-                    .arg(r.dwOwningPid));
-    ++n;
+  int n4 = 0;
+  int n6 = 0;
+  QString lastErr;
+
+  // IPv4
+  {
+    DWORD size = 0;
+    const DWORD probe = GetExtendedTcpTable(nullptr, &size, FALSE, AF_INET,
+                                            TCP_TABLE_OWNER_PID_CONNECTIONS, 0);
+    if (size == 0 && probe != ERROR_INSUFFICIENT_BUFFER) {
+      if (probe == ERROR_ACCESS_DENIED)
+        lastErr = QStringLiteral("TCP 枚举权限不足（ACCESS_DENIED）");
+      else if (probe != NO_ERROR)
+        lastErr = QStringLiteral("TCP v4 表空/失败 err=%1").arg(probe);
+    } else {
+      std::vector<char> buf(size ? size : 16);
+      auto* table = reinterpret_cast<MIB_TCPTABLE_OWNER_PID*>(buf.data());
+      const DWORD st =
+          GetExtendedTcpTable(table, &size, FALSE, AF_INET, TCP_TABLE_OWNER_PID_CONNECTIONS, 0);
+      if (st == NO_ERROR) {
+        for (DWORD i = 0; i < table->dwNumEntries && n4 < 400; ++i) {
+          const auto& r = table->table[i];
+          if (r.dwOwningPid != debugPid_) continue;
+          body.append(QStringLiteral("[v4] %1:%2 → %3:%4  %5  pid=%6")
+                          .arg(ipv4Dot(r.dwLocalAddr))
+                          .arg(ntohs(static_cast<u_short>(r.dwLocalPort)))
+                          .arg(ipv4Dot(r.dwRemoteAddr))
+                          .arg(ntohs(static_cast<u_short>(r.dwRemotePort)))
+                          .arg(tcpStateName(r.dwState))
+                          .arg(r.dwOwningPid));
+          ++n4;
+        }
+      } else if (st == ERROR_ACCESS_DENIED) {
+        lastErr = QStringLiteral("GetExtendedTcpTable 权限不足（ACCESS_DENIED）");
+      } else {
+        lastErr = QStringLiteral("GetExtendedTcpTable v4 失败 err=%1").arg(st);
+      }
+    }
   }
-  if (!rows) return n > 0;
-  rows->append(QStringLiteral("pid=%1  tcp=%2  (IPv4 OWNER_PID)").arg(debugPid_).arg(n));
+
+  // R-711～714：IPv6 同面板
+  {
+    DWORD size = 0;
+    const DWORD probe = GetExtendedTcpTable(nullptr, &size, FALSE, AF_INET6,
+                                            TCP_TABLE_OWNER_PID_CONNECTIONS, 0);
+    if (size != 0 || probe == ERROR_INSUFFICIENT_BUFFER) {
+      std::vector<char> buf(size ? size : 16);
+      auto* table = reinterpret_cast<MIB_TCP6TABLE_OWNER_PID*>(buf.data());
+      const DWORD st =
+          GetExtendedTcpTable(table, &size, FALSE, AF_INET6, TCP_TABLE_OWNER_PID_CONNECTIONS, 0);
+      if (st == NO_ERROR) {
+        for (DWORD i = 0; i < table->dwNumEntries && n6 < 400; ++i) {
+          const auto& r = table->table[i];
+          if (r.dwOwningPid != debugPid_) continue;
+          IN6_ADDR loc{};
+          IN6_ADDR rem{};
+          memcpy(&loc, r.ucLocalAddr, sizeof(loc));
+          memcpy(&rem, r.ucRemoteAddr, sizeof(rem));
+          body.append(QStringLiteral("[v6] %1:%2 → %3:%4  %5  pid=%6")
+                          .arg(ipv6Bracket(loc))
+                          .arg(ntohs(static_cast<u_short>(r.dwLocalPort)))
+                          .arg(ipv6Bracket(rem))
+                          .arg(ntohs(static_cast<u_short>(r.dwRemotePort)))
+                          .arg(tcpStateName(r.dwState))
+                          .arg(r.dwOwningPid));
+          ++n6;
+        }
+      } else if (st == ERROR_ACCESS_DENIED && lastErr.isEmpty()) {
+        lastErr = QStringLiteral("GetExtendedTcpTable(v6) 权限不足（ACCESS_DENIED）");
+      } else if (st != NO_ERROR && lastErr.isEmpty()) {
+        lastErr = QStringLiteral("GetExtendedTcpTable v6 失败 err=%1").arg(st);
+      }
+    }
+  }
+
+  if (n4 == 0 && n6 == 0 && !lastErr.isEmpty()) {
+    if (errorOut) *errorOut = lastErr;
+    return false;
+  }
+  if (!rows) return (n4 + n6) > 0;
+  rows->append(QStringLiteral("pid=%1  tcp=%2 (v4=%3 v6=%4)")
+                   .arg(debugPid_)
+                   .arg(n4 + n6)
+                   .arg(n4)
+                   .arg(n6));
   if (body.isEmpty()) {
     rows->append(QStringLiteral("（本 PID 0 条 TCP 连接）"));
-    return true;  // 诚实空表仍算成功，面板可显示
+    return true;
   }
   *rows += body;
   return true;

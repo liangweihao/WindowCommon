@@ -108,6 +108,11 @@ flowchart LR
 `bpsMemWithAddrExport` · `bpsSoftNoAddrExport` · `bpsHwNoAddrExport` · `bpsMemNoAddrExport`；日志断点面板仍后。  
 **写入本面，禁新微文。**
 
+## 加厚 · Soft/HW/Mem 按址行·址 + HW-W/Mem-R 按址行导出记路径（R-2171～R-2248 · 编通待手测）
+
+`bpsSoftByMultiExport` · `bpsHwByMultiExport` · `bpsMemByMultiExport` · `bpsSoftAddrsByMultiExport` · `bpsHwAddrsByMultiExport` · `bpsMemAddrsByMultiExport` · `bpsHwWByMultiExport` · `bpsMemRByMultiExport`；Mem-X / 日志断点面板仍后。  
+**写入本面，禁新微文。**
+
 ## 代码落点
 
 | 层 | 路径 |

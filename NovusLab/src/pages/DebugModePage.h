@@ -44,6 +44,8 @@ public:
    */
   void populateTopMenus(QMenu* debugMenu, QMenu* breakpointMenu, QMenu* viewMenu);
   bool breakpointUiEnabled() const { return bpUiEnabled_; }
+  /** 反汇当前行地址；失败返回 false。 */
+  bool currentDisasmAddr(quint64* out) const;
 
 signals:
   /** D100 ★A：模块基址 → 导出表。 */
@@ -509,6 +511,17 @@ signals:
   void threadSelected(quint32 tid);
   /** D72 ★B：栈数据窗。 */
   void stackDumpRequested();
+  /** FB-Notes / Bookmarks / Labels / Recent / Patch / ModuleGoto / StackSlots。 */
+  void notesRequested();
+  void bookmarksRequested();
+  void labelsRequested();
+  void recentGotosRequested();
+  void patchHexRequested();
+  void patchNopRequested();
+  void moduleGotoBaseRequested(quint64 moduleBase);
+  void stackSlotsRequested();
+  /** 二十五刀工具批：id 见 fb-batch-25。 */
+  void toolActionRequested(const QString& toolId);
   /** D74 ★A：挂起/恢复选中线程。 */
   void threadSuspendRequested(quint32 tid);
   void threadResumeRequested(quint32 tid);
@@ -543,6 +556,8 @@ signals:
   /** FB-Xref：找入边；scopeKind 0模块/1可执行段/2自选。 */
   void xrefFindRequested(quint64 target, int scopeKind, quint64 customStart, quint64 customSize,
                         int matchMode);
+  /** L1：分析当前模块 → 会话函数表（addrHint 定位映像）。 */
+  void analyzeModuleRequested(quint64 addrHint);
   /** D116 ★A：导出寄存器快照。 */
   void exportRegistersRequested();
   /** D117 ★A：视图回到真 CIP。 */
@@ -640,8 +655,6 @@ private:
   static bool parseHexAddr(const QString& token, quint64* out);
   bool parseAddrFromDisasmLine(const QString& line, quint64* out) const;
   bool parseAddrFromBpRow(const QString& row, quint64* out) const;
-  /** 反汇当前行地址；失败返回 false。 */
-  bool currentDisasmAddr(quint64* out) const;
   /** highlightCip=0 → 不高亮；否则匹配该址行为 CIP 行。 */
   void fillDisasmList(const QStringList& disasmLines, quint64 highlightCip = 0);
   static bool parseCipFromRegsText(const QString& regsText, quint64* out);
@@ -704,6 +717,7 @@ private:
   QComboBox* xrefMatchModeCombo_ = nullptr;  // 代码入边 / 数据引用 / 字符串 / 裸指针
   QComboBox* xrefScopeCombo_ = nullptr;
   QPushButton* xrefFindBtn_ = nullptr;
+  QPushButton* xrefAnalyzeBtn_ = nullptr;
   QLabel* xrefStatus_ = nullptr;
   QListWidget* xrefIncoming_ = nullptr;
   QListWidget* xrefOutgoing_ = nullptr;

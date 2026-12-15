@@ -56,6 +56,19 @@ private:
    * @param initialDumpAddr 0=优先 CIP（调试中）否则 Map 首区
    */
   void showMapDumpWorkspace(quint64 initialDumpAddr = 0);
+  /** 视图工具批125/185：独立方法避免 MSVC C1061 块嵌套过深。 */
+  bool tryToolActionBatch125(const QString& id);
+  bool tryToolActionBatch185(const QString& id);
+  bool tryToolActionBatch265(const QString& id);
+  bool tryToolActionBatch415(const QString& id);
+  bool tryToolActionBatch665(const QString& id);
+  bool tryToolActionBatch1015(const QString& id);
+  bool tryToolActionBatch1515(const QString& id);
+  bool tryToolActionBatch2065(const QString& id);
+  bool tryToolActionBatch2415(const QString& id);
+  void showToolTextDialog(const QString& title, const QString& body);
+  quint64 toolTipAddr() const;
+  bool toolJumpViewAt(quint64 addr, const QString& tag);
 
   SessionState* session_ = nullptr;
   DebugBackendClient* debugBackend_ = nullptr;

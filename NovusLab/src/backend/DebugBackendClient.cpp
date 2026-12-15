@@ -5,8 +5,11 @@
 #include "zydis_wrapper.h"
 #include <QVector>
 
+#include <QFile>
 #include <QFileInfo>
 #include <QMetaObject>
+#include <QRegularExpression>
+#include <QDateTime>
 
 #include <Windows.h>
 #include <DbgHelp.h>
@@ -503,10 +506,15 @@ void DebugBackendClient::clearUserBreakpoints() {
 
 bool DebugBackendClient::shouldStopOnCondition(const QString& cond) const {
   if (cond.isEmpty()) return true;
-  const QByteArray utf8 = cond.toUtf8();
-  const char v = NlGetConditionValue(utf8.constData());
+  const char v = static_cast<char>(evalConditionExpr(cond));
   if (v == 0) return false;
   return true;  // 1 或 -1（求值失败强制停，同 Novus）
+}
+
+int DebugBackendClient::evalConditionExpr(const QString& expr) const {
+  if (expr.trimmed().isEmpty()) return 1;
+  const QByteArray utf8 = expr.toUtf8();
+  return static_cast<int>(NlGetConditionValue(utf8.constData()));
 }
 
 bool DebugBackendClient::shouldStopOnUserBp(quint64 addr) const {
@@ -1013,6 +1021,7 @@ void DebugBackendClient::finishDebugWorker(bool ok, bool targetAliveHint) {
         const bool wasInit = initSession_.load();
         initSession_.store(false);
         clearUserBreakpoints();
+        clearSessionFunctions();
         SetCustomHandler(UE_CH_SYSTEMBREAKPOINT, nullptr);
         if (g_dbgClient == this) g_dbgClient = nullptr;
         if (!ok) {
@@ -1172,6 +1181,516 @@ bool DebugBackendClient::disassembleBefore(quint64 firstVisibleAddr, int maxInst
   return true;
 }
 
+void DebugBackendClient::clearSessionFunctions() {
+  std::lock_guard<std::mutex> lock(sessionFuncMu_);
+  sessionFuncs_.clear();
+  sessionXrefModBase_ = 0;
+  sessionXrefModSize_ = 0;
+  sessionXrefIncoming_.clear();
+  sessionXrefEdges_ = 0;
+  clearSessionAnnotations();
+}
+
+void DebugBackendClient::clearSessionAnnotations() {
+  std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+  sessionNotes_.clear();
+  sessionLabels_.clear();
+  sessionBookmarks_.clear();
+  recentGotos_.clear();
+  sessionWatches_.clear();
+  sessionPatchLog_.clear();
+}
+
+void DebugBackendClient::sessionPatchLogAppend(const QString& line) {
+  std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+  sessionPatchLog_.append(line);
+  while (sessionPatchLog_.size() > 500) sessionPatchLog_.removeFirst();
+}
+
+QStringList DebugBackendClient::sessionPatchLogRows() const {
+  std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+  return sessionPatchLog_;
+}
+
+void DebugBackendClient::sessionWatchAdd(quint64 addr) {
+  if (addr == 0) return;
+  std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+  if (!sessionWatches_.contains(addr)) sessionWatches_.append(addr);
+}
+
+void DebugBackendClient::sessionWatchRemove(quint64 addr) {
+  std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+  sessionWatches_.removeAll(addr);
+}
+
+QStringList DebugBackendClient::sessionWatchRows() const {
+  std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+  QStringList rows;
+  for (quint64 a : sessionWatches_) rows << QStringLiteral("0x%1").arg(a, 0, 16);
+  return rows;
+}
+
+QString DebugBackendClient::sessionAnnotationsToJson() const {
+  std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+  QString out = QStringLiteral("{\n  \"notes\": {\n");
+  {
+    QStringList parts;
+    for (auto it = sessionNotes_.constBegin(); it != sessionNotes_.constEnd(); ++it) {
+      QString v = it.value();
+      v.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
+      v.replace(QLatin1Char('"'), QStringLiteral("\\\""));
+      parts << QStringLiteral("    \"0x%1\": \"%2\"").arg(it.key(), 0, 16).arg(v);
+    }
+    out += parts.join(QStringLiteral(",\n"));
+  }
+  out += QStringLiteral("\n  },\n  \"labels\": {\n");
+  {
+    QStringList parts;
+    for (auto it = sessionLabels_.constBegin(); it != sessionLabels_.constEnd(); ++it) {
+      QString v = it.value();
+      v.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
+      v.replace(QLatin1Char('"'), QStringLiteral("\\\""));
+      parts << QStringLiteral("    \"0x%1\": \"%2\"").arg(it.key(), 0, 16).arg(v);
+    }
+    out += parts.join(QStringLiteral(",\n"));
+  }
+  out += QStringLiteral("\n  },\n  \"bookmarks\": [");
+  {
+    QStringList parts;
+    for (quint64 a : sessionBookmarks_) parts << QStringLiteral("\"0x%1\"").arg(a, 0, 16);
+    out += parts.join(QStringLiteral(", "));
+  }
+  out += QStringLiteral("],\n  \"watches\": [");
+  {
+    QStringList parts;
+    for (quint64 a : sessionWatches_) parts << QStringLiteral("\"0x%1\"").arg(a, 0, 16);
+    out += parts.join(QStringLiteral(", "));
+  }
+  out += QStringLiteral("]\n}\n");
+  return out;
+}
+
+bool DebugBackendClient::sessionAnnotationsFromJson(const QString& json, QString* errorOut) {
+  if (errorOut) errorOut->clear();
+  // 薄解析：抓 "0xADDR": "text" 与书签/监视数组中的 0x
+  const QRegularExpression noteRe(
+      QStringLiteral("\"(0x[0-9A-Fa-f]+)\"\\s*:\\s*\"([^\"]*)\""),
+      QRegularExpression::DotMatchesEverythingOption);
+  const QRegularExpression arrRe(QStringLiteral("\"(bookmarks|watches)\"\\s*:\\s*\\[([^\\]]*)\\]"));
+  int notes = 0;
+  {
+    // 只在 notes/labels 段粗提 — 全文件键值都当 label/note 合并进 notes 若像地址
+    auto it = noteRe.globalMatch(json);
+    std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+    while (it.hasNext()) {
+      const auto m = it.next();
+      QString hex = m.captured(1);
+      if (hex.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) hex = hex.mid(2);
+      bool ok = false;
+      const quint64 a = hex.toULongLong(&ok, 16);
+      if (!ok || a == 0) continue;
+      const QString val = m.captured(2);
+      if (val.isEmpty()) continue;
+      sessionNotes_.insert(a, val);
+      ++notes;
+    }
+  }
+  auto itArr = arrRe.globalMatch(json);
+  while (itArr.hasNext()) {
+    const auto m = itArr.next();
+    const QString kind = m.captured(1);
+    const QString body = m.captured(2);
+    const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+    auto hit = hx.globalMatch(body);
+    std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+    while (hit.hasNext()) {
+      const auto hm = hit.next();
+      bool ok = false;
+      const quint64 a = hm.captured(1).toULongLong(&ok, 16);
+      if (!ok || a == 0) continue;
+      if (kind == QStringLiteral("bookmarks")) {
+        if (!sessionBookmarks_.contains(a)) sessionBookmarks_.append(a);
+      } else {
+        if (!sessionWatches_.contains(a)) sessionWatches_.append(a);
+      }
+    }
+  }
+  if (notes == 0 && !json.contains(QStringLiteral("0x"))) {
+    if (errorOut) *errorOut = QStringLiteral("JSON 未识别到地址项");
+    return false;
+  }
+  return true;
+}
+
+void DebugBackendClient::sessionNoteSet(quint64 addr, const QString& text) {
+  if (addr == 0) return;
+  std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+  const QString t = text.trimmed();
+  if (t.isEmpty())
+    sessionNotes_.remove(addr);
+  else
+    sessionNotes_.insert(addr, t);
+}
+
+QStringList DebugBackendClient::sessionNoteRows() const {
+  std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+  QStringList rows;
+  for (auto it = sessionNotes_.constBegin(); it != sessionNotes_.constEnd(); ++it)
+    rows << QStringLiteral("0x%1  %2").arg(it.key(), 0, 16).arg(it.value());
+  rows.sort();
+  return rows;
+}
+
+void DebugBackendClient::sessionBookmarkToggle(quint64 addr) {
+  if (addr == 0) return;
+  std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+  const int idx = sessionBookmarks_.indexOf(addr);
+  if (idx >= 0)
+    sessionBookmarks_.removeAt(idx);
+  else
+    sessionBookmarks_.append(addr);
+}
+
+bool DebugBackendClient::sessionBookmarkHas(quint64 addr) const {
+  std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+  return sessionBookmarks_.contains(addr);
+}
+
+QStringList DebugBackendClient::sessionBookmarkRows() const {
+  std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+  QStringList rows;
+  for (quint64 a : sessionBookmarks_) {
+    QString lab;
+    if (sessionLabels_.contains(a)) lab = QStringLiteral("  [%1]").arg(sessionLabels_.value(a));
+    if (sessionNotes_.contains(a)) lab += QStringLiteral("  // %1").arg(sessionNotes_.value(a));
+    rows << QStringLiteral("0x%1%2").arg(a, 0, 16).arg(lab);
+  }
+  return rows;
+}
+
+void DebugBackendClient::sessionLabelSet(quint64 addr, const QString& label) {
+  if (addr == 0) return;
+  std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+  const QString t = label.trimmed();
+  if (t.isEmpty())
+    sessionLabels_.remove(addr);
+  else
+    sessionLabels_.insert(addr, t);
+}
+
+QStringList DebugBackendClient::sessionLabelRows() const {
+  std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+  QStringList rows;
+  for (auto it = sessionLabels_.constBegin(); it != sessionLabels_.constEnd(); ++it)
+    rows << QStringLiteral("0x%1  %2").arg(it.key(), 0, 16).arg(it.value());
+  rows.sort();
+  return rows;
+}
+
+void DebugBackendClient::recentGotoPush(quint64 addr) {
+  if (addr == 0) return;
+  std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+  recentGotos_.removeAll(addr);
+  recentGotos_.prepend(addr);
+  while (recentGotos_.size() > 32) recentGotos_.removeLast();
+}
+
+QStringList DebugBackendClient::recentGotoRows() const {
+  std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+  QStringList rows;
+  for (quint64 a : recentGotos_) {
+    QString lab;
+    if (sessionLabels_.contains(a)) lab = QStringLiteral("  [%1]").arg(sessionLabels_.value(a));
+    rows << QStringLiteral("0x%1%2").arg(a, 0, 16).arg(lab);
+  }
+  return rows;
+}
+
+int DebugBackendClient::sessionXrefEdgeCount() const {
+  std::lock_guard<std::mutex> lock(sessionFuncMu_);
+  return sessionXrefEdges_;
+}
+
+int DebugBackendClient::fillSessionCodeXrefs(quintptr hProcess, quint64 moduleBase,
+                                              quint64 moduleSize) {
+  const HANDLE h = reinterpret_cast<HANDLE>(hProcess);
+  if (!h || moduleBase == 0 || moduleSize == 0) return 0;
+  constexpr quint64 kMaxScan = 8ull * 1024 * 1024;
+  constexpr int kMaxEdges = 65536;
+  quint64 scanSize = moduleSize > kMaxScan ? kMaxScan : moduleSize;
+  QHash<quint64, QStringList> map;
+  int edges = 0;
+  Zydis zy;
+  quint64 addr = moduleBase;
+  const quint64 end = moduleBase + scanSize;
+  while (addr < end && edges < kMaxEdges) {
+    unsigned char buf[MAX_DISASM_BUFFER] = {};
+    SIZE_T got = 0;
+    if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(addr), buf, sizeof(buf), &got) || got < 1) {
+      ++addr;
+      continue;
+    }
+    if (!zy.Disassemble(addr, buf, got) || zy.Size() == 0) {
+      ++addr;
+      continue;
+    }
+    if (zy.IsJump() || zy.IsCall() || zy.IsLoop()) {
+      const quint64 dest = zy.BranchDestination();
+      if (dest != 0) {
+        map[dest].append(QStringLiteral("0x%1\t%2")
+                             .arg(addr, 0, 16)
+                             .arg(QString::fromStdString(zy.InstructionText())));
+        ++edges;
+      }
+    }
+    addr += zy.Size();
+  }
+  {
+    std::lock_guard<std::mutex> lock(sessionFuncMu_);
+    sessionXrefModBase_ = moduleBase;
+    sessionXrefModSize_ = moduleSize;
+    sessionXrefIncoming_ = std::move(map);
+    sessionXrefEdges_ = edges;
+  }
+  return edges;
+}
+
+bool DebugBackendClient::sessionFunctionGet(quint64 addr, quint64* start, quint64* end) const {
+  if (!start || !end || addr == 0) return false;
+  std::lock_guard<std::mutex> lock(sessionFuncMu_);
+  for (const SessionFunc& f : sessionFuncs_) {
+    if (addr >= f.start && addr < f.end) {
+      *start = f.start;
+      *end = f.end;
+      return true;
+    }
+  }
+  return false;
+}
+
+void DebugBackendClient::sessionFunctionAdd(quint64 start, quint64 end) const {
+  if (start == 0 || end <= start) return;
+  constexpr quint64 kMaxFunc = 2ull * 1024 * 1024;
+  if (end - start > kMaxFunc) end = start + kMaxFunc;
+  std::lock_guard<std::mutex> lock(sessionFuncMu_);
+  for (SessionFunc& f : sessionFuncs_) {
+    if (start >= f.start && start < f.end) {
+      // 已有覆盖：取并集扩窗
+      if (end > f.end) f.end = end;
+      if (start < f.start) f.start = start;
+      return;
+    }
+  }
+  sessionFuncs_.push_back({start, end});
+}
+
+bool DebugBackendClient::resolveFunctionBoundsRemote(quintptr hProcess, quint64 addr, quint64* start,
+                                                     quint64* end, QString* howOut) const {
+  if (!hProcess || !start || !end || addr == 0) return false;
+  *start = 0;
+  *end = 0;
+  if (howOut) howOut->clear();
+
+  if (sessionFunctionGet(addr, start, end)) {
+    if (howOut) *howOut = QStringLiteral("会话函数表");
+    return true;
+  }
+
+  const HANDLE h = reinterpret_cast<HANDLE>(hProcess);
+
+  // 1) 远程 PE .pdata（x64 RUNTIME_FUNCTION）
+  HMODULE mods[1024] = {};
+  DWORD needed = 0;
+  if (EnumProcessModules(h, mods, sizeof(mods), &needed)) {
+    const unsigned count = needed / sizeof(HMODULE);
+    for (unsigned i = 0; i < count; ++i) {
+      MODULEINFO mi{};
+      if (!GetModuleInformation(h, mods[i], &mi, sizeof(mi))) continue;
+      const quint64 base = reinterpret_cast<quintptr>(mi.lpBaseOfDll);
+      const quint64 imgSize = static_cast<quint64>(mi.SizeOfImage);
+      if (addr < base || addr >= base + imgSize) continue;
+
+      IMAGE_DOS_HEADER dos{};
+      SIZE_T got = 0;
+      if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(base), &dos, sizeof(dos), &got) ||
+          got != sizeof(dos) || dos.e_magic != IMAGE_DOS_SIGNATURE)
+        break;
+      IMAGE_NT_HEADERS64 nth{};
+      if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(base + dos.e_lfanew), &nth, sizeof(nth),
+                          &got) ||
+          got < sizeof(DWORD) + sizeof(IMAGE_FILE_HEADER) + 2)
+        break;
+      if (nth.Signature != IMAGE_NT_SIGNATURE) break;
+      if (nth.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC) {
+        // PE32：无同构 .pdata 路径，交给符号
+        break;
+      }
+      const IMAGE_DATA_DIRECTORY& exc =
+          nth.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXCEPTION];
+      if (exc.VirtualAddress == 0 || exc.Size < sizeof(RUNTIME_FUNCTION)) break;
+      const quint64 pdata = base + exc.VirtualAddress;
+      const DWORD nEnt = exc.Size / sizeof(RUNTIME_FUNCTION);
+      const DWORD nMax = nEnt > 65536 ? 65536 : nEnt;
+      const quint64 rva = addr - base;
+      for (DWORD ei = 0; ei < nMax; ++ei) {
+        RUNTIME_FUNCTION rf{};
+        if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(pdata + ei * sizeof(RUNTIME_FUNCTION)), &rf,
+                            sizeof(rf), &got) ||
+            got != sizeof(rf))
+          break;
+        if (rva >= rf.BeginAddress && rva < rf.EndAddress) {
+          *start = base + rf.BeginAddress;
+          *end = base + rf.EndAddress;
+          sessionFunctionAdd(*start, *end);
+          if (howOut) *howOut = QStringLiteral(".pdata");
+          return true;
+        }
+      }
+      break;
+    }
+  }
+
+  // 2) dbghelp 符号 Size
+  if (SymInitialize(h, nullptr, TRUE)) {
+    char nameBuf[sizeof(SYMBOL_INFO) + 256] = {};
+    auto* sym = reinterpret_cast<SYMBOL_INFO*>(nameBuf);
+    sym->SizeOfStruct = sizeof(SYMBOL_INFO);
+    sym->MaxNameLen = 256;
+    DWORD64 disp = 0;
+    if (SymFromAddr(h, addr, &disp, sym) && sym->Size > 0 && sym->Address != 0) {
+      *start = static_cast<quint64>(sym->Address);
+      *end = *start + static_cast<quint64>(sym->Size);
+      sessionFunctionAdd(*start, *end);
+      if (howOut) *howOut = QStringLiteral("符号Size");
+      return true;
+    }
+  }
+
+  if (howOut)
+    *howOut = QStringLiteral("无法解析函数边界（无.pdata/符号Size；完整 N-26 分析库仍后置）");
+  return false;
+}
+
+int DebugBackendClient::sessionFunctionCount() const {
+  std::lock_guard<std::mutex> lock(sessionFuncMu_);
+  return static_cast<int>(sessionFuncs_.size());
+}
+
+bool DebugBackendClient::analyzeModuleFunctions(quint64 addrInModule, int* addedOut,
+                                                int* tableSizeOut, QString* moduleLabelOut,
+                                                QString* errorOut, int* xrefEdgesOut) {
+  if (addedOut) *addedOut = 0;
+  if (tableSizeOut) *tableSizeOut = sessionFunctionCount();
+  if (moduleLabelOut) moduleLabelOut->clear();
+  if (xrefEdgesOut) *xrefEdgesOut = 0;
+  if (!debugging_.load()) {
+    if (errorOut) *errorOut = QStringLiteral("未在调试");
+    return false;
+  }
+  if (addrInModule == 0) {
+    if (errorOut) *errorOut = QStringLiteral("请先选中反汇行（用于定位模块）");
+    return false;
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) {
+    if (errorOut) *errorOut = QStringLiteral("无进程句柄");
+    return false;
+  }
+  HANDLE h = pi->hProcess;
+
+  HMODULE mods[1024] = {};
+  DWORD needed = 0;
+  if (!EnumProcessModules(h, mods, sizeof(mods), &needed)) {
+    if (errorOut) *errorOut = QStringLiteral("EnumProcessModules 失败");
+    return false;
+  }
+  const unsigned count = needed / sizeof(HMODULE);
+  quint64 base = 0;
+  quint64 imgSize = 0;
+  QString modName;
+  bool found = false;
+  for (unsigned i = 0; i < count; ++i) {
+    MODULEINFO mi{};
+    if (!GetModuleInformation(h, mods[i], &mi, sizeof(mi))) continue;
+    const quint64 b = reinterpret_cast<quintptr>(mi.lpBaseOfDll);
+    const quint64 s = static_cast<quint64>(mi.SizeOfImage);
+    if (addrInModule < b || addrInModule >= b + s) continue;
+    base = b;
+    imgSize = s;
+    wchar_t path[MAX_PATH] = {};
+    GetModuleFileNameExW(h, mods[i], path, MAX_PATH);
+    modName = QString::fromWCharArray(path);
+    const int slashBs = modName.lastIndexOf(QLatin1Char(0x5c));
+    const int slashFw = modName.lastIndexOf(QLatin1Char('/'));
+    const int slash = (slashBs > slashFw) ? slashBs : slashFw;
+    if (slash >= 0) modName = modName.mid(slash + 1);
+    found = true;
+    break;
+  }
+  if (!found) {
+    if (errorOut) *errorOut = QStringLiteral("地址不在任一模块映像内");
+    return false;
+  }
+  if (moduleLabelOut)
+    *moduleLabelOut = QStringLiteral("%1  0x%2 +0x%3").arg(modName).arg(base, 0, 16).arg(imgSize, 0, 16);
+
+  IMAGE_DOS_HEADER dos{};
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(base), &dos, sizeof(dos), &got) ||
+      got != sizeof(dos) || dos.e_magic != IMAGE_DOS_SIGNATURE) {
+    if (errorOut) *errorOut = QStringLiteral("读 DOS 头失败");
+    return false;
+  }
+  IMAGE_NT_HEADERS64 nth{};
+  if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(base + dos.e_lfanew), &nth, sizeof(nth), &got) ||
+      got < sizeof(DWORD) + sizeof(IMAGE_FILE_HEADER) + 2 || nth.Signature != IMAGE_NT_SIGNATURE) {
+    if (errorOut) *errorOut = QStringLiteral("读 NT 头失败");
+    return false;
+  }
+  if (nth.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC) {
+    if (errorOut) *errorOut = QStringLiteral("非 PE32+：无 .pdata 批量分析（可用当前函数单址解析）");
+    return false;
+  }
+  const IMAGE_DATA_DIRECTORY& exc =
+      nth.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXCEPTION];
+  if (exc.VirtualAddress == 0 || exc.Size < sizeof(RUNTIME_FUNCTION)) {
+    if (errorOut) *errorOut = QStringLiteral("模块无 Exception Directory / .pdata");
+    return false;
+  }
+
+  const int before = sessionFunctionCount();
+  const quint64 pdata = base + exc.VirtualAddress;
+  const DWORD nEnt = exc.Size / sizeof(RUNTIME_FUNCTION);
+  constexpr DWORD kMaxEnt = 20000;
+  const DWORD nMax = nEnt > kMaxEnt ? kMaxEnt : nEnt;
+  int added = 0;
+  for (DWORD ei = 0; ei < nMax; ++ei) {
+    RUNTIME_FUNCTION rf{};
+    if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(pdata + ei * sizeof(RUNTIME_FUNCTION)), &rf,
+                        sizeof(rf), &got) ||
+        got != sizeof(rf))
+      break;
+    if (rf.EndAddress <= rf.BeginAddress) continue;
+    if (rf.EndAddress > imgSize) continue;
+    const quint64 fs = base + rf.BeginAddress;
+    const quint64 fe = base + rf.EndAddress;
+    sessionFunctionAdd(fs, fe);
+    ++added;
+  }
+  const int after = sessionFunctionCount();
+  if (addedOut) *addedOut = after - before;  // 净增（去重后）
+  if (tableSizeOut) *tableSizeOut = after;
+  if (added == 0 && after == before) {
+    if (errorOut) *errorOut = QStringLiteral("未读到有效 RUNTIME_FUNCTION");
+    return false;
+  }
+  // X1：预扫模块内代码入边 → 会话 xref 缓存
+  const int edges = fillSessionCodeXrefs(reinterpret_cast<quintptr>(h), base, imgSize);
+  if (xrefEdgesOut) *xrefEdgesOut = edges;
+  if (errorOut) errorOut->clear();
+  return true;
+}
+
 namespace {
 
 bool nlIsPrintableAsciiByte(unsigned char c) {
@@ -1316,6 +1835,20 @@ bool DebugBackendClient::findXrefsTo(quint64 target, int scopeKind, quint64 cust
     addRange(customStart, customSize);
     if (scopeLabel)
       *scopeLabel = QStringLiteral("自选区 0x%1 +0x%2").arg(customStart, 0, 16).arg(customSize, 0, 16);
+  } else if (scopeKind == 6) {
+    // Fn3：当前函数 — 会话函数表 / 远程 .pdata / 符号 Size（D10 子集，非完整 anal）
+    quint64 fs = 0, fe = 0;
+    QString how;
+    if (!resolveFunctionBoundsRemote(reinterpret_cast<quintptr>(h), target, &fs, &fe, &how) ||
+        fe <= fs) {
+      if (errorOut)
+        *errorOut = how.isEmpty() ? QStringLiteral("无法解析函数边界") : how;
+      return false;
+    }
+    addRange(fs, fe - fs);
+    if (scopeLabel)
+      *scopeLabel =
+          QStringLiteral("当前函数 0x%1..0x%2 · %3").arg(fs, 0, 16).arg(fe, 0, 16).arg(how);
   } else if (scopeKind == 3) {
     // D11 G1：当前页 Region（VirtualQueryEx 含 T 的 COMMIT 区）
     MEMORY_BASIC_INFORMATION mbi{};
@@ -1456,6 +1989,38 @@ bool DebugBackendClient::findXrefsTo(quint64 target, int scopeKind, quint64 cust
       }
     } else if (outgoingLines) {
       outgoingLines->append(QStringLiteral("（出边：读失败）"));
+    }
+  }
+
+  // X1：代码入边 + 当前模块 → 优先会话 xref 缓存（分析当前模块预扫）
+  if (matchMode == 0 && scopeKind == 0) {
+    QStringList cached;
+    bool useCache = false;
+    {
+      std::lock_guard<std::mutex> lock(sessionFuncMu_);
+      if (sessionXrefModSize_ != 0 && target >= sessionXrefModBase_ &&
+          target < sessionXrefModBase_ + sessionXrefModSize_) {
+        cached = sessionXrefIncoming_.value(target);
+        useCache = true;
+      }
+    }
+    if (useCache) {
+      constexpr int kMaxHitsCached = 256;
+      if (incomingLines) {
+        if (cached.isEmpty()) {
+          incomingLines->append(QStringLiteral("（无入边 · 会话缓存）"));
+        } else {
+          for (int i = 0; i < cached.size() && i < kMaxHitsCached; ++i)
+            incomingLines->append(cached.at(i));
+        }
+      }
+      if (scopeLabel) {
+        if (!scopeLabel->isEmpty())
+          *scopeLabel += QStringLiteral(" · 会话xref缓存");
+        else
+          *scopeLabel = QStringLiteral("会话xref缓存");
+      }
+      return true;
     }
   }
 
@@ -1691,6 +2256,1537 @@ QString DebugBackendClient::buildControlFlowSketch() const {
   return out;
 }
 
+bool DebugBackendClient::buildFunctionCfgBlocks(quint64 addrHint, QStringList* blockLines,
+                                                QVector<quint64>* blockEntries, QString* headerOut,
+                                                QString* errorOut) const {
+  if (blockLines) blockLines->clear();
+  if (blockEntries) blockEntries->clear();
+  if (headerOut) headerOut->clear();
+  if (errorOut) errorOut->clear();
+  if (!blockLines || !blockEntries) {
+    if (errorOut) *errorOut = QStringLiteral("内部：输出指针空");
+    return false;
+  }
+  if (!debugging_.load()) {
+    if (errorOut) *errorOut = QStringLiteral("未在调试");
+    return false;
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess || !pi->hThread) {
+    if (errorOut) *errorOut = QStringLiteral("无进程");
+    return false;
+  }
+  quint64 tip = addrHint;
+  if (tip == 0) tip = static_cast<quint64>(GetContextDataEx(pi->hThread, UE_CIP));
+  if (tip == 0) {
+    if (errorOut) *errorOut = QStringLiteral("CIP=0 且无选中址");
+    return false;
+  }
+
+  quint64 fnStart = 0;
+  quint64 fnEnd = 0;
+  QString how;
+  if (!resolveFunctionBoundsRemote(reinterpret_cast<quintptr>(pi->hProcess), tip, &fnStart, &fnEnd,
+                                   &how) ||
+      fnStart == 0 || fnEnd <= fnStart) {
+    if (errorOut)
+      *errorOut = how.isEmpty()
+                      ? QStringLiteral("无法解析函数边界（先「分析当前模块」或需 .pdata/符号）")
+                      : how;
+    return false;
+  }
+
+  constexpr quint64 kMaxFnBytes = 32ull * 1024;
+  quint64 span = fnEnd - fnStart;
+  if (span > kMaxFnBytes) {
+    fnEnd = fnStart + kMaxFnBytes;
+    span = kMaxFnBytes;
+  }
+
+  std::vector<unsigned char> mem(static_cast<size_t>(span));
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(fnStart), mem.data(),
+                      static_cast<SIZE_T>(span), &got) ||
+      got < 1) {
+    if (errorOut)
+      *errorOut = QStringLiteral("MemoryReadSafe 失败 @ 0x%1").arg(fnStart, 0, 16);
+    return false;
+  }
+  mem.resize(got);
+  fnEnd = fnStart + got;
+
+  // Pass 1: insn map + leaders
+  std::vector<quint64> leaders;
+  leaders.push_back(fnStart);
+  struct Insn {
+    quint64 addr = 0;
+    quint64 next = 0;
+    quint64 dest = 0;
+    bool hasDest = false;
+    bool endsBlock = false;
+    bool fallThrough = true;
+    bool isRet = false;
+    QString text;
+  };
+  std::vector<Insn> insns;
+  insns.reserve(512);
+
+  Zydis zy;
+  quint64 addr = fnStart;
+  size_t offset = 0;
+  constexpr int kMaxInsn = 4096;
+  for (int n = 0; n < kMaxInsn && offset < mem.size(); ++n) {
+    if (!zy.Disassemble(addr, mem.data() + offset, mem.size() - offset)) break;
+    const auto sz = zy.Size();
+    if (sz == 0) break;
+    Insn in;
+    in.addr = addr;
+    in.next = addr + sz;
+    in.text = QString::fromStdString(zy.InstructionText());
+    const bool condJmp = zy.IsBranchType(Zydis::BTCondJmp | Zydis::BTLoop);
+    const bool uncondJmp = zy.IsBranchType(Zydis::BTUncondJmpSem);
+    const bool isCall = zy.IsCall();
+    in.isRet = zy.IsRet();
+    if (zy.IsJump() || zy.IsLoop() || isCall) {
+      const quint64 dest = zy.BranchDestination();
+      if (dest != 0) {
+        in.hasDest = true;
+        in.dest = dest;
+        if (dest >= fnStart && dest < fnEnd) leaders.push_back(dest);
+      } else {
+        in.hasDest = false;
+        in.endsBlock = true;  // 间接
+      }
+    }
+    if (in.isRet || uncondJmp) {
+      in.endsBlock = true;
+      in.fallThrough = false;
+    } else if (condJmp) {
+      in.endsBlock = true;
+      in.fallThrough = true;
+      if (in.next < fnEnd) leaders.push_back(in.next);
+    } else if (!in.hasDest && (zy.IsJump() || zy.IsLoop())) {
+      in.endsBlock = true;
+      in.fallThrough = false;
+    }
+    if (in.hasDest && (uncondJmp || condJmp || zy.IsLoop())) in.endsBlock = true;
+
+    insns.push_back(in);
+    offset += sz;
+    addr += sz;
+    if (addr >= fnEnd) break;
+  }
+
+  std::sort(leaders.begin(), leaders.end());
+  leaders.erase(std::unique(leaders.begin(), leaders.end()), leaders.end());
+
+  auto findInsn = [&](quint64 a) -> int {
+    for (int i = 0; i < static_cast<int>(insns.size()); ++i)
+      if (insns[static_cast<size_t>(i)].addr == a) return i;
+    return -1;
+  };
+
+  constexpr int kMaxBlocks = 512;
+  int bb = 0;
+  for (quint64 leader : leaders) {
+    if (bb >= kMaxBlocks) break;
+    if (leader < fnStart || leader >= fnEnd) continue;
+    const int startIdx = findInsn(leader);
+    if (startIdx < 0) continue;
+
+    quint64 blockEnd = fnEnd;
+    QStringList edgeBits;
+    for (int i = startIdx; i < static_cast<int>(insns.size()); ++i) {
+      const Insn& in = insns[static_cast<size_t>(i)];
+      if (i > startIdx) {
+        bool hitLeader = false;
+        for (quint64 L : leaders) {
+          if (L == in.addr) {
+            hitLeader = true;
+            break;
+          }
+        }
+        if (hitLeader) {
+          blockEnd = in.addr;
+          edgeBits << QStringLiteral("↘0x%1").arg(in.addr, 0, 16);
+          break;
+        }
+      }
+      if (in.endsBlock || i + 1 >= static_cast<int>(insns.size())) {
+        blockEnd = in.next;
+        if (in.isRet) {
+          edgeBits << QStringLiteral("→ret");
+        } else if (in.hasDest) {
+          if (in.dest >= fnStart && in.dest < fnEnd)
+            edgeBits << QStringLiteral("→BB@0x%1").arg(in.dest, 0, 16);
+          else
+            edgeBits << QStringLiteral("→外0x%1").arg(in.dest, 0, 16);
+        } else if (!in.fallThrough) {
+          edgeBits << QStringLiteral("→?");
+        }
+        if (in.fallThrough && in.next < fnEnd) {
+          const QString ft = QStringLiteral("↘0x%1").arg(in.next, 0, 16);
+          if (!edgeBits.contains(ft) && !(in.hasDest && in.dest == in.next)) edgeBits << ft;
+        }
+        break;
+      }
+    }
+
+    const Insn& first = insns[static_cast<size_t>(startIdx)];
+    QString edge = edgeBits.isEmpty() ? QStringLiteral("（线性）") : edgeBits.join(QStringLiteral(" "));
+    const QString line =
+        QStringLiteral("BB%1  0x%2 .. 0x%3  %4  │ %5")
+            .arg(bb)
+            .arg(leader, 0, 16)
+            .arg(blockEnd, 0, 16)
+            .arg(edge)
+            .arg(first.text);
+    blockLines->append(line);
+    blockEntries->append(leader);
+    ++bb;
+  }
+
+  if (blockLines->isEmpty()) {
+    if (errorOut) *errorOut = QStringLiteral("函数窗内未切出基本块");
+    return false;
+  }
+
+  if (headerOut) {
+    *headerOut = QStringLiteral("函数 0x%1..0x%2 · %3 · %4 块 · tip=0x%5")
+                     .arg(fnStart, 0, 16)
+                     .arg(fnEnd, 0, 16)
+                     .arg(how)
+                     .arg(blockLines->size())
+                     .arg(tip, 0, 16);
+  }
+  return true;
+}
+
+QString DebugBackendClient::buildFunctionCfgText(quint64 addrHint) const {
+  QStringList blocks;
+  QVector<quint64> entries;
+  QString header;
+  QString err;
+  if (!buildFunctionCfgBlocks(addrHint, &blocks, &entries, &header, &err)) {
+    return QStringLiteral("; CFG 失败：%1\n\n%2").arg(err).arg(buildControlFlowSketch());
+  }
+  return header + QLatin1Char('\n') + blocks.join(QLatin1Char('\n')) + QLatin1Char('\n');
+}
+
+namespace {
+bool nlReadNt64(HANDLE h, quint64 base, IMAGE_NT_HEADERS64* nt) {
+  if (!h || !nt || base == 0) return false;
+  IMAGE_DOS_HEADER dos{};
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(base), &dos, sizeof(dos), &got) ||
+      dos.e_magic != IMAGE_DOS_SIGNATURE)
+    return false;
+  if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(base + dos.e_lfanew), nt, sizeof(*nt), &got))
+    return false;
+  return nt->Signature == IMAGE_NT_SIGNATURE &&
+         nt->OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC;
+}
+}  // namespace
+
+bool DebugBackendClient::toolModuleBaseForTip(quint64 tip, quint64* baseOut, quint64* sizeOut,
+                                              QString* errorOut) const {
+  if (baseOut) *baseOut = 0;
+  if (sizeOut) *sizeOut = 0;
+  if (errorOut) errorOut->clear();
+  if (!debugging_.load()) {
+    if (errorOut) *errorOut = QStringLiteral("未在调试");
+    return false;
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) {
+    if (errorOut) *errorOut = QStringLiteral("无进程");
+    return false;
+  }
+  if (tip == 0) tip = currentCip();
+  if (tip == 0) {
+    if (errorOut) *errorOut = QStringLiteral("无 tip/CIP");
+    return false;
+  }
+  HMODULE mods[1024] = {};
+  DWORD needed = 0;
+  if (!EnumProcessModules(pi->hProcess, mods, sizeof(mods), &needed)) {
+    if (errorOut) *errorOut = QStringLiteral("EnumProcessModules 失败");
+    return false;
+  }
+  const unsigned count = needed / sizeof(HMODULE);
+  for (unsigned i = 0; i < count; ++i) {
+    MODULEINFO mi{};
+    if (!GetModuleInformation(pi->hProcess, mods[i], &mi, sizeof(mi))) continue;
+    const quint64 base = reinterpret_cast<quintptr>(mi.lpBaseOfDll);
+    const quint64 sz = static_cast<quint64>(mi.SizeOfImage);
+    if (tip >= base && tip < base + sz) {
+      if (baseOut) *baseOut = base;
+      if (sizeOut) *sizeOut = sz;
+      return true;
+    }
+  }
+  if (errorOut) *errorOut = QStringLiteral("tip 不在已知模块");
+  return false;
+}
+
+bool DebugBackendClient::buildSehRows(quint64 tip, QStringList* rows, QVector<quint64>* addrs,
+                                      QString* errorOut) const {
+  if (rows) rows->clear();
+  if (addrs) addrs->clear();
+  quint64 base = 0, size = 0;
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return false;
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  IMAGE_NT_HEADERS64 nt{};
+  if (!nlReadNt64(pi->hProcess, base, &nt)) {
+    if (errorOut) *errorOut = QStringLiteral("非 PE64 / 读头失败");
+    return false;
+  }
+  const auto& exc = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXCEPTION];
+  if (exc.VirtualAddress == 0 || exc.Size < sizeof(RUNTIME_FUNCTION)) {
+    if (errorOut) *errorOut = QStringLiteral("无 .pdata");
+    return false;
+  }
+  const DWORD nEnt = exc.Size / sizeof(RUNTIME_FUNCTION);
+  const DWORD nMax = nEnt > 2000 ? 2000 : nEnt;
+  SIZE_T got = 0;
+  for (DWORD i = 0; i < nMax; ++i) {
+    RUNTIME_FUNCTION rf{};
+    if (!MemoryReadSafe(pi->hProcess,
+                        reinterpret_cast<LPVOID>(base + exc.VirtualAddress +
+                                                 i * sizeof(RUNTIME_FUNCTION)),
+                        &rf, sizeof(rf), &got) ||
+        got != sizeof(rf))
+      break;
+    const quint64 begin = base + rf.BeginAddress;
+    const quint64 end = base + rf.EndAddress;
+    rows->append(QStringLiteral("#%1  0x%2 .. 0x%3").arg(i).arg(begin, 0, 16).arg(end, 0, 16));
+    addrs->append(begin);
+  }
+  if (rows->isEmpty()) {
+    if (errorOut) *errorOut = QStringLiteral("0 条 RUNTIME_FUNCTION");
+    return false;
+  }
+  rows->prepend(QStringLiteral("（SEH/UNWIND · 显示 %1 / 共约 %2）").arg(rows->size()).arg(nEnt));
+  addrs->prepend(0);
+  return true;
+}
+
+bool DebugBackendClient::buildSectionRows(quint64 tip, QStringList* rows, QVector<quint64>* addrs,
+                                          QString* errorOut) const {
+  if (rows) rows->clear();
+  if (addrs) addrs->clear();
+  quint64 base = 0, size = 0;
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return false;
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  IMAGE_DOS_HEADER dos{};
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base), &dos, sizeof(dos), &got) ||
+      dos.e_magic != IMAGE_DOS_SIGNATURE) {
+    if (errorOut) *errorOut = QStringLiteral("读 DOS 失败");
+    return false;
+  }
+  IMAGE_NT_HEADERS64 nt{};
+  if (!nlReadNt64(pi->hProcess, base, &nt)) {
+    if (errorOut) *errorOut = QStringLiteral("读 NT 失败（需 PE64）");
+    return false;
+  }
+  const quint64 secOff =
+      base + dos.e_lfanew + offsetof(IMAGE_NT_HEADERS64, OptionalHeader) + nt.FileHeader.SizeOfOptionalHeader;
+  const WORD nSec = nt.FileHeader.NumberOfSections;
+  for (WORD i = 0; i < nSec && i < 96; ++i) {
+    IMAGE_SECTION_HEADER sh{};
+    if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(secOff + i * sizeof(sh)), &sh,
+                        sizeof(sh), &got))
+      break;
+    char name[9] = {};
+    memcpy(name, sh.Name, 8);
+    const quint64 va = base + sh.VirtualAddress;
+    rows->append(QStringLiteral("%1  VA=0x%2  VSz=0x%3  char=0x%4")
+                     .arg(QString::fromLatin1(name))
+                     .arg(va, 0, 16)
+                     .arg(sh.Misc.VirtualSize, 0, 16)
+                     .arg(sh.Characteristics, 0, 16));
+    addrs->append(va);
+  }
+  return !rows->isEmpty();
+}
+
+bool DebugBackendClient::buildEntryAddr(quint64 tip, quint64* entryOut, QString* labelOut,
+                                        QString* errorOut) const {
+  if (entryOut) *entryOut = 0;
+  quint64 base = 0, size = 0;
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return false;
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  IMAGE_NT_HEADERS64 nt{};
+  if (!nlReadNt64(pi->hProcess, base, &nt)) {
+    if (errorOut) *errorOut = QStringLiteral("读 NT 失败");
+    return false;
+  }
+  const quint64 entry = base + nt.OptionalHeader.AddressOfEntryPoint;
+  if (entryOut) *entryOut = entry;
+  if (labelOut)
+    *labelOut = QStringLiteral("Entry 0x%1 (RVA 0x%2)")
+                    .arg(entry, 0, 16)
+                    .arg(nt.OptionalHeader.AddressOfEntryPoint, 0, 16);
+  return entry != 0;
+}
+
+bool DebugBackendClient::buildImportRows(quint64 tip, QStringList* rows, QVector<quint64>* addrs,
+                                         QString* errorOut) const {
+  if (rows) rows->clear();
+  if (addrs) addrs->clear();
+  quint64 base = 0, size = 0;
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return false;
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  IMAGE_NT_HEADERS64 nt{};
+  if (!nlReadNt64(pi->hProcess, base, &nt)) {
+    if (errorOut) *errorOut = QStringLiteral("读 NT 失败");
+    return false;
+  }
+  const auto& dir = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+  if (dir.VirtualAddress == 0) {
+    if (errorOut) *errorOut = QStringLiteral("无导入目录");
+    return false;
+  }
+  SIZE_T got = 0;
+  int shown = 0;
+  for (DWORD di = 0; di < 256 && shown < 800; ++di) {
+    IMAGE_IMPORT_DESCRIPTOR desc{};
+    if (!MemoryReadSafe(pi->hProcess,
+                        reinterpret_cast<LPVOID>(base + dir.VirtualAddress + di * sizeof(desc)),
+                        &desc, sizeof(desc), &got) ||
+        desc.Name == 0)
+      break;
+    char dll[128] = {};
+    MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base + desc.Name), dll, sizeof(dll) - 1,
+                   &got);
+    const QString dllName = QString::fromLatin1(dll);
+    quint64 thunk = base + (desc.FirstThunk ? desc.FirstThunk : desc.OriginalFirstThunk);
+    for (int ti = 0; ti < 256 && shown < 800; ++ti) {
+      ULONGLONG entry = 0;
+      if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(thunk + ti * sizeof(ULONGLONG)),
+                          &entry, sizeof(entry), &got) ||
+          entry == 0)
+        break;
+      QString fn = QStringLiteral("ord?");
+      if ((entry & (1ull << 63)) == 0) {
+        char name[128] = {};
+        // IMAGE_IMPORT_BY_NAME at base+entry, skip Hint
+        MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base + static_cast<DWORD>(entry) + 2),
+                       name, sizeof(name) - 1, &got);
+        fn = QString::fromLatin1(name);
+      } else {
+        fn = QStringLiteral("ord#%1").arg(entry & 0xffff);
+      }
+      const quint64 iat = base + desc.FirstThunk + ti * sizeof(ULONGLONG);
+      rows->append(QStringLiteral("%1!%2  IAT=0x%3").arg(dllName).arg(fn).arg(iat, 0, 16));
+      addrs->append(iat);
+      ++shown;
+    }
+  }
+  if (rows->isEmpty()) {
+    if (errorOut) *errorOut = QStringLiteral("0 导入");
+    return false;
+  }
+  return true;
+}
+
+bool DebugBackendClient::buildStringRows(quint64 tip, QStringList* rows, QVector<quint64>* addrs,
+                                         QString* errorOut) const {
+  if (rows) rows->clear();
+  if (addrs) addrs->clear();
+  quint64 base = 0, size = 0;
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return false;
+  if (size > 8ull * 1024 * 1024) size = 8ull * 1024 * 1024;
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  std::vector<unsigned char> mem(static_cast<size_t>(size));
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base), mem.data(),
+                      static_cast<SIZE_T>(size), &got) ||
+      got < 8) {
+    if (errorOut) *errorOut = QStringLiteral("读模块失败");
+    return false;
+  }
+  constexpr int kMax = 400;
+  int found = 0;
+  size_t i = 0;
+  while (i + 4 < got && found < kMax) {
+    if (mem[i] >= 32 && mem[i] < 127) {
+      size_t j = i;
+      while (j < got && mem[j] >= 32 && mem[j] < 127) ++j;
+      if (j - i >= 5 && j - i < 200) {
+        const QString s = QString::fromLatin1(reinterpret_cast<const char*>(mem.data() + i),
+                                              static_cast<int>(j - i));
+        rows->append(QStringLiteral("0x%1  \"%2\"").arg(base + i, 0, 16).arg(s));
+        addrs->append(base + i);
+        ++found;
+      }
+      i = j + 1;
+    } else {
+      ++i;
+    }
+  }
+  if (rows->isEmpty()) {
+    if (errorOut) *errorOut = QStringLiteral("未找到 ASCII 串");
+    return false;
+  }
+  return true;
+}
+
+bool DebugBackendClient::buildTlsCallbackRows(quint64 tip, QStringList* rows,
+                                              QVector<quint64>* addrs, QString* errorOut) const {
+  if (rows) rows->clear();
+  if (addrs) addrs->clear();
+  quint64 base = 0, size = 0;
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return false;
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  IMAGE_NT_HEADERS64 nt{};
+  if (!nlReadNt64(pi->hProcess, base, &nt)) {
+    if (errorOut) *errorOut = QStringLiteral("读 NT 失败");
+    return false;
+  }
+  const auto& dir = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_TLS];
+  if (dir.VirtualAddress == 0) {
+    if (errorOut) *errorOut = QStringLiteral("无 TLS 目录");
+    return false;
+  }
+  IMAGE_TLS_DIRECTORY64 tls{};
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base + dir.VirtualAddress), &tls,
+                      sizeof(tls), &got)) {
+    if (errorOut) *errorOut = QStringLiteral("读 TLS 失败");
+    return false;
+  }
+  if (tls.AddressOfCallBacks == 0) {
+    if (errorOut) *errorOut = QStringLiteral("无 TLS 回调表");
+    return false;
+  }
+  for (int i = 0; i < 64; ++i) {
+    ULONGLONG cb = 0;
+    if (!MemoryReadSafe(pi->hProcess,
+                        reinterpret_cast<LPVOID>(tls.AddressOfCallBacks + i * sizeof(ULONGLONG)),
+                        &cb, sizeof(cb), &got) ||
+        cb == 0)
+      break;
+    rows->append(QStringLiteral("TLS cb#%1  0x%2").arg(i).arg(cb, 0, 16));
+    addrs->append(static_cast<quint64>(cb));
+  }
+  if (rows->isEmpty()) {
+    if (errorOut) *errorOut = QStringLiteral("0 回调");
+    return false;
+  }
+  return true;
+}
+
+bool DebugBackendClient::buildRelocHeadRows(quint64 tip, QStringList* rows,
+                                            QVector<quint64>* addrs, QString* errorOut) const {
+  if (rows) rows->clear();
+  if (addrs) addrs->clear();
+  quint64 base = 0, size = 0;
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return false;
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  IMAGE_NT_HEADERS64 nt{};
+  if (!nlReadNt64(pi->hProcess, base, &nt)) {
+    if (errorOut) *errorOut = QStringLiteral("读 NT 失败");
+    return false;
+  }
+  const auto& dir = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_BASERELOC];
+  if (dir.VirtualAddress == 0) {
+    if (errorOut) *errorOut = QStringLiteral("无重定位目录");
+    return false;
+  }
+  SIZE_T got = 0;
+  DWORD off = 0;
+  int n = 0;
+  while (off + sizeof(IMAGE_BASE_RELOCATION) <= dir.Size && n < 200) {
+    IMAGE_BASE_RELOCATION blk{};
+    if (!MemoryReadSafe(pi->hProcess,
+                        reinterpret_cast<LPVOID>(base + dir.VirtualAddress + off), &blk,
+                        sizeof(blk), &got) ||
+        blk.SizeOfBlock < sizeof(IMAGE_BASE_RELOCATION))
+      break;
+    const quint64 page = base + blk.VirtualAddress;
+    const DWORD count = (blk.SizeOfBlock - sizeof(IMAGE_BASE_RELOCATION)) / sizeof(WORD);
+    rows->append(QStringLiteral("page 0x%1  entries≈%2  block=0x%3")
+                     .arg(page, 0, 16)
+                     .arg(count)
+                     .arg(blk.SizeOfBlock, 0, 16));
+    addrs->append(page);
+    off += blk.SizeOfBlock;
+    ++n;
+  }
+  return !rows->isEmpty();
+}
+
+bool DebugBackendClient::buildDebugDirRows(quint64 tip, QStringList* rows,
+                                           QString* errorOut) const {
+  if (rows) rows->clear();
+  quint64 base = 0, size = 0;
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return false;
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  IMAGE_NT_HEADERS64 nt{};
+  if (!nlReadNt64(pi->hProcess, base, &nt)) {
+    if (errorOut) *errorOut = QStringLiteral("读 NT 失败");
+    return false;
+  }
+  const auto& dir = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_DEBUG];
+  if (dir.VirtualAddress == 0) {
+    if (errorOut) *errorOut = QStringLiteral("无调试目录");
+    return false;
+  }
+  const DWORD n = dir.Size / sizeof(IMAGE_DEBUG_DIRECTORY);
+  SIZE_T got = 0;
+  for (DWORD i = 0; i < n && i < 32; ++i) {
+    IMAGE_DEBUG_DIRECTORY dd{};
+    if (!MemoryReadSafe(pi->hProcess,
+                        reinterpret_cast<LPVOID>(base + dir.VirtualAddress + i * sizeof(dd)), &dd,
+                        sizeof(dd), &got))
+      break;
+    rows->append(QStringLiteral("#%1 type=%2 addr=0x%3 size=0x%4")
+                     .arg(i)
+                     .arg(dd.Type)
+                     .arg(base + dd.AddressOfRawData, 0, 16)
+                     .arg(dd.SizeOfData, 0, 16));
+  }
+  return !rows->isEmpty();
+}
+
+QString DebugBackendClient::buildPeSummary(quint64 tip, QString* errorOut) const {
+  quint64 base = 0, size = 0;
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return {};
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  IMAGE_NT_HEADERS64 nt{};
+  if (!nlReadNt64(pi->hProcess, base, &nt)) {
+    if (errorOut) *errorOut = QStringLiteral("读 NT 失败");
+    return {};
+  }
+  wchar_t path[MAX_PATH] = {};
+  QString pathStr = QStringLiteral("?");
+  HMODULE mods[1024] = {};
+  DWORD needed = 0;
+  if (EnumProcessModules(pi->hProcess, mods, sizeof(mods), &needed)) {
+    for (unsigned i = 0; i < needed / sizeof(HMODULE); ++i) {
+      if (reinterpret_cast<quintptr>(mods[i]) == base) {
+        if (GetModuleFileNameExW(pi->hProcess, mods[i], path, MAX_PATH))
+          pathStr = QString::fromWCharArray(path);
+        break;
+      }
+    }
+  }
+  return QStringLiteral(
+             "PE 摘要（L1）\n路径：%1\n基址：0x%2\n映像大小：0x%3\n入口 RVA：0x%4\n节数：%5\n"
+             "子系统：%6\n")
+      .arg(pathStr)
+      .arg(base, 0, 16)
+      .arg(nt.OptionalHeader.SizeOfImage, 0, 16)
+      .arg(nt.OptionalHeader.AddressOfEntryPoint, 0, 16)
+      .arg(nt.FileHeader.NumberOfSections)
+      .arg(nt.OptionalHeader.Subsystem);
+}
+
+bool DebugBackendClient::buildThreadCipRows(QStringList* rows, QVector<quint64>* addrs,
+                                            QString* errorOut) const {
+  if (rows) rows->clear();
+  if (addrs) addrs->clear();
+  if (!debugging_.load()) {
+    if (errorOut) *errorOut = QStringLiteral("未在调试");
+    return false;
+  }
+  const quint32 pid = debugPid_;
+  HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+  if (snap == INVALID_HANDLE_VALUE) {
+    if (errorOut) *errorOut = QStringLiteral("Thread32 失败");
+    return false;
+  }
+  THREADENTRY32 te{};
+  te.dwSize = sizeof(te);
+  if (Thread32First(snap, &te)) {
+    do {
+      if (te.th32OwnerProcessID != pid) continue;
+      HANDLE th = OpenThread(THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION | THREAD_SUSPEND_RESUME,
+                             FALSE, te.th32ThreadID);
+      if (!th) continue;
+      CONTEXT ctx{};
+      ctx.ContextFlags = CONTEXT_CONTROL;
+      const DWORD sus = SuspendThread(th);
+      bool okCtx = GetThreadContext(th, &ctx);
+      if (sus != static_cast<DWORD>(-1)) ResumeThread(th);
+      CloseHandle(th);
+      if (!okCtx) continue;
+#if defined(_WIN64)
+      const quint64 cip = ctx.Rip;
+#else
+      const quint64 cip = ctx.Eip;
+#endif
+      rows->append(QStringLiteral("TID=%1  CIP=0x%2").arg(te.th32ThreadID).arg(cip, 0, 16));
+      addrs->append(cip);
+    } while (Thread32Next(snap, &te));
+  }
+  CloseHandle(snap);
+  if (rows->isEmpty()) {
+    if (errorOut) *errorOut = QStringLiteral("0 线程 CIP");
+    return false;
+  }
+  return true;
+}
+
+QString DebugBackendClient::buildAntiDebugHint(QString* errorOut) const {
+  if (!debugging_.load()) {
+    if (errorOut) *errorOut = QStringLiteral("未在调试");
+    return {};
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) {
+    if (errorOut) *errorOut = QStringLiteral("无进程");
+    return {};
+  }
+  using NtQip = LONG(WINAPI*)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+  static NtQip pNtQip = reinterpret_cast<NtQip>(
+      GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationProcess"));
+  if (!pNtQip) {
+    if (errorOut) *errorOut = QStringLiteral("无 NtQueryInformationProcess");
+    return {};
+  }
+  struct PBI {
+    PVOID Reserved1;
+    PVOID PebBaseAddress;
+    PVOID Reserved2[2];
+    ULONG_PTR UniqueProcessId;
+    PVOID Reserved3;
+  } pbi{};
+  ULONG ret = 0;
+  if (pNtQip(pi->hProcess, 0 /*ProcessBasicInformation*/, &pbi, sizeof(pbi), &ret) < 0 ||
+      !pbi.PebBaseAddress) {
+    if (errorOut) *errorOut = QStringLiteral("查 PEB 失败");
+    return {};
+  }
+  // PEB: BeingDebugged at +0x02; NtGlobalFlag at +0xBC (x64)
+  BYTE being = 0;
+  DWORD ntGlobal = 0;
+  SIZE_T got = 0;
+  MemoryReadSafe(pi->hProcess, reinterpret_cast<BYTE*>(pbi.PebBaseAddress) + 2, &being, 1, &got);
+#if defined(_WIN64)
+  MemoryReadSafe(pi->hProcess, reinterpret_cast<BYTE*>(pbi.PebBaseAddress) + 0xBC, &ntGlobal, 4,
+                 &got);
+#else
+  MemoryReadSafe(pi->hProcess, reinterpret_cast<BYTE*>(pbi.PebBaseAddress) + 0x68, &ntGlobal, 4,
+                 &got);
+#endif
+  return QStringLiteral(
+             "反调试只读提示（L1）\nPEB=%1\nBeingDebugged=%2\nNtGlobalFlag=0x%3\n"
+             "（完整反反调试仍后置）\n")
+      .arg(reinterpret_cast<quintptr>(pbi.PebBaseAddress), 0, 16)
+      .arg(being)
+      .arg(ntGlobal, 0, 16);
+}
+
+bool DebugBackendClient::searchHexInModule(quint64 tip, const QByteArray& needle, QStringList* rows,
+                                           QVector<quint64>* addrs, QString* errorOut) const {
+  if (rows) rows->clear();
+  if (addrs) addrs->clear();
+  if (needle.isEmpty()) {
+    if (errorOut) *errorOut = QStringLiteral("模式空");
+    return false;
+  }
+  quint64 base = 0, size = 0;
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return false;
+  if (size > 8ull * 1024 * 1024) size = 8ull * 1024 * 1024;
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  std::vector<unsigned char> mem(static_cast<size_t>(size));
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base), mem.data(),
+                      static_cast<SIZE_T>(size), &got)) {
+    if (errorOut) *errorOut = QStringLiteral("读模块失败");
+    return false;
+  }
+  const auto* hay = mem.data();
+  const auto* nd = reinterpret_cast<const unsigned char*>(needle.constData());
+  const size_t nlen = static_cast<size_t>(needle.size());
+  int hits = 0;
+  for (size_t i = 0; i + nlen <= got && hits < 200; ++i) {
+    if (memcmp(hay + i, nd, nlen) == 0) {
+      rows->append(QStringLiteral("hit 0x%1").arg(base + i, 0, 16));
+      addrs->append(base + i);
+      ++hits;
+    }
+  }
+  if (hits == 0) {
+    if (errorOut) *errorOut = QStringLiteral("无命中");
+    return false;
+  }
+  return true;
+}
+
+bool DebugBackendClient::readInsnBytesHex(quint64 addr, QString* hexOut, QString* errorOut) const {
+  if (hexOut) hexOut->clear();
+  if (!debugging_.load() || addr == 0) {
+    if (errorOut) *errorOut = QStringLiteral("未调试或址空");
+    return false;
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  unsigned char buf[16] = {};
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(addr), buf, sizeof(buf), &got) ||
+      got < 1) {
+    if (errorOut) *errorOut = QStringLiteral("读失败");
+    return false;
+  }
+  Zydis zy;
+  if (!zy.Disassemble(addr, buf, got) || zy.Size() == 0) {
+    if (errorOut) *errorOut = QStringLiteral("反汇失败");
+    return false;
+  }
+  QStringList parts;
+  for (uint8_t i = 0; i < zy.Size(); ++i)
+    parts << QStringLiteral("%1").arg(buf[i], 2, 16, QLatin1Char('0'));
+  if (hexOut) *hexOut = parts.join(QLatin1Char(' '));
+  return true;
+}
+
+bool DebugBackendClient::fillMemoryByte(quint64 addr, quint8 value, int count, QString* errorOut) {
+  if (count < 1) count = 1;
+  if (count > 4096) count = 4096;
+  QByteArray data(count, static_cast<char>(value));
+  return writeMemoryBytes(addr, data, errorOut);
+}
+
+QString DebugBackendClient::modulePathForTip(quint64 tip, QString* errorOut) const {
+  quint64 base = 0, size = 0;
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return {};
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  HMODULE mods[1024] = {};
+  DWORD needed = 0;
+  if (!EnumProcessModules(pi->hProcess, mods, sizeof(mods), &needed)) {
+    if (errorOut) *errorOut = QStringLiteral("EnumProcessModules 失败");
+    return {};
+  }
+  for (unsigned i = 0; i < needed / sizeof(HMODULE); ++i) {
+    if (reinterpret_cast<quintptr>(mods[i]) != base) continue;
+    wchar_t path[MAX_PATH] = {};
+    if (GetModuleFileNameExW(pi->hProcess, mods[i], path, MAX_PATH))
+      return QString::fromWCharArray(path);
+  }
+  if (errorOut) *errorOut = QStringLiteral("无路径");
+  return {};
+}
+
+bool DebugBackendClient::assembleMini(const QString& text, QByteArray* out,
+                                      QString* errorOut) const {
+  if (out) out->clear();
+  if (errorOut) errorOut->clear();
+  QString t = text.trimmed().toLower();
+  if (t.isEmpty()) {
+    if (errorOut) *errorOut = QStringLiteral("空");
+    return false;
+  }
+  // 迷你表（非完整汇编器）
+  if (t == QStringLiteral("nop")) {
+    if (out) *out = QByteArray(1, '\x90');
+    return true;
+  }
+  if (t == QStringLiteral("ret") || t == QStringLiteral("retn")) {
+    if (out) *out = QByteArray(1, '\xc3');
+    return true;
+  }
+  if (t == QStringLiteral("int3") || t == QStringLiteral("int 3")) {
+    if (out) *out = QByteArray(1, '\xcc');
+    return true;
+  }
+  if (t == QStringLiteral("cli")) {
+    if (out) *out = QByteArray(1, '\xfa');
+    return true;
+  }
+  if (t == QStringLiteral("sti")) {
+    if (out) *out = QByteArray(1, '\xfb');
+    return true;
+  }
+  if (t == QStringLiteral("hlt")) {
+    if (out) *out = QByteArray(1, '\xf4');
+    return true;
+  }
+  if (t.startsWith(QStringLiteral("jmp $")) || t == QStringLiteral("eb fe")) {
+    if (out) {
+      *out = QByteArray(1, '\xeb');
+      out->append('\xfe');
+    }
+    return true;
+  }
+  // hex 回退：90 90 / c3
+  QByteArray data;
+  const QStringList parts =
+      text.trimmed().split(QRegularExpression(QStringLiteral("[\\s,;]+")), Qt::SkipEmptyParts);
+  for (QString p : parts) {
+    if (p.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) p = p.mid(2);
+    bool ok = false;
+    const uint v = p.toUInt(&ok, 16);
+    if (!ok || v > 0xff) {
+      if (errorOut)
+        *errorOut = QStringLiteral("未识别助记符，且 hex 无效（完整汇编器仍后置）：%1").arg(p);
+      return false;
+    }
+    data.append(static_cast<char>(v));
+  }
+  if (data.isEmpty()) {
+    if (errorOut) *errorOut = QStringLiteral("无字节");
+    return false;
+  }
+  if (out) *out = data;
+  return true;
+}
+
+bool DebugBackendClient::buildUtf16StringRows(quint64 tip, QStringList* rows,
+                                              QVector<quint64>* addrs, QString* errorOut) const {
+  if (rows) rows->clear();
+  if (addrs) addrs->clear();
+  quint64 base = 0, size = 0;
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return false;
+  if (size > 4ull * 1024 * 1024) size = 4ull * 1024 * 1024;
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  std::vector<unsigned char> mem(static_cast<size_t>(size));
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base), mem.data(),
+                      static_cast<SIZE_T>(size), &got) ||
+      got < 4) {
+    if (errorOut) *errorOut = QStringLiteral("读模块失败");
+    return false;
+  }
+  int found = 0;
+  for (size_t i = 0; i + 4 < got && found < 300; i += 2) {
+    if (mem[i] >= 32 && mem[i] < 127 && mem[i + 1] == 0) {
+      size_t j = i;
+      QString s;
+      while (j + 1 < got && mem[j + 1] == 0 && mem[j] >= 32 && mem[j] < 127 && s.size() < 120) {
+        s.append(QChar(mem[j]));
+        j += 2;
+      }
+      if (s.size() >= 4) {
+        rows->append(QStringLiteral("0x%1  L\"%2\"").arg(base + i, 0, 16).arg(s));
+        addrs->append(base + i);
+        ++found;
+        i = j;
+      }
+    }
+  }
+  if (rows->isEmpty()) {
+    if (errorOut) *errorOut = QStringLiteral("未找到 UTF-16LE 串");
+    return false;
+  }
+  return true;
+}
+
+bool DebugBackendClient::vaRvaConvert(quint64 tip, quint64 input, bool inputIsVa, quint64* out,
+                                      QString* errorOut) const {
+  if (out) *out = 0;
+  quint64 base = 0, size = 0;
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return false;
+  if (inputIsVa) {
+    if (input < base) {
+      if (errorOut) *errorOut = QStringLiteral("VA 低于模块基");
+      return false;
+    }
+    if (out) *out = input - base;
+  } else {
+    if (out) *out = base + input;
+  }
+  return true;
+}
+
+QString DebugBackendClient::queryProtectAt(quint64 addr, QString* errorOut) const {
+  if (!debugging_.load() || addr == 0) {
+    if (errorOut) *errorOut = QStringLiteral("未调试或址空");
+    return {};
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  MEMORY_BASIC_INFORMATION mbi{};
+  if (VirtualQueryEx(pi->hProcess, reinterpret_cast<LPCVOID>(addr), &mbi, sizeof(mbi)) == 0) {
+    if (errorOut) *errorOut = QStringLiteral("VirtualQueryEx 失败");
+    return {};
+  }
+  return QStringLiteral("Base=0x%1 Size=0x%2 Protect=0x%3 State=0x%4 Type=0x%5")
+      .arg(reinterpret_cast<quintptr>(mbi.BaseAddress), 0, 16)
+      .arg(static_cast<quint64>(mbi.RegionSize), 0, 16)
+      .arg(mbi.Protect, 0, 16)
+      .arg(mbi.State, 0, 16)
+      .arg(mbi.Type, 0, 16);
+}
+
+bool DebugBackendClient::compareMemory(quint64 a, quint64 b, int nbytes, QString* reportOut,
+                                       QString* errorOut) const {
+  if (reportOut) reportOut->clear();
+  if (nbytes < 1) nbytes = 1;
+  if (nbytes > 4096) nbytes = 4096;
+  if (!debugging_.load()) {
+    if (errorOut) *errorOut = QStringLiteral("未调试");
+    return false;
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  QByteArray ba(nbytes, 0), bb(nbytes, 0);
+  SIZE_T ga = 0, gb = 0;
+  if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(a), ba.data(), nbytes, &ga) ||
+      !MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(b), bb.data(), nbytes, &gb)) {
+    if (errorOut) *errorOut = QStringLiteral("读失败");
+    return false;
+  }
+  int diff = 0;
+  QStringList lines;
+  const int n = static_cast<int>(qMin(ga, gb));
+  for (int i = 0; i < n; ++i) {
+    if (static_cast<unsigned char>(ba[i]) != static_cast<unsigned char>(bb[i])) {
+      ++diff;
+      if (lines.size() < 32)
+        lines << QStringLiteral("+%1  %2 ≠ %3")
+                     .arg(i, 4, 16, QLatin1Char('0'))
+                     .arg(static_cast<unsigned char>(ba[i]), 2, 16, QLatin1Char('0'))
+                     .arg(static_cast<unsigned char>(bb[i]), 2, 16, QLatin1Char('0'));
+    }
+  }
+  if (reportOut) {
+    *reportOut = QStringLiteral("比较 0x%1 vs 0x%2 · %3 字节 · 差异 %4\n")
+                     .arg(a, 0, 16)
+                     .arg(b, 0, 16)
+                     .arg(n)
+                     .arg(diff);
+    *reportOut += lines.join(QLatin1Char('\n'));
+  }
+  return true;
+}
+
+bool DebugBackendClient::saveMemoryRegion(quint64 addr, int nbytes, const QString& path,
+                                          QString* errorOut) const {
+  if (nbytes < 1) nbytes = 1;
+  if (nbytes > 8 * 1024 * 1024) nbytes = 8 * 1024 * 1024;
+  if (!debugging_.load()) {
+    if (errorOut) *errorOut = QStringLiteral("未调试");
+    return false;
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  QByteArray buf(nbytes, 0);
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(addr), buf.data(), nbytes, &got) ||
+      got < 1) {
+    if (errorOut) *errorOut = QStringLiteral("读失败");
+    return false;
+  }
+  buf.resize(static_cast<int>(got));
+  QFile f(path);
+  if (!f.open(QIODevice::WriteOnly)) {
+    if (errorOut) *errorOut = QStringLiteral("无法写文件");
+    return false;
+  }
+  f.write(buf);
+  return true;
+}
+
+bool DebugBackendClient::loadMemoryRegion(quint64 addr, const QString& path, QString* errorOut) {
+  QFile f(path);
+  if (!f.open(QIODevice::ReadOnly)) {
+    if (errorOut) *errorOut = QStringLiteral("无法读文件");
+    return false;
+  }
+  QByteArray data = f.read(4096);
+  if (data.isEmpty()) {
+    if (errorOut) *errorOut = QStringLiteral("文件空");
+    return false;
+  }
+  if (!writeMemoryBytes(addr, data, errorOut)) return false;
+  sessionPatchLogAppend(QStringLiteral("load %1 bytes @ 0x%2 from %3")
+                            .arg(data.size())
+                            .arg(addr, 0, 16)
+                            .arg(path));
+  return true;
+}
+
+bool DebugBackendClient::readUtf16At(quint64 addr, QString* textOut, QString* errorOut) const {
+  if (textOut) textOut->clear();
+  if (!debugging_.load() || addr == 0) {
+    if (errorOut) *errorOut = QStringLiteral("未调试或址空");
+    return false;
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  wchar_t buf[128] = {};
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(addr), buf, sizeof(buf) - 2, &got)) {
+    if (errorOut) *errorOut = QStringLiteral("读失败");
+    return false;
+  }
+  if (textOut) *textOut = QString::fromWCharArray(buf);
+  return true;
+}
+
+bool DebugBackendClient::resolveSymbolName(const QString& name, quint64* addrOut,
+                                           QString* errorOut) const {
+  if (addrOut) *addrOut = 0;
+  if (!debugging_.load()) {
+    if (errorOut) *errorOut = QStringLiteral("未调试");
+    return false;
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!SymInitialize(pi->hProcess, nullptr, TRUE)) {
+    if (errorOut) *errorOut = QStringLiteral("SymInitialize 失败");
+    return false;
+  }
+  char nameBuf[sizeof(SYMBOL_INFO) + 512] = {};
+  auto* sym = reinterpret_cast<SYMBOL_INFO*>(nameBuf);
+  sym->SizeOfStruct = sizeof(SYMBOL_INFO);
+  sym->MaxNameLen = 512;
+  const QByteArray utf8 = name.toUtf8();
+  if (!SymFromName(pi->hProcess, utf8.constData(), sym) || sym->Address == 0) {
+    SymCleanup(pi->hProcess);
+    if (errorOut) *errorOut = QStringLiteral("符号未找到");
+    return false;
+  }
+  if (addrOut) *addrOut = static_cast<quint64>(sym->Address);
+  SymCleanup(pi->hProcess);
+  return true;
+}
+
+QString DebugBackendClient::peTimeDateStamp(quint64 tip, QString* errorOut) const {
+  quint64 base = 0, size = 0;
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return {};
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  IMAGE_NT_HEADERS64 nt{};
+  if (!nlReadNt64(pi->hProcess, base, &nt)) {
+    if (errorOut) *errorOut = QStringLiteral("读 NT 失败");
+    return {};
+  }
+  const QDateTime dt =
+      QDateTime::fromSecsSinceEpoch(nt.FileHeader.TimeDateStamp, Qt::UTC);
+  return QStringLiteral("TimeDateStamp=0x%1 (%2 UTC)")
+      .arg(nt.FileHeader.TimeDateStamp, 0, 16)
+      .arg(dt.toString(Qt::ISODate));
+}
+
+QString DebugBackendClient::peChecksumField(quint64 tip, QString* errorOut) const {
+  quint64 base = 0, size = 0;
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return {};
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  IMAGE_NT_HEADERS64 nt{};
+  if (!nlReadNt64(pi->hProcess, base, &nt)) {
+    if (errorOut) *errorOut = QStringLiteral("读 NT 失败");
+    return {};
+  }
+  return QStringLiteral("OptionalHeader.CheckSum=0x%1（未重算，只读字段）")
+      .arg(nt.OptionalHeader.CheckSum, 0, 16);
+}
+
+bool DebugBackendClient::processHandleCount(quint32* countOut, QString* errorOut) const {
+  if (countOut) *countOut = 0;
+  if (!debugging_.load() || debugPid_ == 0) {
+    if (errorOut) *errorOut = QStringLiteral("未调试");
+    return false;
+  }
+  HANDLE h = OpenProcess(PROCESS_QUERY_INFORMATION, FALSE, debugPid_);
+  if (!h) {
+    if (errorOut) *errorOut = QStringLiteral("OpenProcess 失败");
+    return false;
+  }
+  DWORD cnt = 0;
+  const BOOL ok = GetProcessHandleCount(h, &cnt);
+  CloseHandle(h);
+  if (!ok) {
+    if (errorOut) *errorOut = QStringLiteral("GetProcessHandleCount 失败");
+    return false;
+  }
+  if (countOut) *countOut = cnt;
+  return true;
+}
+
+bool DebugBackendClient::buildPrivilegeRows(QStringList* rows, QString* errorOut) const {
+  if (rows) rows->clear();
+  if (!debugging_.load() || debugPid_ == 0) {
+    if (errorOut) *errorOut = QStringLiteral("未调试");
+    return false;
+  }
+  HANDLE hProc = OpenProcess(PROCESS_QUERY_INFORMATION, FALSE, debugPid_);
+  if (!hProc) {
+    if (errorOut) *errorOut = QStringLiteral("OpenProcess 失败");
+    return false;
+  }
+  HANDLE hTok = nullptr;
+  if (!OpenProcessToken(hProc, TOKEN_QUERY, &hTok)) {
+    CloseHandle(hProc);
+    if (errorOut) *errorOut = QStringLiteral("OpenProcessToken 失败");
+    return false;
+  }
+  DWORD need = 0;
+  GetTokenInformation(hTok, TokenPrivileges, nullptr, 0, &need);
+  std::vector<char> buf(need ? need : 16);
+  if (!GetTokenInformation(hTok, TokenPrivileges, buf.data(), static_cast<DWORD>(buf.size()),
+                           &need)) {
+    CloseHandle(hTok);
+    CloseHandle(hProc);
+    if (errorOut) *errorOut = QStringLiteral("GetTokenInformation 失败");
+    return false;
+  }
+  auto* tp = reinterpret_cast<TOKEN_PRIVILEGES*>(buf.data());
+  for (DWORD i = 0; i < tp->PrivilegeCount && i < 128; ++i) {
+    wchar_t name[256] = {};
+    DWORD nlen = 256;
+    if (!LookupPrivilegeNameW(nullptr, &tp->Privileges[i].Luid, name, &nlen))
+      continue;
+    const DWORD attr = tp->Privileges[i].Attributes;
+    const QString en = (attr & SE_PRIVILEGE_ENABLED) ? QStringLiteral("ON") : QStringLiteral("off");
+    rows->append(QStringLiteral("%1  %2").arg(QString::fromWCharArray(name), en));
+  }
+  CloseHandle(hTok);
+  CloseHandle(hProc);
+  if (rows->isEmpty()) {
+    if (errorOut) *errorOut = QStringLiteral("0 特权");
+    return false;
+  }
+  return true;
+}
+
+QString DebugBackendClient::peHeaderField(quint64 tip, const QString& which,
+                                          QString* errorOut) const {
+  quint64 base = 0, size = 0;
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return {};
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  IMAGE_NT_HEADERS64 nt{};
+  if (!nlReadNt64(pi->hProcess, base, &nt)) {
+    if (errorOut) *errorOut = QStringLiteral("读 NT 失败");
+    return {};
+  }
+  if (which == QStringLiteral("machine"))
+    return QStringLiteral("Machine=0x%1").arg(nt.FileHeader.Machine, 0, 16);
+  if (which == QStringLiteral("chars"))
+    return QStringLiteral("Characteristics=0x%1").arg(nt.FileHeader.Characteristics, 0, 16);
+  if (which == QStringLiteral("dllchars"))
+    return QStringLiteral("DllCharacteristics=0x%1")
+        .arg(nt.OptionalHeader.DllCharacteristics, 0, 16);
+  if (which == QStringLiteral("imagebase"))
+    return QStringLiteral("ImageBase=0x%1").arg(nt.OptionalHeader.ImageBase, 0, 16);
+  if (errorOut) *errorOut = QStringLiteral("未知字段");
+  return {};
+}
+
+bool DebugBackendClient::findBranchInFunction(quint64 tip, bool calls, QStringList* rows,
+                                              QVector<quint64>* addrs, QString* errorOut) const {
+  if (rows) rows->clear();
+  if (addrs) addrs->clear();
+  if (!debugging_.load()) {
+    if (errorOut) *errorOut = QStringLiteral("未调试");
+    return false;
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  quint64 fs = 0, fe = 0;
+  QString how;
+  const quint64 t = tip ? tip : currentCip();
+  if (!resolveFunctionBoundsRemote(reinterpret_cast<quintptr>(pi->hProcess), t, &fs, &fe, &how) ||
+      fe <= fs) {
+    if (errorOut) *errorOut = how.isEmpty() ? QStringLiteral("无函数窗") : how;
+    return false;
+  }
+  quint64 span = fe - fs;
+  if (span > 64ull * 1024) span = 64ull * 1024;
+  std::vector<unsigned char> mem(static_cast<size_t>(span));
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(fs), mem.data(),
+                      static_cast<SIZE_T>(span), &got)) {
+    if (errorOut) *errorOut = QStringLiteral("读失败");
+    return false;
+  }
+  Zydis zy;
+  quint64 addr = fs;
+  size_t off = 0;
+  int n = 0;
+  while (off < got && n < 500) {
+    if (!zy.Disassemble(addr, mem.data() + off, got - off)) break;
+    const auto sz = zy.Size();
+    if (sz == 0) break;
+    const bool hit = calls ? zy.IsCall() : zy.IsRet();
+    if (hit) {
+      rows->append(QStringLiteral("0x%1  %2")
+                       .arg(addr, 0, 16)
+                       .arg(QString::fromStdString(zy.InstructionText())));
+      addrs->append(addr);
+      ++n;
+    }
+    off += sz;
+    addr += sz;
+  }
+  if (rows->isEmpty()) {
+    if (errorOut) *errorOut = calls ? QStringLiteral("无 call") : QStringLiteral("无 ret");
+    return false;
+  }
+  return true;
+}
+
+bool DebugBackendClient::readPointerAt(quint64 addr, quint64* valueOut, QString* errorOut) const {
+  if (valueOut) *valueOut = 0;
+  if (!debugging_.load() || addr == 0) {
+    if (errorOut) *errorOut = QStringLiteral("未调试或址空");
+    return false;
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+#if defined(_WIN64)
+  ULONGLONG v = 0;
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(addr), &v, sizeof(v), &got) ||
+      got != sizeof(v)) {
+    if (errorOut) *errorOut = QStringLiteral("读指针失败");
+    return false;
+  }
+  if (valueOut) *valueOut = static_cast<quint64>(v);
+#else
+  DWORD v = 0;
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(addr), &v, sizeof(v), &got) ||
+      got != sizeof(v)) {
+    if (errorOut) *errorOut = QStringLiteral("读指针失败");
+    return false;
+  }
+  if (valueOut) *valueOut = v;
+#endif
+  return true;
+}
+
+quint64 DebugBackendClient::pebAddress(QString* errorOut) const {
+  if (!debugging_.load()) {
+    if (errorOut) *errorOut = QStringLiteral("未调试");
+    return 0;
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  using NtQip = LONG(WINAPI*)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+  static NtQip pNtQip = reinterpret_cast<NtQip>(
+      GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationProcess"));
+  if (!pNtQip) {
+    if (errorOut) *errorOut = QStringLiteral("无 NtQueryInformationProcess");
+    return 0;
+  }
+  struct PBI {
+    PVOID Reserved1;
+    PVOID PebBaseAddress;
+    PVOID Reserved2[2];
+    ULONG_PTR UniqueProcessId;
+    PVOID Reserved3;
+  } pbi{};
+  ULONG ret = 0;
+  if (pNtQip(pi->hProcess, 0, &pbi, sizeof(pbi), &ret) < 0 || !pbi.PebBaseAddress) {
+    if (errorOut) *errorOut = QStringLiteral("查 PEB 失败");
+    return 0;
+  }
+  return reinterpret_cast<quintptr>(pbi.PebBaseAddress);
+}
+
+QStringList DebugBackendClient::breakpointRowsWithCondition() const {
+  QStringList out;
+  for (const QString& row : userBreakpointRows()) {
+    if (row.contains(QStringLiteral("  ·  "))) out << row;
+  }
+  return out;
+}
+
+QString DebugBackendClient::conditionAtAddress(quint64 addr) const {
+  std::lock_guard<std::mutex> lock(userBpMu_);
+  for (const UserBp& bp : userBps_) {
+    if (bp.addr == addr) return bp.condition;
+  }
+  for (const UserHwBp& bp : userHwBps_) {
+    if (bp.addr == addr) return bp.condition;
+  }
+  for (const UserMemBp& bp : userMemBps_) {
+    if (bp.base == addr) return bp.condition;
+  }
+  return {};
+}
+
+QStringList DebugBackendClient::hardwareBreakpointRows() const {
+  std::lock_guard<std::mutex> lock(userBpMu_);
+  QStringList rows;
+  for (const UserHwBp& bp : userHwBps_) {
+    QString row;
+    if (bp.kind == HwKind::Write) {
+      row = QStringLiteral("HW-W · %1 · 0x%2 · sz=%3")
+                .arg(drLabel(bp.drIndex))
+                .arg(bp.addr, 0, 16)
+                .arg(bp.sizeBytes);
+    } else {
+      row = QStringLiteral("HW · %1 · 0x%2").arg(drLabel(bp.drIndex)).arg(bp.addr, 0, 16);
+    }
+    if (!bp.condition.isEmpty()) row += QStringLiteral("  ·  %1").arg(bp.condition);
+    rows << row;
+  }
+  return rows;
+}
+
+QString DebugBackendClient::moduleShortLabel(quint64 addr) const {
+  quint64 base = 0, sz = 0;
+  QString err;
+  if (!toolModuleBaseForTip(addr, &base, &sz, &err) || base == 0) return QStringLiteral("?");
+  const QString path = modulePathForTip(addr, &err);
+  if (path.isEmpty()) return QStringLiteral("0x%1").arg(base, 0, 16);
+  const int slashBs = path.lastIndexOf(QLatin1Char('\\'));
+  const int slashFs = path.lastIndexOf(QLatin1Char('/'));
+  const int slash = (slashBs > slashFs) ? slashBs : slashFs;
+  return slash >= 0 ? path.mid(slash + 1) : path;
+}
+
+QStringList DebugBackendClient::traceRowsWithModule() const {
+  QStringList enriched;
+  const QStringList rows = traceLogRows();
+  enriched.reserve(rows.size());
+  const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+  for (const QString& row : rows) {
+    const auto m = hx.match(row);
+    if (!m.hasMatch()) {
+      enriched << row;
+      continue;
+    }
+    bool ok = false;
+    const quint64 cip = m.captured(1).toULongLong(&ok, 16);
+    const QString mod = (ok && cip) ? moduleShortLabel(cip) : QStringLiteral("?");
+    enriched << QStringLiteral("[%1] %2").arg(mod, row);
+  }
+  return enriched;
+}
+
+QStringList DebugBackendClient::softBreakpointRows() const {
+  QStringList out;
+  for (const QString& row : userBreakpointRows()) {
+    if (row.startsWith(QStringLiteral("Soft"))) out << row;
+  }
+  return out;
+}
+
+QStringList DebugBackendClient::memoryBreakpointRows() const {
+  QStringList out;
+  for (const QString& row : userBreakpointRows()) {
+    if (row.startsWith(QStringLiteral("Mem-"))) out << row;
+  }
+  return out;
+}
+
+QStringList DebugBackendClient::validateBreakpointConditions() const {
+  QStringList bad;
+  for (const QString& row : breakpointRowsWithCondition()) {
+    const int sep = row.lastIndexOf(QStringLiteral("  ·  "));
+    if (sep < 0) continue;
+    const QString expr = row.mid(sep + 4).trimmed();
+    if (expr.isEmpty()) continue;
+    if (evalConditionExpr(expr) < 0) bad << row;
+  }
+  return bad;
+}
+
+int DebugBackendClient::clearAllBreakpointConditions() {
+  std::lock_guard<std::mutex> lock(userBpMu_);
+  int n = 0;
+  for (UserBp& bp : userBps_) {
+    if (!bp.condition.isEmpty()) {
+      bp.condition.clear();
+      ++n;
+    }
+  }
+  for (UserHwBp& bp : userHwBps_) {
+    if (!bp.condition.isEmpty()) {
+      bp.condition.clear();
+      ++n;
+    }
+  }
+  for (UserMemBp& bp : userMemBps_) {
+    if (!bp.condition.isEmpty()) {
+      bp.condition.clear();
+      ++n;
+    }
+  }
+  return n;
+}
+
+int DebugBackendClient::applyConditionToAllSoft(const QString& expression) {
+  const QString expr = expression.trimmed();
+  std::lock_guard<std::mutex> lock(userBpMu_);
+  int n = 0;
+  for (UserBp& bp : userBps_) {
+    bp.condition = expr;
+    ++n;
+  }
+  return n;
+}
+
+QStringList DebugBackendClient::symbolTreeText(int exportsPerMod) const {
+  if (exportsPerMod < 1) exportsPerMod = 1;
+  if (exportsPerMod > 64) exportsPerMod = 64;
+  QStringList out;
+  const QStringList mods = buildModuleRows();
+  int shown = 0;
+  for (const QString& modRow : mods) {
+    if (shown >= 40) {
+      out << QStringLiteral("…（模块截断）");
+      break;
+    }
+    out << modRow;
+    const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+    const auto m = hx.match(modRow);
+    if (!m.hasMatch()) {
+      ++shown;
+      continue;
+    }
+    bool ok = false;
+    const quint64 base = m.captured(1).toULongLong(&ok, 16);
+    if (!ok || !base) {
+      ++shown;
+      continue;
+    }
+    const QStringList ex = buildModuleExportRows(base);
+    const int n = (exportsPerMod < ex.size()) ? exportsPerMod : ex.size();
+    for (int i = 0; i < n; ++i) out << QStringLiteral("  └ %1").arg(ex[i]);
+    if (ex.size() > n) out << QStringLiteral("  └ … +%1").arg(ex.size() - n);
+    ++shown;
+  }
+  return out;
+}
+
+bool DebugBackendClient::buildStackSlotRows(QStringList* rows, QVector<quint64>* addrs,
+                                            QString* errorOut) const {
+  if (rows) rows->clear();
+  if (addrs) addrs->clear();
+  if (errorOut) errorOut->clear();
+  if (!rows || !addrs) {
+    if (errorOut) *errorOut = QStringLiteral("内部：输出指针空");
+    return false;
+  }
+  if (!debugging_.load()) {
+    if (errorOut) *errorOut = QStringLiteral("未在调试");
+    return false;
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) {
+    if (errorOut) *errorOut = QStringLiteral("无进程");
+    return false;
+  }
+  const quint64 csp = currentCsp();
+  if (csp == 0) {
+    if (errorOut) *errorOut = QStringLiteral("CSP=0");
+    return false;
+  }
+#if defined(_WIN64)
+  constexpr int kPtr = 8;
+#else
+  constexpr int kPtr = 4;
+#endif
+  constexpr int kSlots = 48;
+  unsigned char buf[kSlots * 8] = {};
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(csp), buf, kSlots * kPtr, &got) ||
+      got < static_cast<SIZE_T>(kPtr)) {
+    if (errorOut) *errorOut = QStringLiteral("读栈失败 @ CSP=0x%1").arg(csp, 0, 16);
+    return false;
+  }
+  const int n = static_cast<int>(got / kPtr);
+  for (int i = 0; i < n; ++i) {
+    quint64 val = 0;
+    memcpy(&val, buf + i * kPtr, kPtr);
+    const quint64 slot = csp + static_cast<quint64>(i * kPtr);
+    rows->append(QStringLiteral("[sp+%1]  @0x%2  = 0x%3")
+                     .arg(i * kPtr, 3, 10, QLatin1Char(' '))
+                     .arg(slot, 0, 16)
+                     .arg(val, 0, 16));
+    addrs->append(val != 0 ? val : slot);
+  }
+  return !rows->isEmpty();
+}
+
 QString DebugBackendClient::buildSourceHint() const {
   if (!debugging_.load()) return QStringLiteral("（未在调试）");
   PROCESS_INFORMATION* pi = TitanGetProcessInformation();
@@ -1734,6 +3830,25 @@ QString DebugBackendClient::buildSourceHint() const {
   }
   SymCleanup(pi->hProcess);
   return result;
+}
+
+bool DebugBackendClient::buildSourceFollow(QString* textOut, quint64* cipOut,
+                                           QString* errorOut) const {
+  if (textOut) textOut->clear();
+  if (cipOut) *cipOut = 0;
+  if (errorOut) errorOut->clear();
+  if (!debugging_.load()) {
+    if (errorOut) *errorOut = QStringLiteral("未在调试");
+    return false;
+  }
+  const quint64 cip = currentCip();
+  if (cip == 0) {
+    if (errorOut) *errorOut = QStringLiteral("CIP=0");
+    return false;
+  }
+  if (cipOut) *cipOut = cip;
+  if (textOut) *textOut = buildSourceHint();
+  return true;
 }
 
 QStringList DebugBackendClient::buildModuleRows() const {
@@ -1993,19 +4108,37 @@ bool DebugBackendClient::resumeThreadById(quint32 tid, QString* errorOut) {
   return true;
 }
 
-QString DebugBackendClient::buildCallStackSketch() const {
-  if (!debugging_.load()) return QStringLiteral("（未在调试）");
+bool DebugBackendClient::buildCallStackFrames(QStringList* frameLines, QVector<quint64>* pcs,
+                                              QString* errorOut) const {
+  if (frameLines) frameLines->clear();
+  if (pcs) pcs->clear();
+  if (errorOut) errorOut->clear();
+  if (!frameLines || !pcs) {
+    if (errorOut) *errorOut = QStringLiteral("内部：输出指针空");
+    return false;
+  }
+  if (!debugging_.load()) {
+    if (errorOut) *errorOut = QStringLiteral("未在调试");
+    return false;
+  }
   PROCESS_INFORMATION* pi = TitanGetProcessInformation();
-  if (!pi || !pi->hProcess || !pi->hThread) return QStringLiteral("（无进程）");
+  if (!pi || !pi->hProcess || !pi->hThread) {
+    if (errorOut) *errorOut = QStringLiteral("无进程");
+    return false;
+  }
 
   CONTEXT ctx{};
   ctx.ContextFlags = CONTEXT_FULL;
   if (!GetThreadContext(pi->hThread, &ctx)) {
-    return QStringLiteral("Call Stack：GetThreadContext 失败（err=%1）").arg(GetLastError());
+    if (errorOut)
+      *errorOut = QStringLiteral("GetThreadContext 失败（err=%1）").arg(GetLastError());
+    return false;
   }
 
   if (!SymInitialize(pi->hProcess, nullptr, TRUE)) {
-    return QStringLiteral("Call Stack：SymInitialize 失败（err=%1）").arg(GetLastError());
+    if (errorOut)
+      *errorOut = QStringLiteral("SymInitialize 失败（err=%1）").arg(GetLastError());
+    return false;
   }
 
   STACKFRAME64 frame{};
@@ -2026,10 +4159,6 @@ QString DebugBackendClient::buildCallStackSketch() const {
   frame.AddrStack.Offset = ctx.Esp;
   frame.AddrStack.Mode = AddrModeFlat;
 #endif
-
-  QString out;
-  out += QStringLiteral("; Call Stack（D67 ★C · StackWalk64 子集）\n");
-  out += QStringLiteral("; 对照【NovusDbg】N-13 / stackinfo；非完整 CallStack 视图\n\n");
 
   for (int i = 0; i < 32; ++i) {
     if (!StackWalk64(machine, pi->hProcess, pi->hThread, &frame, &ctx, nullptr,
@@ -2063,17 +4192,35 @@ QString DebugBackendClient::buildCallStackSketch() const {
       }
     }
 
-    out += QStringLiteral("#%1  0x%2  %3!%4\n")
-               .arg(i, 2, 10, QLatin1Char(' '))
-               .arg(frame.AddrPC.Offset, 0, 16)
-               .arg(modName)
-               .arg(symName);
+    const quint64 pc = static_cast<quint64>(frame.AddrPC.Offset);
+    frameLines->append(QStringLiteral("#%1  0x%2  %3!%4")
+                           .arg(i, 2, 10, QLatin1Char(' '))
+                           .arg(pc, 0, 16)
+                           .arg(modName)
+                           .arg(symName));
+    pcs->append(pc);
   }
 
   SymCleanup(pi->hProcess);
-  if (!out.contains(QLatin1Char('#'))) {
-    out += QStringLiteral("（0 帧 · StackWalk 未走出）\n");
+  if (frameLines->isEmpty()) {
+    if (errorOut) *errorOut = QStringLiteral("0 帧 · StackWalk 未走出");
+    return false;
   }
+  return true;
+}
+
+QString DebugBackendClient::buildCallStackSketch() const {
+  QStringList frames;
+  QVector<quint64> pcs;
+  QString err;
+  if (!buildCallStackFrames(&frames, &pcs, &err)) {
+    return err.isEmpty() ? QStringLiteral("（调用栈失败）") : err;
+  }
+  QString out;
+  out += QStringLiteral("; Call Stack（FB-CallStack L1 · StackWalk64）\n");
+  out += QStringLiteral("; 对照【NovusDbg】N-13；双击帧可跟跳\n\n");
+  out += frames.join(QLatin1Char('\n'));
+  out += QLatin1Char('\n');
   return out;
 }
 

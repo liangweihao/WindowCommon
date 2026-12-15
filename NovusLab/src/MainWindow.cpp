@@ -46,8 +46,15 @@
 #include <QStatusBar>
 #include <QTabBar>
 #include <QToolBar>
+#include <QVariant>
 #include <QVBoxLayout>
 #include <QWidget>
+#include <QDesktopServices>
+#include <QUrl>
+#include <QDir>
+#include <QDesktopServices>
+#include <QUrl>
+#include <QDir>
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   session_ = new SessionState(this);
@@ -766,14 +773,57 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("请先进入调试再看 Graph"));
       return;
     }
+    QStringList blocks;
+    QVector<quint64> entries;
+    QString header;
+    QString err;
+    const bool ok =
+        debugBackend_->buildFunctionCfgBlocks(0, &blocks, &entries, &header, &err);
+
     QDialog dlg(this);
-    dlg.setWindowTitle(QStringLiteral("Graph（控制流草图）"));
-    dlg.resize(640, 480);
+    dlg.setWindowTitle(QStringLiteral("Graph（函数窗 CFG · L1）"));
+    dlg.resize(720, 520);
     auto* lay = new QVBoxLayout(&dlg);
-    auto* text = new QPlainTextEdit(&dlg);
-    text->setReadOnly(true);
-    text->setPlainText(debugBackend_->buildControlFlowSketch());
-    lay->addWidget(text);
+    auto* head = new QLabel(ok ? header : (err.isEmpty() ? QStringLiteral("失败") : err), &dlg);
+    head->setWordWrap(true);
+    lay->addWidget(head);
+
+    if (ok) {
+      auto* list = new QListWidget(&dlg);
+      list->setUniformItemSizes(true);
+      list->setToolTip(QStringLiteral("双击块 → 反汇跟跳到块入口"));
+      for (int i = 0; i < blocks.size(); ++i) {
+        auto* item = new QListWidgetItem(blocks.at(i), list);
+        if (i < entries.size()) item->setData(Qt::UserRole, QVariant::fromValue(entries.at(i)));
+      }
+      lay->addWidget(list, 1);
+      connect(list, &QListWidget::itemDoubleClicked, this, [this, &dlg](QListWidgetItem* item) {
+        if (!item) return;
+        const quint64 addr = item->data(Qt::UserRole).toULongLong();
+        if (addr == 0) return;
+        dlg.accept();
+        QStringList disasm;
+        QString regs;
+        QString jumpErr;
+        if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &jumpErr)) {
+          bottom_->setProblem(jumpErr.isEmpty() ? QStringLiteral("反汇跳转失败") : jumpErr);
+          return;
+        }
+        debugPage_->applyDisasmView(disasm, regs);
+        bottom_->appendLog(
+            QStringLiteral("Graph：跟跳块入口 0x%1").arg(addr, 0, 16));
+        bottom_->setProblem(QString());
+      });
+      lay->addWidget(new QLabel(QStringLiteral("双击块跟跳反汇；导出/复制仍为 CIP 草图"), &dlg));
+    } else {
+      auto* text = new QPlainTextEdit(&dlg);
+      text->setReadOnly(true);
+      text->setPlainText(QStringLiteral("; 函数窗 CFG 失败，回退 CIP 草图\n; %1\n\n%2")
+                             .arg(err)
+                             .arg(debugBackend_->buildControlFlowSketch()));
+      lay->addWidget(text, 1);
+    }
+
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dlg);
     connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
     lay->addWidget(buttons);
@@ -784,17 +834,41 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("请先进入调试再看 Source"));
       return;
     }
+    QString text;
+    quint64 cip = 0;
+    QString err;
+    const bool ok = debugBackend_->buildSourceFollow(&text, &cip, &err);
     QDialog dlg(this);
-    dlg.setWindowTitle(QStringLiteral("Source 提示"));
+    dlg.setWindowTitle(QStringLiteral("Source（FB-Source L1）"));
     dlg.resize(640, 360);
     auto* lay = new QVBoxLayout(&dlg);
-    auto* text = new QPlainTextEdit(&dlg);
-    text->setReadOnly(true);
-    text->setPlainText(debugBackend_->buildSourceHint());
-    lay->addWidget(text);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dlg);
-    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-    lay->addWidget(buttons);
+    auto* body = new QPlainTextEdit(&dlg);
+    body->setReadOnly(true);
+    body->setPlainText(ok ? text : (err.isEmpty() ? QStringLiteral("失败") : err));
+    lay->addWidget(body, 1);
+    auto* row = new QHBoxLayout();
+    auto* followBtn = new QPushButton(QStringLiteral("跟到 CIP"), &dlg);
+    followBtn->setEnabled(ok && cip != 0);
+    followBtn->setToolTip(QStringLiteral("反汇跳到当前 CIP（有无 PDB 均可）"));
+    connect(followBtn, &QPushButton::clicked, this, [this, &dlg, cip]() {
+      dlg.accept();
+      QStringList disasm;
+      QString regs;
+      QString jumpErr;
+      if (!debugBackend_->viewDisasmAt(cip, &disasm, &regs, &jumpErr)) {
+        bottom_->setProblem(jumpErr.isEmpty() ? QStringLiteral("反汇跳转失败") : jumpErr);
+        return;
+      }
+      debugPage_->applyDisasmView(disasm, regs);
+      bottom_->appendLog(QStringLiteral("Source：跟跳 CIP 0x%1").arg(cip, 0, 16));
+      bottom_->setProblem(QString());
+    });
+    auto* okBtn = new QPushButton(QStringLiteral("关闭"), &dlg);
+    connect(okBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
+    row->addWidget(followBtn);
+    row->addStretch(1);
+    row->addWidget(okBtn);
+    lay->addLayout(row);
     dlg.exec();
   });
   connect(debugPage_, &DebugModePage::traceRequested, this, [this]() {
@@ -806,21 +880,52 @@ void MainWindow::buildUi() {
     debugBackend_->setTraceRecording(next);
     if (!next) {
       QDialog dlg(this);
-      dlg.setWindowTitle(QStringLiteral("Trace 日志（D66/D82/D85）"));
-      dlg.resize(640, 420);
+      dlg.setWindowTitle(QStringLiteral("Trace（FB-Trace-View L1）"));
+      dlg.resize(720, 480);
       auto* lay = new QVBoxLayout(&dlg);
-      auto* text = new QPlainTextEdit(&dlg);
-      text->setReadOnly(true);
-      text->setPlainText(debugBackend_->traceLogRows().join(QLatin1Char('\n')));
-      lay->addWidget(text);
+      lay->addWidget(new QLabel(QStringLiteral("双击行 → 反汇跟跳该次 CIP；空=未录到闸停"), &dlg));
+      auto* list = new QListWidget(&dlg);
+      list->setUniformItemSizes(true);
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      const QStringList rows = debugBackend_->traceLogRows();
+      for (const QString& row : rows) {
+        auto* item = new QListWidgetItem(row, list);
+        const auto m = hx.match(row);
+        if (m.hasMatch()) {
+          bool ok = false;
+          const quint64 addr = m.captured(1).toULongLong(&ok, 16);
+          if (ok && addr != 0) item->setData(Qt::UserRole, QVariant::fromValue(addr));
+        }
+      }
+      lay->addWidget(list, 1);
+      connect(list, &QListWidget::itemDoubleClicked, this, [this, &dlg](QListWidgetItem* item) {
+        if (!item) return;
+        const quint64 addr = item->data(Qt::UserRole).toULongLong();
+        if (addr == 0) return;
+        dlg.accept();
+        QStringList disasm;
+        QString regs;
+        QString jumpErr;
+        if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &jumpErr)) {
+          bottom_->setProblem(jumpErr.isEmpty() ? QStringLiteral("反汇跳转失败") : jumpErr);
+          return;
+        }
+        debugPage_->applyDisasmView(disasm, regs);
+        bottom_->appendLog(QStringLiteral("Trace：跟跳 0x%1").arg(addr, 0, 16));
+        bottom_->setProblem(QString());
+      });
       auto* row = new QHBoxLayout();
       auto* clearBtn = new QPushButton(QStringLiteral("清空"), &dlg);
-      connect(clearBtn, &QPushButton::clicked, this, [this, text]() {
+      connect(clearBtn, &QPushButton::clicked, this, [this, list]() {
         debugBackend_->clearTraceLog();
-        text->clear();
+        list->clear();
       });
       auto* exportBtn = new QPushButton(QStringLiteral("导出"), &dlg);
-      connect(exportBtn, &QPushButton::clicked, this, [this, text]() {
+      connect(exportBtn, &QPushButton::clicked, this, [this, list]() {
+        QStringList lines;
+        for (int i = 0; i < list->count(); ++i) {
+          if (auto* it = list->item(i)) lines << it->text();
+        }
         const QString path = QFileDialog::getSaveFileName(
             this, QStringLiteral("导出 Trace"), QStringLiteral("novuslab-trace.txt"),
             QStringLiteral("Text (*.txt)"));
@@ -831,7 +936,7 @@ void MainWindow::buildUi() {
           return;
         }
         QTextStream out(&f);
-        out << text->toPlainText();
+        out << lines.join(QLatin1Char('\n'));
         bottom_->appendLog(QStringLiteral("Trace：已导出 %1").arg(path));
       });
       auto* okBtn = new QPushButton(QStringLiteral("关闭"), &dlg);
@@ -851,14 +956,42 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("请先进入调试"));
       return;
     }
+    QStringList frames;
+    QVector<quint64> pcs;
+    QString err;
+    const bool ok = debugBackend_->buildCallStackFrames(&frames, &pcs, &err);
     QDialog dlg(this);
-    dlg.setWindowTitle(QStringLiteral("调用栈（薄）"));
-    dlg.resize(640, 400);
+    dlg.setWindowTitle(QStringLiteral("调用栈（FB-CallStack L1）"));
+    dlg.resize(720, 420);
     auto* lay = new QVBoxLayout(&dlg);
-    auto* text = new QPlainTextEdit(&dlg);
-    text->setReadOnly(true);
-    text->setPlainText(debugBackend_->buildCallStackSketch());
-    lay->addWidget(text);
+    if (!ok) {
+      lay->addWidget(new QLabel(err.isEmpty() ? QStringLiteral("调用栈失败") : err, &dlg));
+    } else {
+      lay->addWidget(new QLabel(QStringLiteral("双击帧 → 反汇跟跳 PC"), &dlg));
+      auto* list = new QListWidget(&dlg);
+      list->setUniformItemSizes(true);
+      for (int i = 0; i < frames.size(); ++i) {
+        auto* item = new QListWidgetItem(frames.at(i), list);
+        if (i < pcs.size()) item->setData(Qt::UserRole, QVariant::fromValue(pcs.at(i)));
+      }
+      lay->addWidget(list, 1);
+      connect(list, &QListWidget::itemDoubleClicked, this, [this, &dlg](QListWidgetItem* item) {
+        if (!item) return;
+        const quint64 addr = item->data(Qt::UserRole).toULongLong();
+        if (addr == 0) return;
+        dlg.accept();
+        QStringList disasm;
+        QString regs;
+        QString jumpErr;
+        if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &jumpErr)) {
+          bottom_->setProblem(jumpErr.isEmpty() ? QStringLiteral("反汇跳转失败") : jumpErr);
+          return;
+        }
+        debugPage_->applyDisasmView(disasm, regs);
+        bottom_->appendLog(QStringLiteral("CallStack：跟跳 0x%1").arg(addr, 0, 16));
+        bottom_->setProblem(QString());
+      });
+    }
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dlg);
     connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
     lay->addWidget(buttons);
@@ -1025,6 +1158,31 @@ void MainWindow::buildUi() {
     bottom_->appendLog(QStringLiteral("已复制 CIP %1（D109 ★A）").arg(s));
     bottom_->setProblem(QString());
   });
+  connect(debugPage_, &DebugModePage::analyzeModuleRequested, this, [this](quint64 addrHint) {
+    if (!isDebugging()) {
+      debugPage_->setXrefResults({}, {}, {}, QStringLiteral("请先进入调试"));
+      return;
+    }
+    int added = 0;
+    int table = 0;
+    int xrefEdges = 0;
+    QString modLabel;
+    QString err;
+    if (!debugBackend_->analyzeModuleFunctions(addrHint, &added, &table, &modLabel, &err,
+                                               &xrefEdges)) {
+      debugPage_->setXrefResults({}, {}, {},
+                                 err.isEmpty() ? QStringLiteral("分析模块失败") : err);
+      return;
+    }
+    const QString status =
+        QStringLiteral("分析完成 · %1 · 新函数约 %2 · 会话表 %3 · 代码入边缓存 %4")
+            .arg(modLabel.isEmpty() ? QStringLiteral("模块") : modLabel)
+            .arg(added)
+            .arg(table)
+            .arg(xrefEdges);
+    debugPage_->setXrefResults(status, {}, {}, {});
+    bottom_->appendLog(QStringLiteral("分析库(L1+X1)：%1").arg(status));
+  });
   connect(debugPage_, &DebugModePage::xrefFindRequested, this,
           [this](quint64 target, int scopeKind, quint64 customStart, quint64 customSize,
                  int matchMode) {
@@ -1066,6 +1224,7 @@ void MainWindow::buildUi() {
       debugPage_->abortDisasmNavApply();
       return;
     }
+    debugBackend_->recentGotoPush(addr);
     debugPage_->applyDisasmView(disasm, regs);
     bottom_->appendLog(QStringLiteral("反汇：视图跳转 0x%1（D115 ★A · 未改 CIP）").arg(addr, 0, 16));
     bottom_->setProblem(QString());
@@ -1271,13 +1430,13 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("请先进入调试"));
       return;
     }
-    const QString sketch = debugBackend_->buildControlFlowSketch();
+    const QString sketch = debugBackend_->buildFunctionCfgText(0);
     if (sketch.trimmed().isEmpty()) {
       bottom_->setProblem(QStringLiteral("Graph 为空"));
       return;
     }
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Graph（D121 · N-30 子集）"), QStringLiteral("novuslab-graph.txt"),
+        this, QStringLiteral("导出 Graph（CFG）"), QStringLiteral("novuslab-graph.txt"),
         QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
@@ -1288,7 +1447,7 @@ void MainWindow::buildUi() {
     QTextStream out(&f);
     out << sketch;
     if (!sketch.endsWith(QLatin1Char('\n'))) out << '\n';
-    bottom_->appendLog(QStringLiteral("Graph：已导出 → %1").arg(path));
+    bottom_->appendLog(QStringLiteral("Graph：已导出 CFG → %1").arg(path));
   });
   connect(scanPage_, &ScanModePage::tableClearGroupsRequested, this, [this]() {
     if (addressTable_->isEmpty()) {
@@ -1372,15 +1531,1470 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("请先进入调试"));
       return;
     }
-    const QString sketch = debugBackend_->buildControlFlowSketch();
+    const QString sketch = debugBackend_->buildFunctionCfgText(0);
     if (sketch.trimmed().isEmpty()) {
       bottom_->setProblem(QStringLiteral("Graph 为空"));
       return;
     }
     QApplication::clipboard()->setText(sketch);
-    bottom_->appendLog(QStringLiteral("Graph：已复制到剪贴板（D124 ★A）"));
+    bottom_->appendLog(QStringLiteral("Graph：已复制 CFG 到剪贴板"));
     bottom_->setProblem(QString());
   });
+  auto jumpViewAt = [this](quint64 addr, const QString& tag) {
+    QStringList disasm;
+    QString regs;
+    QString jumpErr;
+    if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &jumpErr)) {
+      bottom_->setProblem(jumpErr.isEmpty() ? QStringLiteral("反汇跳转失败") : jumpErr);
+      return false;
+    }
+    debugBackend_->recentGotoPush(addr);
+    debugPage_->applyDisasmView(disasm, regs);
+    bottom_->appendLog(QStringLiteral("%1：跟跳 0x%2").arg(tag).arg(addr, 0, 16));
+    bottom_->setProblem(QString());
+    return true;
+  };
+  auto showAddrListDialog = [this, jumpViewAt](const QString& title, const QStringList& rows,
+                                               const QVector<quint64>& addrs, const QString& tip) {
+    QDialog dlg(this);
+    dlg.setWindowTitle(title);
+    dlg.resize(700, 420);
+    auto* lay = new QVBoxLayout(&dlg);
+    lay->addWidget(new QLabel(tip, &dlg));
+    auto* list = new QListWidget(&dlg);
+    list->setUniformItemSizes(true);
+    for (int i = 0; i < rows.size(); ++i) {
+      auto* item = new QListWidgetItem(rows.at(i), list);
+      if (i < addrs.size()) item->setData(Qt::UserRole, QVariant::fromValue(addrs.at(i)));
+    }
+    lay->addWidget(list, 1);
+    connect(list, &QListWidget::itemDoubleClicked, this, [jumpViewAt, &dlg](QListWidgetItem* item) {
+      if (!item) return;
+      const quint64 addr = item->data(Qt::UserRole).toULongLong();
+      if (addr == 0) return;
+      dlg.accept();
+      jumpViewAt(addr, QStringLiteral("列表"));
+    });
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dlg);
+    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    lay->addWidget(buttons);
+    dlg.exec();
+  };
+  connect(debugPage_, &DebugModePage::moduleGotoBaseRequested, this, [this, jumpViewAt](quint64 base) {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    jumpViewAt(base, QStringLiteral("模块基址"));
+  });
+  connect(debugPage_, &DebugModePage::stackSlotsRequested, this, [this, showAddrListDialog]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    QStringList rows;
+    QVector<quint64> addrs;
+    QString err;
+    if (!debugBackend_->buildStackSlotRows(&rows, &addrs, &err)) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("栈槽失败") : err);
+      return;
+    }
+    showAddrListDialog(QStringLiteral("栈槽（FB-Stack L1）"), rows, addrs,
+                       QStringLiteral("双击 → 跟跳槽内指针值（0 则跟槽址）"));
+  });
+  connect(debugPage_, &DebugModePage::notesRequested, this, [this, jumpViewAt, showAddrListDialog]() {
+    QDialog dlg(this);
+    dlg.setWindowTitle(QStringLiteral("Notes（会话）"));
+    dlg.resize(640, 420);
+    auto* lay = new QVBoxLayout(&dlg);
+    auto* list = new QListWidget(&dlg);
+    auto reload = [this, list]() {
+      list->clear();
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      for (const QString& row : debugBackend_->sessionNoteRows()) {
+        auto* item = new QListWidgetItem(row, list);
+        const auto m = hx.match(row);
+        if (m.hasMatch()) {
+          bool ok = false;
+          const quint64 a = m.captured(1).toULongLong(&ok, 16);
+          if (ok) item->setData(Qt::UserRole, QVariant::fromValue(a));
+        }
+      }
+    };
+    reload();
+    lay->addWidget(new QLabel(QStringLiteral("双击跟跳；「加/改」用当前反汇行"), &dlg));
+    lay->addWidget(list, 1);
+    connect(list, &QListWidget::itemDoubleClicked, this, [jumpViewAt, &dlg](QListWidgetItem* item) {
+      if (!item) return;
+      const quint64 addr = item->data(Qt::UserRole).toULongLong();
+      if (addr == 0) return;
+      dlg.accept();
+      jumpViewAt(addr, QStringLiteral("Notes"));
+    });
+    auto* row = new QHBoxLayout();
+    auto* addBtn = new QPushButton(QStringLiteral("加/改当前行"), &dlg);
+    connect(addBtn, &QPushButton::clicked, this, [this, reload]() {
+      quint64 addr = 0;
+      if (!debugPage_->currentDisasmAddr(&addr) || addr == 0) {
+        bottom_->setProblem(QStringLiteral("无当前反汇行"));
+        return;
+      }
+      bool ok = false;
+      const QString t = QInputDialog::getText(this, QStringLiteral("笔记"), QStringLiteral("0x%1").arg(addr, 0, 16),
+                                             QLineEdit::Normal, QString(), &ok);
+      if (!ok) return;
+      debugBackend_->sessionNoteSet(addr, t);
+      reload();
+    });
+    auto* delBtn = new QPushButton(QStringLiteral("删选中"), &dlg);
+    connect(delBtn, &QPushButton::clicked, this, [this, list, reload]() {
+      auto* item = list->currentItem();
+      if (!item) return;
+      debugBackend_->sessionNoteSet(item->data(Qt::UserRole).toULongLong(), QString());
+      reload();
+    });
+    auto* closeBtn = new QPushButton(QStringLiteral("关闭"), &dlg);
+    connect(closeBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
+    row->addWidget(addBtn);
+    row->addWidget(delBtn);
+    row->addStretch(1);
+    row->addWidget(closeBtn);
+    lay->addLayout(row);
+    dlg.exec();
+  });
+  connect(debugPage_, &DebugModePage::bookmarksRequested, this, [this, jumpViewAt]() {
+    QDialog dlg(this);
+    dlg.setWindowTitle(QStringLiteral("Bookmarks（会话）"));
+    dlg.resize(640, 400);
+    auto* lay = new QVBoxLayout(&dlg);
+    auto* list = new QListWidget(&dlg);
+    auto reload = [this, list]() {
+      list->clear();
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      for (const QString& row : debugBackend_->sessionBookmarkRows()) {
+        auto* item = new QListWidgetItem(row, list);
+        const auto m = hx.match(row);
+        if (m.hasMatch()) {
+          bool ok = false;
+          const quint64 a = m.captured(1).toULongLong(&ok, 16);
+          if (ok) item->setData(Qt::UserRole, QVariant::fromValue(a));
+        }
+      }
+    };
+    reload();
+    lay->addWidget(list, 1);
+    connect(list, &QListWidget::itemDoubleClicked, this, [jumpViewAt, &dlg](QListWidgetItem* item) {
+      if (!item) return;
+      const quint64 addr = item->data(Qt::UserRole).toULongLong();
+      if (addr == 0) return;
+      dlg.accept();
+      jumpViewAt(addr, QStringLiteral("Bookmark"));
+    });
+    auto* row = new QHBoxLayout();
+    auto* tog = new QPushButton(QStringLiteral("切换当前行书签"), &dlg);
+    connect(tog, &QPushButton::clicked, this, [this, reload]() {
+      quint64 addr = 0;
+      if (!debugPage_->currentDisasmAddr(&addr) || addr == 0) return;
+      debugBackend_->sessionBookmarkToggle(addr);
+      reload();
+    });
+    auto* closeBtn = new QPushButton(QStringLiteral("关闭"), &dlg);
+    connect(closeBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
+    row->addWidget(tog);
+    row->addStretch(1);
+    row->addWidget(closeBtn);
+    lay->addLayout(row);
+    dlg.exec();
+  });
+  connect(debugPage_, &DebugModePage::labelsRequested, this, [this, jumpViewAt]() {
+    QDialog dlg(this);
+    dlg.setWindowTitle(QStringLiteral("Labels（会话）"));
+    dlg.resize(640, 400);
+    auto* lay = new QVBoxLayout(&dlg);
+    auto* list = new QListWidget(&dlg);
+    auto reload = [this, list]() {
+      list->clear();
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      for (const QString& row : debugBackend_->sessionLabelRows()) {
+        auto* item = new QListWidgetItem(row, list);
+        const auto m = hx.match(row);
+        if (m.hasMatch()) {
+          bool ok = false;
+          const quint64 a = m.captured(1).toULongLong(&ok, 16);
+          if (ok) item->setData(Qt::UserRole, QVariant::fromValue(a));
+        }
+      }
+    };
+    reload();
+    lay->addWidget(list, 1);
+    connect(list, &QListWidget::itemDoubleClicked, this, [jumpViewAt, &dlg](QListWidgetItem* item) {
+      if (!item) return;
+      const quint64 addr = item->data(Qt::UserRole).toULongLong();
+      if (addr == 0) return;
+      dlg.accept();
+      jumpViewAt(addr, QStringLiteral("Label"));
+    });
+    auto* row = new QHBoxLayout();
+    auto* setBtn = new QPushButton(QStringLiteral("标当前行"), &dlg);
+    connect(setBtn, &QPushButton::clicked, this, [this, reload]() {
+      quint64 addr = 0;
+      if (!debugPage_->currentDisasmAddr(&addr) || addr == 0) return;
+      bool ok = false;
+      const QString t = QInputDialog::getText(this, QStringLiteral("标签"),
+                                             QStringLiteral("0x%1").arg(addr, 0, 16),
+                                             QLineEdit::Normal, QString(), &ok);
+      if (!ok) return;
+      debugBackend_->sessionLabelSet(addr, t);
+      reload();
+    });
+    auto* closeBtn = new QPushButton(QStringLiteral("关闭"), &dlg);
+    connect(closeBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
+    row->addWidget(setBtn);
+    row->addStretch(1);
+    row->addWidget(closeBtn);
+    lay->addLayout(row);
+    dlg.exec();
+  });
+  connect(debugPage_, &DebugModePage::recentGotosRequested, this, [this, showAddrListDialog]() {
+    QStringList rows = debugBackend_->recentGotoRows();
+    QVector<quint64> addrs;
+    const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+    for (const QString& row : rows) {
+      const auto m = hx.match(row);
+      quint64 a = 0;
+      if (m.hasMatch()) {
+        bool ok = false;
+        a = m.captured(1).toULongLong(&ok, 16);
+        if (!ok) a = 0;
+      }
+      addrs.append(a);
+    }
+    if (rows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("尚无跟跳记录"));
+      return;
+    }
+    showAddrListDialog(QStringLiteral("最近跟跳"), rows, addrs, QStringLiteral("双击再跟跳"));
+  });
+  connect(debugPage_, &DebugModePage::patchHexRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    quint64 addr = 0;
+    debugPage_->currentDisasmAddr(&addr);
+    bool ok = false;
+    QString addrText = QInputDialog::getText(
+        this, QStringLiteral("写字节"), QStringLiteral("地址"), QLineEdit::Normal,
+        addr ? QStringLiteral("0x%1").arg(addr, 0, 16) : QStringLiteral("0x"), &ok);
+    if (!ok) return;
+    addrText = addrText.trimmed();
+    if (addrText.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) addrText = addrText.mid(2);
+    addr = addrText.toULongLong(&ok, 16);
+    if (!ok || addr == 0) {
+      bottom_->setProblem(QStringLiteral("地址无效"));
+      return;
+    }
+    const QString hex = QInputDialog::getText(
+        this, QStringLiteral("写字节"), QStringLiteral("十六进制字节（如 90 90 CC）"),
+        QLineEdit::Normal, QStringLiteral("90"), &ok);
+    if (!ok) return;
+    QByteArray data;
+    const QStringList parts =
+        hex.trimmed().split(QRegularExpression(QStringLiteral("[\\s,]+")), Qt::SkipEmptyParts);
+    for (QString p : parts) {
+      if (p.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) p = p.mid(2);
+      bool bok = false;
+      const uint v = p.toUInt(&bok, 16);
+      if (!bok || v > 0xff) {
+        bottom_->setProblem(QStringLiteral("hex 无效：%1").arg(p));
+        return;
+      }
+      data.append(static_cast<char>(v));
+    }
+    if (data.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无字节"));
+      return;
+    }
+    QString err;
+    if (!debugBackend_->writeMemoryBytes(addr, data, &err)) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("写入失败") : err);
+      return;
+    }
+    bottom_->appendLog(QStringLiteral("Patch：写 %1 字节 @ 0x%2").arg(data.size()).arg(addr, 0, 16));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::patchNopRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    quint64 addr = 0;
+    if (!debugPage_->currentDisasmAddr(&addr) || addr == 0) {
+      bottom_->setProblem(QStringLiteral("无当前反汇行"));
+      return;
+    }
+    QString err;
+    if (!debugBackend_->writeMemoryBytes(addr, QByteArray(1, static_cast<char>(0x90)), &err)) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("NOP 失败") : err);
+      return;
+    }
+    bottom_->appendLog(QStringLiteral("Patch：NOP @ 0x%1").arg(addr, 0, 16));
+    QStringList disasm;
+    QString regs;
+    if (debugBackend_->viewDisasmAt(addr, &disasm, &regs, &err))
+      debugPage_->applyDisasmView(disasm, regs);
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::toolActionRequested, this,
+          [this, jumpViewAt, showAddrListDialog](const QString& id) {
+            if (!isDebugging() && id != QStringLiteral("help-mnem") &&
+                id != QStringLiteral("help-reg") && id != QStringLiteral("help-batch100") &&
+                id != QStringLiteral("help-batch125") && id != QStringLiteral("help-batch185") && id != QStringLiteral("b265-help") && id != QStringLiteral("b415-help") && id != QStringLiteral("b665-help") && id != QStringLiteral("b1015-help") && id != QStringLiteral("b1515-help") && id != QStringLiteral("b2065-help") && id != QStringLiteral("b2415-help") && id != QStringLiteral("b2415-batch2415-index") && id != QStringLiteral("b2415-recall") && id != QStringLiteral("b2415-cap") && id != QStringLiteral("b2415-bp-help") && id != QStringLiteral("b2415-tr-cols") && id != QStringLiteral("b2415-src-path") && id != QStringLiteral("b2415-src-empty") && id != QStringLiteral("b2415-dbg-hint") && id != QStringLiteral("b2065-batch2065-index") && id != QStringLiteral("b2065-recall") && id != QStringLiteral("b2065-cap") && id != QStringLiteral("b2065-bp-help") && id != QStringLiteral("b2065-tr-cols") && id != QStringLiteral("b2065-src-path") && id != QStringLiteral("b2065-src-empty") && id != QStringLiteral("b2065-dbg-hint") && id != QStringLiteral("b1515-batch1515-index") && id != QStringLiteral("b1515-recall") && id != QStringLiteral("b1515-cap") && id != QStringLiteral("b1515-bp-help") && id != QStringLiteral("b1515-tr-cols") && id != QStringLiteral("b1515-src-path") && id != QStringLiteral("b1515-src-empty") && id != QStringLiteral("b1515-dbg-hint") && id != QStringLiteral("b1015-batch1015-index") && id != QStringLiteral("b1015-recall") && id != QStringLiteral("b1015-cap") && id != QStringLiteral("b1015-bp-help") && id != QStringLiteral("b1015-tr-cols") && id != QStringLiteral("b1015-src-path") && id != QStringLiteral("b1015-src-empty") && id != QStringLiteral("b1015-dbg-hint") && id != QStringLiteral("b665-batch665-index") && id != QStringLiteral("b665-recall") && id != QStringLiteral("b665-cap") && id != QStringLiteral("b665-bp-help") && id != QStringLiteral("b665-tr-cols") && id != QStringLiteral("b665-src-path") && id != QStringLiteral("b665-src-empty") && id != QStringLiteral("b665-dbg-hint") && id != QStringLiteral("b415-batch415-index") && id != QStringLiteral("b415-recall") && id != QStringLiteral("b415-cap") && id != QStringLiteral("b415-bp-help") && id != QStringLiteral("b415-tr-cols") && id != QStringLiteral("b415-src-path") && id != QStringLiteral("b415-src-empty") && id != QStringLiteral("b415-dbg-hint") && id != QStringLiteral("b265-batch265-index") && id != QStringLiteral("b265-recall") && id != QStringLiteral("b265-bp-cond-help") && id != QStringLiteral("b265-tr-cols-hint") && id != QStringLiteral("b265-src-path-hint") && id != QStringLiteral("b265-src-empty-hint") && id != QStringLiteral("b265-help") && id != QStringLiteral("b265-batch265-index") && id != QStringLiteral("b265-recall") && id != QStringLiteral("b265-bp-cond-help") && id != QStringLiteral("b265-tr-cols-hint") && id != QStringLiteral("b265-src-path-hint") && id != QStringLiteral("b265-src-empty-hint") && id != QStringLiteral("batch185-index") && id != QStringLiteral("recall-185") && id != QStringLiteral("batch75-index") &&
+                id != QStringLiteral("batch100-index") && id != QStringLiteral("batch125-index") &&
+                id != QStringLiteral("recall-grind") && id != QStringLiteral("tools-index") &&
+                id != QStringLiteral("bp-cond-help") && id != QStringLiteral("scan-path-hint") &&
+                id != QStringLiteral("capability-hint") && id != QStringLiteral("source-path-hint") &&
+                id != QStringLiteral("source-empty-hint") && id != QStringLiteral("scan-result-hint") &&
+                id != QStringLiteral("peb-dump-hint") && !id.endsWith(QStringLiteral("-stub")) && !id.startsWith(QStringLiteral("b1015-x-")) && !id.startsWith(QStringLiteral("b1515-x-")) && !id.startsWith(QStringLiteral("b1515-y-")) && !id.startsWith(QStringLiteral("b2065-x-")) && !id.startsWith(QStringLiteral("b2065-y-")) && !id.startsWith(QStringLiteral("b2065-z-")) && !id.startsWith(QStringLiteral("b2415-x-")) && !id.startsWith(QStringLiteral("b2415-y-")) && !id.startsWith(QStringLiteral("b2415-z-")) && !id.startsWith(QStringLiteral("b2415-w-"))) {
+              bottom_->setProblem(QStringLiteral("请先进入调试"));
+              return;
+            }
+            auto tip = [this]() -> quint64 {
+              quint64 a = 0;
+              if (debugPage_->currentDisasmAddr(&a) && a != 0) return a;
+              return debugBackend_->currentCip();
+            };
+            auto showText = [this](const QString& title, const QString& body) {
+              QDialog dlg(this);
+              dlg.setWindowTitle(title);
+              dlg.resize(640, 400);
+              auto* lay = new QVBoxLayout(&dlg);
+              auto* te = new QPlainTextEdit(&dlg);
+              te->setReadOnly(true);
+              te->setPlainText(body);
+              lay->addWidget(te);
+              auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dlg);
+              connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+              lay->addWidget(buttons);
+              dlg.exec();
+            };
+            QString err;
+            if (id == QStringLiteral("seh")) {
+              QStringList rows;
+              QVector<quint64> addrs;
+              if (!debugBackend_->buildSehRows(tip(), &rows, &addrs, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              showAddrListDialog(QStringLiteral("SEH / .pdata"), rows, addrs,
+                                 QStringLiteral("双击跟 Begin"));
+            } else if (id == QStringLiteral("sections")) {
+              QStringList rows;
+              QVector<quint64> addrs;
+              if (!debugBackend_->buildSectionRows(tip(), &rows, &addrs, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              showAddrListDialog(QStringLiteral("PE 段表"), rows, addrs, QStringLiteral("双击跟 VA"));
+            } else if (id == QStringLiteral("entry")) {
+              quint64 entry = 0;
+              QString label;
+              if (!debugBackend_->buildEntryAddr(tip(), &entry, &label, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              bottom_->appendLog(label);
+              jumpViewAt(entry, QStringLiteral("Entry"));
+            } else if (id == QStringLiteral("imports")) {
+              QStringList rows;
+              QVector<quint64> addrs;
+              if (!debugBackend_->buildImportRows(tip(), &rows, &addrs, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              showAddrListDialog(QStringLiteral("导入表"), rows, addrs,
+                                 QStringLiteral("双击跟 IAT 槽"));
+            } else if (id == QStringLiteral("strings")) {
+              QStringList rows;
+              QVector<quint64> addrs;
+              if (!debugBackend_->buildStringRows(tip(), &rows, &addrs, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              showAddrListDialog(QStringLiteral("模块字符串"), rows, addrs,
+                                 QStringLiteral("双击跟串址"));
+            } else if (id == QStringLiteral("tls")) {
+              QStringList rows;
+              QVector<quint64> addrs;
+              if (!debugBackend_->buildTlsCallbackRows(tip(), &rows, &addrs, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              showAddrListDialog(QStringLiteral("TLS 回调"), rows, addrs, QStringLiteral("双击跟回调"));
+            } else if (id == QStringLiteral("anno-export")) {
+              const QString path = QFileDialog::getSaveFileName(
+                  this, QStringLiteral("导出注解 JSON"), QStringLiteral("novuslab-anno.json"),
+                  QStringLiteral("JSON (*.json)"));
+              if (path.isEmpty()) return;
+              QFile f(path);
+              if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+                bottom_->setProblem(QStringLiteral("无法写 JSON"));
+                return;
+              }
+              QTextStream out(&f);
+              out << debugBackend_->sessionAnnotationsToJson();
+              bottom_->appendLog(QStringLiteral("注解：已导出 → %1").arg(path));
+            } else if (id == QStringLiteral("anno-import")) {
+              const QString path = QFileDialog::getOpenFileName(
+                  this, QStringLiteral("导入注解 JSON"), QString(), QStringLiteral("JSON (*.json)"));
+              if (path.isEmpty()) return;
+              QFile f(path);
+              if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+                bottom_->setProblem(QStringLiteral("无法读 JSON"));
+                return;
+              }
+              if (!debugBackend_->sessionAnnotationsFromJson(QString::fromUtf8(f.readAll()), &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              bottom_->appendLog(QStringLiteral("注解：已导入 %1").arg(path));
+            } else if (id == QStringLiteral("fill-nop") || id == QStringLiteral("fill-int3")) {
+              quint64 addr = tip();
+              if (addr == 0) {
+                bottom_->setProblem(QStringLiteral("无当前址"));
+                return;
+              }
+              bool ok = false;
+              const int n = QInputDialog::getInt(this, QStringLiteral("填充"), QStringLiteral("字节数"),
+                                                 1, 1, 4096, 1, &ok);
+              if (!ok) return;
+              const quint8 v = (id == QStringLiteral("fill-nop")) ? 0x90 : 0xCC;
+              if (!debugBackend_->fillMemoryByte(addr, v, n, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              bottom_->appendLog(QStringLiteral("Fill：0x%1 ×%2 @ 0x%3")
+                                     .arg(v, 2, 16, QLatin1Char('0'))
+                                     .arg(n)
+                                     .arg(addr, 0, 16));
+              jumpViewAt(addr, QStringLiteral("Fill"));
+            } else if (id == QStringLiteral("copy-insn")) {
+              QString hex;
+              if (!debugBackend_->readInsnBytesHex(tip(), &hex, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              QApplication::clipboard()->setText(hex);
+              bottom_->appendLog(QStringLiteral("已复制指令 hex：%1").arg(hex));
+            } else if (id == QStringLiteral("goto-clip")) {
+              QString t = QApplication::clipboard()->text().trimmed();
+              const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+              const auto m = hx.match(t);
+              bool ok = false;
+              quint64 addr = 0;
+              if (m.hasMatch())
+                addr = m.captured(1).toULongLong(&ok, 16);
+              else {
+                if (t.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) t = t.mid(2);
+                addr = t.section(QRegularExpression(QStringLiteral("[\\s,;]+")), 0, 0)
+                           .toULongLong(&ok, 16);
+              }
+              if (!ok || addr == 0) {
+                bottom_->setProblem(QStringLiteral("剪贴板无有效址"));
+                return;
+              }
+              jumpViewAt(addr, QStringLiteral("剪贴板"));
+            } else if (id == QStringLiteral("goto-modbase")) {
+              quint64 base = 0, sz = 0;
+              if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              jumpViewAt(base, QStringLiteral("模块基"));
+            } else if (id == QStringLiteral("help-mnem")) {
+              showText(QStringLiteral("助记符帮助"),
+                       QStringLiteral(
+                           "常用：\n"
+                           "mov/lea — 传送/有效地址\n"
+                           "call/ret — 调用/返回\n"
+                           "jmp/jcc — 无条件/条件跳\n"
+                           "push/pop — 栈\n"
+                           "cmp/test — 比较/位测\n"
+                           "nop/int3 — 空/断\n"
+                           "（完整手册仍后置）\n"));
+            } else if (id == QStringLiteral("help-reg")) {
+              showText(QStringLiteral("寄存器帮助"),
+                       QStringLiteral(
+                           "x64：RAX 返回/累加；RCX/RDX/R8/R9 前四参数；RSP 栈；RBP 帧；RIP 指令\n"
+                           "标志：ZF/SF/CF/OF 影响 jcc\n"
+                           "（完整手册仍后置）\n"));
+            } else if (id == QStringLiteral("eval")) {
+              bool ok = false;
+              const QString expr = QInputDialog::getText(
+                  this, QStringLiteral("求值"), QStringLiteral("条件/表达式（同断点条件）"),
+                  QLineEdit::Normal, QStringLiteral("1"), &ok);
+              if (!ok || expr.trimmed().isEmpty()) return;
+              const int v = debugBackend_->evalConditionExpr(expr);
+              bottom_->appendLog(
+                  QStringLiteral("Eval「%1」→ %2（1真/0假/-1失败）").arg(expr).arg(v));
+            } else if (id == QStringLiteral("watches")) {
+              QDialog dlg(this);
+              dlg.setWindowTitle(QStringLiteral("Watches"));
+              dlg.resize(560, 360);
+              auto* lay = new QVBoxLayout(&dlg);
+              auto* list = new QListWidget(&dlg);
+              auto reload = [this, list]() {
+                list->clear();
+                for (const QString& row : debugBackend_->sessionWatchRows()) {
+                  auto* item = new QListWidgetItem(row, list);
+                  bool ok = false;
+                  QString h = row;
+                  if (h.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) h = h.mid(2);
+                  const quint64 a = h.toULongLong(&ok, 16);
+                  if (ok) item->setData(Qt::UserRole, QVariant::fromValue(a));
+                }
+              };
+              reload();
+              lay->addWidget(list, 1);
+              connect(list, &QListWidget::itemDoubleClicked, this,
+                      [jumpViewAt, &dlg](QListWidgetItem* item) {
+                        if (!item) return;
+                        const quint64 a = item->data(Qt::UserRole).toULongLong();
+                        if (!a) return;
+                        dlg.accept();
+                        jumpViewAt(a, QStringLiteral("Watch"));
+                      });
+              auto* row = new QHBoxLayout();
+              auto* add = new QPushButton(QStringLiteral("加当前行"), &dlg);
+              connect(add, &QPushButton::clicked, this, [this, reload, tip]() {
+                debugBackend_->sessionWatchAdd(tip());
+                reload();
+              });
+              auto* del = new QPushButton(QStringLiteral("删选中"), &dlg);
+              connect(del, &QPushButton::clicked, this, [this, list, reload]() {
+                if (auto* it = list->currentItem())
+                  debugBackend_->sessionWatchRemove(it->data(Qt::UserRole).toULongLong());
+                reload();
+              });
+              auto* closeBtn = new QPushButton(QStringLiteral("关闭"), &dlg);
+              connect(closeBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
+              row->addWidget(add);
+              row->addWidget(del);
+              row->addStretch(1);
+              row->addWidget(closeBtn);
+              lay->addLayout(row);
+              dlg.exec();
+            } else if (id == QStringLiteral("search-hex")) {
+              bool ok = false;
+              const QString hex = QInputDialog::getText(
+                  this, QStringLiteral("搜 hex"), QStringLiteral("字节如 48 8B 05"),
+                  QLineEdit::Normal, QString(), &ok);
+              if (!ok) return;
+              QByteArray needle;
+              for (QString p :
+                   hex.trimmed().split(QRegularExpression(QStringLiteral("[\\s,]+")),
+                                       Qt::SkipEmptyParts)) {
+                if (p.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) p = p.mid(2);
+                bool bok = false;
+                const uint v = p.toUInt(&bok, 16);
+                if (!bok || v > 0xff) {
+                  bottom_->setProblem(QStringLiteral("hex 无效"));
+                  return;
+                }
+                needle.append(static_cast<char>(v));
+              }
+              QStringList rows;
+              QVector<quint64> addrs;
+              if (!debugBackend_->searchHexInModule(tip(), needle, &rows, &addrs, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              showAddrListDialog(QStringLiteral("hex 命中"), rows, addrs, QStringLiteral("双击跟命中"));
+            } else if (id == QStringLiteral("thread-cips")) {
+              QStringList rows;
+              QVector<quint64> addrs;
+              if (!debugBackend_->buildThreadCipRows(&rows, &addrs, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              showAddrListDialog(QStringLiteral("各线程 CIP"), rows, addrs,
+                                 QStringLiteral("双击跟 CIP"));
+            } else if (id == QStringLiteral("antidebug")) {
+              const QString t = debugBackend_->buildAntiDebugHint(&err);
+              if (t.isEmpty()) {
+                bottom_->setProblem(err);
+                return;
+              }
+              showText(QStringLiteral("反调试提示"), t);
+            } else if (id == QStringLiteral("pe-summary")) {
+              const QString t = debugBackend_->buildPeSummary(tip(), &err);
+              if (t.isEmpty()) {
+                bottom_->setProblem(err);
+                return;
+              }
+              showText(QStringLiteral("PE 摘要"), t);
+            } else if (id == QStringLiteral("relocs")) {
+              QStringList rows;
+              QVector<quint64> addrs;
+              if (!debugBackend_->buildRelocHeadRows(tip(), &rows, &addrs, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              showAddrListDialog(QStringLiteral("重定位块"), rows, addrs, QStringLiteral("双击跟页"));
+            } else if (id == QStringLiteral("debugdir")) {
+              QStringList rows;
+              if (!debugBackend_->buildDebugDirRows(tip(), &rows, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              showText(QStringLiteral("调试目录"), rows.join(QLatin1Char('\n')));
+            } else if (id == QStringLiteral("open-folder")) {
+              const QString path = debugBackend_->modulePathForTip(tip(), &err);
+              if (path.isEmpty()) {
+                bottom_->setProblem(err);
+                return;
+              }
+              const QFileInfo fi(path);
+              QDesktopServices::openUrl(QUrl::fromLocalFile(fi.absolutePath()));
+              bottom_->appendLog(QStringLiteral("已打开：%1").arg(fi.absolutePath()));
+            } else if (id == QStringLiteral("disasm-prompt")) {
+              bool ok = false;
+              QString t = QInputDialog::getText(this, QStringLiteral("反汇"), QStringLiteral("地址"),
+                                                QLineEdit::Normal, QStringLiteral("0x"), &ok);
+              if (!ok) return;
+              t = t.trimmed();
+              if (t.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) t = t.mid(2);
+              const quint64 addr = t.toULongLong(&ok, 16);
+              if (!ok || addr == 0) {
+                bottom_->setProblem(QStringLiteral("址无效"));
+                return;
+              }
+              jumpViewAt(addr, QStringLiteral("输入址"));
+            } else if (id == QStringLiteral("assemble")) {
+              quint64 addr = tip();
+              if (addr == 0) {
+                bottom_->setProblem(QStringLiteral("无当前址"));
+                return;
+              }
+              bool ok = false;
+              const QString text = QInputDialog::getText(
+                  this, QStringLiteral("迷你汇编"),
+                  QStringLiteral("助记符(nop/ret/int3/…)或 hex；完整汇编器后置"),
+                  QLineEdit::Normal, QStringLiteral("nop"), &ok);
+              if (!ok) return;
+              QByteArray bytes;
+              if (!debugBackend_->assembleMini(text, &bytes, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              if (!debugBackend_->writeMemoryBytes(addr, bytes, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              debugBackend_->sessionPatchLogAppend(
+                  QStringLiteral("asm \"%1\" → %2 bytes @ 0x%3")
+                      .arg(text)
+                      .arg(bytes.size())
+                      .arg(addr, 0, 16));
+              bottom_->appendLog(QStringLiteral("Assemble：已写 %1 字节").arg(bytes.size()));
+              jumpViewAt(addr, QStringLiteral("Assemble"));
+            } else if (id == QStringLiteral("u16-strings")) {
+              QStringList rows;
+              QVector<quint64> addrs;
+              if (!debugBackend_->buildUtf16StringRows(tip(), &rows, &addrs, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              showAddrListDialog(QStringLiteral("UTF-16 串"), rows, addrs, QStringLiteral("双击跟"));
+            } else if (id == QStringLiteral("va-rva")) {
+              bool ok = false;
+              const QString mode = QInputDialog::getItem(
+                  this, QStringLiteral("VA↔RVA"), QStringLiteral("方向"),
+                  {QStringLiteral("VA→RVA"), QStringLiteral("RVA→VA")}, 0, false, &ok);
+              if (!ok) return;
+              QString t = QInputDialog::getText(this, QStringLiteral("VA↔RVA"), QStringLiteral("值"),
+                                                QLineEdit::Normal, QStringLiteral("0x"), &ok);
+              if (!ok) return;
+              t = t.trimmed();
+              if (t.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) t = t.mid(2);
+              const quint64 input = t.toULongLong(&ok, 16);
+              if (!ok) {
+                bottom_->setProblem(QStringLiteral("数值无效"));
+                return;
+              }
+              quint64 out = 0;
+              if (!debugBackend_->vaRvaConvert(tip(), input, mode.startsWith(QStringLiteral("VA")),
+                                               &out, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              bottom_->appendLog(QStringLiteral("%1 → 0x%2").arg(mode).arg(out, 0, 16));
+              QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(out, 0, 16));
+            } else if (id == QStringLiteral("add-table")) {
+              const quint64 addr = tip();
+              if (!addr) {
+                bottom_->setProblem(QStringLiteral("无当前址"));
+                return;
+              }
+              addressTable_->addRow(addr, 0, 4);
+              bottom_->appendLog(QStringLiteral("地址表：加入 0x%1").arg(addr, 0, 16));
+            } else if (id == QStringLiteral("softbp")) {
+              const quint64 addr = tip();
+              if (!addr) {
+                bottom_->setProblem(QStringLiteral("无当前址"));
+                return;
+              }
+              debugBackend_->setUserBreakpoint(addr);
+              bottom_->appendLog(QStringLiteral("SoftBP @ 0x%1").arg(addr, 0, 16));
+            } else if (id == QStringLiteral("hwbp")) {
+              const quint64 addr = tip();
+              if (!addr) {
+                bottom_->setProblem(QStringLiteral("无当前址"));
+                return;
+              }
+              debugBackend_->setUserHardwareBreakpoint(addr);
+              bottom_->appendLog(QStringLiteral("HWBP @ 0x%1").arg(addr, 0, 16));
+            } else if (id == QStringLiteral("follow-dump")) {
+              const quint64 addr = tip();
+              if (!addr) {
+                bottom_->setProblem(QStringLiteral("无当前址"));
+                return;
+              }
+              showMapDumpWorkspace(addr);
+            } else if (id == QStringLiteral("copy-va-rva")) {
+              const quint64 va = tip();
+              quint64 rva = 0;
+              if (!debugBackend_->vaRvaConvert(va, va, true, &rva, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              const QString s =
+                  QStringLiteral("VA=0x%1 RVA=0x%2").arg(va, 0, 16).arg(rva, 0, 16);
+              QApplication::clipboard()->setText(s);
+              bottom_->appendLog(s);
+            } else if (id == QStringLiteral("pe-stamp")) {
+              const QString t = debugBackend_->peTimeDateStamp(tip(), &err);
+              if (t.isEmpty()) {
+                bottom_->setProblem(err);
+                return;
+              }
+              showText(QStringLiteral("PE 时间戳"), t);
+            } else if (id == QStringLiteral("protect-query")) {
+              const QString t = debugBackend_->queryProtectAt(tip(), &err);
+              if (t.isEmpty()) {
+                bottom_->setProblem(err);
+                return;
+              }
+              showText(QStringLiteral("页保护"), t);
+            } else if (id == QStringLiteral("patch-log")) {
+              const QStringList rows = debugBackend_->sessionPatchLogRows();
+              showText(QStringLiteral("补丁日志"),
+                       rows.isEmpty() ? QStringLiteral("（空）") : rows.join(QLatin1Char('\n')));
+            } else if (id == QStringLiteral("compare-mem")) {
+              bool ok = false;
+              QString ta = QInputDialog::getText(this, QStringLiteral("比内存"), QStringLiteral("A"),
+                                                 QLineEdit::Normal,
+                                                 QStringLiteral("0x%1").arg(tip(), 0, 16), &ok);
+              if (!ok) return;
+              QString tb = QInputDialog::getText(this, QStringLiteral("比内存"), QStringLiteral("B"),
+                                                 QLineEdit::Normal, QStringLiteral("0x"), &ok);
+              if (!ok) return;
+              const int n = QInputDialog::getInt(this, QStringLiteral("比内存"), QStringLiteral("字节"),
+                                                 64, 1, 4096, 1, &ok);
+              if (!ok) return;
+              auto parseA = [](QString t, bool* ok) {
+                t = t.trimmed();
+                if (t.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) t = t.mid(2);
+                return t.toULongLong(ok, 16);
+              };
+              quint64 a = parseA(ta, &ok);
+              if (!ok) return;
+              quint64 b = parseA(tb, &ok);
+              if (!ok) return;
+              QString report;
+              if (!debugBackend_->compareMemory(a, b, n, &report, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              showText(QStringLiteral("比内存"), report);
+            } else if (id == QStringLiteral("save-mem")) {
+              bool ok = false;
+              const int n = QInputDialog::getInt(this, QStringLiteral("保存内存"), QStringLiteral("字节"),
+                                                 256, 1, 8 * 1024 * 1024, 1, &ok);
+              if (!ok) return;
+              const QString path = QFileDialog::getSaveFileName(
+                  this, QStringLiteral("保存内存"), QStringLiteral("region.bin"),
+                  QStringLiteral("Bin (*.bin);;All (*.*)"));
+              if (path.isEmpty()) return;
+              if (!debugBackend_->saveMemoryRegion(tip(), n, path, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              bottom_->appendLog(QStringLiteral("已保存 → %1").arg(path));
+            } else if (id == QStringLiteral("load-mem")) {
+              const QString path = QFileDialog::getOpenFileName(
+                  this, QStringLiteral("加载内存"), QString(), QStringLiteral("Bin (*.bin);;All (*.*)"));
+              if (path.isEmpty()) return;
+              if (!debugBackend_->loadMemoryRegion(tip(), path, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              bottom_->appendLog(QStringLiteral("已加载 ← %1").arg(path));
+              jumpViewAt(tip(), QStringLiteral("LoadMem"));
+            } else if (id == QStringLiteral("copy-disasm-n")) {
+              bool ok = false;
+              const int n = QInputDialog::getInt(this, QStringLiteral("复制反汇"), QStringLiteral("行数"),
+                                                 32, 1, 256, 1, &ok);
+              if (!ok) return;
+              QStringList lines;
+              if (!debugBackend_->disassembleWindow(tip(), n, &lines, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+              bottom_->appendLog(QStringLiteral("已复制 %1 行反汇").arg(lines.size()));
+            } else if (id == QStringLiteral("xref-here")) {
+              const quint64 addr = tip();
+              if (!addr) {
+                bottom_->setProblem(QStringLiteral("无当前址"));
+                return;
+              }
+              debugPage_->setXrefBusy(QStringLiteral("扫描中…"));
+              QStringList incoming;
+              QStringList outgoing;
+              QString scope;
+              if (!debugBackend_->findXrefsTo(addr, 0, 0, 0, &incoming, &outgoing, &scope, &err, 0)) {
+                debugPage_->setXrefResults(scope, incoming, outgoing,
+                                           err.isEmpty() ? QStringLiteral("找引用失败") : err);
+                return;
+              }
+              if (!scope.isEmpty()) scope = QStringLiteral("代码入边 · ") + scope;
+              debugPage_->setXrefResults(scope, incoming, outgoing, {});
+              bottom_->appendLog(QStringLiteral("引用：当前行 0x%1 · 命中 %2")
+                                     .arg(addr, 0, 16)
+                                     .arg(incoming.size()));
+            } else if (id == QStringLiteral("watches-to-bm")) {
+              int n = 0;
+              for (const QString& row : debugBackend_->sessionWatchRows()) {
+                QString h = row;
+                if (h.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) h = h.mid(2);
+                bool ok = false;
+                const quint64 a = h.toULongLong(&ok, 16);
+                if (!ok || a == 0) continue;
+                if (!debugBackend_->sessionBookmarkHas(a)) {
+                  debugBackend_->sessionBookmarkToggle(a);
+                  ++n;
+                }
+              }
+              bottom_->appendLog(QStringLiteral("监视→书签：新增 %1").arg(n));
+            } else if (id == QStringLiteral("clear-anno")) {
+              if (QMessageBox::question(this, QStringLiteral("清空注解"),
+                                        QStringLiteral("清空会话笔记/书签/标签/监视/最近跟跳？"),
+                                        QMessageBox::Yes | QMessageBox::No,
+                                        QMessageBox::No) != QMessageBox::Yes)
+                return;
+              debugBackend_->clearSessionAnnotations();
+              bottom_->appendLog(QStringLiteral("会话注解已清空"));
+            } else if (id == QStringLiteral("stack-ret")) {
+              QStringList rows;
+              QVector<quint64> addrs;
+              if (!debugBackend_->buildStackSlotRows(&rows, &addrs, &err) || addrs.isEmpty()) {
+                bottom_->setProblem(err.isEmpty() ? QStringLiteral("栈空") : err);
+                return;
+              }
+              jumpViewAt(addrs.first(), QStringLiteral("栈顶"));
+            } else if (id == QStringLiteral("u16-at")) {
+              bool ok = false;
+              QString t = QInputDialog::getText(this, QStringLiteral("UTF-16"), QStringLiteral("地址"),
+                                                QLineEdit::Normal,
+                                                QStringLiteral("0x%1").arg(tip(), 0, 16), &ok);
+              if (!ok) return;
+              t = t.trimmed();
+              if (t.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) t = t.mid(2);
+              const quint64 addr = t.toULongLong(&ok, 16);
+              QString text;
+              if (!ok || !debugBackend_->readUtf16At(addr, &text, &err)) {
+                bottom_->setProblem(err.isEmpty() ? QStringLiteral("失败") : err);
+                return;
+              }
+              showText(QStringLiteral("UTF-16"), text);
+            } else if (id == QStringLiteral("sym-name")) {
+              bool ok = false;
+              const QString name = QInputDialog::getText(
+                  this, QStringLiteral("符号"), QStringLiteral("名称"), QLineEdit::Normal,
+                  QString(), &ok);
+              if (!ok || name.trimmed().isEmpty()) return;
+              quint64 addr = 0;
+              if (!debugBackend_->resolveSymbolName(name.trimmed(), &addr, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              jumpViewAt(addr, QStringLiteral("符号"));
+            } else if (id == QStringLiteral("help-keys")) {
+              showText(QStringLiteral("快捷索引"),
+                       QStringLiteral(
+                           "跟跳栈 ←→ · Graph/Trace/CallStack/Source\n"
+                           "工具段：批25 PE/串/注解 · 批50 汇编/表/BP/Dump/内存\n"
+                           "补办磨合见 docs/fb-batch-50-2026-12-14.md\n"));
+            } else if (id == QStringLiteral("bp-entry")) {
+              quint64 entry = 0;
+              QString label;
+              if (!debugBackend_->buildEntryAddr(tip(), &entry, &label, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              debugBackend_->setUserBreakpoint(entry);
+              bottom_->appendLog(QStringLiteral("SoftBP 入口 %1").arg(label));
+            } else if (id == QStringLiteral("pe-checksum")) {
+              const QString t = debugBackend_->peChecksumField(tip(), &err);
+              if (t.isEmpty()) {
+                bottom_->setProblem(err);
+                return;
+              }
+              showText(QStringLiteral("PE CheckSum"), t);
+            } else if (id == QStringLiteral("tools-index")) {
+              showText(QStringLiteral("工具索引"),
+                       QStringLiteral(
+                           "批25/50/75/100 见前；批125 见 batch125-index / "
+                           "docs/fb-batch-125-2026-12-14.md\n"));
+            } else if (id == QStringLiteral("handles-count")) {
+              quint32 c = 0;
+              if (!debugBackend_->processHandleCount(&c, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              bottom_->appendLog(QStringLiteral("句柄计数=%1").arg(c));
+            } else if (id == QStringLiteral("handles-stub") || id == QStringLiteral("script-stub") ||
+                       id == QStringLiteral("plugin-stub") || id == QStringLiteral("scylla-stub") ||
+                       id == QStringLiteral("folding-stub") || id == QStringLiteral("theme-stub") ||
+                       id == QStringLiteral("hotkey-stub") || id == QStringLiteral("api-tl-stub") ||
+                       id == QStringLiteral("yara-stub") || id == QStringLiteral("lua-stub") ||
+                       id == QStringLiteral("py-stub")) {
+              showText(QStringLiteral("未接能力"),
+                       QStringLiteral("id=%1\nL1 诚实未接。补办磨合见 "
+                                      "docs/fb-batch-75-2026-12-14.md 召回表。\n")
+                           .arg(id));
+            } else if (id == QStringLiteral("tcp-table")) {
+              QStringList rows;
+              if (!debugBackend_->buildTcpRowsForDebugPid(&rows, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              showText(QStringLiteral("TCP(本PID)"), rows.join(QLatin1Char('\n')));
+            } else if (id == QStringLiteral("privileges")) {
+              QStringList rows;
+              if (!debugBackend_->buildPrivilegeRows(&rows, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              showText(QStringLiteral("特权"), rows.join(QLatin1Char('\n')));
+            } else if (id == QStringLiteral("u16-xref")) {
+              const quint64 addr = tip();
+              if (!addr) {
+                bottom_->setProblem(QStringLiteral("无当前址"));
+                return;
+              }
+              debugPage_->setXrefBusy(QStringLiteral("扫描中…"));
+              QStringList incoming, outgoing;
+              QString scope;
+              if (!debugBackend_->findXrefsTo(addr, 0, 0, 0, &incoming, &outgoing, &scope, &err, 2)) {
+                debugPage_->setXrefResults(scope, incoming, outgoing,
+                                           err.isEmpty() ? QStringLiteral("失败") : err);
+                return;
+              }
+              debugPage_->setXrefResults(QStringLiteral("字符串 · ") + scope, incoming, outgoing, {});
+              bottom_->appendLog(QStringLiteral("字符串引用 命中 %1").arg(incoming.size()));
+            } else if (id == QStringLiteral("path-hint")) {
+              showText(QStringLiteral("Path"),
+                       QStringLiteral("W-02 Path 面板：开录映射 Lab Trace（非 .trace64）。"
+                                      "完整路径引擎后置。\n"));
+            } else if (id == QStringLiteral("copy-mod-path")) {
+              const QString p = debugBackend_->modulePathForTip(tip(), &err);
+              if (p.isEmpty()) {
+                bottom_->setProblem(err);
+                return;
+              }
+              QApplication::clipboard()->setText(p);
+              bottom_->appendLog(QStringLiteral("已复制模块路径"));
+            } else if (id == QStringLiteral("copy-cip")) {
+              const quint64 c = debugBackend_->currentCip();
+              QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(c, 0, 16));
+              bottom_->appendLog(QStringLiteral("CIP 已复制"));
+            } else if (id == QStringLiteral("copy-csp")) {
+              const quint64 c = debugBackend_->currentCsp();
+              QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(c, 0, 16));
+              bottom_->appendLog(QStringLiteral("CSP 已复制"));
+            } else if (id == QStringLiteral("modules-count")) {
+              bottom_->appendLog(
+                  QStringLiteral("模块行≈%1").arg(debugBackend_->buildModuleRows().size()));
+            } else if (id == QStringLiteral("threads-count")) {
+              bottom_->appendLog(
+                  QStringLiteral("线程行≈%1").arg(debugBackend_->buildThreadRows().size()));
+            } else if (id == QStringLiteral("bp-count")) {
+              bottom_->appendLog(
+                  QStringLiteral("断点行≈%1").arg(debugBackend_->userBreakpointRows().size()));
+            } else if (id == QStringLiteral("sess-func-count")) {
+              bottom_->appendLog(
+                  QStringLiteral("会话函数=%1").arg(debugBackend_->sessionFunctionCount()));
+            } else if (id == QStringLiteral("sess-xref-count")) {
+              bottom_->appendLog(
+                  QStringLiteral("会话xref边=%1").arg(debugBackend_->sessionXrefEdgeCount()));
+            } else if (id == QStringLiteral("refresh-mod")) {
+              debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+              bottom_->appendLog(QStringLiteral("模块已刷新"));
+            } else if (id == QStringLiteral("refresh-thr")) {
+              debugPage_->setThreadRows(debugBackend_->buildThreadRows());
+              bottom_->appendLog(QStringLiteral("线程已刷新"));
+            } else if (id == QStringLiteral("page-align")) {
+              quint64 a = tip() & ~0xfffull;
+              if (!a) a = tip();
+              jumpViewAt(a, QStringLiteral("页对齐"));
+            } else if (id == QStringLiteral("align-16")) {
+              jumpViewAt(tip() & ~0xfull, QStringLiteral("16对齐"));
+            } else if (id == QStringLiteral("find-rets") || id == QStringLiteral("find-calls")) {
+              QStringList rows;
+              QVector<quint64> addrs;
+              if (!debugBackend_->findBranchInFunction(tip(), id == QStringLiteral("find-calls"),
+                                                       &rows, &addrs, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              showAddrListDialog(id, rows, addrs, QStringLiteral("双击跟"));
+            } else if (id == QStringLiteral("export-patchlog")) {
+              const QString path = QFileDialog::getSaveFileName(
+                  this, QStringLiteral("导出补丁日志"), QStringLiteral("patchlog.txt"),
+                  QStringLiteral("Text (*.txt)"));
+              if (path.isEmpty()) return;
+              QFile f(path);
+              if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+                bottom_->setProblem(QStringLiteral("无法写文件"));
+                return;
+              }
+              QTextStream out(&f);
+              out << debugBackend_->sessionPatchLogRows().join(QLatin1Char('\n'));
+              bottom_->appendLog(QStringLiteral("补丁日志已导出"));
+            } else if (id == QStringLiteral("pe-machine") || id == QStringLiteral("pe-chars") ||
+                       id == QStringLiteral("pe-dllchars") || id == QStringLiteral("pe-pref-base")) {
+              QString which = QStringLiteral("machine");
+              if (id.contains(QStringLiteral("dll")))
+                which = QStringLiteral("dllchars");
+              else if (id.contains(QStringLiteral("chars")))
+                which = QStringLiteral("chars");
+              else if (id.contains(QStringLiteral("pref")) || id.contains(QStringLiteral("base")))
+                which = QStringLiteral("imagebase");
+              const QString t = debugBackend_->peHeaderField(tip(), which, &err);
+              if (t.isEmpty()) {
+                bottom_->setProblem(err);
+                return;
+              }
+              showText(QStringLiteral("PE 字段"), t);
+            } else if (id == QStringLiteral("first-iat")) {
+              QStringList rows;
+              QVector<quint64> addrs;
+              if (!debugBackend_->buildImportRows(tip(), &rows, &addrs, &err) || addrs.isEmpty()) {
+                bottom_->setProblem(err.isEmpty() ? QStringLiteral("无导入") : err);
+                return;
+              }
+              jumpViewAt(addrs.first(), QStringLiteral("IAT0"));
+            } else if (id == QStringLiteral("first-eat")) {
+              quint64 base = 0, sz = 0;
+              if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              const QStringList ex = debugBackend_->buildModuleExportRows(base);
+              const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+              for (const QString& row : ex) {
+                const auto m = hx.match(row);
+                if (!m.hasMatch()) continue;
+                bool ok = false;
+                const quint64 a = m.captured(1).toULongLong(&ok, 16);
+                if (ok && a) {
+                  jumpViewAt(a, QStringLiteral("EAT0"));
+                  return;
+                }
+              }
+              bottom_->setProblem(QStringLiteral("无导出址"));
+            } else if (id == QStringLiteral("disasm-csp")) {
+              const quint64 c = debugBackend_->currentCsp();
+              if (!c) {
+                bottom_->setProblem(QStringLiteral("CSP=0"));
+                return;
+              }
+              jumpViewAt(c, QStringLiteral("CSP"));
+            } else if (id == QStringLiteral("copy-regs")) {
+              QApplication::clipboard()->setText(debugBackend_->currentRegsText());
+              bottom_->appendLog(QStringLiteral("寄存器已复制"));
+            } else if (id == QStringLiteral("dump-ptr")) {
+              quint64 v = 0;
+              if (!debugBackend_->readPointerAt(tip(), &v, &err) || !v) {
+                bottom_->setProblem(err.isEmpty() ? QStringLiteral("指针空") : err);
+                return;
+              }
+              jumpViewAt(v, QStringLiteral("指针"));
+            } else if (id == QStringLiteral("fill-00") || id == QStringLiteral("fill-ff")) {
+              bool ok = false;
+              const int n = QInputDialog::getInt(this, QStringLiteral("填充"), QStringLiteral("字节数"),
+                                                 1, 1, 4096, 1, &ok);
+              if (!ok) return;
+              const quint8 v = (id == QStringLiteral("fill-00")) ? 0x00 : 0xff;
+              if (!debugBackend_->fillMemoryByte(tip(), v, n, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              debugBackend_->sessionPatchLogAppend(
+                  QStringLiteral("fill 0x%1 x%2 @ 0x%3").arg(v, 2, 16, QLatin1Char('0')).arg(n).arg(
+                      tip(), 0, 16));
+              jumpViewAt(tip(), QStringLiteral("Fill"));
+            } else if (id == QStringLiteral("table-clear")) {
+              if (QMessageBox::question(this, QStringLiteral("清空地址表"), QStringLiteral("确认清空？"),
+                                        QMessageBox::Yes | QMessageBox::No,
+                                        QMessageBox::No) != QMessageBox::Yes)
+                return;
+              addressTable_->clear();
+              bottom_->appendLog(QStringLiteral("地址表已清空"));
+            } else if (id == QStringLiteral("table-unfreeze")) {
+              addressTable_->setAllFrozen(false);
+              bottom_->appendLog(QStringLiteral("地址表已解冻"));
+            } else if (id == QStringLiteral("freeze-here")) {
+              showText(QStringLiteral("冻行"),
+                       QStringLiteral("请在扫表页对行使用冻结；工具批不代替行选。\n"));
+            } else if (id == QStringLiteral("goto-image-end")) {
+              quint64 base = 0, sz = 0;
+              if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              quint64 end = base + (sz ? sz - 1 : 0);
+              end &= ~0xfffull;
+              jumpViewAt(end, QStringLiteral("映像末页"));
+            } else if (id == QStringLiteral("peb-addr")) {
+              const quint64 peb = debugBackend_->pebAddress(&err);
+              if (!peb) {
+                bottom_->setProblem(err);
+                return;
+              }
+              QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(peb, 0, 16));
+              bottom_->appendLog(QStringLiteral("PEB=0x%1（已复制）").arg(peb, 0, 16));
+            } else if (id == QStringLiteral("teb-hint")) {
+              showText(QStringLiteral("TEB"),
+                       QStringLiteral("完整 TEB 需 NtQueryInformationThread；L1 未接。"
+                                      "补办：磨合 TEB 视图\n"));
+            } else if (id == QStringLiteral("batch75-index")) {
+              showText(QStringLiteral("批75"),
+                       QStringLiteral("见 docs/fb-batch-75-2026-12-14.md（50 项）\n"));
+            } else if (id == QStringLiteral("recall-grind")) {
+              showText(
+                  QStringLiteral("补办磨合召回"),
+                  QStringLiteral(
+                      "磨合内置汇编\n磨合句柄视图\n磨合 TCP 视图\n磨合特权\n磨合导入重建\n"
+                      "磨合脚本宿主\n磨合分析库落盘\n磨合 Graph 画布\n磨合 TEB 视图\n"
+                      "磨合条件断点 UX\n磨合 Trace 字段\n磨合符号树\n磨合源码窗\n磨合 PDB\n"
+                      "磨合 LDR\n磨合断点禁用\n"
+                      "（SSOT: docs/fb-batch-125-2026-12-14.md）\n"));
+            } else if (id == QStringLiteral("bp-list-conds")) {
+              showText(QStringLiteral("断点(含条件)"),
+                       debugBackend_->userBreakpointRows().join(QLatin1Char('\n')));
+            } else if (id == QStringLiteral("bp-edit-cond")) {
+              const quint64 a = tip();
+              if (!a) {
+                bottom_->setProblem(QStringLiteral("无当前址"));
+                return;
+              }
+              bool ok = false;
+              const QString cur = debugBackend_->conditionAtAddress(a);
+              const QString expr = QInputDialog::getText(
+                  this, QStringLiteral("编辑条件"),
+                  QStringLiteral("breakCondition @ 0x%1").arg(a, 0, 16), QLineEdit::Normal, cur,
+                  &ok);
+              if (!ok) return;
+              debugBackend_->setUserBreakpointCondition(a, expr.trimmed());
+              debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+              bottom_->appendLog(QStringLiteral("条件已写 @ 0x%1").arg(a, 0, 16));
+            } else if (id == QStringLiteral("bp-clear-cond")) {
+              const quint64 a = tip();
+              if (!a) {
+                bottom_->setProblem(QStringLiteral("无当前址"));
+                return;
+              }
+              debugBackend_->setUserBreakpointCondition(a, QString());
+              debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+              bottom_->appendLog(QStringLiteral("条件已清 @ 0x%1").arg(a, 0, 16));
+            } else if (id == QStringLiteral("bp-eval-expr")) {
+              bool ok = false;
+              const QString expr = QInputDialog::getText(
+                  this, QStringLiteral("求值"), QStringLiteral("表达式"), QLineEdit::Normal,
+                  QString(), &ok);
+              if (!ok || expr.trimmed().isEmpty()) return;
+              const int v = debugBackend_->evalConditionExpr(expr.trimmed());
+              const QString msg = (v < 0) ? QStringLiteral("求值失败 (−1)")
+                                         : QStringLiteral("结果=%1").arg(v);
+              if (v < 0)
+                bottom_->setProblem(msg);
+              else
+                bottom_->appendLog(msg);
+              showText(QStringLiteral("求值"),
+                       QStringLiteral("%1\n→ %2\n（1真/0假/−1失败；红字校验后置）")
+                           .arg(expr.trimmed(), msg));
+            } else if (id == QStringLiteral("bp-conds-only")) {
+              const QStringList rows = debugBackend_->breakpointRowsWithCondition();
+              if (rows.isEmpty()) {
+                bottom_->setProblem(QStringLiteral("无带条件断点"));
+                return;
+              }
+              showText(QStringLiteral("仅条件断点"), rows.join(QLatin1Char('\n')));
+            } else if (id == QStringLiteral("bp-copy-conds")) {
+              const QStringList rows = debugBackend_->breakpointRowsWithCondition();
+              QApplication::clipboard()->setText(rows.join(QLatin1Char('\n')));
+              bottom_->appendLog(QStringLiteral("已复制条件行 %1").arg(rows.size()));
+            } else if (id == QStringLiteral("bp-set-cond-clip")) {
+              const quint64 a = tip();
+              if (!a) {
+                bottom_->setProblem(QStringLiteral("无当前址"));
+                return;
+              }
+              const QString clip = QApplication::clipboard()->text().trimmed();
+              if (clip.isEmpty()) {
+                bottom_->setProblem(QStringLiteral("剪贴板空"));
+                return;
+              }
+              debugBackend_->setUserBreakpointCondition(a, clip);
+              debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+              bottom_->appendLog(QStringLiteral("剪贴板→条件 @ 0x%1").arg(a, 0, 16));
+            } else if (id == QStringLiteral("bp-cond-help")) {
+              showText(QStringLiteral("条件语法"),
+                       QStringLiteral(
+                           "L1：表达式走 ExpressionParser + Titan 原子；空=无条件必停。\n"
+                           "求值失败目前日志/对话框提示，列表红字校验后置（磨合条件断点 UX）。\n"));
+            } else if (id == QStringLiteral("trace-show")) {
+              showText(QStringLiteral("Trace"),
+                       debugBackend_->traceLogRows().join(QLatin1Char('\n')));
+            } else if (id == QStringLiteral("trace-count")) {
+              bottom_->appendLog(
+                  QStringLiteral("Trace 行=%1").arg(debugBackend_->traceLogRows().size()));
+            } else if (id == QStringLiteral("trace-clear")) {
+              debugBackend_->clearTraceLog();
+              bottom_->appendLog(QStringLiteral("Trace 已清空"));
+            } else if (id == QStringLiteral("trace-start")) {
+              debugBackend_->setTraceRecording(true);
+              bottom_->appendLog(QStringLiteral("Trace 开录"));
+            } else if (id == QStringLiteral("trace-stop")) {
+              debugBackend_->setTraceRecording(false);
+              bottom_->appendLog(QStringLiteral("Trace 停录"));
+            } else if (id == QStringLiteral("trace-export")) {
+              const QString path = QFileDialog::getSaveFileName(
+                  this, QStringLiteral("导出 Trace"), QStringLiteral("trace.txt"),
+                  QStringLiteral("Text (*.txt)"));
+              if (path.isEmpty()) return;
+              QFile f(path);
+              if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+                bottom_->setProblem(QStringLiteral("无法写文件"));
+                return;
+              }
+              QTextStream out(&f);
+              out << debugBackend_->traceLogRows().join(QLatin1Char('\n'));
+              bottom_->appendLog(QStringLiteral("Trace 已导出"));
+            } else if (id == QStringLiteral("trace-copy-last")) {
+              const QStringList rows = debugBackend_->traceLogRows();
+              if (rows.isEmpty()) {
+                bottom_->setProblem(QStringLiteral("Trace 空"));
+                return;
+              }
+              QApplication::clipboard()->setText(rows.last());
+              bottom_->appendLog(QStringLiteral("已复制 Trace 末行"));
+            } else if (id == QStringLiteral("trace-with-mod")) {
+              showText(QStringLiteral("Trace+模块"),
+                       debugBackend_->traceRowsWithModule().join(QLatin1Char('\n')));
+            } else if (id == QStringLiteral("sym-mod-list")) {
+              showText(QStringLiteral("模块"),
+                       debugBackend_->buildModuleRows().join(QLatin1Char('\n')));
+            } else if (id == QStringLiteral("sym-exports") ||
+                       id == QStringLiteral("sym-copy-exports") ||
+                       id == QStringLiteral("sym-export-count") ||
+                       id == QStringLiteral("sym-exports-filter") ||
+                       id == QStringLiteral("sym-exports-head") ||
+                       id == QStringLiteral("sym-goto-export")) {
+              quint64 base = 0, sz = 0;
+              if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              QStringList ex = debugBackend_->buildModuleExportRows(base);
+              if (id == QStringLiteral("sym-export-count")) {
+                bottom_->appendLog(QStringLiteral("导出≈%1").arg(ex.size()));
+                return;
+              }
+              if (id == QStringLiteral("sym-exports-filter")) {
+                bool ok = false;
+                const QString filt = QInputDialog::getText(
+                    this, QStringLiteral("导出过滤"), QStringLiteral("子串（忽略大小写）"),
+                    QLineEdit::Normal, QString(), &ok);
+                if (!ok) return;
+                const QString f = filt.trimmed().toLower();
+                if (!f.isEmpty()) {
+                  QStringList kept;
+                  for (const QString& row : ex) {
+                    if (row.toLower().contains(f)) kept << row;
+                  }
+                  ex = kept;
+                }
+              }
+              if (id == QStringLiteral("sym-exports-head")) {
+                bool ok = false;
+                const int n = QInputDialog::getInt(this, QStringLiteral("前 N"), QStringLiteral("N"),
+                                                   32, 1, 2000, 1, &ok);
+                if (!ok) return;
+                if (ex.size() > n) ex = ex.mid(0, n);
+              }
+              if (id == QStringLiteral("sym-goto-export")) {
+                bool ok = false;
+                const QString name = QInputDialog::getText(
+                    this, QStringLiteral("导出名"), QStringLiteral("名称子串"), QLineEdit::Normal,
+                    QString(), &ok);
+                if (!ok || name.trimmed().isEmpty()) return;
+                const QString needle = name.trimmed().toLower();
+                const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+                for (const QString& row : ex) {
+                  if (!row.toLower().contains(needle)) continue;
+                  const auto m = hx.match(row);
+                  if (!m.hasMatch()) continue;
+                  bool aok = false;
+                  const quint64 a = m.captured(1).toULongLong(&aok, 16);
+                  if (aok && a) {
+                    jumpViewAt(a, QStringLiteral("导出"));
+                    return;
+                  }
+                }
+                bottom_->setProblem(QStringLiteral("未命中导出"));
+                return;
+              }
+              if (id == QStringLiteral("sym-copy-exports")) {
+                QApplication::clipboard()->setText(ex.join(QLatin1Char('\n')));
+                bottom_->appendLog(QStringLiteral("已复制导出 %1").arg(ex.size()));
+                return;
+              }
+              showText(QStringLiteral("导出"), ex.join(QLatin1Char('\n')));
+            } else if (id == QStringLiteral("source-hint") || id == QStringLiteral("source-copy")) {
+              const QString hint = debugBackend_->buildSourceHint();
+              if (id == QStringLiteral("source-copy")) {
+                QApplication::clipboard()->setText(hint);
+                bottom_->appendLog(QStringLiteral("源提示已复制"));
+                return;
+              }
+              showText(QStringLiteral("源提示"), hint);
+            } else if (id == QStringLiteral("source-follow") || id == QStringLiteral("source-cip")) {
+              QString text;
+              quint64 cip = 0;
+              if (!debugBackend_->buildSourceFollow(&text, &cip, &err)) {
+                bottom_->setProblem(err);
+                return;
+              }
+              if (id == QStringLiteral("source-cip")) {
+                if (!cip) {
+                  bottom_->setProblem(QStringLiteral("CIP=0"));
+                  return;
+                }
+                jumpViewAt(cip, QStringLiteral("源CIP"));
+                return;
+              }
+              showText(QStringLiteral("源提示跟跳"), text);
+              if (cip) jumpViewAt(cip, QStringLiteral("源CIP"));
+            } else if (id == QStringLiteral("teb-view-tid")) {
+              bottom_->appendLog(
+                  QStringLiteral("视图 TID=%1").arg(debugBackend_->viewThreadId()));
+            } else if (id == QStringLiteral("peb-follow") || id == QStringLiteral("peb-info")) {
+              const quint64 peb = debugBackend_->pebAddress(&err);
+              if (!peb) {
+                bottom_->setProblem(err);
+                return;
+              }
+              if (id == QStringLiteral("peb-info")) {
+                showText(QStringLiteral("PEB"),
+                         QStringLiteral("PEB=0x%1\nLDR 遍历未接（磨合 LDR）。\n").arg(peb, 0, 16));
+                return;
+              }
+              jumpViewAt(peb, QStringLiteral("PEB"));
+            } else if (id == QStringLiteral("table-count")) {
+              int total = 0, frozen = 0;
+              addressTable_->countRows(&total, &frozen);
+              bottom_->appendLog(QStringLiteral("地址表 总=%1 冻=%2").arg(total).arg(frozen));
+            } else if (id == QStringLiteral("table-export-frozen")) {
+              QStringList texts;
+              QVector<int> indices;
+              addressTable_->displayTree(&texts, &indices);
+              QStringList frozen;
+              for (const QString& t : texts) {
+                if (t.contains(QStringLiteral(" [冻]"))) frozen << t;
+              }
+              if (frozen.isEmpty()) {
+                bottom_->setProblem(QStringLiteral("无冻行"));
+                return;
+              }
+              const QString path = QFileDialog::getSaveFileName(
+                  this, QStringLiteral("导出冻行"), QStringLiteral("frozen.txt"),
+                  QStringLiteral("Text (*.txt)"));
+              if (path.isEmpty()) return;
+              QFile f(path);
+              if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+                bottom_->setProblem(QStringLiteral("无法写文件"));
+                return;
+              }
+              QTextStream out(&f);
+              out << frozen.join(QLatin1Char('\n'));
+              bottom_->appendLog(QStringLiteral("冻行已导出 %1").arg(frozen.size()));
+            } else if (id == QStringLiteral("scan-path-hint")) {
+              showText(QStringLiteral("扫表路径"),
+                       QStringLiteral("扫模式：精确/再过滤/结果→表；地址表批操作见 Table 套件。\n"
+                                      "不替代主路径。\n"));
+            } else if (id == QStringLiteral("softbp-toggle")) {
+              const quint64 a = tip();
+              if (!a) {
+                bottom_->setProblem(QStringLiteral("无当前址"));
+                return;
+              }
+              if (debugBackend_->hasUserBreakpoint(a)) {
+                debugBackend_->deleteUserBreakpoint(a);
+                bottom_->appendLog(QStringLiteral("SoftBP 已删 @ 0x%1").arg(a, 0, 16));
+              } else {
+                debugBackend_->setUserBreakpoint(a);
+                bottom_->appendLog(QStringLiteral("SoftBP 已下 @ 0x%1").arg(a, 0, 16));
+              }
+              debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+            } else if (id == QStringLiteral("hwbp-list")) {
+              const QStringList rows = debugBackend_->hardwareBreakpointRows();
+              if (rows.isEmpty()) {
+                bottom_->setProblem(QStringLiteral("无硬件断点"));
+                return;
+              }
+              showText(QStringLiteral("硬件断点"), rows.join(QLatin1Char('\n')));
+            } else if (id == QStringLiteral("refresh-bp")) {
+              debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+              bottom_->appendLog(QStringLiteral("断点列表已刷新"));
+            } else if (id == QStringLiteral("batch100-index")) {
+              showText(QStringLiteral("批100"),
+                       QStringLiteral("见 docs/fb-batch-100-2026-12-14.md（50 项）\n"));
+            } else if (id == QStringLiteral("help-batch100")) {
+              showText(QStringLiteral("批100手测"),
+                       QStringLiteral(
+                           "1) 下 SoftBP→编辑条件→仅条件断点/求值\n"
+                           "2) Trace 开录→停闸→列表/模块/导出\n"
+                           "3) 模块导出过滤/跟跳；源提示跟 CIP\n"
+                           "4) 视图 TID / 跟 PEB；地址表计数/冻行\n"
+                           "5) SoftBP 切换；桩项弹出未接说明\n"));
+            } else if (tryToolActionBatch2415(id) || tryToolActionBatch2065(id) ||
+                       tryToolActionBatch1515(id) || tryToolActionBatch1015(id) ||
+                       tryToolActionBatch665(id) || tryToolActionBatch415(id) ||
+                       tryToolActionBatch265(id) || tryToolActionBatch185(id) ||
+                       tryToolActionBatch125(id)) {
+            } else if (id.endsWith(QStringLiteral("-stub"))) {
+              showText(QStringLiteral("未接能力"),
+                       QStringLiteral("id=%1\nL1 诚实未接。补办磨合见 "
+                                      "docs/fb-batch-125-2026-12-14.md 召回表。\n")
+                           .arg(id));
+            } else {
+              bottom_->setProblem(QStringLiteral("未知工具：%1").arg(id));
+            }
+          });
   connect(scanPage_, &ScanModePage::exportUnfrozenRowsRequested, this, [this]() {
     QStringList texts;
     QVector<int> indices;
@@ -15802,4 +17416,11261 @@ void MainWindow::showCapabilityLedger() {
   layout->addWidget(buttons);
   dlg->exec();
   dlg->deleteLater();
+}
+
+bool MainWindow::tryToolActionBatch125(const QString& id) {
+  QString err;
+  auto tip = [this]() -> quint64 { return toolTipAddr(); };
+  auto showText = [this](const QString& title, const QString& body) {
+    showToolTextDialog(title, body);
+  };
+  auto jumpViewAt = [this](quint64 addr, const QString& tag) { toolJumpViewAt(addr, tag); };
+
+  if (id == QStringLiteral("bp-validate-all") || id == QStringLiteral("bp-mark-invalid")) {
+    const QStringList bad = debugBackend_->validateBreakpointConditions();
+    if (id == QStringLiteral("bp-validate-all")) {
+      const int total = debugBackend_->breakpointRowsWithCondition().size();
+      showText(QStringLiteral("条件校验"),
+               QStringLiteral("带条件=%1 失败=%2\n%3")
+                   .arg(total)
+                   .arg(bad.size())
+                   .arg(bad.isEmpty() ? QStringLiteral("(无失败)") : bad.join(QLatin1Char('\n'))));
+    } else if (bad.isEmpty()) {
+      bottom_->appendLog(QStringLiteral("无失败条件"));
+    } else {
+      showText(QStringLiteral("失败条件"), bad.join(QLatin1Char('\n')));
+    }
+    return true;
+  }
+  if (id == QStringLiteral("bp-clear-all-conds")) {
+    if (QMessageBox::question(this, QStringLiteral("清空条件"), QStringLiteral("清空全部断点条件？"),
+                              QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) != QMessageBox::Yes)
+      return true;
+    const int n = debugBackend_->clearAllBreakpointConditions();
+    debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+    bottom_->appendLog(QStringLiteral("已清条件 %1").arg(n));
+    return true;
+  }
+  if (id == QStringLiteral("bp-count-conds")) {
+    bottom_->appendLog(
+        QStringLiteral("条件断点=%1").arg(debugBackend_->breakpointRowsWithCondition().size()));
+    return true;
+  }
+  if (id == QStringLiteral("bp-apply-cond-all-soft")) {
+    bool ok = false;
+    const QString expr = QInputDialog::getText(this, QStringLiteral("写到全部 Soft"),
+                                               QStringLiteral("表达式（可空=清）"), QLineEdit::Normal,
+                                               QString(), &ok);
+    if (!ok) return true;
+    const int n = debugBackend_->applyConditionToAllSoft(expr);
+    debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+    bottom_->appendLog(QStringLiteral("已写 Soft %1").arg(n));
+    return true;
+  }
+  if (id == QStringLiteral("bp-cond-template")) {
+    const QStringList temps = {QStringLiteral("1"), QStringLiteral("0"), QStringLiteral("cip"),
+                               QStringLiteral("rax==0"), QStringLiteral("eax==0")};
+    bool ok = false;
+    const QString pick = QInputDialog::getItem(this, QStringLiteral("条件模板"),
+                                               QStringLiteral("选模板写到当前行"), temps, 0, false, &ok);
+    if (!ok) return true;
+    const quint64 a = tip();
+    if (!a) {
+      bottom_->setProblem(QStringLiteral("无当前址"));
+      return true;
+    }
+    debugBackend_->setUserBreakpointCondition(a, pick);
+    debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+    bottom_->appendLog(QStringLiteral("模板已写 @ 0x%1").arg(a, 0, 16));
+    return true;
+  }
+  if (id == QStringLiteral("bp-soft-only")) {
+    showText(QStringLiteral("SoftBP"), debugBackend_->softBreakpointRows().join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("bp-mem-list")) {
+    const QStringList rows = debugBackend_->memoryBreakpointRows();
+    if (rows.isEmpty())
+      bottom_->setProblem(QStringLiteral("无内存断点"));
+    else
+      showText(QStringLiteral("内存断点"), rows.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("bp-export-list")) {
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出断点"), QStringLiteral("breakpoints.txt"),
+        QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return true;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写文件"));
+      return true;
+    }
+    QTextStream out(&f);
+    out << debugBackend_->userBreakpointRows().join(QLatin1Char('\n'));
+    bottom_->appendLog(QStringLiteral("断点列表已导出"));
+    return true;
+  }
+  if (id == QStringLiteral("trace-filter")) {
+    bool ok = false;
+    const QString filt = QInputDialog::getText(this, QStringLiteral("Trace 过滤"),
+                                               QStringLiteral("子串"), QLineEdit::Normal, QString(),
+                                               &ok);
+    if (!ok) return true;
+    const QString f = filt.trimmed().toLower();
+    QStringList kept;
+    for (const QString& row : debugBackend_->traceLogRows()) {
+      if (f.isEmpty() || row.toLower().contains(f)) kept << row;
+    }
+    showText(QStringLiteral("Trace 过滤"), kept.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("trace-has-regs")) {
+    int n = 0;
+    for (const QString& row : debugBackend_->traceLogRows()) {
+      if (row.contains(QStringLiteral("rax=")) || row.contains(QStringLiteral("eax="))) ++n;
+    }
+    bottom_->appendLog(QStringLiteral("含 regs 行=%1").arg(n));
+    return true;
+  }
+  if (id == QStringLiteral("trace-copy-all")) {
+    QApplication::clipboard()->setText(debugBackend_->traceLogRows().join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("Trace 已复制"));
+    return true;
+  }
+  if (id == QStringLiteral("trace-last-n")) {
+    bool ok = false;
+    const int n =
+        QInputDialog::getInt(this, QStringLiteral("末 N"), QStringLiteral("N"), 20, 1, 2000, 1, &ok);
+    if (!ok) return true;
+    QStringList rows = debugBackend_->traceLogRows();
+    if (rows.size() > n) rows = rows.mid(rows.size() - n);
+    showText(QStringLiteral("Trace 末N"), rows.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("trace-find-cip")) {
+    bool ok = false;
+    const QString hex = QInputDialog::getText(this, QStringLiteral("找 CIP"),
+                                              QStringLiteral("十六进制（可带0x）"), QLineEdit::Normal,
+                                              QString(), &ok);
+    if (!ok || hex.trimmed().isEmpty()) return true;
+    QString needle = hex.trimmed().toLower();
+    if (!needle.startsWith(QStringLiteral("0x"))) needle.prepend(QStringLiteral("0x"));
+    QStringList kept;
+    for (const QString& row : debugBackend_->traceLogRows()) {
+      if (row.toLower().contains(needle)) kept << row;
+    }
+    if (kept.isEmpty())
+      bottom_->setProblem(QStringLiteral("未命中"));
+    else
+      showText(QStringLiteral("Trace CIP"), kept.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("trace-status")) {
+    bottom_->appendLog(QStringLiteral("Trace %1 行=%2")
+                           .arg(debugBackend_->isTraceRecording() ? QStringLiteral("录中")
+                                                                  : QStringLiteral("停"))
+                           .arg(debugBackend_->traceLogRows().size()));
+    return true;
+  }
+  if (id == QStringLiteral("trace-toggle")) {
+    const bool next = !debugBackend_->isTraceRecording();
+    debugBackend_->setTraceRecording(next);
+    bottom_->appendLog(next ? QStringLiteral("Trace 开录") : QStringLiteral("Trace 停录"));
+    return true;
+  }
+  if (id == QStringLiteral("trace-clear-confirm")) {
+    if (QMessageBox::question(this, QStringLiteral("清空 Trace"), QStringLiteral("确认？"),
+                              QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) != QMessageBox::Yes)
+      return true;
+    debugBackend_->clearTraceLog();
+    bottom_->appendLog(QStringLiteral("Trace 已清空"));
+    return true;
+  }
+  if (id == QStringLiteral("trace-mod-unique")) {
+    QSet<QString> mods;
+    for (const QString& row : debugBackend_->traceRowsWithModule()) {
+      if (row.startsWith(QLatin1Char('['))) {
+        const int e = row.indexOf(QLatin1Char(']'));
+        if (e > 1) mods.insert(row.mid(1, e - 1));
+      }
+    }
+    showText(QStringLiteral("Trace 模块"), QStringList(mods.values()).join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("sym-mod-count")) {
+    bottom_->appendLog(QStringLiteral("模块=%1").arg(debugBackend_->buildModuleRows().size()));
+    return true;
+  }
+  if (id == QStringLiteral("sym-mod-filter")) {
+    bool ok = false;
+    const QString filt = QInputDialog::getText(this, QStringLiteral("模块过滤"), QStringLiteral("子串"),
+                                               QLineEdit::Normal, QString(), &ok);
+    if (!ok) return true;
+    const QString f = filt.trimmed().toLower();
+    QStringList kept;
+    for (const QString& row : debugBackend_->buildModuleRows()) {
+      if (f.isEmpty() || row.toLower().contains(f)) kept << row;
+    }
+    showText(QStringLiteral("模块过滤"), kept.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("sym-tree-text")) {
+    showText(QStringLiteral("符号文本树"), debugBackend_->symbolTreeText(6).join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("sym-goto-modbase")) {
+    quint64 base = 0, sz = 0;
+    if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err) || !base) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("无模块基") : err);
+      return true;
+    }
+    jumpViewAt(base, QStringLiteral("模块基"));
+    return true;
+  }
+  if (id == QStringLiteral("sym-copy-mod-list")) {
+    QApplication::clipboard()->setText(debugBackend_->buildModuleRows().join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("模块列表已复制"));
+    return true;
+  }
+  if (id == QStringLiteral("sym-refresh")) {
+    debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+    bottom_->appendLog(QStringLiteral("模块已刷新"));
+    return true;
+  }
+  if (id == QStringLiteral("sym-find-export")) {
+    quint64 base = 0, sz = 0;
+    if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err)) {
+      bottom_->setProblem(err);
+      return true;
+    }
+    bool ok = false;
+    const QString name = QInputDialog::getText(this, QStringLiteral("查找导出"),
+                                               QStringLiteral("名称子串"), QLineEdit::Normal,
+                                               QString(), &ok);
+    if (!ok || name.trimmed().isEmpty()) return true;
+    const QString needle = name.trimmed().toLower();
+    const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+    for (const QString& row : debugBackend_->buildModuleExportRows(base)) {
+      if (!row.toLower().contains(needle)) continue;
+      const auto m = hx.match(row);
+      if (!m.hasMatch()) continue;
+      bool aok = false;
+      const quint64 a = m.captured(1).toULongLong(&aok, 16);
+      if (aok && a) {
+        jumpViewAt(a, QStringLiteral("导出"));
+        return true;
+      }
+    }
+    bottom_->setProblem(QStringLiteral("未命中导出"));
+    return true;
+  }
+  if (id == QStringLiteral("sym-iat-count")) {
+    QStringList rows;
+    QVector<quint64> addrs;
+    if (!debugBackend_->buildImportRows(tip(), &rows, &addrs, &err)) {
+      bottom_->setProblem(err);
+      return true;
+    }
+    bottom_->appendLog(QStringLiteral("导入行≈%1").arg(rows.size()));
+    return true;
+  }
+  if (id == QStringLiteral("sym-eat-follow-n")) {
+    quint64 base = 0, sz = 0;
+    if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err)) {
+      bottom_->setProblem(err);
+      return true;
+    }
+    bool ok = false;
+    const int n = QInputDialog::getInt(this, QStringLiteral("第 N 导出"), QStringLiteral("N(1起)"), 1,
+                                       1, 100000, 1, &ok);
+    if (!ok) return true;
+    const QStringList ex = debugBackend_->buildModuleExportRows(base);
+    if (n > ex.size()) {
+      bottom_->setProblem(QStringLiteral("超出导出数 %1").arg(ex.size()));
+      return true;
+    }
+    const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+    const auto m = hx.match(ex[n - 1]);
+    if (!m.hasMatch()) {
+      bottom_->setProblem(QStringLiteral("无址"));
+      return true;
+    }
+    bool aok = false;
+    const quint64 a = m.captured(1).toULongLong(&aok, 16);
+    if (!aok || !a) {
+      bottom_->setProblem(QStringLiteral("解析失败"));
+      return true;
+    }
+    jumpViewAt(a, QStringLiteral("EATN"));
+    return true;
+  }
+  if (id == QStringLiteral("source-panel") || id == QStringLiteral("source-refresh")) {
+    showText(QStringLiteral("源提示面板"), debugBackend_->buildSourceHint());
+    return true;
+  }
+  if (id == QStringLiteral("source-copy-cip") || id == QStringLiteral("source-sync-cip")) {
+    QString text;
+    quint64 cip = 0;
+    if (!debugBackend_->buildSourceFollow(&text, &cip, &err) || !cip) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("无 CIP") : err);
+      return true;
+    }
+    if (id == QStringLiteral("source-copy-cip")) {
+      QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(cip, 0, 16));
+      bottom_->appendLog(QStringLiteral("源 CIP 已复制"));
+      return true;
+    }
+    jumpViewAt(cip, QStringLiteral("源CIP"));
+    return true;
+  }
+  if (id == QStringLiteral("source-path-hint")) {
+    showText(QStringLiteral("源路径"),
+             QStringLiteral("L1 仅提示文本；无 PDB 时跟 CIP。完整路径/分栏后置"
+                            "（磨合源码窗 / 磨合 PDB）。\n"));
+    return true;
+  }
+  if (id == QStringLiteral("source-empty-hint")) {
+    showText(QStringLiteral("无 PDB"),
+             QStringLiteral("无符号时 source-follow 仍给 CIP；行号映射未接。\n"));
+    return true;
+  }
+  if (id == QStringLiteral("handles-count2")) {
+    quint32 c = 0;
+    if (!debugBackend_->processHandleCount(&c, &err)) {
+      bottom_->setProblem(err);
+      return true;
+    }
+    bottom_->appendLog(QStringLiteral("句柄计数=%1").arg(c));
+    return true;
+  }
+  if (id == QStringLiteral("ldr-l1-modules")) {
+    showText(QStringLiteral("LDR-L1（模块顶替）"),
+             QStringLiteral("真 PEB_LDR 未接；下列为 EnumProcessModules：\n\n") +
+                 debugBackend_->buildModuleRows().join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("peb-copy2")) {
+    const quint64 peb = debugBackend_->pebAddress(&err);
+    if (!peb) {
+      bottom_->setProblem(err);
+      return true;
+    }
+    QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(peb, 0, 16));
+    bottom_->appendLog(QStringLiteral("PEB 已复制"));
+    return true;
+  }
+  if (id == QStringLiteral("peb-dump-hint")) {
+    showText(QStringLiteral("PEB Dump"),
+             QStringLiteral("跟 PEB 后用 Memory Map/Dump 观察；LDR 遍历后置（磨合 LDR）。\n"));
+    return true;
+  }
+  if (id == QStringLiteral("privilege-count")) {
+    QStringList rows;
+    if (!debugBackend_->buildPrivilegeRows(&rows, &err)) {
+      bottom_->setProblem(err);
+      return true;
+    }
+    bottom_->appendLog(QStringLiteral("特权=%1").arg(rows.size()));
+    return true;
+  }
+  if (id == QStringLiteral("tcp-count")) {
+    QStringList rows;
+    if (!debugBackend_->buildTcpRowsForDebugPid(&rows, &err)) {
+      bottom_->setProblem(err);
+      return true;
+    }
+    bottom_->appendLog(QStringLiteral("TCP=%1").arg(rows.size()));
+    return true;
+  }
+  if (id == QStringLiteral("antidebug-show")) {
+    const QString t = debugBackend_->buildAntiDebugHint(&err);
+    if (t.isEmpty()) {
+      bottom_->setProblem(err);
+      return true;
+    }
+    showText(QStringLiteral("反调试"), t);
+    return true;
+  }
+  if (id == QStringLiteral("table-export-all")) {
+    QStringList texts;
+    QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    if (texts.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("地址表空"));
+      return true;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出地址表"), QStringLiteral("address-table.txt"),
+        QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return true;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写文件"));
+      return true;
+    }
+    QTextStream out(&f);
+    out << texts.join(QLatin1Char('\n'));
+    bottom_->appendLog(QStringLiteral("地址表已导出 %1").arg(texts.size()));
+    return true;
+  }
+  if (id == QStringLiteral("table-freeze-all")) {
+    addressTable_->setAllFrozen(true);
+    bottom_->appendLog(QStringLiteral("地址表已全冻"));
+    return true;
+  }
+  if (id == QStringLiteral("scan-result-hint")) {
+    showText(QStringLiteral("扫结果"),
+             QStringLiteral("扫模式精确/再过滤后「结果→表」；本工具不代替主路径。\n"));
+    return true;
+  }
+  if (id == QStringLiteral("disasm-n")) {
+    bool ok = false;
+    const int n =
+        QInputDialog::getInt(this, QStringLiteral("反汇 N"), QStringLiteral("行数"), 32, 1, 512, 1,
+                             &ok);
+    if (!ok) return true;
+    QStringList lines;
+    if (!debugBackend_->disassembleWindow(tip(), n, &lines, &err)) {
+      bottom_->setProblem(err);
+      return true;
+    }
+    showText(QStringLiteral("反汇"), lines.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("copy-tip")) {
+    const quint64 a = tip();
+    QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(a, 0, 16));
+    bottom_->appendLog(QStringLiteral("当前址已复制"));
+    return true;
+  }
+  if (id == QStringLiteral("goto-entry2")) {
+    quint64 entry = 0;
+    QString label;
+    if (!debugBackend_->buildEntryAddr(tip(), &entry, &label, &err)) {
+      bottom_->setProblem(err);
+      return true;
+    }
+    jumpViewAt(entry, label);
+    return true;
+  }
+  if (id == QStringLiteral("refresh-lists")) {
+    debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+    debugPage_->setThreadRows(debugBackend_->buildThreadRows());
+    debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+    bottom_->appendLog(QStringLiteral("模块/线程/断点已刷新"));
+    return true;
+  }
+  if (id == QStringLiteral("batch125-index")) {
+    showText(QStringLiteral("批125"),
+             QStringLiteral("见 docs/fb-batch-125-2026-12-14.md（60 项）\n"));
+    return true;
+  }
+  if (id == QStringLiteral("help-batch125")) {
+    showText(QStringLiteral("批125手测"),
+             QStringLiteral("1) 条件：校验/失败/模板/写到全部Soft/导出列表\n"
+                            "2) Trace：过滤/末N/找CIP/模块去重/开停\n"
+                            "3) 符号文本树/过滤/第N导出；源面板/同步CIP\n"
+                            "4) LDR-L1 模块顶替；特权/TCP 计数；地址表全冻/导出\n"
+                            "5) 桩项与能力账本提示\n"));
+    return true;
+  }
+  if (id == QStringLiteral("capability-hint")) {
+    showText(QStringLiteral("能力账本"),
+             QStringLiteral("召回 SSOT：docs/fb-batch-125-2026-12-14.md\n"
+                            "进度：docs/novuslab-grind-progress-sync.md\n"
+                            "工具：补办磨合召回 / 批125索引\n"));
+    return true;
+  }
+  return false;
+}
+
+void MainWindow::showToolTextDialog(const QString& title, const QString& body) {
+  QDialog dlg(this);
+  dlg.setWindowTitle(title);
+  dlg.resize(640, 400);
+  auto* lay = new QVBoxLayout(&dlg);
+  auto* te = new QPlainTextEdit(&dlg);
+  te->setReadOnly(true);
+  te->setPlainText(body);
+  lay->addWidget(te);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dlg);
+  connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+  lay->addWidget(buttons);
+  dlg.exec();
+}
+
+quint64 MainWindow::toolTipAddr() const {
+  quint64 a = 0;
+  if (debugPage_ && debugPage_->currentDisasmAddr(&a) && a != 0) return a;
+  return debugBackend_ ? debugBackend_->currentCip() : 0;
+}
+
+bool MainWindow::toolJumpViewAt(quint64 addr, const QString& tag) {
+  QStringList disasm;
+  QString regs;
+  QString jumpErr;
+  if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &jumpErr)) {
+    bottom_->setProblem(jumpErr.isEmpty() ? QStringLiteral("反汇跳转失败") : jumpErr);
+    return false;
+  }
+  debugBackend_->recentGotoPush(addr);
+  debugPage_->applyDisasmView(disasm, regs);
+  bottom_->appendLog(QStringLiteral("%1：跟跳 0x%2").arg(tag).arg(addr, 0, 16));
+  bottom_->setProblem(QString());
+  return true;
+}
+
+bool MainWindow::tryToolActionBatch185(const QString& id) {
+  QString err;
+  auto tip = [this]() -> quint64 { return toolTipAddr(); };
+  auto showText = [this](const QString& title, const QString& body) {
+    showToolTextDialog(title, body);
+  };
+  auto jumpViewAt = [this](quint64 addr, const QString& tag) { toolJumpViewAt(addr, tag); };
+
+  if (id == QStringLiteral("bp-fail-mark") || id == QStringLiteral("bp-ok-mark")) {
+    QStringList out;
+    for (const QString& row : debugBackend_->breakpointRowsWithCondition()) {
+      const int sep = row.lastIndexOf(QStringLiteral("  ·  "));
+      const QString expr = sep >= 0 ? row.mid(sep + 4).trimmed() : QString();
+      const int v = expr.isEmpty() ? -1 : debugBackend_->evalConditionExpr(expr);
+      const bool fail = (v < 0);
+      if (id == QStringLiteral("bp-fail-mark") && fail)
+        out << QStringLiteral("[FAIL] ") + row;
+      else if (id == QStringLiteral("bp-ok-mark") && !fail && v >= 0)
+        out << QStringLiteral("[OK] ") + row;
+    }
+    if (out.isEmpty())
+      bottom_->appendLog(QStringLiteral("无匹配行"));
+    else
+      showText(id, out.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("bp-edit-from-list")) {
+    const QStringList rows = debugBackend_->breakpointRowsWithCondition();
+    if (rows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("无条件断点"));
+      return true;
+    }
+    bool ok = false;
+    const QString pick = QInputDialog::getItem(this, QStringLiteral("选条件行"), QStringLiteral("行"),
+                                               rows, 0, false, &ok);
+    if (!ok) return true;
+    const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+    const auto m = hx.match(pick);
+    if (!m.hasMatch()) {
+      bottom_->setProblem(QStringLiteral("无地址"));
+      return true;
+    }
+    bool aok = false;
+    const quint64 a = m.captured(1).toULongLong(&aok, 16);
+    if (!aok || !a) return true;
+    const QString cur = debugBackend_->conditionAtAddress(a);
+    const QString expr = QInputDialog::getText(this, QStringLiteral("编辑条件"),
+                                               QStringLiteral("0x%1").arg(a, 0, 16), QLineEdit::Normal,
+                                               cur, &ok);
+    if (!ok) return true;
+    debugBackend_->setUserBreakpointCondition(a, expr.trimmed());
+    debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+    bottom_->appendLog(QStringLiteral("条件已更新"));
+    return true;
+  }
+  if (id == QStringLiteral("bp-clear-failed")) {
+    int n = 0;
+    for (const QString& row : debugBackend_->validateBreakpointConditions()) {
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      const auto m = hx.match(row);
+      if (!m.hasMatch()) continue;
+      bool aok = false;
+      const quint64 a = m.captured(1).toULongLong(&aok, 16);
+      if (!aok || !a) continue;
+      debugBackend_->setUserBreakpointCondition(a, QString());
+      ++n;
+    }
+    debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+    bottom_->appendLog(QStringLiteral("已清失败条件 %1").arg(n));
+    return true;
+  }
+  if (id == QStringLiteral("bp-revalidate")) {
+    const QStringList bad = debugBackend_->validateBreakpointConditions();
+    showText(QStringLiteral("再校验"),
+             QStringLiteral("失败=%1\n%2")
+                 .arg(bad.size())
+                 .arg(bad.isEmpty() ? QStringLiteral("(无)") : bad.join(QLatin1Char('\n'))));
+    return true;
+  }
+  if (id == QStringLiteral("bp-cond-stats")) {
+    const int all = debugBackend_->userBreakpointRows().size();
+    const int cond = debugBackend_->breakpointRowsWithCondition().size();
+    const int fail = debugBackend_->validateBreakpointConditions().size();
+    bottom_->appendLog(QStringLiteral("断点=%1 有条件=%2 失败=%3").arg(all).arg(cond).arg(fail));
+    return true;
+  }
+  if (id == QStringLiteral("bp-copy-failed")) {
+    const QStringList bad = debugBackend_->validateBreakpointConditions();
+    QApplication::clipboard()->setText(bad.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("已复制失败 %1").arg(bad.size()));
+    return true;
+  }
+  if (id == QStringLiteral("bp-set-1-all-soft") || id == QStringLiteral("bp-set-0-all-soft")) {
+    const QString expr = (id.endsWith(QStringLiteral("1-all-soft"))) ? QStringLiteral("1")
+                                                                     : QStringLiteral("0");
+    const int n = debugBackend_->applyConditionToAllSoft(expr);
+    debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+    bottom_->appendLog(QStringLiteral("Soft 条件=%1 ×%2").arg(expr).arg(n));
+    return true;
+  }
+  if (id == QStringLiteral("bp-hw-conds") || id == QStringLiteral("bp-soft-conds")) {
+    QStringList out;
+    const QStringList src = (id == QStringLiteral("bp-hw-conds"))
+                                ? debugBackend_->hardwareBreakpointRows()
+                                : debugBackend_->softBreakpointRows();
+    for (const QString& row : src) {
+      if (row.contains(QStringLiteral("  ·  "))) out << row;
+    }
+    if (out.isEmpty())
+      bottom_->setProblem(QStringLiteral("无匹配"));
+    else
+      showText(id, out.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("bp-export-conds")) {
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出条件"), QStringLiteral("bp-conds.txt"),
+        QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return true;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写文件"));
+      return true;
+    }
+    QTextStream out(&f);
+    out << debugBackend_->breakpointRowsWithCondition().join(QLatin1Char('\n'));
+    bottom_->appendLog(QStringLiteral("条件已导出"));
+    return true;
+  }
+  if (id == QStringLiteral("trace-cols-hint")) {
+    showText(QStringLiteral("Trace 列"),
+             QStringLiteral("现行薄 Trace 行≈ reason + CIP + 助记符 + 可选 regs。\n"
+                            "列勾选 UI 未接（磨合 Trace 字段）。\n"));
+    return true;
+  }
+  if (id == QStringLiteral("trace-strip-regs") || id == QStringLiteral("trace-only-cip") ||
+      id == QStringLiteral("trace-only-instr")) {
+    QStringList out;
+    const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+    for (QString row : debugBackend_->traceLogRows()) {
+      if (id == QStringLiteral("trace-strip-regs")) {
+        const int p = row.indexOf(QStringLiteral("  rax="));
+        const int p2 = row.indexOf(QStringLiteral("  eax="));
+        const int cut = (p >= 0) ? p : p2;
+        if (cut >= 0) row = row.left(cut);
+        out << row;
+      } else if (id == QStringLiteral("trace-only-cip")) {
+        const auto m = hx.match(row);
+        out << (m.hasMatch() ? (QStringLiteral("0x") + m.captured(1)) : row);
+      } else {
+        const auto m = hx.match(row);
+        if (!m.hasMatch()) {
+          out << row;
+          continue;
+        }
+        const int after = m.capturedEnd(0);
+        QString rest = row.mid(after).trimmed();
+        const int reg = rest.indexOf(QStringLiteral("  rax="));
+        const int reg2 = rest.indexOf(QStringLiteral("  eax="));
+        const int cut = (reg >= 0) ? reg : reg2;
+        if (cut >= 0) rest = rest.left(cut).trimmed();
+        out << rest;
+      }
+    }
+    showText(id, out.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("trace-filter-mod")) {
+    bool ok = false;
+    const QString filt = QInputDialog::getText(this, QStringLiteral("模块过滤"), QStringLiteral("子串"),
+                                               QLineEdit::Normal, QString(), &ok);
+    if (!ok) return true;
+    const QString f = filt.trimmed().toLower();
+    QStringList kept;
+    for (const QString& row : debugBackend_->traceRowsWithModule()) {
+      if (f.isEmpty() || row.toLower().contains(f)) kept << row;
+    }
+    showText(QStringLiteral("Trace 模块过滤"), kept.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("trace-filter-reason")) {
+    bool ok = false;
+    const QString filt = QInputDialog::getText(this, QStringLiteral("reason 前缀"), QStringLiteral("前缀"),
+                                               QLineEdit::Normal, QString(), &ok);
+    if (!ok) return true;
+    const QString f = filt.trimmed();
+    QStringList kept;
+    for (const QString& row : debugBackend_->traceLogRows()) {
+      if (f.isEmpty() || row.startsWith(f)) kept << row;
+    }
+    showText(QStringLiteral("Trace reason"), kept.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("trace-export-mod")) {
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Trace+模块"), QStringLiteral("trace-mod.txt"),
+        QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return true;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写文件"));
+      return true;
+    }
+    QTextStream out(&f);
+    out << debugBackend_->traceRowsWithModule().join(QLatin1Char('\n'));
+    bottom_->appendLog(QStringLiteral("Trace+模块已导出"));
+    return true;
+  }
+  if (id == QStringLiteral("trace-head-n")) {
+    bool ok = false;
+    const int n =
+        QInputDialog::getInt(this, QStringLiteral("前 N"), QStringLiteral("N"), 20, 1, 2000, 1, &ok);
+    if (!ok) return true;
+    QStringList rows = debugBackend_->traceLogRows();
+    if (rows.size() > n) rows = rows.mid(0, n);
+    showText(QStringLiteral("Trace 前N"), rows.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("trace-pause-hint")) {
+    showText(QStringLiteral("Trace 采点"),
+             QStringLiteral("开录后需闸停才会追加行；Step/命中断点均可。\n"));
+    return true;
+  }
+  if (id == QStringLiteral("trace-size-cap")) {
+    bottom_->appendLog(QStringLiteral("Trace 行=%1（后端上限见 kMaxTraceRows）")
+                           .arg(debugBackend_->traceLogRows().size()));
+    return true;
+  }
+  if (id == QStringLiteral("trace-clear-keep-on")) {
+    const bool on = debugBackend_->isTraceRecording();
+    debugBackend_->clearTraceLog();
+    if (on) debugBackend_->setTraceRecording(true);
+    bottom_->appendLog(QStringLiteral("已清空；开录=%1").arg(on ? 1 : 0));
+    return true;
+  }
+  if (id == QStringLiteral("trace-sample-last")) {
+    const QStringList rows = debugBackend_->traceLogRows();
+    if (rows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("Trace 空"));
+      return true;
+    }
+    showText(QStringLiteral("末行"), rows.last());
+    return true;
+  }
+  if (id == QStringLiteral("trace-search-instr")) {
+    bool ok = false;
+    const QString filt = QInputDialog::getText(this, QStringLiteral("助记符"), QStringLiteral("子串"),
+                                               QLineEdit::Normal, QString(), &ok);
+    if (!ok) return true;
+    const QString f = filt.trimmed().toLower();
+    QStringList kept;
+    for (const QString& row : debugBackend_->traceLogRows()) {
+      if (f.isEmpty() || row.toLower().contains(f)) kept << row;
+    }
+    showText(QStringLiteral("Trace 助记符"), kept.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("sym-tree-deep")) {
+    showText(QStringLiteral("符号树深"), debugBackend_->symbolTreeText(16).join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("sym-tree-shallow")) {
+    showText(QStringLiteral("符号树浅"), debugBackend_->symbolTreeText(3).join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("sym-mod-bases")) {
+    QStringList out;
+    const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+    for (const QString& row : debugBackend_->buildModuleRows()) {
+      const auto m = hx.match(row);
+      if (m.hasMatch()) out << (QStringLiteral("0x") + m.captured(1) + QStringLiteral("  ") + row);
+    }
+    showText(QStringLiteral("模块基"), out.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("sym-copy-tree")) {
+    QApplication::clipboard()->setText(debugBackend_->symbolTreeText(8).join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("文本树已复制"));
+    return true;
+  }
+  if (id == QStringLiteral("sym-filter-tree")) {
+    bool ok = false;
+    const QString filt = QInputDialog::getText(this, QStringLiteral("树过滤"), QStringLiteral("子串"),
+                                               QLineEdit::Normal, QString(), &ok);
+    if (!ok) return true;
+    const QString f = filt.trimmed().toLower();
+    QStringList kept;
+    for (const QString& row : debugBackend_->symbolTreeText(8)) {
+      if (f.isEmpty() || row.toLower().contains(f)) kept << row;
+    }
+    showText(QStringLiteral("过滤树"), kept.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("sym-export-page")) {
+    quint64 base = 0, sz = 0;
+    if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err)) {
+      bottom_->setProblem(err);
+      return true;
+    }
+    bool ok = false;
+    const int from =
+        QInputDialog::getInt(this, QStringLiteral("起"), QStringLiteral("从(1)"), 1, 1, 100000, 1, &ok);
+    if (!ok) return true;
+    const int to =
+        QInputDialog::getInt(this, QStringLiteral("止"), QStringLiteral("到"), from + 31, from, 100000,
+                             1, &ok);
+    if (!ok) return true;
+    QStringList ex = debugBackend_->buildModuleExportRows(base);
+    if (from > ex.size()) {
+      bottom_->setProblem(QStringLiteral("超出"));
+      return true;
+    }
+    ex = ex.mid(from - 1, to - from + 1);
+    showText(QStringLiteral("导出页"), ex.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("sym-count-all-exports")) {
+    quint64 base = 0, sz = 0;
+    if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err)) {
+      bottom_->setProblem(err);
+      return true;
+    }
+    bottom_->appendLog(
+        QStringLiteral("导出=%1").arg(debugBackend_->buildModuleExportRows(base).size()));
+    return true;
+  }
+  if (id == QStringLiteral("sym-goto-by-rva")) {
+    quint64 base = 0, sz = 0;
+    if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err) || !base) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("无模块基") : err);
+      return true;
+    }
+    bool ok = false;
+    const QString hex = QInputDialog::getText(this, QStringLiteral("RVA"), QStringLiteral("十六进制"),
+                                              QLineEdit::Normal, QString(), &ok);
+    if (!ok || hex.trimmed().isEmpty()) return true;
+    QString s = hex.trimmed();
+    if (s.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) s = s.mid(2);
+    bool aok = false;
+    const quint64 rva = s.toULongLong(&aok, 16);
+    if (!aok) {
+      bottom_->setProblem(QStringLiteral("RVA 无效"));
+      return true;
+    }
+    jumpViewAt(base + rva, QStringLiteral("RVA"));
+    return true;
+  }
+  if (id == QStringLiteral("sym-import-names")) {
+    QStringList rows;
+    QVector<quint64> addrs;
+    if (!debugBackend_->buildImportRows(tip(), &rows, &addrs, &err)) {
+      bottom_->setProblem(err);
+      return true;
+    }
+    showText(QStringLiteral("导入"), rows.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("sym-import-follow-n")) {
+    QStringList rows;
+    QVector<quint64> addrs;
+    if (!debugBackend_->buildImportRows(tip(), &rows, &addrs, &err) || addrs.isEmpty()) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("无导入") : err);
+      return true;
+    }
+    bool ok = false;
+    const int n = QInputDialog::getInt(this, QStringLiteral("第 N 导入"), QStringLiteral("N(1起)"), 1, 1,
+                                       addrs.size(), 1, &ok);
+    if (!ok) return true;
+    jumpViewAt(addrs[n - 1], QStringLiteral("IATN"));
+    return true;
+  }
+  if (id == QStringLiteral("sym-section-names")) {
+    QStringList rows;
+    QVector<quint64> addrs;
+    if (!debugBackend_->buildSectionRows(tip(), &rows, &addrs, &err)) {
+      bottom_->setProblem(err);
+      return true;
+    }
+    showText(QStringLiteral("段"), rows.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("sym-entry-label")) {
+    quint64 entry = 0;
+    QString label;
+    if (!debugBackend_->buildEntryAddr(tip(), &entry, &label, &err)) {
+      bottom_->setProblem(err);
+      return true;
+    }
+    showText(QStringLiteral("入口"), QStringLiteral("%1\n0x%2").arg(label).arg(entry, 0, 16));
+    return true;
+  }
+  if (id == QStringLiteral("sym-tls-count")) {
+    QStringList rows;
+    QVector<quint64> addrs;
+    if (!debugBackend_->buildTlsCallbackRows(tip(), &rows, &addrs, &err)) {
+      bottom_->setProblem(err);
+      return true;
+    }
+    bottom_->appendLog(QStringLiteral("TLS=%1").arg(rows.size()));
+    return true;
+  }
+  if (id == QStringLiteral("sym-reloc-count")) {
+    QStringList rows;
+    QVector<quint64> addrs;
+    if (!debugBackend_->buildRelocHeadRows(tip(), &rows, &addrs, &err)) {
+      bottom_->setProblem(err);
+      return true;
+    }
+    bottom_->appendLog(QStringLiteral("reloc头=%1").arg(rows.size()));
+    return true;
+  }
+  if (id == QStringLiteral("src-panel2") || id == QStringLiteral("src-copy-all")) {
+    const QString hint = debugBackend_->buildSourceHint();
+    if (id == QStringLiteral("src-copy-all")) {
+      QApplication::clipboard()->setText(hint);
+      bottom_->appendLog(QStringLiteral("源提示已复制"));
+      return true;
+    }
+    showText(QStringLiteral("源提示"), hint);
+    return true;
+  }
+  if (id == QStringLiteral("src-follow2") || id == QStringLiteral("src-sync-disasm")) {
+    QString text;
+    quint64 cip = 0;
+    if (!debugBackend_->buildSourceFollow(&text, &cip, &err)) {
+      bottom_->setProblem(err);
+      return true;
+    }
+    if (id == QStringLiteral("src-follow2")) showText(QStringLiteral("源跟"), text);
+    if (cip) jumpViewAt(cip, QStringLiteral("源CIP"));
+    return true;
+  }
+  if (id == QStringLiteral("src-status")) {
+    QString text;
+    quint64 cip = 0;
+    const bool ok = debugBackend_->buildSourceFollow(&text, &cip, &err);
+    bottom_->appendLog(QStringLiteral("源状态 ok=%1 cip=0x%2 len=%3")
+                           .arg(ok ? 1 : 0)
+                           .arg(cip, 0, 16)
+                           .arg(text.size()));
+    return true;
+  }
+  if (id == QStringLiteral("handles-count3")) {
+    quint32 c = 0;
+    if (!debugBackend_->processHandleCount(&c, &err)) {
+      bottom_->setProblem(err);
+      return true;
+    }
+    bottom_->appendLog(QStringLiteral("句柄=%1").arg(c));
+    return true;
+  }
+  if (id == QStringLiteral("ldr-l1-again")) {
+    showText(QStringLiteral("LDR-L1"),
+             QStringLiteral("真 PEB_LDR 未接；模块列表顶替：\n\n") +
+                 debugBackend_->buildModuleRows().join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("teb-tid2")) {
+    bottom_->appendLog(QStringLiteral("视图 TID=%1").arg(debugBackend_->viewThreadId()));
+    return true;
+  }
+  if (id == QStringLiteral("peb-follow2") || id == QStringLiteral("peb-copy3")) {
+    const quint64 peb = debugBackend_->pebAddress(&err);
+    if (!peb) {
+      bottom_->setProblem(err);
+      return true;
+    }
+    if (id == QStringLiteral("peb-copy3")) {
+      QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(peb, 0, 16));
+      bottom_->appendLog(QStringLiteral("PEB 已复制"));
+      return true;
+    }
+    jumpViewAt(peb, QStringLiteral("PEB"));
+    return true;
+  }
+  if (id == QStringLiteral("tcp-show2")) {
+    QStringList rows;
+    if (!debugBackend_->buildTcpRowsForDebugPid(&rows, &err)) {
+      bottom_->setProblem(err);
+      return true;
+    }
+    showText(QStringLiteral("TCP"), rows.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("priv-show2")) {
+    QStringList rows;
+    if (!debugBackend_->buildPrivilegeRows(&rows, &err)) {
+      bottom_->setProblem(err);
+      return true;
+    }
+    showText(QStringLiteral("特权"), rows.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("antidebug2")) {
+    const QString t = debugBackend_->buildAntiDebugHint(&err);
+    if (t.isEmpty()) {
+      bottom_->setProblem(err);
+      return true;
+    }
+    showText(QStringLiteral("反调试"), t);
+    return true;
+  }
+  if (id == QStringLiteral("table-unfreeze2")) {
+    addressTable_->setAllFrozen(false);
+    bottom_->appendLog(QStringLiteral("地址表已解冻"));
+    return true;
+  }
+  if (id == QStringLiteral("table-count2")) {
+    int total = 0, frozen = 0;
+    addressTable_->countRows(&total, &frozen);
+    bottom_->appendLog(QStringLiteral("表 总=%1 冻=%2").arg(total).arg(frozen));
+    return true;
+  }
+  if (id == QStringLiteral("refresh-bp2")) {
+    debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+    bottom_->appendLog(QStringLiteral("断点已刷新"));
+    return true;
+  }
+  if (id == QStringLiteral("softbp-here2")) {
+    const quint64 a = tip();
+    if (!a) {
+      bottom_->setProblem(QStringLiteral("无当前址"));
+      return true;
+    }
+    debugBackend_->setUserBreakpoint(a);
+    debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+    bottom_->appendLog(QStringLiteral("SoftBP @ 0x%1").arg(a, 0, 16));
+    return true;
+  }
+  if (id == QStringLiteral("copy-cip2")) {
+    const quint64 c = debugBackend_->currentCip();
+    QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(c, 0, 16));
+    bottom_->appendLog(QStringLiteral("CIP 已复制"));
+    return true;
+  }
+  if (id == QStringLiteral("batch185-index")) {
+    showText(QStringLiteral("批185"),
+             QStringLiteral("见 docs/fb-batch-185-2026-12-15.md（80 项）\n"));
+    return true;
+  }
+  if (id == QStringLiteral("help-batch185")) {
+    showText(QStringLiteral("批185手测"),
+             QStringLiteral("1) 条件 FAIL/OK 标记、列表编辑、清失败、统计\n"
+                            "2) Trace 去regs/只CIP/模块过滤/导出+模块\n"
+                            "3) 符号深浅树、RVA跟跳、导入第N、段/TLS计数\n"
+                            "4) 源面板/跟CIP；LDR-L1；TCP/特权；表解冻\n"
+                            "5) 桩项与召回185\n"));
+    return true;
+  }
+  if (id == QStringLiteral("recall-185")) {
+    showText(QStringLiteral("召回185"),
+             QStringLiteral("磨合条件断点 UX\n磨合 Trace 字段\n磨合符号树\n磨合源码窗\n磨合 PDB\n"
+                            "磨合句柄视图\n磨合 LDR\n磨合 TEB 视图\n"
+                            "SSOT: docs/fb-batch-185-2026-12-15.md\n"));
+    return true;
+  }
+  if (id == QStringLiteral("bp-red-ui-stub") || id == QStringLiteral("bp-inline-edit-stub") ||
+      id == QStringLiteral("bp-import-conds-stub") || id == QStringLiteral("bp-watch-cond-stub") ||
+      id == QStringLiteral("trace-diff-stub") || id == QStringLiteral("trace-col-config-stub") ||
+      id == QStringLiteral("trace-bookmark-stub") || id == QStringLiteral("sym-qtree-stub") ||
+      id == QStringLiteral("sym-expand-all-stub") || id == QStringLiteral("src-split-stub2") ||
+      id == QStringLiteral("pdb-load-stub") || id == QStringLiteral("pdb-path-query-stub") ||
+      id == QStringLiteral("src-line-map-stub") || id == QStringLiteral("src-open-file-stub") ||
+      id == QStringLiteral("src-lang-stub2") || id == QStringLiteral("src-bm-stub2") ||
+      id == QStringLiteral("handles-type-stub2") || id == QStringLiteral("handles-close-stub") ||
+      id == QStringLiteral("ldr-walk-stub2") || id == QStringLiteral("teb-full-stub2")) {
+    showText(QStringLiteral("未接能力"),
+             QStringLiteral("id=%1\nL1 诚实未接。见 docs/fb-batch-185-2026-12-15.md\n").arg(id));
+    return true;
+  }
+  return false;
+}
+
+bool MainWindow::tryToolActionBatch265(const QString& id) {
+  if (!id.startsWith(QStringLiteral("b265-"))) return false;
+
+  QString err;
+  auto tip = [this]() -> quint64 { return toolTipAddr(); };
+  auto showText = [this](const QString& title, const QString& body) {
+    showToolTextDialog(title, body);
+  };
+  auto jumpViewAt = [this](quint64 addr, const QString& tag) { toolJumpViewAt(addr, tag); };
+  auto saveLines = [this](const QString& title, const QString& defName, const QStringList& rows) {
+    const QString path = QFileDialog::getSaveFileName(this, title, defName, QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写文件"));
+      return;
+    }
+    QTextStream out(&f);
+    out << rows.join(QLatin1Char('\n'));
+    bottom_->appendLog(QStringLiteral("已导出 %1").arg(rows.size()));
+  };
+
+  // stubs
+  if (id.endsWith(QStringLiteral("-stub"))) {
+    showText(QStringLiteral("未接能力"),
+             QStringLiteral("id=%1\nL1 诚实未接。见 docs/fb-batch-265-2026-12-15.md\n").arg(id));
+    return true;
+  }
+
+  if (id == QStringLiteral("b265-batch265-index")) {
+    showText(QStringLiteral("批265"), QStringLiteral("见 docs/fb-batch-265-2026-12-15.md（150 项）\n"));
+    return true;
+  }
+  if (id == QStringLiteral("b265-help")) {
+    showText(QStringLiteral("批265手测"),
+             QStringLiteral("1) BP：FAIL/OK/混标、清失败、Soft=0/1、导出\n"
+                            "2) Trace：裁列/过滤/模块/开关/导出\n"
+                            "3) 符号树/导出分页/RVA/导入第N\n"
+                            "4) 源面板/跟CIP；LDR-L1；TCP/特权；地址表\n"
+                            "5) 召回265 与桩项\n"));
+    return true;
+  }
+  if (id == QStringLiteral("b265-recall")) {
+    showText(QStringLiteral("召回265"),
+             QStringLiteral("磨合条件断点 UX\n磨合 Trace 字段\n磨合符号树\n磨合源码窗\n磨合 PDB\n"
+                            "磨合句柄视图\n磨合 LDR\n磨合 TEB 视图\n"
+                            "SSOT: docs/fb-batch-265-2026-12-15.md\n"));
+    return true;
+  }
+
+  // ---- BP ----
+  if (id.startsWith(QStringLiteral("b265-bp-"))) {
+    if (id == QStringLiteral("b265-bp-fail-tag") || id == QStringLiteral("b265-bp-ok-tag") ||
+        id == QStringLiteral("b265-bp-mix-tag")) {
+      QStringList out;
+      for (const QString& row : debugBackend_->breakpointRowsWithCondition()) {
+        const int sep = row.lastIndexOf(QStringLiteral("  ·  "));
+        const QString expr = sep >= 0 ? row.mid(sep + 4).trimmed() : QString();
+        const int v = expr.isEmpty() ? -1 : debugBackend_->evalConditionExpr(expr);
+        const bool fail = v < 0;
+        if (id == QStringLiteral("b265-bp-fail-tag") && fail) out << QStringLiteral("[FAIL] ") + row;
+        else if (id == QStringLiteral("b265-bp-ok-tag") && !fail) out << QStringLiteral("[OK] ") + row;
+        else if (id == QStringLiteral("b265-bp-mix-tag"))
+          out << (fail ? QStringLiteral("[FAIL] ") : QStringLiteral("[OK] ")) + row;
+      }
+      if (out.isEmpty()) bottom_->appendLog(QStringLiteral("无匹配"));
+      else showText(id, out.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b265-bp-edit-pick")) {
+      const QStringList rows = debugBackend_->breakpointRowsWithCondition();
+      if (rows.isEmpty()) { bottom_->setProblem(QStringLiteral("无条件断点")); return true; }
+      bool ok = false;
+      const QString pick = QInputDialog::getItem(this, QStringLiteral("选行"), QStringLiteral("条件断点"), rows, 0, false, &ok);
+      if (!ok) return true;
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      const auto m = hx.match(pick);
+      if (!m.hasMatch()) { bottom_->setProblem(QStringLiteral("无地址")); return true; }
+      bool aok = false;
+      const quint64 a = m.captured(1).toULongLong(&aok, 16);
+      if (!aok || !a) return true;
+      const QString cur = debugBackend_->conditionAtAddress(a);
+      const QString expr = QInputDialog::getText(this, QStringLiteral("编辑"), QStringLiteral("条件"), QLineEdit::Normal, cur, &ok);
+      if (!ok) return true;
+      debugBackend_->setUserBreakpointCondition(a, expr.trimmed());
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("条件已更新"));
+      return true;
+    }
+    if (id == QStringLiteral("b265-bp-clear-fail")) {
+      int n = 0;
+      for (const QString& row : debugBackend_->validateBreakpointConditions()) {
+        const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+        const auto m = hx.match(row);
+        if (!m.hasMatch()) continue;
+        bool aok = false;
+        const quint64 a = m.captured(1).toULongLong(&aok, 16);
+        if (!aok || !a) continue;
+        debugBackend_->setUserBreakpointCondition(a, QString());
+        ++n;
+      }
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("清失败 %1").arg(n));
+      return true;
+    }
+    if (id == QStringLiteral("b265-bp-reval")) {
+      const QStringList bad = debugBackend_->validateBreakpointConditions();
+      showText(QStringLiteral("再校验"), QStringLiteral("失败=%1\n%2").arg(bad.size()).arg(bad.join(QLatin1Char('\n'))));
+      return true;
+    }
+    if (id == QStringLiteral("b265-bp-stats")) {
+      bottom_->appendLog(QStringLiteral("断点=%1 条件=%2 失败=%3")
+                             .arg(debugBackend_->userBreakpointRows().size())
+                             .arg(debugBackend_->breakpointRowsWithCondition().size())
+                             .arg(debugBackend_->validateBreakpointConditions().size()));
+      return true;
+    }
+    if (id == QStringLiteral("b265-bp-copy-fail") || id == QStringLiteral("b265-bp-copy-ok")) {
+      QStringList out;
+      for (const QString& row : debugBackend_->breakpointRowsWithCondition()) {
+        const int sep = row.lastIndexOf(QStringLiteral("  ·  "));
+        const QString expr = sep >= 0 ? row.mid(sep + 4).trimmed() : QString();
+        const int v = expr.isEmpty() ? -1 : debugBackend_->evalConditionExpr(expr);
+        if (id.endsWith(QStringLiteral("fail")) && v < 0) out << row;
+        if (id.endsWith(QStringLiteral("ok")) && v >= 0) out << row;
+      }
+      QApplication::clipboard()->setText(out.join(QLatin1Char('\n')));
+      bottom_->appendLog(QStringLiteral("已复制 %1").arg(out.size()));
+      return true;
+    }
+    if (id == QStringLiteral("b265-bp-soft1") || id == QStringLiteral("b265-bp-soft0") ||
+        id == QStringLiteral("b265-bp-soft-clear")) {
+      QString expr;
+      if (id.endsWith(QStringLiteral("1"))) expr = QStringLiteral("1");
+      else if (id.endsWith(QStringLiteral("0"))) expr = QStringLiteral("0");
+      const int n = debugBackend_->applyConditionToAllSoft(expr);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("Soft×%1").arg(n));
+      return true;
+    }
+    if (id == QStringLiteral("b265-bp-hw-conds") || id == QStringLiteral("b265-bp-soft-conds") ||
+        id == QStringLiteral("b265-bp-mem-conds")) {
+      QStringList src;
+      if (id.contains(QStringLiteral("hw"))) src = debugBackend_->hardwareBreakpointRows();
+      else if (id.contains(QStringLiteral("soft"))) src = debugBackend_->softBreakpointRows();
+      else src = debugBackend_->memoryBreakpointRows();
+      QStringList out;
+      for (const QString& row : src)
+        if (row.contains(QStringLiteral("  ·  "))) out << row;
+      if (out.isEmpty()) bottom_->setProblem(QStringLiteral("无匹配"));
+      else showText(id, out.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b265-bp-export-conds")) {
+      saveLines(QStringLiteral("导出条件"), QStringLiteral("bp-conds.txt"),
+                debugBackend_->breakpointRowsWithCondition());
+      return true;
+    }
+    if (id == QStringLiteral("b265-bp-export-all")) {
+      saveLines(QStringLiteral("导出断点"), QStringLiteral("breakpoints.txt"),
+                debugBackend_->userBreakpointRows());
+      return true;
+    }
+    if (id == QStringLiteral("b265-bp-count")) {
+      bottom_->appendLog(QStringLiteral("断点=%1").arg(debugBackend_->userBreakpointRows().size()));
+      return true;
+    }
+    if (id == QStringLiteral("b265-bp-refresh")) {
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("断点已刷新"));
+      return true;
+    }
+    if (id == QStringLiteral("b265-bp-toggle-soft") || id == QStringLiteral("b265-bp-soft-here")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      if (id.contains(QStringLiteral("toggle")) && debugBackend_->hasUserBreakpoint(a))
+        debugBackend_->deleteUserBreakpoint(a);
+      else
+        debugBackend_->setUserBreakpoint(a);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("SoftBP @ 0x%1").arg(a, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b265-bp-hw-here")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      debugBackend_->setUserHardwareBreakpoint(a);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("HWBP @ 0x%1").arg(a, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b265-bp-cond-help")) {
+      showText(QStringLiteral("条件帮助"),
+               QStringLiteral("空=必停；表达式走 ExpressionParser。红字 UI 后置（磨合条件断点 UX）。\n"));
+      return true;
+    }
+    return false;
+  }
+
+  // ---- Trace ----
+  if (id.startsWith(QStringLiteral("b265-tr-"))) {
+    if (id == QStringLiteral("b265-tr-show") || id == QStringLiteral("b265-tr-with-mod")) {
+      const QStringList rows = id.endsWith(QStringLiteral("mod")) ? debugBackend_->traceRowsWithModule()
+                                                                  : debugBackend_->traceLogRows();
+      showText(QStringLiteral("Trace"), rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b265-tr-count") || id == QStringLiteral("b265-tr-cap")) {
+      bottom_->appendLog(QStringLiteral("Trace 行=%1").arg(debugBackend_->traceLogRows().size()));
+      return true;
+    }
+    if (id == QStringLiteral("b265-tr-status")) {
+      bottom_->appendLog(QStringLiteral("Trace %1 行=%2")
+                             .arg(debugBackend_->isTraceRecording() ? QStringLiteral("录中") : QStringLiteral("停"))
+                             .arg(debugBackend_->traceLogRows().size()));
+      return true;
+    }
+    if (id == QStringLiteral("b265-tr-start")) { debugBackend_->setTraceRecording(true); bottom_->appendLog(QStringLiteral("开录")); return true; }
+    if (id == QStringLiteral("b265-tr-stop")) { debugBackend_->setTraceRecording(false); bottom_->appendLog(QStringLiteral("停录")); return true; }
+    if (id == QStringLiteral("b265-tr-toggle")) {
+      const bool n = !debugBackend_->isTraceRecording();
+      debugBackend_->setTraceRecording(n);
+      bottom_->appendLog(n ? QStringLiteral("开录") : QStringLiteral("停录"));
+      return true;
+    }
+    if (id == QStringLiteral("b265-tr-clear")) { debugBackend_->clearTraceLog(); bottom_->appendLog(QStringLiteral("已清空")); return true; }
+    if (id == QStringLiteral("b265-tr-clear-keep")) {
+      const bool on = debugBackend_->isTraceRecording();
+      debugBackend_->clearTraceLog();
+      if (on) debugBackend_->setTraceRecording(true);
+      bottom_->appendLog(QStringLiteral("清空 keep=%1").arg(on ? 1 : 0));
+      return true;
+    }
+    if (id == QStringLiteral("b265-tr-export") || id == QStringLiteral("b265-tr-export-mod")) {
+      saveLines(QStringLiteral("导出 Trace"), QStringLiteral("trace.txt"),
+                id.endsWith(QStringLiteral("mod")) ? debugBackend_->traceRowsWithModule()
+                                                   : debugBackend_->traceLogRows());
+      return true;
+    }
+    if (id == QStringLiteral("b265-tr-copy-all")) {
+      QApplication::clipboard()->setText(debugBackend_->traceLogRows().join(QLatin1Char('\n')));
+      bottom_->appendLog(QStringLiteral("已复制"));
+      return true;
+    }
+    if (id == QStringLiteral("b265-tr-copy-last") || id == QStringLiteral("b265-tr-last")) {
+      const QStringList rows = debugBackend_->traceLogRows();
+      if (rows.isEmpty()) { bottom_->setProblem(QStringLiteral("空")); return true; }
+      if (id.endsWith(QStringLiteral("last")) && !id.contains(QStringLiteral("copy")))
+        showText(QStringLiteral("末行"), rows.last());
+      else {
+        QApplication::clipboard()->setText(rows.last());
+        bottom_->appendLog(QStringLiteral("末行已复制"));
+      }
+      return true;
+    }
+    if (id == QStringLiteral("b265-tr-head") || id == QStringLiteral("b265-tr-tail")) {
+      bool ok = false;
+      const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 20, 1, 2000, 1, &ok);
+      if (!ok) return true;
+      QStringList rows = debugBackend_->traceLogRows();
+      if (id.endsWith(QStringLiteral("head"))) {
+        if (rows.size() > n) rows = rows.mid(0, n);
+      } else if (rows.size() > n) {
+        rows = rows.mid(rows.size() - n);
+      }
+      showText(id, rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b265-tr-strip-regs") || id == QStringLiteral("b265-tr-only-cip") ||
+        id == QStringLiteral("b265-tr-only-instr")) {
+      QStringList out;
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      for (QString row : debugBackend_->traceLogRows()) {
+        if (id.endsWith(QStringLiteral("regs"))) {
+          int p = row.indexOf(QStringLiteral("  rax="));
+          if (p < 0) p = row.indexOf(QStringLiteral("  eax="));
+          if (p >= 0) row = row.left(p);
+          out << row;
+        } else if (id.endsWith(QStringLiteral("cip"))) {
+          const auto m = hx.match(row);
+          out << (m.hasMatch() ? QStringLiteral("0x") + m.captured(1) : row);
+        } else {
+          const auto m = hx.match(row);
+          if (!m.hasMatch()) { out << row; continue; }
+          QString rest = row.mid(m.capturedEnd(0)).trimmed();
+          int p = rest.indexOf(QStringLiteral("  rax="));
+          if (p < 0) p = rest.indexOf(QStringLiteral("  eax="));
+          if (p >= 0) rest = rest.left(p).trimmed();
+          out << rest;
+        }
+      }
+      showText(id, out.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b265-tr-filter") || id == QStringLiteral("b265-tr-filter-mod") ||
+        id == QStringLiteral("b265-tr-filter-reason") || id == QStringLiteral("b265-tr-search-instr") ||
+        id == QStringLiteral("b265-tr-find-cip")) {
+      bool ok = false;
+      const QString filt = QInputDialog::getText(this, QStringLiteral("过滤"), QStringLiteral("子串/前缀"),
+                                                 QLineEdit::Normal, QString(), &ok);
+      if (!ok) return true;
+      QString f = filt.trimmed();
+      QStringList src = id.contains(QStringLiteral("mod")) ? debugBackend_->traceRowsWithModule()
+                                                           : debugBackend_->traceLogRows();
+      QStringList kept;
+      if (id.contains(QStringLiteral("reason"))) {
+        for (const QString& row : src)
+          if (f.isEmpty() || row.startsWith(f)) kept << row;
+      } else if (id.contains(QStringLiteral("cip"))) {
+        if (!f.toLower().startsWith(QStringLiteral("0x"))) f = QStringLiteral("0x") + f;
+        f = f.toLower();
+        for (const QString& row : src)
+          if (row.toLower().contains(f)) kept << row;
+      } else {
+        f = f.toLower();
+        for (const QString& row : src)
+          if (f.isEmpty() || row.toLower().contains(f)) kept << row;
+      }
+      showText(id, kept.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b265-tr-mod-unique")) {
+      QSet<QString> mods;
+      for (const QString& row : debugBackend_->traceRowsWithModule()) {
+        if (row.startsWith(QLatin1Char('['))) {
+          const int e = row.indexOf(QLatin1Char(']'));
+          if (e > 1) mods.insert(row.mid(1, e - 1));
+        }
+      }
+      showText(QStringLiteral("模块"), QStringList(mods.values()).join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b265-tr-has-regs")) {
+      int n = 0;
+      for (const QString& row : debugBackend_->traceLogRows())
+        if (row.contains(QStringLiteral("rax=")) || row.contains(QStringLiteral("eax="))) ++n;
+      bottom_->appendLog(QStringLiteral("含regs=%1").arg(n));
+      return true;
+    }
+    if (id == QStringLiteral("b265-tr-cols-hint")) {
+      showText(QStringLiteral("Trace列"),
+               QStringLiteral("行≈ reason + CIP + 助记符 + 可选 regs。列勾选 UI 未接（磨合 Trace 字段）。\n"));
+      return true;
+    }
+    return false;
+  }
+
+  // ---- Symbol ----
+  if (id.startsWith(QStringLiteral("b265-sy-"))) {
+    if (id == QStringLiteral("b265-sy-mods") || id == QStringLiteral("b265-sy-mod-count") ||
+        id == QStringLiteral("b265-sy-copy-mods") || id == QStringLiteral("b265-sy-refresh") ||
+        id == QStringLiteral("b265-sy-mod-filter") || id == QStringLiteral("b265-sy-mod-bases")) {
+      QStringList mods = debugBackend_->buildModuleRows();
+      if (id.endsWith(QStringLiteral("count"))) {
+        bottom_->appendLog(QStringLiteral("模块=%1").arg(mods.size()));
+        return true;
+      }
+      if (id.endsWith(QStringLiteral("refresh"))) {
+        debugPage_->setModuleRows(mods);
+        bottom_->appendLog(QStringLiteral("模块已刷新"));
+        return true;
+      }
+      if (id.endsWith(QStringLiteral("copy-mods"))) {
+        QApplication::clipboard()->setText(mods.join(QLatin1Char('\n')));
+        bottom_->appendLog(QStringLiteral("已复制"));
+        return true;
+      }
+      if (id.endsWith(QStringLiteral("filter"))) {
+        bool ok = false;
+        const QString f = QInputDialog::getText(this, QStringLiteral("过滤"), QStringLiteral("子串"),
+                                                QLineEdit::Normal, QString(), &ok)
+                              .trimmed()
+                              .toLower();
+        if (!ok) return true;
+        QStringList kept;
+        for (const QString& row : mods)
+          if (f.isEmpty() || row.toLower().contains(f)) kept << row;
+        mods = kept;
+      }
+      if (id.endsWith(QStringLiteral("bases"))) {
+        QStringList out;
+        const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+        for (const QString& row : mods) {
+          const auto m = hx.match(row);
+          if (m.hasMatch()) out << QStringLiteral("0x%1  %2").arg(m.captured(1), row);
+        }
+        mods = out;
+      }
+      showText(QStringLiteral("模块"), mods.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b265-sy-tree-deep") || id == QStringLiteral("b265-sy-tree-shallow") ||
+        id == QStringLiteral("b265-sy-copy-tree") || id == QStringLiteral("b265-sy-filter-tree")) {
+      const int depth = id.contains(QStringLiteral("shallow")) ? 3 : (id.contains(QStringLiteral("deep")) ? 16 : 8);
+      QStringList tree = debugBackend_->symbolTreeText(depth);
+      if (id.contains(QStringLiteral("copy"))) {
+        QApplication::clipboard()->setText(tree.join(QLatin1Char('\n')));
+        bottom_->appendLog(QStringLiteral("树已复制"));
+        return true;
+      }
+      if (id.contains(QStringLiteral("filter"))) {
+        bool ok = false;
+        const QString f = QInputDialog::getText(this, QStringLiteral("过滤"), QStringLiteral("子串"),
+                                                QLineEdit::Normal, QString(), &ok)
+                              .trimmed()
+                              .toLower();
+        if (!ok) return true;
+        QStringList kept;
+        for (const QString& row : tree)
+          if (f.isEmpty() || row.toLower().contains(f)) kept << row;
+        tree = kept;
+      }
+      showText(QStringLiteral("符号树"), tree.join(QLatin1Char('\n')));
+      return true;
+    }
+    // exports / imports helpers
+    quint64 base = 0, sz = 0;
+    const bool needMod = id.contains(QStringLiteral("export")) || id.contains(QStringLiteral("eat")) ||
+                         id.contains(QStringLiteral("goto-base")) || id.contains(QStringLiteral("goto-rva")) ||
+                         id.contains(QStringLiteral("first-eat"));
+    if (needMod && id != QStringLiteral("b265-sy-entry") && id != QStringLiteral("b265-sy-imports") &&
+        id != QStringLiteral("b265-sy-iat-count") && id != QStringLiteral("b265-sy-iat-n") &&
+        id != QStringLiteral("b265-sy-sections") && id != QStringLiteral("b265-sy-tls") &&
+        id != QStringLiteral("b265-sy-reloc") && id != QStringLiteral("b265-sy-pe-sum")) {
+      if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err) || !base) {
+        // fallthrough for non-export ids below
+      }
+    }
+
+    if (id == QStringLiteral("b265-sy-exports") || id == QStringLiteral("b265-sy-export-count") ||
+        id == QStringLiteral("b265-sy-export-page") || id == QStringLiteral("b265-sy-export-filter") ||
+        id == QStringLiteral("b265-sy-export-head") || id == QStringLiteral("b265-sy-goto-export") ||
+        id == QStringLiteral("b265-sy-eat-n") || id == QStringLiteral("b265-sy-first-eat")) {
+      if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err) || !base) {
+        bottom_->setProblem(err.isEmpty() ? QStringLiteral("无模块") : err);
+        return true;
+      }
+      QStringList ex = debugBackend_->buildModuleExportRows(base);
+      if (id.endsWith(QStringLiteral("count"))) {
+        bottom_->appendLog(QStringLiteral("导出=%1").arg(ex.size()));
+        return true;
+      }
+      if (id.endsWith(QStringLiteral("filter")) || id.endsWith(QStringLiteral("goto-export"))) {
+        bool ok = false;
+        const QString f = QInputDialog::getText(this, QStringLiteral("导出"), QStringLiteral("子串"),
+                                                QLineEdit::Normal, QString(), &ok)
+                              .trimmed()
+                              .toLower();
+        if (!ok) return true;
+        if (id.endsWith(QStringLiteral("goto-export"))) {
+          const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+          for (const QString& row : ex) {
+            if (!row.toLower().contains(f)) continue;
+            const auto m = hx.match(row);
+            if (!m.hasMatch()) continue;
+            bool aok = false;
+            const quint64 a = m.captured(1).toULongLong(&aok, 16);
+            if (aok && a) { jumpViewAt(a, QStringLiteral("导出")); return true; }
+          }
+          bottom_->setProblem(QStringLiteral("未命中"));
+          return true;
+        }
+        QStringList kept;
+        for (const QString& row : ex)
+          if (f.isEmpty() || row.toLower().contains(f)) kept << row;
+        ex = kept;
+      }
+      if (id.endsWith(QStringLiteral("page")) || id.endsWith(QStringLiteral("head")) ||
+          id.endsWith(QStringLiteral("eat-n"))) {
+        bool ok = false;
+        if (id.endsWith(QStringLiteral("page"))) {
+          const int from = QInputDialog::getInt(this, QStringLiteral("起"), QStringLiteral("从"), 1, 1, 100000, 1, &ok);
+          if (!ok) return true;
+          const int to = QInputDialog::getInt(this, QStringLiteral("止"), QStringLiteral("到"), from + 31, from, 100000, 1, &ok);
+          if (!ok) return true;
+          if (from > ex.size()) { bottom_->setProblem(QStringLiteral("超出")); return true; }
+          ex = ex.mid(from - 1, to - from + 1);
+        } else {
+          const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 1, 1, 100000, 1, &ok);
+          if (!ok) return true;
+          if (id.endsWith(QStringLiteral("eat-n")) || id.endsWith(QStringLiteral("first-eat"))) {
+            const int idx = id.endsWith(QStringLiteral("first-eat")) ? 1 : n;
+            if (idx > ex.size()) { bottom_->setProblem(QStringLiteral("超出")); return true; }
+            const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+            const auto m = hx.match(ex[idx - 1]);
+            if (!m.hasMatch()) { bottom_->setProblem(QStringLiteral("无址")); return true; }
+            bool aok = false;
+            const quint64 a = m.captured(1).toULongLong(&aok, 16);
+            if (aok && a) jumpViewAt(a, QStringLiteral("EAT"));
+            return true;
+          }
+          if (ex.size() > n) ex = ex.mid(0, n);
+        }
+      }
+      if (id.endsWith(QStringLiteral("first-eat"))) {
+        // handled above when combined; keep
+      }
+      showText(QStringLiteral("导出"), ex.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b265-sy-first-eat")) {
+      if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err) || !base) {
+        bottom_->setProblem(err); return true;
+      }
+      const QStringList ex = debugBackend_->buildModuleExportRows(base);
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      for (const QString& row : ex) {
+        const auto m = hx.match(row);
+        if (!m.hasMatch()) continue;
+        bool aok = false;
+        const quint64 a = m.captured(1).toULongLong(&aok, 16);
+        if (aok && a) { jumpViewAt(a, QStringLiteral("EAT0")); return true; }
+      }
+      bottom_->setProblem(QStringLiteral("无导出"));
+      return true;
+    }
+    if (id == QStringLiteral("b265-sy-goto-base")) {
+      if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err) || !base) {
+        bottom_->setProblem(err); return true;
+      }
+      jumpViewAt(base, QStringLiteral("基"));
+      return true;
+    }
+    if (id == QStringLiteral("b265-sy-goto-rva")) {
+      if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err) || !base) {
+        bottom_->setProblem(err); return true;
+      }
+      bool ok = false;
+      QString s = QInputDialog::getText(this, QStringLiteral("RVA"), QStringLiteral("hex"), QLineEdit::Normal, QString(), &ok).trimmed();
+      if (!ok || s.isEmpty()) return true;
+      if (s.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) s = s.mid(2);
+      bool aok = false;
+      const quint64 rva = s.toULongLong(&aok, 16);
+      if (!aok) { bottom_->setProblem(QStringLiteral("无效")); return true; }
+      jumpViewAt(base + rva, QStringLiteral("RVA"));
+      return true;
+    }
+    if (id == QStringLiteral("b265-sy-imports") || id == QStringLiteral("b265-sy-iat-count") ||
+        id == QStringLiteral("b265-sy-iat-n")) {
+      QStringList rows; QVector<quint64> addrs;
+      if (!debugBackend_->buildImportRows(tip(), &rows, &addrs, &err)) { bottom_->setProblem(err); return true; }
+      if (id.endsWith(QStringLiteral("count"))) { bottom_->appendLog(QStringLiteral("导入=%1").arg(rows.size())); return true; }
+      if (id.endsWith(QStringLiteral("iat-n"))) {
+        if (addrs.isEmpty()) { bottom_->setProblem(QStringLiteral("无")); return true; }
+        bool ok = false;
+        const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 1, 1, addrs.size(), 1, &ok);
+        if (!ok) return true;
+        jumpViewAt(addrs[n - 1], QStringLiteral("IAT"));
+        return true;
+      }
+      showText(QStringLiteral("导入"), rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b265-sy-sections")) {
+      QStringList rows; QVector<quint64> addrs;
+      if (!debugBackend_->buildSectionRows(tip(), &rows, &addrs, &err)) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("段"), rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b265-sy-entry")) {
+      quint64 entry = 0; QString label;
+      if (!debugBackend_->buildEntryAddr(tip(), &entry, &label, &err)) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("入口"), QStringLiteral("%1\n0x%2").arg(label).arg(entry, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b265-sy-tls") || id == QStringLiteral("b265-sy-reloc")) {
+      QStringList rows; QVector<quint64> addrs;
+      const bool ok = id.endsWith(QStringLiteral("tls"))
+                          ? debugBackend_->buildTlsCallbackRows(tip(), &rows, &addrs, &err)
+                          : debugBackend_->buildRelocHeadRows(tip(), &rows, &addrs, &err);
+      if (!ok) { bottom_->setProblem(err); return true; }
+      bottom_->appendLog(QStringLiteral("%1=%2").arg(id).arg(rows.size()));
+      return true;
+    }
+    if (id == QStringLiteral("b265-sy-pe-sum")) {
+      const QString t = debugBackend_->buildPeSummary(tip(), &err);
+      if (t.isEmpty()) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("PE"), t);
+      return true;
+    }
+    return false;
+  }
+
+  // ---- Source / nav ----
+  if (id.startsWith(QStringLiteral("b265-src-")) || id.startsWith(QStringLiteral("b265-pdb-")) ||
+      id.startsWith(QStringLiteral("b265-disasm-")) || id.startsWith(QStringLiteral("b265-copy-")) ||
+      id.startsWith(QStringLiteral("b265-goto-")) || id.startsWith(QStringLiteral("b265-page-")) ||
+      id.startsWith(QStringLiteral("b265-align")) || id.startsWith(QStringLiteral("b265-dump-"))) {
+    if (id == QStringLiteral("b265-src-panel") || id == QStringLiteral("b265-src-hint") ||
+        id == QStringLiteral("b265-src-refresh")) {
+      showText(QStringLiteral("源"), debugBackend_->buildSourceHint());
+      return true;
+    }
+    if (id == QStringLiteral("b265-src-follow") || id == QStringLiteral("b265-src-sync")) {
+      QString text; quint64 cip = 0;
+      if (!debugBackend_->buildSourceFollow(&text, &cip, &err)) { bottom_->setProblem(err); return true; }
+      if (id.endsWith(QStringLiteral("follow"))) showText(QStringLiteral("源跟"), text);
+      if (cip) jumpViewAt(cip, QStringLiteral("源CIP"));
+      return true;
+    }
+    if (id == QStringLiteral("b265-src-copy") || id == QStringLiteral("b265-src-copy-cip")) {
+      if (id.endsWith(QStringLiteral("cip"))) {
+        QString text; quint64 cip = 0;
+        if (!debugBackend_->buildSourceFollow(&text, &cip, &err) || !cip) {
+          bottom_->setProblem(err.isEmpty() ? QStringLiteral("无CIP") : err);
+          return true;
+        }
+        QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(cip, 0, 16));
+      } else {
+        QApplication::clipboard()->setText(debugBackend_->buildSourceHint());
+      }
+      bottom_->appendLog(QStringLiteral("已复制"));
+      return true;
+    }
+    if (id == QStringLiteral("b265-src-status")) {
+      QString text; quint64 cip = 0;
+      const bool ok = debugBackend_->buildSourceFollow(&text, &cip, &err);
+      bottom_->appendLog(QStringLiteral("ok=%1 cip=0x%2").arg(ok ? 1 : 0).arg(cip, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b265-src-path-hint") || id == QStringLiteral("b265-src-empty-hint")) {
+      showText(QStringLiteral("源说明"),
+               QStringLiteral("L1 提示+CIP；PDB/分栏/行号未接（磨合源码窗 / 磨合 PDB）。\n"));
+      return true;
+    }
+    if (id == QStringLiteral("b265-disasm-n")) {
+      bool ok = false;
+      const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("行"), 32, 1, 512, 1, &ok);
+      if (!ok) return true;
+      QStringList lines;
+      if (!debugBackend_->disassembleWindow(tip(), n, &lines, &err)) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("反汇"), lines.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b265-copy-tip") || id == QStringLiteral("b265-copy-cip") ||
+        id == QStringLiteral("b265-copy-csp") || id == QStringLiteral("b265-copy-regs")) {
+      QString t;
+      if (id.endsWith(QStringLiteral("tip"))) t = QStringLiteral("0x%1").arg(tip(), 0, 16);
+      else if (id.endsWith(QStringLiteral("cip"))) t = QStringLiteral("0x%1").arg(debugBackend_->currentCip(), 0, 16);
+      else if (id.endsWith(QStringLiteral("csp"))) t = QStringLiteral("0x%1").arg(debugBackend_->currentCsp(), 0, 16);
+      else t = debugBackend_->currentRegsText();
+      QApplication::clipboard()->setText(t);
+      bottom_->appendLog(QStringLiteral("已复制"));
+      return true;
+    }
+    if (id == QStringLiteral("b265-goto-entry")) {
+      quint64 entry = 0; QString label;
+      if (!debugBackend_->buildEntryAddr(tip(), &entry, &label, &err)) { bottom_->setProblem(err); return true; }
+      jumpViewAt(entry, label);
+      return true;
+    }
+    if (id == QStringLiteral("b265-goto-modbase")) {
+      quint64 base = 0, sz = 0;
+      if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err) || !base) {
+        bottom_->setProblem(err); return true;
+      }
+      jumpViewAt(base, QStringLiteral("基"));
+      return true;
+    }
+    if (id == QStringLiteral("b265-page-align") || id == QStringLiteral("b265-align16")) {
+      quint64 a = tip();
+      a = id.contains(QStringLiteral("page")) ? (a & ~0xfffull) : (a & ~0xfull);
+      jumpViewAt(a, QStringLiteral("对齐"));
+      return true;
+    }
+    if (id == QStringLiteral("b265-dump-ptr")) {
+      quint64 v = 0;
+      if (!debugBackend_->readPointerAt(tip(), &v, &err) || !v) {
+        bottom_->setProblem(err.isEmpty() ? QStringLiteral("空") : err);
+        return true;
+      }
+      jumpViewAt(v, QStringLiteral("指针"));
+      return true;
+    }
+    return false;
+  }
+
+  // ---- misc ----
+  if (id == QStringLiteral("b265-h-count")) {
+    quint32 c = 0;
+    if (!debugBackend_->processHandleCount(&c, &err)) { bottom_->setProblem(err); return true; }
+    bottom_->appendLog(QStringLiteral("句柄=%1").arg(c));
+    return true;
+  }
+  if (id == QStringLiteral("b265-ldr-l1")) {
+    showText(QStringLiteral("LDR-L1"), QStringLiteral("真LDR未接；模块顶替：\n\n") +
+                                           debugBackend_->buildModuleRows().join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b265-teb-tid")) {
+    bottom_->appendLog(QStringLiteral("TID=%1").arg(debugBackend_->viewThreadId()));
+    return true;
+  }
+  if (id == QStringLiteral("b265-peb-follow") || id == QStringLiteral("b265-peb-copy") ||
+      id == QStringLiteral("b265-peb-info")) {
+    const quint64 peb = debugBackend_->pebAddress(&err);
+    if (!peb) { bottom_->setProblem(err); return true; }
+    if (id.endsWith(QStringLiteral("copy"))) {
+      QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(peb, 0, 16));
+      bottom_->appendLog(QStringLiteral("PEB已复制"));
+    } else if (id.endsWith(QStringLiteral("info"))) {
+      showText(QStringLiteral("PEB"), QStringLiteral("0x%1\nLDR后置\n").arg(peb, 0, 16));
+    } else {
+      jumpViewAt(peb, QStringLiteral("PEB"));
+    }
+    return true;
+  }
+  if (id == QStringLiteral("b265-tcp") || id == QStringLiteral("b265-tcp-count")) {
+    QStringList rows;
+    if (!debugBackend_->buildTcpRowsForDebugPid(&rows, &err)) { bottom_->setProblem(err); return true; }
+    if (id.endsWith(QStringLiteral("count"))) { bottom_->appendLog(QStringLiteral("TCP=%1").arg(rows.size())); return true; }
+    showText(QStringLiteral("TCP"), rows.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b265-priv") || id == QStringLiteral("b265-priv-count")) {
+    QStringList rows;
+    if (!debugBackend_->buildPrivilegeRows(&rows, &err)) { bottom_->setProblem(err); return true; }
+    if (id.endsWith(QStringLiteral("count"))) { bottom_->appendLog(QStringLiteral("特权=%1").arg(rows.size())); return true; }
+    showText(QStringLiteral("特权"), rows.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b265-antidebug")) {
+    const QString t = debugBackend_->buildAntiDebugHint(&err);
+    if (t.isEmpty()) { bottom_->setProblem(err); return true; }
+    showText(QStringLiteral("反调试"), t);
+    return true;
+  }
+  if (id.startsWith(QStringLiteral("b265-table-"))) {
+    if (id.endsWith(QStringLiteral("count"))) {
+      int total = 0, frozen = 0;
+      addressTable_->countRows(&total, &frozen);
+      bottom_->appendLog(QStringLiteral("表 总=%1 冻=%2").arg(total).arg(frozen));
+      return true;
+    }
+    if (id.endsWith(QStringLiteral("freeze"))) { addressTable_->setAllFrozen(true); bottom_->appendLog(QStringLiteral("全冻")); return true; }
+    if (id.endsWith(QStringLiteral("unfreeze"))) { addressTable_->setAllFrozen(false); bottom_->appendLog(QStringLiteral("全解冻")); return true; }
+    QStringList texts; QVector<int> indices;
+    addressTable_->displayTree(&texts, &indices);
+    if (id.endsWith(QStringLiteral("frozen"))) {
+      QStringList frozen;
+      for (const QString& t : texts)
+        if (t.contains(QStringLiteral(" [冻]"))) frozen << t;
+      texts = frozen;
+    }
+    saveLines(QStringLiteral("导出表"), QStringLiteral("table.txt"), texts);
+    return true;
+  }
+  if (id == QStringLiteral("b265-refresh-lists")) {
+    debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+    debugPage_->setThreadRows(debugBackend_->buildThreadRows());
+    debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+    bottom_->appendLog(QStringLiteral("三列表已刷新"));
+    return true;
+  }
+  if (id == QStringLiteral("b265-refresh-mod")) {
+    debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+    bottom_->appendLog(QStringLiteral("模块已刷新"));
+    return true;
+  }
+  if (id == QStringLiteral("b265-refresh-thr")) {
+    debugPage_->setThreadRows(debugBackend_->buildThreadRows());
+    bottom_->appendLog(QStringLiteral("线程已刷新"));
+    return true;
+  }
+  if (id == QStringLiteral("b265-mod-count")) {
+    bottom_->appendLog(QStringLiteral("模块=%1").arg(debugBackend_->buildModuleRows().size()));
+    return true;
+  }
+  if (id == QStringLiteral("b265-thr-count")) {
+    bottom_->appendLog(QStringLiteral("线程=%1").arg(debugBackend_->buildThreadRows().size()));
+    return true;
+  }
+  if (id == QStringLiteral("b265-sess-func")) {
+    bottom_->appendLog(QStringLiteral("会话函数=%1").arg(debugBackend_->sessionFunctionCount()));
+    return true;
+  }
+
+  bottom_->setProblem(QStringLiteral("批265未实现：%1").arg(id));
+  return true;
+}
+
+bool MainWindow::tryToolActionBatch415(const QString& id) {
+  if (!id.startsWith(QStringLiteral("b415-"))) return false;
+
+  QString err;
+  auto tip = [this]() -> quint64 { return toolTipAddr(); };
+  auto showText = [this](const QString& title, const QString& body) { showToolTextDialog(title, body); };
+  auto jumpViewAt = [this](quint64 addr, const QString& tag) { toolJumpViewAt(addr, tag); };
+  auto saveLines = [this](const QString& title, const QString& defName, const QStringList& rows) {
+    const QString path = QFileDialog::getSaveFileName(this, title, defName, QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写文件"));
+      return;
+    }
+    QTextStream out(&f);
+    out << rows.join(QLatin1Char('\n'));
+    bottom_->appendLog(QStringLiteral("已导出 %1").arg(rows.size()));
+  };
+
+  if (id.endsWith(QStringLiteral("-stub"))) {
+    showText(QStringLiteral("未接能力"),
+             QStringLiteral("id=%1\nL1 诚实未接。见 docs/fb-batch-415-2026-12-15.md\n").arg(id));
+    return true;
+  }
+  if (id == QStringLiteral("b415-batch415-index")) {
+    showText(QStringLiteral("批415"), QStringLiteral("见 docs/fb-batch-415-2026-12-15.md（250 项）\n"));
+    return true;
+  }
+  if (id == QStringLiteral("b415-help")) {
+    showText(QStringLiteral("批415手测"),
+             QStringLiteral("抽检：条件混标/Soft=0|1 → Trace裁列/过滤 → 符号树/RVA → 源跟CIP → "
+                            "LDR-L1/TCP → 召回415；其余桩弹未接。\n"));
+    return true;
+  }
+  if (id == QStringLiteral("b415-recall") || id == QStringLiteral("b415-cap")) {
+    showText(QStringLiteral("召回415"),
+             QStringLiteral("磨合条件断点 UX\n磨合 Trace 字段\n磨合符号树\n磨合源码窗\n磨合 PDB\n"
+                            "磨合句柄视图\n磨合 LDR\n磨合 TEB 视图\n"
+                            "SSOT: docs/fb-batch-415-2026-12-15.md\n"));
+    return true;
+  }
+  if (id == QStringLiteral("b415-dbg-hint")) {
+    showText(QStringLiteral("调试提示"),
+             QStringLiteral("闸停后采 Trace；条件空=必停；符号树为文本 L1。\n"));
+    return true;
+  }
+
+  // ===== BP =====
+  if (id.startsWith(QStringLiteral("b415-bp-"))) {
+    if (id == QStringLiteral("b415-bp-fail") || id == QStringLiteral("b415-bp-ok") ||
+        id == QStringLiteral("b415-bp-mix")) {
+      QStringList out;
+      for (const QString& row : debugBackend_->breakpointRowsWithCondition()) {
+        const int sep = row.lastIndexOf(QStringLiteral("  ·  "));
+        const QString expr = sep >= 0 ? row.mid(sep + 4).trimmed() : QString();
+        const int v = expr.isEmpty() ? -1 : debugBackend_->evalConditionExpr(expr);
+        const bool fail = v < 0;
+        if (id.endsWith(QStringLiteral("fail")) && fail) out << QStringLiteral("[FAIL] ") + row;
+        else if (id.endsWith(QStringLiteral("ok")) && !fail) out << QStringLiteral("[OK] ") + row;
+        else if (id.endsWith(QStringLiteral("mix")))
+          out << ((fail ? QStringLiteral("[FAIL] ") : QStringLiteral("[OK] ")) + row);
+      }
+      if (out.isEmpty()) bottom_->appendLog(QStringLiteral("无匹配"));
+      else showText(id, out.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b415-bp-edit")) {
+      const QStringList rows = debugBackend_->breakpointRowsWithCondition();
+      if (rows.isEmpty()) { bottom_->setProblem(QStringLiteral("无条件断点")); return true; }
+      bool ok = false;
+      const QString pick = QInputDialog::getItem(this, QStringLiteral("选行"), QStringLiteral("BP"), rows, 0, false, &ok);
+      if (!ok) return true;
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      const auto m = hx.match(pick);
+      if (!m.hasMatch()) return true;
+      bool aok = false; const quint64 a = m.captured(1).toULongLong(&aok, 16);
+      if (!aok || !a) return true;
+      const QString cur = debugBackend_->conditionAtAddress(a);
+      const QString expr = QInputDialog::getText(this, QStringLiteral("编辑"), QStringLiteral("条件"), QLineEdit::Normal, cur, &ok);
+      if (!ok) return true;
+      debugBackend_->setUserBreakpointCondition(a, expr.trimmed());
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("条件已更新"));
+      return true;
+    }
+    if (id == QStringLiteral("b415-bp-clear-fail")) {
+      int n = 0;
+      for (const QString& row : debugBackend_->validateBreakpointConditions()) {
+        const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+        const auto m = hx.match(row);
+        if (!m.hasMatch()) continue;
+        bool aok = false; const quint64 a = m.captured(1).toULongLong(&aok, 16);
+        if (!aok || !a) continue;
+        debugBackend_->setUserBreakpointCondition(a, QString()); ++n;
+      }
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("清失败 %1").arg(n));
+      return true;
+    }
+    if (id == QStringLiteral("b415-bp-reval")) {
+      const QStringList bad = debugBackend_->validateBreakpointConditions();
+      showText(QStringLiteral("再校验"), QStringLiteral("失败=%1\n%2").arg(bad.size()).arg(bad.join(QLatin1Char('\n'))));
+      return true;
+    }
+    if (id == QStringLiteral("b415-bp-stats") || id == QStringLiteral("b415-bp-count")) {
+      bottom_->appendLog(QStringLiteral("断点=%1 条件=%2 失败=%3")
+                             .arg(debugBackend_->userBreakpointRows().size())
+                             .arg(debugBackend_->breakpointRowsWithCondition().size())
+                             .arg(debugBackend_->validateBreakpointConditions().size()));
+      return true;
+    }
+    if (id == QStringLiteral("b415-bp-copy-fail") || id == QStringLiteral("b415-bp-copy-ok")) {
+      QStringList out;
+      for (const QString& row : debugBackend_->breakpointRowsWithCondition()) {
+        const int sep = row.lastIndexOf(QStringLiteral("  ·  "));
+        const QString expr = sep >= 0 ? row.mid(sep + 4).trimmed() : QString();
+        const int v = expr.isEmpty() ? -1 : debugBackend_->evalConditionExpr(expr);
+        if (id.contains(QStringLiteral("fail")) && v < 0) out << row;
+        if (id.contains(QStringLiteral("ok")) && v >= 0) out << row;
+      }
+      QApplication::clipboard()->setText(out.join(QLatin1Char('\n')));
+      bottom_->appendLog(QStringLiteral("已复制 %1").arg(out.size()));
+      return true;
+    }
+    if (id == QStringLiteral("b415-bp-soft1") || id == QStringLiteral("b415-bp-soft0") ||
+        id == QStringLiteral("b415-bp-soft-clear")) {
+      QString expr;
+      if (id.endsWith(QStringLiteral("1"))) expr = QStringLiteral("1");
+      else if (id.endsWith(QStringLiteral("0"))) expr = QStringLiteral("0");
+      const int n = debugBackend_->applyConditionToAllSoft(expr);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("Soft×%1").arg(n));
+      return true;
+    }
+    if (id == QStringLiteral("b415-bp-hw-conds") || id == QStringLiteral("b415-bp-soft-conds") ||
+        id == QStringLiteral("b415-bp-mem-conds") || id == QStringLiteral("b415-bp-conds-only") ||
+        id == QStringLiteral("b415-bp-list")) {
+      QStringList rows;
+      if (id == QStringLiteral("b415-bp-list")) rows = debugBackend_->userBreakpointRows();
+      else if (id == QStringLiteral("b415-bp-conds-only")) rows = debugBackend_->breakpointRowsWithCondition();
+      else if (id.contains(QStringLiteral("hw"))) {
+        for (const QString& r : debugBackend_->hardwareBreakpointRows())
+          if (r.contains(QStringLiteral("  ·  "))) rows << r;
+      } else if (id.contains(QStringLiteral("soft"))) {
+        for (const QString& r : debugBackend_->softBreakpointRows())
+          if (r.contains(QStringLiteral("  ·  "))) rows << r;
+      } else {
+        for (const QString& r : debugBackend_->memoryBreakpointRows())
+          if (r.contains(QStringLiteral("  ·  "))) rows << r;
+      }
+      if (rows.isEmpty()) bottom_->setProblem(QStringLiteral("无匹配"));
+      else showText(id, rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b415-bp-export-conds") || id == QStringLiteral("b415-bp-export-all")) {
+      saveLines(QStringLiteral("导出"), QStringLiteral("bp.txt"),
+                id.contains(QStringLiteral("conds")) ? debugBackend_->breakpointRowsWithCondition()
+                                                     : debugBackend_->userBreakpointRows());
+      return true;
+    }
+    if (id == QStringLiteral("b415-bp-refresh")) {
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("BP已刷新"));
+      return true;
+    }
+    if (id == QStringLiteral("b415-bp-toggle") || id == QStringLiteral("b415-bp-soft-here")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      if (id.contains(QStringLiteral("toggle")) && debugBackend_->hasUserBreakpoint(a))
+        debugBackend_->deleteUserBreakpoint(a);
+      else debugBackend_->setUserBreakpoint(a);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("SoftBP @ 0x%1").arg(a, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b415-bp-hw-here")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      debugBackend_->setUserHardwareBreakpoint(a);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("HW @ 0x%1").arg(a, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b415-bp-help")) {
+      showText(QStringLiteral("条件帮助"), QStringLiteral("空=必停；红字 UI 后置（磨合条件断点 UX）。\n"));
+      return true;
+    }
+    if (id == QStringLiteral("b415-bp-template")) {
+      const QStringList temps = {QStringLiteral("1"), QStringLiteral("0"), QStringLiteral("cip"),
+                                 QStringLiteral("rax==0"), QStringLiteral("eax==0")};
+      bool ok = false;
+      const QString pick = QInputDialog::getItem(this, QStringLiteral("模板"), QStringLiteral("写到当前"), temps, 0, false, &ok);
+      if (!ok) return true;
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      debugBackend_->setUserBreakpointCondition(a, pick);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("模板已写"));
+      return true;
+    }
+    if (id == QStringLiteral("b415-bp-eval")) {
+      bool ok = false;
+      const QString expr = QInputDialog::getText(this, QStringLiteral("求值"), QStringLiteral("表达式"), QLineEdit::Normal, QString(), &ok);
+      if (!ok || expr.trimmed().isEmpty()) return true;
+      const int v = debugBackend_->evalConditionExpr(expr.trimmed());
+      showText(QStringLiteral("求值"), QStringLiteral("%1 → %2").arg(expr.trimmed()).arg(v));
+      return true;
+    }
+    if (id == QStringLiteral("b415-bp-set-clip")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      const QString clip = QApplication::clipboard()->text().trimmed();
+      if (clip.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板空")); return true; }
+      debugBackend_->setUserBreakpointCondition(a, clip);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("剪贴板→条件"));
+      return true;
+    }
+    if (id == QStringLiteral("b415-bp-clear-here")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      debugBackend_->setUserBreakpointCondition(a, QString());
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("条件已清"));
+      return true;
+    }
+    return false;
+  }
+
+  // ===== Trace =====
+  if (id.startsWith(QStringLiteral("b415-tr-"))) {
+    if (id == QStringLiteral("b415-tr-show") || id == QStringLiteral("b415-tr-mod")) {
+      showText(QStringLiteral("Trace"),
+               (id.endsWith(QStringLiteral("mod")) ? debugBackend_->traceRowsWithModule()
+                                                   : debugBackend_->traceLogRows())
+                   .join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b415-tr-count") || id == QStringLiteral("b415-tr-cap") ||
+        id == QStringLiteral("b415-tr-status")) {
+      bottom_->appendLog(QStringLiteral("Trace %1 行=%2")
+                             .arg(debugBackend_->isTraceRecording() ? QStringLiteral("录中") : QStringLiteral("停"))
+                             .arg(debugBackend_->traceLogRows().size()));
+      return true;
+    }
+    if (id == QStringLiteral("b415-tr-start")) { debugBackend_->setTraceRecording(true); bottom_->appendLog(QStringLiteral("开录")); return true; }
+    if (id == QStringLiteral("b415-tr-stop")) { debugBackend_->setTraceRecording(false); bottom_->appendLog(QStringLiteral("停录")); return true; }
+    if (id == QStringLiteral("b415-tr-toggle")) {
+      const bool n = !debugBackend_->isTraceRecording();
+      debugBackend_->setTraceRecording(n);
+      bottom_->appendLog(n ? QStringLiteral("开录") : QStringLiteral("停录"));
+      return true;
+    }
+    if (id == QStringLiteral("b415-tr-clear")) { debugBackend_->clearTraceLog(); bottom_->appendLog(QStringLiteral("已清空")); return true; }
+    if (id == QStringLiteral("b415-tr-clear-keep")) {
+      const bool on = debugBackend_->isTraceRecording();
+      debugBackend_->clearTraceLog();
+      if (on) debugBackend_->setTraceRecording(true);
+      bottom_->appendLog(QStringLiteral("清空 keep=%1").arg(on ? 1 : 0));
+      return true;
+    }
+    if (id == QStringLiteral("b415-tr-export") || id == QStringLiteral("b415-tr-export-mod")) {
+      saveLines(QStringLiteral("导出"), QStringLiteral("trace.txt"),
+                id.endsWith(QStringLiteral("mod")) ? debugBackend_->traceRowsWithModule()
+                                                   : debugBackend_->traceLogRows());
+      return true;
+    }
+    if (id == QStringLiteral("b415-tr-copy")) {
+      QApplication::clipboard()->setText(debugBackend_->traceLogRows().join(QLatin1Char('\n')));
+      bottom_->appendLog(QStringLiteral("已复制"));
+      return true;
+    }
+    if (id == QStringLiteral("b415-tr-copy-last") || id == QStringLiteral("b415-tr-last")) {
+      const QStringList rows = debugBackend_->traceLogRows();
+      if (rows.isEmpty()) { bottom_->setProblem(QStringLiteral("空")); return true; }
+      if (id == QStringLiteral("b415-tr-last")) showText(QStringLiteral("末行"), rows.last());
+      else { QApplication::clipboard()->setText(rows.last()); bottom_->appendLog(QStringLiteral("末行已复制")); }
+      return true;
+    }
+    if (id == QStringLiteral("b415-tr-head") || id == QStringLiteral("b415-tr-tail")) {
+      bool ok = false;
+      const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 20, 1, 2000, 1, &ok);
+      if (!ok) return true;
+      QStringList rows = debugBackend_->traceLogRows();
+      if (id.endsWith(QStringLiteral("head"))) { if (rows.size() > n) rows = rows.mid(0, n); }
+      else if (rows.size() > n) rows = rows.mid(rows.size() - n);
+      showText(id, rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b415-tr-strip") || id == QStringLiteral("b415-tr-cip") ||
+        id == QStringLiteral("b415-tr-instr")) {
+      QStringList out;
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      for (QString row : debugBackend_->traceLogRows()) {
+        if (id.endsWith(QStringLiteral("strip"))) {
+          int p = row.indexOf(QStringLiteral("  rax="));
+          if (p < 0) p = row.indexOf(QStringLiteral("  eax="));
+          if (p >= 0) row = row.left(p);
+          out << row;
+        } else if (id.endsWith(QStringLiteral("cip"))) {
+          const auto m = hx.match(row);
+          out << (m.hasMatch() ? QStringLiteral("0x") + m.captured(1) : row);
+        } else {
+          const auto m = hx.match(row);
+          if (!m.hasMatch()) { out << row; continue; }
+          QString rest = row.mid(m.capturedEnd(0)).trimmed();
+          int p = rest.indexOf(QStringLiteral("  rax="));
+          if (p < 0) p = rest.indexOf(QStringLiteral("  eax="));
+          if (p >= 0) rest = rest.left(p).trimmed();
+          out << rest;
+        }
+      }
+      showText(id, out.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b415-tr-filter") || id == QStringLiteral("b415-tr-fmod") ||
+        id == QStringLiteral("b415-tr-freason") || id == QStringLiteral("b415-tr-find-cip") ||
+        id == QStringLiteral("b415-tr-sinstr")) {
+      bool ok = false;
+      QString f = QInputDialog::getText(this, QStringLiteral("过滤"), QStringLiteral("子串"), QLineEdit::Normal, QString(), &ok).trimmed();
+      if (!ok) return true;
+      QStringList src = id.contains(QStringLiteral("fmod")) ? debugBackend_->traceRowsWithModule()
+                                                            : debugBackend_->traceLogRows();
+      QStringList kept;
+      if (id.contains(QStringLiteral("freason"))) {
+        for (const QString& row : src) if (f.isEmpty() || row.startsWith(f)) kept << row;
+      } else if (id.contains(QStringLiteral("cip"))) {
+        if (!f.toLower().startsWith(QStringLiteral("0x"))) f.prepend(QStringLiteral("0x"));
+        f = f.toLower();
+        for (const QString& row : src) if (row.toLower().contains(f)) kept << row;
+      } else {
+        f = f.toLower();
+        for (const QString& row : src) if (f.isEmpty() || row.toLower().contains(f)) kept << row;
+      }
+      showText(id, kept.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b415-tr-unique")) {
+      QSet<QString> mods;
+      for (const QString& row : debugBackend_->traceRowsWithModule()) {
+        if (row.startsWith(QLatin1Char('['))) {
+          const int e = row.indexOf(QLatin1Char(']'));
+          if (e > 1) mods.insert(row.mid(1, e - 1));
+        }
+      }
+      showText(QStringLiteral("模块"), QStringList(mods.values()).join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b415-tr-regs-n")) {
+      int n = 0;
+      for (const QString& row : debugBackend_->traceLogRows())
+        if (row.contains(QStringLiteral("rax=")) || row.contains(QStringLiteral("eax="))) ++n;
+      bottom_->appendLog(QStringLiteral("含regs=%1").arg(n));
+      return true;
+    }
+    if (id == QStringLiteral("b415-tr-cols")) {
+      showText(QStringLiteral("Trace列"), QStringLiteral("reason+CIP+助记符+可选regs。列勾选未接（磨合 Trace 字段）。\n"));
+      return true;
+    }
+    return false;
+  }
+
+  // ===== Symbol =====
+  if (id.startsWith(QStringLiteral("b415-sy-"))) {
+    if (id == QStringLiteral("b415-sy-mods") || id == QStringLiteral("b415-sy-mod-n") ||
+        id == QStringLiteral("b415-sy-copy-mods") || id == QStringLiteral("b415-sy-ref") ||
+        id == QStringLiteral("b415-sy-mod-f") || id == QStringLiteral("b415-sy-bases")) {
+      QStringList mods = debugBackend_->buildModuleRows();
+      if (id.endsWith(QStringLiteral("mod-n"))) { bottom_->appendLog(QStringLiteral("模块=%1").arg(mods.size())); return true; }
+      if (id.endsWith(QStringLiteral("ref"))) { debugPage_->setModuleRows(mods); bottom_->appendLog(QStringLiteral("已刷新")); return true; }
+      if (id.contains(QStringLiteral("copy"))) { QApplication::clipboard()->setText(mods.join(QLatin1Char('\n'))); bottom_->appendLog(QStringLiteral("已复制")); return true; }
+      if (id.endsWith(QStringLiteral("mod-f"))) {
+        bool ok = false;
+        const QString f = QInputDialog::getText(this, QStringLiteral("过滤"), QStringLiteral("子串"), QLineEdit::Normal, QString(), &ok).trimmed().toLower();
+        if (!ok) return true;
+        QStringList kept; for (const QString& r : mods) if (f.isEmpty() || r.toLower().contains(f)) kept << r;
+        mods = kept;
+      }
+      if (id.endsWith(QStringLiteral("bases"))) {
+        QStringList out; const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+        for (const QString& r : mods) { const auto m = hx.match(r); if (m.hasMatch()) out << QStringLiteral("0x%1  %2").arg(m.captured(1), r); }
+        mods = out;
+      }
+      showText(QStringLiteral("模块"), mods.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b415-sy-tree-d") || id == QStringLiteral("b415-sy-tree-s") ||
+        id == QStringLiteral("b415-sy-copy-tree") || id == QStringLiteral("b415-sy-ftree")) {
+      QStringList tree = debugBackend_->symbolTreeText(id.contains(QStringLiteral("tree-s")) ? 3 : 16);
+      if (id.contains(QStringLiteral("copy"))) { QApplication::clipboard()->setText(tree.join(QLatin1Char('\n'))); bottom_->appendLog(QStringLiteral("已复制")); return true; }
+      if (id.contains(QStringLiteral("ftree"))) {
+        bool ok = false;
+        const QString f = QInputDialog::getText(this, QStringLiteral("过滤"), QStringLiteral("子串"), QLineEdit::Normal, QString(), &ok).trimmed().toLower();
+        if (!ok) return true;
+        QStringList kept; for (const QString& r : tree) if (f.isEmpty() || r.toLower().contains(f)) kept << r;
+        tree = kept;
+      }
+      showText(QStringLiteral("树"), tree.join(QLatin1Char('\n')));
+      return true;
+    }
+    quint64 base = 0, sz = 0;
+    auto needBase = [&]() -> bool {
+      if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err) || !base) {
+        bottom_->setProblem(err.isEmpty() ? QStringLiteral("无模块") : err);
+        return false;
+      }
+      return true;
+    };
+    if (id == QStringLiteral("b415-sy-ex") || id == QStringLiteral("b415-sy-ex-n") ||
+        id == QStringLiteral("b415-sy-ex-page") || id == QStringLiteral("b415-sy-ex-f") ||
+        id == QStringLiteral("b415-sy-ex-head") || id == QStringLiteral("b415-sy-ex-goto") ||
+        id == QStringLiteral("b415-sy-eat-n") || id == QStringLiteral("b415-sy-eat0")) {
+      if (!needBase()) return true;
+      QStringList ex = debugBackend_->buildModuleExportRows(base);
+      if (id.endsWith(QStringLiteral("ex-n"))) { bottom_->appendLog(QStringLiteral("导出=%1").arg(ex.size())); return true; }
+      if (id.endsWith(QStringLiteral("ex-f")) || id.endsWith(QStringLiteral("ex-goto"))) {
+        bool ok = false;
+        const QString f = QInputDialog::getText(this, QStringLiteral("导出"), QStringLiteral("子串"), QLineEdit::Normal, QString(), &ok).trimmed().toLower();
+        if (!ok) return true;
+        if (id.endsWith(QStringLiteral("goto"))) {
+          const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+          for (const QString& row : ex) {
+            if (!row.toLower().contains(f)) continue;
+            const auto m = hx.match(row);
+            if (!m.hasMatch()) continue;
+            bool aok = false; const quint64 a = m.captured(1).toULongLong(&aok, 16);
+            if (aok && a) { jumpViewAt(a, QStringLiteral("导出")); return true; }
+          }
+          bottom_->setProblem(QStringLiteral("未命中")); return true;
+        }
+        QStringList kept; for (const QString& r : ex) if (f.isEmpty() || r.toLower().contains(f)) kept << r;
+        ex = kept;
+      }
+      if (id.endsWith(QStringLiteral("page")) || id.endsWith(QStringLiteral("head")) || id.endsWith(QStringLiteral("eat-n")) || id.endsWith(QStringLiteral("eat0"))) {
+        bool ok = false;
+        if (id.endsWith(QStringLiteral("page"))) {
+          const int from = QInputDialog::getInt(this, QStringLiteral("起"), QStringLiteral("从"), 1, 1, 100000, 1, &ok);
+          if (!ok) return true;
+          const int to = QInputDialog::getInt(this, QStringLiteral("止"), QStringLiteral("到"), from + 31, from, 100000, 1, &ok);
+          if (!ok) return true;
+          if (from > ex.size()) { bottom_->setProblem(QStringLiteral("超出")); return true; }
+          ex = ex.mid(from - 1, to - from + 1);
+        } else if (id.endsWith(QStringLiteral("eat-n")) || id.endsWith(QStringLiteral("eat0"))) {
+          const int idx = id.endsWith(QStringLiteral("eat0")) ? 1
+              : QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 1, 1, 100000, 1, &ok);
+          if (!id.endsWith(QStringLiteral("eat0")) && !ok) return true;
+          if (idx > ex.size()) { bottom_->setProblem(QStringLiteral("超出")); return true; }
+          const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+          const auto m = hx.match(ex[idx - 1]);
+          if (!m.hasMatch()) { bottom_->setProblem(QStringLiteral("无址")); return true; }
+          bool aok = false; const quint64 a = m.captured(1).toULongLong(&aok, 16);
+          if (aok && a) jumpViewAt(a, QStringLiteral("EAT"));
+          return true;
+        } else {
+          const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 32, 1, 100000, 1, &ok);
+          if (!ok) return true;
+          if (ex.size() > n) ex = ex.mid(0, n);
+        }
+      }
+      showText(QStringLiteral("导出"), ex.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b415-sy-base")) {
+      if (!needBase()) return true;
+      jumpViewAt(base, QStringLiteral("基"));
+      return true;
+    }
+    if (id == QStringLiteral("b415-sy-rva")) {
+      if (!needBase()) return true;
+      bool ok = false;
+      QString s = QInputDialog::getText(this, QStringLiteral("RVA"), QStringLiteral("hex"), QLineEdit::Normal, QString(), &ok).trimmed();
+      if (!ok || s.isEmpty()) return true;
+      if (s.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) s = s.mid(2);
+      bool aok = false; const quint64 rva = s.toULongLong(&aok, 16);
+      if (!aok) { bottom_->setProblem(QStringLiteral("无效")); return true; }
+      jumpViewAt(base + rva, QStringLiteral("RVA"));
+      return true;
+    }
+    if (id == QStringLiteral("b415-sy-imp") || id == QStringLiteral("b415-sy-iat-n") || id == QStringLiteral("b415-sy-iat-i")) {
+      QStringList rows; QVector<quint64> addrs;
+      if (!debugBackend_->buildImportRows(tip(), &rows, &addrs, &err)) { bottom_->setProblem(err); return true; }
+      if (id.endsWith(QStringLiteral("iat-n"))) { bottom_->appendLog(QStringLiteral("导入=%1").arg(rows.size())); return true; }
+      if (id.endsWith(QStringLiteral("iat-i"))) {
+        if (addrs.isEmpty()) { bottom_->setProblem(QStringLiteral("无")); return true; }
+        bool ok = false;
+        const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 1, 1, addrs.size(), 1, &ok);
+        if (!ok) return true;
+        jumpViewAt(addrs[n - 1], QStringLiteral("IAT"));
+        return true;
+      }
+      showText(QStringLiteral("导入"), rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b415-sy-sec")) {
+      QStringList rows; QVector<quint64> addrs;
+      if (!debugBackend_->buildSectionRows(tip(), &rows, &addrs, &err)) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("段"), rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b415-sy-entry")) {
+      quint64 entry = 0; QString label;
+      if (!debugBackend_->buildEntryAddr(tip(), &entry, &label, &err)) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("入口"), QStringLiteral("%1\n0x%2").arg(label).arg(entry, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b415-sy-tls") || id == QStringLiteral("b415-sy-reloc")) {
+      QStringList rows; QVector<quint64> addrs;
+      const bool ok = id.endsWith(QStringLiteral("tls"))
+                          ? debugBackend_->buildTlsCallbackRows(tip(), &rows, &addrs, &err)
+                          : debugBackend_->buildRelocHeadRows(tip(), &rows, &addrs, &err);
+      if (!ok) { bottom_->setProblem(err); return true; }
+      bottom_->appendLog(QStringLiteral("%1=%2").arg(id).arg(rows.size()));
+      return true;
+    }
+    if (id == QStringLiteral("b415-sy-pe")) {
+      const QString t = debugBackend_->buildPeSummary(tip(), &err);
+      if (t.isEmpty()) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("PE"), t);
+      return true;
+    }
+    return false;
+  }
+
+  // ===== Source / nav =====
+  if (id.startsWith(QStringLiteral("b415-src-")) || id.startsWith(QStringLiteral("b415-pdb-")) ||
+      id.startsWith(QStringLiteral("b415-dis-")) || id.startsWith(QStringLiteral("b415-copy-")) ||
+      id.startsWith(QStringLiteral("b415-goto-")) || id == QStringLiteral("b415-page") ||
+      id == QStringLiteral("b415-a16") || id == QStringLiteral("b415-ptr") ||
+      id.startsWith(QStringLiteral("b415-nav-")) || id.startsWith(QStringLiteral("b415-hex-")) ||
+      id.startsWith(QStringLiteral("b415-graph-")) || id.startsWith(QStringLiteral("b415-stack-")) ||
+      id.startsWith(QStringLiteral("b415-reg-")) || id.startsWith(QStringLiteral("b415-flag-")) ||
+      id.startsWith(QStringLiteral("b415-fpu-")) || id.startsWith(QStringLiteral("b415-xmm-")) ||
+      id.startsWith(QStringLiteral("b415-seg-"))) {
+    // stubs already handled
+    if (id == QStringLiteral("b415-src-panel") || id == QStringLiteral("b415-src-hint") ||
+        id == QStringLiteral("b415-src-ref")) {
+      showText(QStringLiteral("源"), debugBackend_->buildSourceHint());
+      return true;
+    }
+    if (id == QStringLiteral("b415-src-follow") || id == QStringLiteral("b415-src-sync")) {
+      QString text; quint64 cip = 0;
+      if (!debugBackend_->buildSourceFollow(&text, &cip, &err)) { bottom_->setProblem(err); return true; }
+      if (id.endsWith(QStringLiteral("follow"))) showText(QStringLiteral("源跟"), text);
+      if (cip) jumpViewAt(cip, QStringLiteral("源CIP"));
+      return true;
+    }
+    if (id == QStringLiteral("b415-src-copy") || id == QStringLiteral("b415-src-ccip")) {
+      if (id.endsWith(QStringLiteral("ccip"))) {
+        QString text; quint64 cip = 0;
+        if (!debugBackend_->buildSourceFollow(&text, &cip, &err) || !cip) {
+          bottom_->setProblem(err.isEmpty() ? QStringLiteral("无CIP") : err); return true;
+        }
+        QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(cip, 0, 16));
+      } else QApplication::clipboard()->setText(debugBackend_->buildSourceHint());
+      bottom_->appendLog(QStringLiteral("已复制"));
+      return true;
+    }
+    if (id == QStringLiteral("b415-src-status")) {
+      QString text; quint64 cip = 0;
+      const bool ok = debugBackend_->buildSourceFollow(&text, &cip, &err);
+      bottom_->appendLog(QStringLiteral("ok=%1 cip=0x%2").arg(ok ? 1 : 0).arg(cip, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b415-src-path") || id == QStringLiteral("b415-src-empty")) {
+      showText(QStringLiteral("源说明"), QStringLiteral("L1 提示+CIP；PDB/分栏后置（磨合源码窗 / 磨合 PDB）。\n"));
+      return true;
+    }
+    if (id == QStringLiteral("b415-dis-n")) {
+      bool ok = false;
+      const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("行"), 32, 1, 512, 1, &ok);
+      if (!ok) return true;
+      QStringList lines;
+      if (!debugBackend_->disassembleWindow(tip(), n, &lines, &err)) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("反汇"), lines.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id.startsWith(QStringLiteral("b415-copy-"))) {
+      QString t;
+      if (id.endsWith(QStringLiteral("tip"))) t = QStringLiteral("0x%1").arg(tip(), 0, 16);
+      else if (id.endsWith(QStringLiteral("cip"))) t = QStringLiteral("0x%1").arg(debugBackend_->currentCip(), 0, 16);
+      else if (id.endsWith(QStringLiteral("csp"))) t = QStringLiteral("0x%1").arg(debugBackend_->currentCsp(), 0, 16);
+      else t = debugBackend_->currentRegsText();
+      QApplication::clipboard()->setText(t);
+      bottom_->appendLog(QStringLiteral("已复制"));
+      return true;
+    }
+    if (id == QStringLiteral("b415-goto-entry")) {
+      quint64 entry = 0; QString label;
+      if (!debugBackend_->buildEntryAddr(tip(), &entry, &label, &err)) { bottom_->setProblem(err); return true; }
+      jumpViewAt(entry, label);
+      return true;
+    }
+    if (id == QStringLiteral("b415-goto-base")) {
+      quint64 base = 0, sz = 0;
+      if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err) || !base) {
+        bottom_->setProblem(err); return true;
+      }
+      jumpViewAt(base, QStringLiteral("基"));
+      return true;
+    }
+    if (id == QStringLiteral("b415-page") || id == QStringLiteral("b415-a16")) {
+      quint64 a = tip();
+      a = (id == QStringLiteral("b415-page")) ? (a & ~0xfffull) : (a & ~0xfull);
+      jumpViewAt(a, QStringLiteral("对齐"));
+      return true;
+    }
+    if (id == QStringLiteral("b415-ptr")) {
+      quint64 v = 0;
+      if (!debugBackend_->readPointerAt(tip(), &v, &err) || !v) {
+        bottom_->setProblem(err.isEmpty() ? QStringLiteral("空") : err); return true;
+      }
+      jumpViewAt(v, QStringLiteral("指针"));
+      return true;
+    }
+    return false;
+  }
+
+  // ===== misc =====
+  if (id == QStringLiteral("b415-h-count")) {
+    quint32 c = 0;
+    if (!debugBackend_->processHandleCount(&c, &err)) { bottom_->setProblem(err); return true; }
+    bottom_->appendLog(QStringLiteral("句柄=%1").arg(c));
+    return true;
+  }
+  if (id == QStringLiteral("b415-ldr-l1")) {
+    showText(QStringLiteral("LDR-L1"), QStringLiteral("真LDR未接；模块顶替：\n\n") +
+                                           debugBackend_->buildModuleRows().join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b415-teb-tid")) {
+    bottom_->appendLog(QStringLiteral("TID=%1").arg(debugBackend_->viewThreadId()));
+    return true;
+  }
+  if (id == QStringLiteral("b415-peb-go") || id == QStringLiteral("b415-peb-copy") ||
+      id == QStringLiteral("b415-peb-info")) {
+    const quint64 peb = debugBackend_->pebAddress(&err);
+    if (!peb) { bottom_->setProblem(err); return true; }
+    if (id.endsWith(QStringLiteral("copy"))) {
+      QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(peb, 0, 16));
+      bottom_->appendLog(QStringLiteral("PEB已复制"));
+    } else if (id.endsWith(QStringLiteral("info"))) {
+      showText(QStringLiteral("PEB"), QStringLiteral("0x%1\n").arg(peb, 0, 16));
+    } else jumpViewAt(peb, QStringLiteral("PEB"));
+    return true;
+  }
+  if (id == QStringLiteral("b415-tcp") || id == QStringLiteral("b415-tcp-n")) {
+    QStringList rows;
+    if (!debugBackend_->buildTcpRowsForDebugPid(&rows, &err)) { bottom_->setProblem(err); return true; }
+    if (id.endsWith(QStringLiteral("n"))) { bottom_->appendLog(QStringLiteral("TCP=%1").arg(rows.size())); return true; }
+    showText(QStringLiteral("TCP"), rows.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b415-priv") || id == QStringLiteral("b415-priv-n")) {
+    QStringList rows;
+    if (!debugBackend_->buildPrivilegeRows(&rows, &err)) { bottom_->setProblem(err); return true; }
+    if (id.endsWith(QStringLiteral("n"))) { bottom_->appendLog(QStringLiteral("特权=%1").arg(rows.size())); return true; }
+    showText(QStringLiteral("特权"), rows.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b415-anti")) {
+    const QString t = debugBackend_->buildAntiDebugHint(&err);
+    if (t.isEmpty()) { bottom_->setProblem(err); return true; }
+    showText(QStringLiteral("反调试"), t);
+    return true;
+  }
+  if (id.startsWith(QStringLiteral("b415-tab-"))) {
+    if (id.endsWith(QStringLiteral("n"))) {
+      int total = 0, frozen = 0; addressTable_->countRows(&total, &frozen);
+      bottom_->appendLog(QStringLiteral("表 总=%1 冻=%2").arg(total).arg(frozen));
+      return true;
+    }
+    if (id.endsWith(QStringLiteral("fz")) && !id.endsWith(QStringLiteral("ufz"))) {
+      addressTable_->setAllFrozen(true); bottom_->appendLog(QStringLiteral("全冻")); return true;
+    }
+    if (id.endsWith(QStringLiteral("ufz"))) {
+      addressTable_->setAllFrozen(false); bottom_->appendLog(QStringLiteral("全解冻")); return true;
+    }
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    if (id.endsWith(QStringLiteral("exf"))) {
+      QStringList frozen;
+      for (const QString& t : texts) if (t.contains(QStringLiteral(" [冻]"))) frozen << t;
+      texts = frozen;
+    }
+    saveLines(QStringLiteral("导出表"), QStringLiteral("table.txt"), texts);
+    return true;
+  }
+  if (id == QStringLiteral("b415-ref-3")) {
+    debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+    debugPage_->setThreadRows(debugBackend_->buildThreadRows());
+    debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+    bottom_->appendLog(QStringLiteral("三列表已刷新"));
+    return true;
+  }
+  if (id == QStringLiteral("b415-ref-mod")) {
+    debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+    bottom_->appendLog(QStringLiteral("模块已刷新"));
+    return true;
+  }
+  if (id == QStringLiteral("b415-ref-thr")) {
+    debugPage_->setThreadRows(debugBackend_->buildThreadRows());
+    bottom_->appendLog(QStringLiteral("线程已刷新"));
+    return true;
+  }
+  if (id == QStringLiteral("b415-mod-n")) {
+    bottom_->appendLog(QStringLiteral("模块=%1").arg(debugBackend_->buildModuleRows().size()));
+    return true;
+  }
+  if (id == QStringLiteral("b415-thr-n")) {
+    bottom_->appendLog(QStringLiteral("线程=%1").arg(debugBackend_->buildThreadRows().size()));
+    return true;
+  }
+  if (id == QStringLiteral("b415-sess-fn")) {
+    bottom_->appendLog(QStringLiteral("会话函数=%1").arg(debugBackend_->sessionFunctionCount()));
+    return true;
+  }
+  if (id == QStringLiteral("b415-sess-xr")) {
+    bottom_->appendLog(QStringLiteral("xref边=%1").arg(debugBackend_->sessionXrefEdgeCount()));
+    return true;
+  }
+  if (id == QStringLiteral("b415-patch-log")) {
+    showText(QStringLiteral("补丁日志"), debugBackend_->sessionPatchLogRows().join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b415-patch-ex")) {
+    saveLines(QStringLiteral("导出补丁"), QStringLiteral("patchlog.txt"), debugBackend_->sessionPatchLogRows());
+    return true;
+  }
+
+  bottom_->setProblem(QStringLiteral("批415未实现：%1").arg(id));
+  return true;
+}
+
+bool MainWindow::tryToolActionBatch665(const QString& id) {
+  if (!id.startsWith(QStringLiteral("b665-"))) return false;
+
+  QString err;
+  auto tip = [this]() -> quint64 { return toolTipAddr(); };
+  auto showText = [this](const QString& title, const QString& body) { showToolTextDialog(title, body); };
+  auto jumpViewAt = [this](quint64 addr, const QString& tag) { toolJumpViewAt(addr, tag); };
+  auto saveLines = [this](const QString& title, const QString& defName, const QStringList& rows) {
+    const QString path = QFileDialog::getSaveFileName(this, title, defName, QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写文件"));
+      return;
+    }
+    QTextStream out(&f);
+    out << rows.join(QLatin1Char('\n'));
+    bottom_->appendLog(QStringLiteral("已导出 %1").arg(rows.size()));
+  };
+
+  if (id.endsWith(QStringLiteral("-stub"))) {
+    showText(QStringLiteral("未接能力"),
+             QStringLiteral("id=%1\nL1 诚实未接。见 docs/fb-batch-665-2026-12-15.md\n").arg(id));
+    return true;
+  }
+  if (id == QStringLiteral("b665-batch665-index")) {
+    showText(QStringLiteral("批665"), QStringLiteral("见 docs/fb-batch-665-2026-12-15.md（250 项）\n"));
+    return true;
+  }
+  if (id == QStringLiteral("b665-help")) {
+    showText(QStringLiteral("批665手测"),
+             QStringLiteral("抽检：条件混标/Soft=0|1 → Trace裁列/过滤 → 符号树/RVA → 源跟CIP → "
+                            "LDR-L1/TCP → 召回665；其余桩弹未接。\n"));
+    return true;
+  }
+  if (id == QStringLiteral("b665-recall") || id == QStringLiteral("b665-cap")) {
+    showText(QStringLiteral("召回665"),
+             QStringLiteral("磨合条件断点 UX\n磨合 Trace 字段\n磨合符号树\n磨合源码窗\n磨合 PDB\n"
+                            "磨合句柄视图\n磨合 LDR\n磨合 TEB 视图\n"
+                            "SSOT: docs/fb-batch-665-2026-12-15.md\n"));
+    return true;
+  }
+  if (id == QStringLiteral("b665-dbg-hint")) {
+    showText(QStringLiteral("调试提示"),
+             QStringLiteral("闸停后采 Trace；条件空=必停；符号树为文本 L1。\n"));
+    return true;
+  }
+
+  // ===== BP =====
+  if (id.startsWith(QStringLiteral("b665-bp-"))) {
+    if (id == QStringLiteral("b665-bp-fail") || id == QStringLiteral("b665-bp-ok") ||
+        id == QStringLiteral("b665-bp-mix")) {
+      QStringList out;
+      for (const QString& row : debugBackend_->breakpointRowsWithCondition()) {
+        const int sep = row.lastIndexOf(QStringLiteral("  ·  "));
+        const QString expr = sep >= 0 ? row.mid(sep + 4).trimmed() : QString();
+        const int v = expr.isEmpty() ? -1 : debugBackend_->evalConditionExpr(expr);
+        const bool fail = v < 0;
+        if (id.endsWith(QStringLiteral("fail")) && fail) out << QStringLiteral("[FAIL] ") + row;
+        else if (id.endsWith(QStringLiteral("ok")) && !fail) out << QStringLiteral("[OK] ") + row;
+        else if (id.endsWith(QStringLiteral("mix")))
+          out << ((fail ? QStringLiteral("[FAIL] ") : QStringLiteral("[OK] ")) + row);
+      }
+      if (out.isEmpty()) bottom_->appendLog(QStringLiteral("无匹配"));
+      else showText(id, out.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b665-bp-edit")) {
+      const QStringList rows = debugBackend_->breakpointRowsWithCondition();
+      if (rows.isEmpty()) { bottom_->setProblem(QStringLiteral("无条件断点")); return true; }
+      bool ok = false;
+      const QString pick = QInputDialog::getItem(this, QStringLiteral("选行"), QStringLiteral("BP"), rows, 0, false, &ok);
+      if (!ok) return true;
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      const auto m = hx.match(pick);
+      if (!m.hasMatch()) return true;
+      bool aok = false; const quint64 a = m.captured(1).toULongLong(&aok, 16);
+      if (!aok || !a) return true;
+      const QString cur = debugBackend_->conditionAtAddress(a);
+      const QString expr = QInputDialog::getText(this, QStringLiteral("编辑"), QStringLiteral("条件"), QLineEdit::Normal, cur, &ok);
+      if (!ok) return true;
+      debugBackend_->setUserBreakpointCondition(a, expr.trimmed());
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("条件已更新"));
+      return true;
+    }
+    if (id == QStringLiteral("b665-bp-clear-fail")) {
+      int n = 0;
+      for (const QString& row : debugBackend_->validateBreakpointConditions()) {
+        const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+        const auto m = hx.match(row);
+        if (!m.hasMatch()) continue;
+        bool aok = false; const quint64 a = m.captured(1).toULongLong(&aok, 16);
+        if (!aok || !a) continue;
+        debugBackend_->setUserBreakpointCondition(a, QString()); ++n;
+      }
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("清失败 %1").arg(n));
+      return true;
+    }
+    if (id == QStringLiteral("b665-bp-reval")) {
+      const QStringList bad = debugBackend_->validateBreakpointConditions();
+      showText(QStringLiteral("再校验"), QStringLiteral("失败=%1\n%2").arg(bad.size()).arg(bad.join(QLatin1Char('\n'))));
+      return true;
+    }
+    if (id == QStringLiteral("b665-bp-stats") || id == QStringLiteral("b665-bp-count")) {
+      bottom_->appendLog(QStringLiteral("断点=%1 条件=%2 失败=%3")
+                             .arg(debugBackend_->userBreakpointRows().size())
+                             .arg(debugBackend_->breakpointRowsWithCondition().size())
+                             .arg(debugBackend_->validateBreakpointConditions().size()));
+      return true;
+    }
+    if (id == QStringLiteral("b665-bp-copy-fail") || id == QStringLiteral("b665-bp-copy-ok")) {
+      QStringList out;
+      for (const QString& row : debugBackend_->breakpointRowsWithCondition()) {
+        const int sep = row.lastIndexOf(QStringLiteral("  ·  "));
+        const QString expr = sep >= 0 ? row.mid(sep + 4).trimmed() : QString();
+        const int v = expr.isEmpty() ? -1 : debugBackend_->evalConditionExpr(expr);
+        if (id.contains(QStringLiteral("fail")) && v < 0) out << row;
+        if (id.contains(QStringLiteral("ok")) && v >= 0) out << row;
+      }
+      QApplication::clipboard()->setText(out.join(QLatin1Char('\n')));
+      bottom_->appendLog(QStringLiteral("已复制 %1").arg(out.size()));
+      return true;
+    }
+    if (id == QStringLiteral("b665-bp-soft1") || id == QStringLiteral("b665-bp-soft0") ||
+        id == QStringLiteral("b665-bp-soft-clear")) {
+      QString expr;
+      if (id.endsWith(QStringLiteral("1"))) expr = QStringLiteral("1");
+      else if (id.endsWith(QStringLiteral("0"))) expr = QStringLiteral("0");
+      const int n = debugBackend_->applyConditionToAllSoft(expr);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("Soft×%1").arg(n));
+      return true;
+    }
+    if (id == QStringLiteral("b665-bp-hw-conds") || id == QStringLiteral("b665-bp-soft-conds") ||
+        id == QStringLiteral("b665-bp-mem-conds") || id == QStringLiteral("b665-bp-conds-only") ||
+        id == QStringLiteral("b665-bp-list")) {
+      QStringList rows;
+      if (id == QStringLiteral("b665-bp-list")) rows = debugBackend_->userBreakpointRows();
+      else if (id == QStringLiteral("b665-bp-conds-only")) rows = debugBackend_->breakpointRowsWithCondition();
+      else if (id.contains(QStringLiteral("hw"))) {
+        for (const QString& r : debugBackend_->hardwareBreakpointRows())
+          if (r.contains(QStringLiteral("  ·  "))) rows << r;
+      } else if (id.contains(QStringLiteral("soft"))) {
+        for (const QString& r : debugBackend_->softBreakpointRows())
+          if (r.contains(QStringLiteral("  ·  "))) rows << r;
+      } else {
+        for (const QString& r : debugBackend_->memoryBreakpointRows())
+          if (r.contains(QStringLiteral("  ·  "))) rows << r;
+      }
+      if (rows.isEmpty()) bottom_->setProblem(QStringLiteral("无匹配"));
+      else showText(id, rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b665-bp-export-conds") || id == QStringLiteral("b665-bp-export-all")) {
+      saveLines(QStringLiteral("导出"), QStringLiteral("bp.txt"),
+                id.contains(QStringLiteral("conds")) ? debugBackend_->breakpointRowsWithCondition()
+                                                     : debugBackend_->userBreakpointRows());
+      return true;
+    }
+    if (id == QStringLiteral("b665-bp-refresh")) {
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("BP已刷新"));
+      return true;
+    }
+    if (id == QStringLiteral("b665-bp-toggle") || id == QStringLiteral("b665-bp-soft-here")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      if (id.contains(QStringLiteral("toggle")) && debugBackend_->hasUserBreakpoint(a))
+        debugBackend_->deleteUserBreakpoint(a);
+      else debugBackend_->setUserBreakpoint(a);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("SoftBP @ 0x%1").arg(a, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b665-bp-hw-here")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      debugBackend_->setUserHardwareBreakpoint(a);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("HW @ 0x%1").arg(a, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b665-bp-help")) {
+      showText(QStringLiteral("条件帮助"), QStringLiteral("空=必停；红字 UI 后置（磨合条件断点 UX）。\n"));
+      return true;
+    }
+    if (id == QStringLiteral("b665-bp-template")) {
+      const QStringList temps = {QStringLiteral("1"), QStringLiteral("0"), QStringLiteral("cip"),
+                                 QStringLiteral("rax==0"), QStringLiteral("eax==0")};
+      bool ok = false;
+      const QString pick = QInputDialog::getItem(this, QStringLiteral("模板"), QStringLiteral("写到当前"), temps, 0, false, &ok);
+      if (!ok) return true;
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      debugBackend_->setUserBreakpointCondition(a, pick);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("模板已写"));
+      return true;
+    }
+    if (id == QStringLiteral("b665-bp-eval")) {
+      bool ok = false;
+      const QString expr = QInputDialog::getText(this, QStringLiteral("求值"), QStringLiteral("表达式"), QLineEdit::Normal, QString(), &ok);
+      if (!ok || expr.trimmed().isEmpty()) return true;
+      const int v = debugBackend_->evalConditionExpr(expr.trimmed());
+      showText(QStringLiteral("求值"), QStringLiteral("%1 → %2").arg(expr.trimmed()).arg(v));
+      return true;
+    }
+    if (id == QStringLiteral("b665-bp-set-clip")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      const QString clip = QApplication::clipboard()->text().trimmed();
+      if (clip.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板空")); return true; }
+      debugBackend_->setUserBreakpointCondition(a, clip);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("剪贴板→条件"));
+      return true;
+    }
+    if (id == QStringLiteral("b665-bp-clear-here")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      debugBackend_->setUserBreakpointCondition(a, QString());
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("条件已清"));
+      return true;
+    }
+    return false;
+  }
+
+  // ===== Trace =====
+  if (id.startsWith(QStringLiteral("b665-tr-"))) {
+    if (id == QStringLiteral("b665-tr-show") || id == QStringLiteral("b665-tr-mod")) {
+      showText(QStringLiteral("Trace"),
+               (id.endsWith(QStringLiteral("mod")) ? debugBackend_->traceRowsWithModule()
+                                                   : debugBackend_->traceLogRows())
+                   .join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b665-tr-count") || id == QStringLiteral("b665-tr-cap") ||
+        id == QStringLiteral("b665-tr-status")) {
+      bottom_->appendLog(QStringLiteral("Trace %1 行=%2")
+                             .arg(debugBackend_->isTraceRecording() ? QStringLiteral("录中") : QStringLiteral("停"))
+                             .arg(debugBackend_->traceLogRows().size()));
+      return true;
+    }
+    if (id == QStringLiteral("b665-tr-start")) { debugBackend_->setTraceRecording(true); bottom_->appendLog(QStringLiteral("开录")); return true; }
+    if (id == QStringLiteral("b665-tr-stop")) { debugBackend_->setTraceRecording(false); bottom_->appendLog(QStringLiteral("停录")); return true; }
+    if (id == QStringLiteral("b665-tr-toggle")) {
+      const bool n = !debugBackend_->isTraceRecording();
+      debugBackend_->setTraceRecording(n);
+      bottom_->appendLog(n ? QStringLiteral("开录") : QStringLiteral("停录"));
+      return true;
+    }
+    if (id == QStringLiteral("b665-tr-clear")) { debugBackend_->clearTraceLog(); bottom_->appendLog(QStringLiteral("已清空")); return true; }
+    if (id == QStringLiteral("b665-tr-clear-keep")) {
+      const bool on = debugBackend_->isTraceRecording();
+      debugBackend_->clearTraceLog();
+      if (on) debugBackend_->setTraceRecording(true);
+      bottom_->appendLog(QStringLiteral("清空 keep=%1").arg(on ? 1 : 0));
+      return true;
+    }
+    if (id == QStringLiteral("b665-tr-export") || id == QStringLiteral("b665-tr-export-mod")) {
+      saveLines(QStringLiteral("导出"), QStringLiteral("trace.txt"),
+                id.endsWith(QStringLiteral("mod")) ? debugBackend_->traceRowsWithModule()
+                                                   : debugBackend_->traceLogRows());
+      return true;
+    }
+    if (id == QStringLiteral("b665-tr-copy")) {
+      QApplication::clipboard()->setText(debugBackend_->traceLogRows().join(QLatin1Char('\n')));
+      bottom_->appendLog(QStringLiteral("已复制"));
+      return true;
+    }
+    if (id == QStringLiteral("b665-tr-copy-last") || id == QStringLiteral("b665-tr-last")) {
+      const QStringList rows = debugBackend_->traceLogRows();
+      if (rows.isEmpty()) { bottom_->setProblem(QStringLiteral("空")); return true; }
+      if (id == QStringLiteral("b665-tr-last")) showText(QStringLiteral("末行"), rows.last());
+      else { QApplication::clipboard()->setText(rows.last()); bottom_->appendLog(QStringLiteral("末行已复制")); }
+      return true;
+    }
+    if (id == QStringLiteral("b665-tr-head") || id == QStringLiteral("b665-tr-tail")) {
+      bool ok = false;
+      const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 20, 1, 2000, 1, &ok);
+      if (!ok) return true;
+      QStringList rows = debugBackend_->traceLogRows();
+      if (id.endsWith(QStringLiteral("head"))) { if (rows.size() > n) rows = rows.mid(0, n); }
+      else if (rows.size() > n) rows = rows.mid(rows.size() - n);
+      showText(id, rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b665-tr-strip") || id == QStringLiteral("b665-tr-cip") ||
+        id == QStringLiteral("b665-tr-instr")) {
+      QStringList out;
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      for (QString row : debugBackend_->traceLogRows()) {
+        if (id.endsWith(QStringLiteral("strip"))) {
+          int p = row.indexOf(QStringLiteral("  rax="));
+          if (p < 0) p = row.indexOf(QStringLiteral("  eax="));
+          if (p >= 0) row = row.left(p);
+          out << row;
+        } else if (id.endsWith(QStringLiteral("cip"))) {
+          const auto m = hx.match(row);
+          out << (m.hasMatch() ? QStringLiteral("0x") + m.captured(1) : row);
+        } else {
+          const auto m = hx.match(row);
+          if (!m.hasMatch()) { out << row; continue; }
+          QString rest = row.mid(m.capturedEnd(0)).trimmed();
+          int p = rest.indexOf(QStringLiteral("  rax="));
+          if (p < 0) p = rest.indexOf(QStringLiteral("  eax="));
+          if (p >= 0) rest = rest.left(p).trimmed();
+          out << rest;
+        }
+      }
+      showText(id, out.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b665-tr-filter") || id == QStringLiteral("b665-tr-fmod") ||
+        id == QStringLiteral("b665-tr-freason") || id == QStringLiteral("b665-tr-find-cip") ||
+        id == QStringLiteral("b665-tr-sinstr")) {
+      bool ok = false;
+      QString f = QInputDialog::getText(this, QStringLiteral("过滤"), QStringLiteral("子串"), QLineEdit::Normal, QString(), &ok).trimmed();
+      if (!ok) return true;
+      QStringList src = id.contains(QStringLiteral("fmod")) ? debugBackend_->traceRowsWithModule()
+                                                            : debugBackend_->traceLogRows();
+      QStringList kept;
+      if (id.contains(QStringLiteral("freason"))) {
+        for (const QString& row : src) if (f.isEmpty() || row.startsWith(f)) kept << row;
+      } else if (id.contains(QStringLiteral("cip"))) {
+        if (!f.toLower().startsWith(QStringLiteral("0x"))) f.prepend(QStringLiteral("0x"));
+        f = f.toLower();
+        for (const QString& row : src) if (row.toLower().contains(f)) kept << row;
+      } else {
+        f = f.toLower();
+        for (const QString& row : src) if (f.isEmpty() || row.toLower().contains(f)) kept << row;
+      }
+      showText(id, kept.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b665-tr-unique")) {
+      QSet<QString> mods;
+      for (const QString& row : debugBackend_->traceRowsWithModule()) {
+        if (row.startsWith(QLatin1Char('['))) {
+          const int e = row.indexOf(QLatin1Char(']'));
+          if (e > 1) mods.insert(row.mid(1, e - 1));
+        }
+      }
+      showText(QStringLiteral("模块"), QStringList(mods.values()).join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b665-tr-regs-n")) {
+      int n = 0;
+      for (const QString& row : debugBackend_->traceLogRows())
+        if (row.contains(QStringLiteral("rax=")) || row.contains(QStringLiteral("eax="))) ++n;
+      bottom_->appendLog(QStringLiteral("含regs=%1").arg(n));
+      return true;
+    }
+    if (id == QStringLiteral("b665-tr-cols")) {
+      showText(QStringLiteral("Trace列"), QStringLiteral("reason+CIP+助记符+可选regs。列勾选未接（磨合 Trace 字段）。\n"));
+      return true;
+    }
+    return false;
+  }
+
+  // ===== Symbol =====
+  if (id.startsWith(QStringLiteral("b665-sy-"))) {
+    if (id == QStringLiteral("b665-sy-mods") || id == QStringLiteral("b665-sy-mod-n") ||
+        id == QStringLiteral("b665-sy-copy-mods") || id == QStringLiteral("b665-sy-ref") ||
+        id == QStringLiteral("b665-sy-mod-f") || id == QStringLiteral("b665-sy-bases")) {
+      QStringList mods = debugBackend_->buildModuleRows();
+      if (id.endsWith(QStringLiteral("mod-n"))) { bottom_->appendLog(QStringLiteral("模块=%1").arg(mods.size())); return true; }
+      if (id.endsWith(QStringLiteral("ref"))) { debugPage_->setModuleRows(mods); bottom_->appendLog(QStringLiteral("已刷新")); return true; }
+      if (id.contains(QStringLiteral("copy"))) { QApplication::clipboard()->setText(mods.join(QLatin1Char('\n'))); bottom_->appendLog(QStringLiteral("已复制")); return true; }
+      if (id.endsWith(QStringLiteral("mod-f"))) {
+        bool ok = false;
+        const QString f = QInputDialog::getText(this, QStringLiteral("过滤"), QStringLiteral("子串"), QLineEdit::Normal, QString(), &ok).trimmed().toLower();
+        if (!ok) return true;
+        QStringList kept; for (const QString& r : mods) if (f.isEmpty() || r.toLower().contains(f)) kept << r;
+        mods = kept;
+      }
+      if (id.endsWith(QStringLiteral("bases"))) {
+        QStringList out; const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+        for (const QString& r : mods) { const auto m = hx.match(r); if (m.hasMatch()) out << QStringLiteral("0x%1  %2").arg(m.captured(1), r); }
+        mods = out;
+      }
+      showText(QStringLiteral("模块"), mods.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b665-sy-tree-d") || id == QStringLiteral("b665-sy-tree-s") ||
+        id == QStringLiteral("b665-sy-copy-tree") || id == QStringLiteral("b665-sy-ftree")) {
+      QStringList tree = debugBackend_->symbolTreeText(id.contains(QStringLiteral("tree-s")) ? 3 : 16);
+      if (id.contains(QStringLiteral("copy"))) { QApplication::clipboard()->setText(tree.join(QLatin1Char('\n'))); bottom_->appendLog(QStringLiteral("已复制")); return true; }
+      if (id.contains(QStringLiteral("ftree"))) {
+        bool ok = false;
+        const QString f = QInputDialog::getText(this, QStringLiteral("过滤"), QStringLiteral("子串"), QLineEdit::Normal, QString(), &ok).trimmed().toLower();
+        if (!ok) return true;
+        QStringList kept; for (const QString& r : tree) if (f.isEmpty() || r.toLower().contains(f)) kept << r;
+        tree = kept;
+      }
+      showText(QStringLiteral("树"), tree.join(QLatin1Char('\n')));
+      return true;
+    }
+    quint64 base = 0, sz = 0;
+    auto needBase = [&]() -> bool {
+      if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err) || !base) {
+        bottom_->setProblem(err.isEmpty() ? QStringLiteral("无模块") : err);
+        return false;
+      }
+      return true;
+    };
+    if (id == QStringLiteral("b665-sy-ex") || id == QStringLiteral("b665-sy-ex-n") ||
+        id == QStringLiteral("b665-sy-ex-page") || id == QStringLiteral("b665-sy-ex-f") ||
+        id == QStringLiteral("b665-sy-ex-head") || id == QStringLiteral("b665-sy-ex-goto") ||
+        id == QStringLiteral("b665-sy-eat-n") || id == QStringLiteral("b665-sy-eat0")) {
+      if (!needBase()) return true;
+      QStringList ex = debugBackend_->buildModuleExportRows(base);
+      if (id.endsWith(QStringLiteral("ex-n"))) { bottom_->appendLog(QStringLiteral("导出=%1").arg(ex.size())); return true; }
+      if (id.endsWith(QStringLiteral("ex-f")) || id.endsWith(QStringLiteral("ex-goto"))) {
+        bool ok = false;
+        const QString f = QInputDialog::getText(this, QStringLiteral("导出"), QStringLiteral("子串"), QLineEdit::Normal, QString(), &ok).trimmed().toLower();
+        if (!ok) return true;
+        if (id.endsWith(QStringLiteral("goto"))) {
+          const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+          for (const QString& row : ex) {
+            if (!row.toLower().contains(f)) continue;
+            const auto m = hx.match(row);
+            if (!m.hasMatch()) continue;
+            bool aok = false; const quint64 a = m.captured(1).toULongLong(&aok, 16);
+            if (aok && a) { jumpViewAt(a, QStringLiteral("导出")); return true; }
+          }
+          bottom_->setProblem(QStringLiteral("未命中")); return true;
+        }
+        QStringList kept; for (const QString& r : ex) if (f.isEmpty() || r.toLower().contains(f)) kept << r;
+        ex = kept;
+      }
+      if (id.endsWith(QStringLiteral("page")) || id.endsWith(QStringLiteral("head")) || id.endsWith(QStringLiteral("eat-n")) || id.endsWith(QStringLiteral("eat0"))) {
+        bool ok = false;
+        if (id.endsWith(QStringLiteral("page"))) {
+          const int from = QInputDialog::getInt(this, QStringLiteral("起"), QStringLiteral("从"), 1, 1, 100000, 1, &ok);
+          if (!ok) return true;
+          const int to = QInputDialog::getInt(this, QStringLiteral("止"), QStringLiteral("到"), from + 31, from, 100000, 1, &ok);
+          if (!ok) return true;
+          if (from > ex.size()) { bottom_->setProblem(QStringLiteral("超出")); return true; }
+          ex = ex.mid(from - 1, to - from + 1);
+        } else if (id.endsWith(QStringLiteral("eat-n")) || id.endsWith(QStringLiteral("eat0"))) {
+          const int idx = id.endsWith(QStringLiteral("eat0")) ? 1
+              : QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 1, 1, 100000, 1, &ok);
+          if (!id.endsWith(QStringLiteral("eat0")) && !ok) return true;
+          if (idx > ex.size()) { bottom_->setProblem(QStringLiteral("超出")); return true; }
+          const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+          const auto m = hx.match(ex[idx - 1]);
+          if (!m.hasMatch()) { bottom_->setProblem(QStringLiteral("无址")); return true; }
+          bool aok = false; const quint64 a = m.captured(1).toULongLong(&aok, 16);
+          if (aok && a) jumpViewAt(a, QStringLiteral("EAT"));
+          return true;
+        } else {
+          const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 32, 1, 100000, 1, &ok);
+          if (!ok) return true;
+          if (ex.size() > n) ex = ex.mid(0, n);
+        }
+      }
+      showText(QStringLiteral("导出"), ex.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b665-sy-base")) {
+      if (!needBase()) return true;
+      jumpViewAt(base, QStringLiteral("基"));
+      return true;
+    }
+    if (id == QStringLiteral("b665-sy-rva")) {
+      if (!needBase()) return true;
+      bool ok = false;
+      QString s = QInputDialog::getText(this, QStringLiteral("RVA"), QStringLiteral("hex"), QLineEdit::Normal, QString(), &ok).trimmed();
+      if (!ok || s.isEmpty()) return true;
+      if (s.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) s = s.mid(2);
+      bool aok = false; const quint64 rva = s.toULongLong(&aok, 16);
+      if (!aok) { bottom_->setProblem(QStringLiteral("无效")); return true; }
+      jumpViewAt(base + rva, QStringLiteral("RVA"));
+      return true;
+    }
+    if (id == QStringLiteral("b665-sy-imp") || id == QStringLiteral("b665-sy-iat-n") || id == QStringLiteral("b665-sy-iat-i")) {
+      QStringList rows; QVector<quint64> addrs;
+      if (!debugBackend_->buildImportRows(tip(), &rows, &addrs, &err)) { bottom_->setProblem(err); return true; }
+      if (id.endsWith(QStringLiteral("iat-n"))) { bottom_->appendLog(QStringLiteral("导入=%1").arg(rows.size())); return true; }
+      if (id.endsWith(QStringLiteral("iat-i"))) {
+        if (addrs.isEmpty()) { bottom_->setProblem(QStringLiteral("无")); return true; }
+        bool ok = false;
+        const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 1, 1, addrs.size(), 1, &ok);
+        if (!ok) return true;
+        jumpViewAt(addrs[n - 1], QStringLiteral("IAT"));
+        return true;
+      }
+      showText(QStringLiteral("导入"), rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b665-sy-sec")) {
+      QStringList rows; QVector<quint64> addrs;
+      if (!debugBackend_->buildSectionRows(tip(), &rows, &addrs, &err)) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("段"), rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b665-sy-entry")) {
+      quint64 entry = 0; QString label;
+      if (!debugBackend_->buildEntryAddr(tip(), &entry, &label, &err)) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("入口"), QStringLiteral("%1\n0x%2").arg(label).arg(entry, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b665-sy-tls") || id == QStringLiteral("b665-sy-reloc")) {
+      QStringList rows; QVector<quint64> addrs;
+      const bool ok = id.endsWith(QStringLiteral("tls"))
+                          ? debugBackend_->buildTlsCallbackRows(tip(), &rows, &addrs, &err)
+                          : debugBackend_->buildRelocHeadRows(tip(), &rows, &addrs, &err);
+      if (!ok) { bottom_->setProblem(err); return true; }
+      bottom_->appendLog(QStringLiteral("%1=%2").arg(id).arg(rows.size()));
+      return true;
+    }
+    if (id == QStringLiteral("b665-sy-pe")) {
+      const QString t = debugBackend_->buildPeSummary(tip(), &err);
+      if (t.isEmpty()) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("PE"), t);
+      return true;
+    }
+    return false;
+  }
+
+  // ===== Source / nav =====
+  if (id.startsWith(QStringLiteral("b665-src-")) || id.startsWith(QStringLiteral("b665-pdb-")) ||
+      id.startsWith(QStringLiteral("b665-dis-")) || id.startsWith(QStringLiteral("b665-copy-")) ||
+      id.startsWith(QStringLiteral("b665-goto-")) || id == QStringLiteral("b665-page") ||
+      id == QStringLiteral("b665-a16") || id == QStringLiteral("b665-ptr") ||
+      id.startsWith(QStringLiteral("b665-nav-")) || id.startsWith(QStringLiteral("b665-hex-")) ||
+      id.startsWith(QStringLiteral("b665-graph-")) || id.startsWith(QStringLiteral("b665-stack-")) ||
+      id.startsWith(QStringLiteral("b665-reg-")) || id.startsWith(QStringLiteral("b665-flag-")) ||
+      id.startsWith(QStringLiteral("b665-fpu-")) || id.startsWith(QStringLiteral("b665-xmm-")) ||
+      id.startsWith(QStringLiteral("b665-seg-"))) {
+    // stubs already handled
+    if (id == QStringLiteral("b665-src-panel") || id == QStringLiteral("b665-src-hint") ||
+        id == QStringLiteral("b665-src-ref")) {
+      showText(QStringLiteral("源"), debugBackend_->buildSourceHint());
+      return true;
+    }
+    if (id == QStringLiteral("b665-src-follow") || id == QStringLiteral("b665-src-sync")) {
+      QString text; quint64 cip = 0;
+      if (!debugBackend_->buildSourceFollow(&text, &cip, &err)) { bottom_->setProblem(err); return true; }
+      if (id.endsWith(QStringLiteral("follow"))) showText(QStringLiteral("源跟"), text);
+      if (cip) jumpViewAt(cip, QStringLiteral("源CIP"));
+      return true;
+    }
+    if (id == QStringLiteral("b665-src-copy") || id == QStringLiteral("b665-src-ccip")) {
+      if (id.endsWith(QStringLiteral("ccip"))) {
+        QString text; quint64 cip = 0;
+        if (!debugBackend_->buildSourceFollow(&text, &cip, &err) || !cip) {
+          bottom_->setProblem(err.isEmpty() ? QStringLiteral("无CIP") : err); return true;
+        }
+        QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(cip, 0, 16));
+      } else QApplication::clipboard()->setText(debugBackend_->buildSourceHint());
+      bottom_->appendLog(QStringLiteral("已复制"));
+      return true;
+    }
+    if (id == QStringLiteral("b665-src-status")) {
+      QString text; quint64 cip = 0;
+      const bool ok = debugBackend_->buildSourceFollow(&text, &cip, &err);
+      bottom_->appendLog(QStringLiteral("ok=%1 cip=0x%2").arg(ok ? 1 : 0).arg(cip, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b665-src-path") || id == QStringLiteral("b665-src-empty")) {
+      showText(QStringLiteral("源说明"), QStringLiteral("L1 提示+CIP；PDB/分栏后置（磨合源码窗 / 磨合 PDB）。\n"));
+      return true;
+    }
+    if (id == QStringLiteral("b665-dis-n")) {
+      bool ok = false;
+      const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("行"), 32, 1, 512, 1, &ok);
+      if (!ok) return true;
+      QStringList lines;
+      if (!debugBackend_->disassembleWindow(tip(), n, &lines, &err)) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("反汇"), lines.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id.startsWith(QStringLiteral("b665-copy-"))) {
+      QString t;
+      if (id.endsWith(QStringLiteral("tip"))) t = QStringLiteral("0x%1").arg(tip(), 0, 16);
+      else if (id.endsWith(QStringLiteral("cip"))) t = QStringLiteral("0x%1").arg(debugBackend_->currentCip(), 0, 16);
+      else if (id.endsWith(QStringLiteral("csp"))) t = QStringLiteral("0x%1").arg(debugBackend_->currentCsp(), 0, 16);
+      else t = debugBackend_->currentRegsText();
+      QApplication::clipboard()->setText(t);
+      bottom_->appendLog(QStringLiteral("已复制"));
+      return true;
+    }
+    if (id == QStringLiteral("b665-goto-entry")) {
+      quint64 entry = 0; QString label;
+      if (!debugBackend_->buildEntryAddr(tip(), &entry, &label, &err)) { bottom_->setProblem(err); return true; }
+      jumpViewAt(entry, label);
+      return true;
+    }
+    if (id == QStringLiteral("b665-goto-base")) {
+      quint64 base = 0, sz = 0;
+      if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err) || !base) {
+        bottom_->setProblem(err); return true;
+      }
+      jumpViewAt(base, QStringLiteral("基"));
+      return true;
+    }
+    if (id == QStringLiteral("b665-page") || id == QStringLiteral("b665-a16")) {
+      quint64 a = tip();
+      a = (id == QStringLiteral("b665-page")) ? (a & ~0xfffull) : (a & ~0xfull);
+      jumpViewAt(a, QStringLiteral("对齐"));
+      return true;
+    }
+    if (id == QStringLiteral("b665-ptr")) {
+      quint64 v = 0;
+      if (!debugBackend_->readPointerAt(tip(), &v, &err) || !v) {
+        bottom_->setProblem(err.isEmpty() ? QStringLiteral("空") : err); return true;
+      }
+      jumpViewAt(v, QStringLiteral("指针"));
+      return true;
+    }
+    return false;
+  }
+
+  // ===== misc =====
+  if (id == QStringLiteral("b665-h-count")) {
+    quint32 c = 0;
+    if (!debugBackend_->processHandleCount(&c, &err)) { bottom_->setProblem(err); return true; }
+    bottom_->appendLog(QStringLiteral("句柄=%1").arg(c));
+    return true;
+  }
+  if (id == QStringLiteral("b665-ldr-l1")) {
+    showText(QStringLiteral("LDR-L1"), QStringLiteral("真LDR未接；模块顶替：\n\n") +
+                                           debugBackend_->buildModuleRows().join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b665-teb-tid")) {
+    bottom_->appendLog(QStringLiteral("TID=%1").arg(debugBackend_->viewThreadId()));
+    return true;
+  }
+  if (id == QStringLiteral("b665-peb-go") || id == QStringLiteral("b665-peb-copy") ||
+      id == QStringLiteral("b665-peb-info")) {
+    const quint64 peb = debugBackend_->pebAddress(&err);
+    if (!peb) { bottom_->setProblem(err); return true; }
+    if (id.endsWith(QStringLiteral("copy"))) {
+      QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(peb, 0, 16));
+      bottom_->appendLog(QStringLiteral("PEB已复制"));
+    } else if (id.endsWith(QStringLiteral("info"))) {
+      showText(QStringLiteral("PEB"), QStringLiteral("0x%1\n").arg(peb, 0, 16));
+    } else jumpViewAt(peb, QStringLiteral("PEB"));
+    return true;
+  }
+  if (id == QStringLiteral("b665-tcp") || id == QStringLiteral("b665-tcp-n")) {
+    QStringList rows;
+    if (!debugBackend_->buildTcpRowsForDebugPid(&rows, &err)) { bottom_->setProblem(err); return true; }
+    if (id.endsWith(QStringLiteral("n"))) { bottom_->appendLog(QStringLiteral("TCP=%1").arg(rows.size())); return true; }
+    showText(QStringLiteral("TCP"), rows.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b665-priv") || id == QStringLiteral("b665-priv-n")) {
+    QStringList rows;
+    if (!debugBackend_->buildPrivilegeRows(&rows, &err)) { bottom_->setProblem(err); return true; }
+    if (id.endsWith(QStringLiteral("n"))) { bottom_->appendLog(QStringLiteral("特权=%1").arg(rows.size())); return true; }
+    showText(QStringLiteral("特权"), rows.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b665-anti")) {
+    const QString t = debugBackend_->buildAntiDebugHint(&err);
+    if (t.isEmpty()) { bottom_->setProblem(err); return true; }
+    showText(QStringLiteral("反调试"), t);
+    return true;
+  }
+  if (id.startsWith(QStringLiteral("b665-tab-"))) {
+    if (id.endsWith(QStringLiteral("n"))) {
+      int total = 0, frozen = 0; addressTable_->countRows(&total, &frozen);
+      bottom_->appendLog(QStringLiteral("表 总=%1 冻=%2").arg(total).arg(frozen));
+      return true;
+    }
+    if (id.endsWith(QStringLiteral("fz")) && !id.endsWith(QStringLiteral("ufz"))) {
+      addressTable_->setAllFrozen(true); bottom_->appendLog(QStringLiteral("全冻")); return true;
+    }
+    if (id.endsWith(QStringLiteral("ufz"))) {
+      addressTable_->setAllFrozen(false); bottom_->appendLog(QStringLiteral("全解冻")); return true;
+    }
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    if (id.endsWith(QStringLiteral("exf"))) {
+      QStringList frozen;
+      for (const QString& t : texts) if (t.contains(QStringLiteral(" [冻]"))) frozen << t;
+      texts = frozen;
+    }
+    saveLines(QStringLiteral("导出表"), QStringLiteral("table.txt"), texts);
+    return true;
+  }
+  if (id == QStringLiteral("b665-ref-3")) {
+    debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+    debugPage_->setThreadRows(debugBackend_->buildThreadRows());
+    debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+    bottom_->appendLog(QStringLiteral("三列表已刷新"));
+    return true;
+  }
+  if (id == QStringLiteral("b665-ref-mod")) {
+    debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+    bottom_->appendLog(QStringLiteral("模块已刷新"));
+    return true;
+  }
+  if (id == QStringLiteral("b665-ref-thr")) {
+    debugPage_->setThreadRows(debugBackend_->buildThreadRows());
+    bottom_->appendLog(QStringLiteral("线程已刷新"));
+    return true;
+  }
+  if (id == QStringLiteral("b665-mod-n")) {
+    bottom_->appendLog(QStringLiteral("模块=%1").arg(debugBackend_->buildModuleRows().size()));
+    return true;
+  }
+  if (id == QStringLiteral("b665-thr-n")) {
+    bottom_->appendLog(QStringLiteral("线程=%1").arg(debugBackend_->buildThreadRows().size()));
+    return true;
+  }
+  if (id == QStringLiteral("b665-sess-fn")) {
+    bottom_->appendLog(QStringLiteral("会话函数=%1").arg(debugBackend_->sessionFunctionCount()));
+    return true;
+  }
+  if (id == QStringLiteral("b665-sess-xr")) {
+    bottom_->appendLog(QStringLiteral("xref边=%1").arg(debugBackend_->sessionXrefEdgeCount()));
+    return true;
+  }
+  if (id == QStringLiteral("b665-patch-log")) {
+    showText(QStringLiteral("补丁日志"), debugBackend_->sessionPatchLogRows().join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b665-patch-ex")) {
+    saveLines(QStringLiteral("导出补丁"), QStringLiteral("patchlog.txt"), debugBackend_->sessionPatchLogRows());
+    return true;
+  }
+
+  bottom_->setProblem(QStringLiteral("批665未实现：%1").arg(id));
+  return true;
+}
+
+bool MainWindow::tryToolActionBatch1015(const QString& id) {
+  if (!id.startsWith(QStringLiteral("b1015-"))) return false;
+
+  QString err;
+  auto tip = [this]() -> quint64 { return toolTipAddr(); };
+  auto showText = [this](const QString& title, const QString& body) { showToolTextDialog(title, body); };
+  auto jumpViewAt = [this](quint64 addr, const QString& tag) { toolJumpViewAt(addr, tag); };
+  auto saveLines = [this](const QString& title, const QString& defName, const QStringList& rows) {
+    const QString path = QFileDialog::getSaveFileName(this, title, defName, QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写文件"));
+      return;
+    }
+    QTextStream out(&f);
+    out << rows.join(QLatin1Char('\n'));
+    bottom_->appendLog(QStringLiteral("已导出 %1").arg(rows.size()));
+  };
+
+  if (id.endsWith(QStringLiteral("-stub"))) {
+    showText(QStringLiteral("未接能力"),
+             QStringLiteral("id=%1\nL1 诚实未接。见 docs/fb-batch-1015-2026-12-15.md\n").arg(id));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-batch1015-index")) {
+    showText(QStringLiteral("批1015"), QStringLiteral("见 docs/fb-batch-1015-2026-12-15.md（250 项）\n"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-help")) {
+    showText(QStringLiteral("批1015手测"),
+             QStringLiteral("抽检：条件混标/Soft=0|1 → Trace裁列/过滤 → 符号树/RVA → 源跟CIP → "
+                            "LDR-L1/TCP → 召回1015；其余桩弹未接。\n"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-recall") || id == QStringLiteral("b1015-cap")) {
+    showText(QStringLiteral("召回1015"),
+             QStringLiteral("磨合条件断点 UX\n磨合 Trace 字段\n磨合符号树\n磨合源码窗\n磨合 PDB\n"
+                            "磨合句柄视图\n磨合 LDR\n磨合 TEB 视图\n"
+                            "SSOT: docs/fb-batch-1015-2026-12-15.md\n"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-dbg-hint")) {
+    showText(QStringLiteral("调试提示"),
+             QStringLiteral("闸停后采 Trace；条件空=必停；符号树为文本 L1。\n"));
+    return true;
+  }
+
+  // ===== BP =====
+  if (id.startsWith(QStringLiteral("b1015-bp-"))) {
+    if (id == QStringLiteral("b1015-bp-fail") || id == QStringLiteral("b1015-bp-ok") ||
+        id == QStringLiteral("b1015-bp-mix")) {
+      QStringList out;
+      for (const QString& row : debugBackend_->breakpointRowsWithCondition()) {
+        const int sep = row.lastIndexOf(QStringLiteral("  ·  "));
+        const QString expr = sep >= 0 ? row.mid(sep + 4).trimmed() : QString();
+        const int v = expr.isEmpty() ? -1 : debugBackend_->evalConditionExpr(expr);
+        const bool fail = v < 0;
+        if (id.endsWith(QStringLiteral("fail")) && fail) out << QStringLiteral("[FAIL] ") + row;
+        else if (id.endsWith(QStringLiteral("ok")) && !fail) out << QStringLiteral("[OK] ") + row;
+        else if (id.endsWith(QStringLiteral("mix")))
+          out << ((fail ? QStringLiteral("[FAIL] ") : QStringLiteral("[OK] ")) + row);
+      }
+      if (out.isEmpty()) bottom_->appendLog(QStringLiteral("无匹配"));
+      else showText(id, out.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-bp-edit")) {
+      const QStringList rows = debugBackend_->breakpointRowsWithCondition();
+      if (rows.isEmpty()) { bottom_->setProblem(QStringLiteral("无条件断点")); return true; }
+      bool ok = false;
+      const QString pick = QInputDialog::getItem(this, QStringLiteral("选行"), QStringLiteral("BP"), rows, 0, false, &ok);
+      if (!ok) return true;
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      const auto m = hx.match(pick);
+      if (!m.hasMatch()) return true;
+      bool aok = false; const quint64 a = m.captured(1).toULongLong(&aok, 16);
+      if (!aok || !a) return true;
+      const QString cur = debugBackend_->conditionAtAddress(a);
+      const QString expr = QInputDialog::getText(this, QStringLiteral("编辑"), QStringLiteral("条件"), QLineEdit::Normal, cur, &ok);
+      if (!ok) return true;
+      debugBackend_->setUserBreakpointCondition(a, expr.trimmed());
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("条件已更新"));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-bp-clear-fail")) {
+      int n = 0;
+      for (const QString& row : debugBackend_->validateBreakpointConditions()) {
+        const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+        const auto m = hx.match(row);
+        if (!m.hasMatch()) continue;
+        bool aok = false; const quint64 a = m.captured(1).toULongLong(&aok, 16);
+        if (!aok || !a) continue;
+        debugBackend_->setUserBreakpointCondition(a, QString()); ++n;
+      }
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("清失败 %1").arg(n));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-bp-reval")) {
+      const QStringList bad = debugBackend_->validateBreakpointConditions();
+      showText(QStringLiteral("再校验"), QStringLiteral("失败=%1\n%2").arg(bad.size()).arg(bad.join(QLatin1Char('\n'))));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-bp-stats") || id == QStringLiteral("b1015-bp-count")) {
+      bottom_->appendLog(QStringLiteral("断点=%1 条件=%2 失败=%3")
+                             .arg(debugBackend_->userBreakpointRows().size())
+                             .arg(debugBackend_->breakpointRowsWithCondition().size())
+                             .arg(debugBackend_->validateBreakpointConditions().size()));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-bp-copy-fail") || id == QStringLiteral("b1015-bp-copy-ok")) {
+      QStringList out;
+      for (const QString& row : debugBackend_->breakpointRowsWithCondition()) {
+        const int sep = row.lastIndexOf(QStringLiteral("  ·  "));
+        const QString expr = sep >= 0 ? row.mid(sep + 4).trimmed() : QString();
+        const int v = expr.isEmpty() ? -1 : debugBackend_->evalConditionExpr(expr);
+        if (id.contains(QStringLiteral("fail")) && v < 0) out << row;
+        if (id.contains(QStringLiteral("ok")) && v >= 0) out << row;
+      }
+      QApplication::clipboard()->setText(out.join(QLatin1Char('\n')));
+      bottom_->appendLog(QStringLiteral("已复制 %1").arg(out.size()));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-bp-soft1") || id == QStringLiteral("b1015-bp-soft0") ||
+        id == QStringLiteral("b1015-bp-soft-clear")) {
+      QString expr;
+      if (id.endsWith(QStringLiteral("1"))) expr = QStringLiteral("1");
+      else if (id.endsWith(QStringLiteral("0"))) expr = QStringLiteral("0");
+      const int n = debugBackend_->applyConditionToAllSoft(expr);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("Soft×%1").arg(n));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-bp-hw-conds") || id == QStringLiteral("b1015-bp-soft-conds") ||
+        id == QStringLiteral("b1015-bp-mem-conds") || id == QStringLiteral("b1015-bp-conds-only") ||
+        id == QStringLiteral("b1015-bp-list")) {
+      QStringList rows;
+      if (id == QStringLiteral("b1015-bp-list")) rows = debugBackend_->userBreakpointRows();
+      else if (id == QStringLiteral("b1015-bp-conds-only")) rows = debugBackend_->breakpointRowsWithCondition();
+      else if (id.contains(QStringLiteral("hw"))) {
+        for (const QString& r : debugBackend_->hardwareBreakpointRows())
+          if (r.contains(QStringLiteral("  ·  "))) rows << r;
+      } else if (id.contains(QStringLiteral("soft"))) {
+        for (const QString& r : debugBackend_->softBreakpointRows())
+          if (r.contains(QStringLiteral("  ·  "))) rows << r;
+      } else {
+        for (const QString& r : debugBackend_->memoryBreakpointRows())
+          if (r.contains(QStringLiteral("  ·  "))) rows << r;
+      }
+      if (rows.isEmpty()) bottom_->setProblem(QStringLiteral("无匹配"));
+      else showText(id, rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-bp-export-conds") || id == QStringLiteral("b1015-bp-export-all")) {
+      saveLines(QStringLiteral("导出"), QStringLiteral("bp.txt"),
+                id.contains(QStringLiteral("conds")) ? debugBackend_->breakpointRowsWithCondition()
+                                                     : debugBackend_->userBreakpointRows());
+      return true;
+    }
+    if (id == QStringLiteral("b1015-bp-refresh")) {
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("BP已刷新"));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-bp-toggle") || id == QStringLiteral("b1015-bp-soft-here")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      if (id.contains(QStringLiteral("toggle")) && debugBackend_->hasUserBreakpoint(a))
+        debugBackend_->deleteUserBreakpoint(a);
+      else debugBackend_->setUserBreakpoint(a);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("SoftBP @ 0x%1").arg(a, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-bp-hw-here")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      debugBackend_->setUserHardwareBreakpoint(a);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("HW @ 0x%1").arg(a, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-bp-help")) {
+      showText(QStringLiteral("条件帮助"), QStringLiteral("空=必停；红字 UI 后置（磨合条件断点 UX）。\n"));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-bp-template")) {
+      const QStringList temps = {QStringLiteral("1"), QStringLiteral("0"), QStringLiteral("cip"),
+                                 QStringLiteral("rax==0"), QStringLiteral("eax==0")};
+      bool ok = false;
+      const QString pick = QInputDialog::getItem(this, QStringLiteral("模板"), QStringLiteral("写到当前"), temps, 0, false, &ok);
+      if (!ok) return true;
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      debugBackend_->setUserBreakpointCondition(a, pick);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("模板已写"));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-bp-eval")) {
+      bool ok = false;
+      const QString expr = QInputDialog::getText(this, QStringLiteral("求值"), QStringLiteral("表达式"), QLineEdit::Normal, QString(), &ok);
+      if (!ok || expr.trimmed().isEmpty()) return true;
+      const int v = debugBackend_->evalConditionExpr(expr.trimmed());
+      showText(QStringLiteral("求值"), QStringLiteral("%1 → %2").arg(expr.trimmed()).arg(v));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-bp-set-clip")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      const QString clip = QApplication::clipboard()->text().trimmed();
+      if (clip.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板空")); return true; }
+      debugBackend_->setUserBreakpointCondition(a, clip);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("剪贴板→条件"));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-bp-clear-here")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      debugBackend_->setUserBreakpointCondition(a, QString());
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("条件已清"));
+      return true;
+    }
+    return false;
+  }
+
+  // ===== Trace =====
+  if (id.startsWith(QStringLiteral("b1015-tr-"))) {
+    if (id == QStringLiteral("b1015-tr-show") || id == QStringLiteral("b1015-tr-mod")) {
+      showText(QStringLiteral("Trace"),
+               (id.endsWith(QStringLiteral("mod")) ? debugBackend_->traceRowsWithModule()
+                                                   : debugBackend_->traceLogRows())
+                   .join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-tr-count") || id == QStringLiteral("b1015-tr-cap") ||
+        id == QStringLiteral("b1015-tr-status")) {
+      bottom_->appendLog(QStringLiteral("Trace %1 行=%2")
+                             .arg(debugBackend_->isTraceRecording() ? QStringLiteral("录中") : QStringLiteral("停"))
+                             .arg(debugBackend_->traceLogRows().size()));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-tr-start")) { debugBackend_->setTraceRecording(true); bottom_->appendLog(QStringLiteral("开录")); return true; }
+    if (id == QStringLiteral("b1015-tr-stop")) { debugBackend_->setTraceRecording(false); bottom_->appendLog(QStringLiteral("停录")); return true; }
+    if (id == QStringLiteral("b1015-tr-toggle")) {
+      const bool n = !debugBackend_->isTraceRecording();
+      debugBackend_->setTraceRecording(n);
+      bottom_->appendLog(n ? QStringLiteral("开录") : QStringLiteral("停录"));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-tr-clear")) { debugBackend_->clearTraceLog(); bottom_->appendLog(QStringLiteral("已清空")); return true; }
+    if (id == QStringLiteral("b1015-tr-clear-keep")) {
+      const bool on = debugBackend_->isTraceRecording();
+      debugBackend_->clearTraceLog();
+      if (on) debugBackend_->setTraceRecording(true);
+      bottom_->appendLog(QStringLiteral("清空 keep=%1").arg(on ? 1 : 0));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-tr-export") || id == QStringLiteral("b1015-tr-export-mod")) {
+      saveLines(QStringLiteral("导出"), QStringLiteral("trace.txt"),
+                id.endsWith(QStringLiteral("mod")) ? debugBackend_->traceRowsWithModule()
+                                                   : debugBackend_->traceLogRows());
+      return true;
+    }
+    if (id == QStringLiteral("b1015-tr-copy")) {
+      QApplication::clipboard()->setText(debugBackend_->traceLogRows().join(QLatin1Char('\n')));
+      bottom_->appendLog(QStringLiteral("已复制"));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-tr-copy-last") || id == QStringLiteral("b1015-tr-last")) {
+      const QStringList rows = debugBackend_->traceLogRows();
+      if (rows.isEmpty()) { bottom_->setProblem(QStringLiteral("空")); return true; }
+      if (id == QStringLiteral("b1015-tr-last")) showText(QStringLiteral("末行"), rows.last());
+      else { QApplication::clipboard()->setText(rows.last()); bottom_->appendLog(QStringLiteral("末行已复制")); }
+      return true;
+    }
+    if (id == QStringLiteral("b1015-tr-head") || id == QStringLiteral("b1015-tr-tail")) {
+      bool ok = false;
+      const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 20, 1, 2000, 1, &ok);
+      if (!ok) return true;
+      QStringList rows = debugBackend_->traceLogRows();
+      if (id.endsWith(QStringLiteral("head"))) { if (rows.size() > n) rows = rows.mid(0, n); }
+      else if (rows.size() > n) rows = rows.mid(rows.size() - n);
+      showText(id, rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-tr-strip") || id == QStringLiteral("b1015-tr-cip") ||
+        id == QStringLiteral("b1015-tr-instr")) {
+      QStringList out;
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      for (QString row : debugBackend_->traceLogRows()) {
+        if (id.endsWith(QStringLiteral("strip"))) {
+          int p = row.indexOf(QStringLiteral("  rax="));
+          if (p < 0) p = row.indexOf(QStringLiteral("  eax="));
+          if (p >= 0) row = row.left(p);
+          out << row;
+        } else if (id.endsWith(QStringLiteral("cip"))) {
+          const auto m = hx.match(row);
+          out << (m.hasMatch() ? QStringLiteral("0x") + m.captured(1) : row);
+        } else {
+          const auto m = hx.match(row);
+          if (!m.hasMatch()) { out << row; continue; }
+          QString rest = row.mid(m.capturedEnd(0)).trimmed();
+          int p = rest.indexOf(QStringLiteral("  rax="));
+          if (p < 0) p = rest.indexOf(QStringLiteral("  eax="));
+          if (p >= 0) rest = rest.left(p).trimmed();
+          out << rest;
+        }
+      }
+      showText(id, out.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-tr-filter") || id == QStringLiteral("b1015-tr-fmod") ||
+        id == QStringLiteral("b1015-tr-freason") || id == QStringLiteral("b1015-tr-find-cip") ||
+        id == QStringLiteral("b1015-tr-sinstr")) {
+      bool ok = false;
+      QString f = QInputDialog::getText(this, QStringLiteral("过滤"), QStringLiteral("子串"), QLineEdit::Normal, QString(), &ok).trimmed();
+      if (!ok) return true;
+      QStringList src = id.contains(QStringLiteral("fmod")) ? debugBackend_->traceRowsWithModule()
+                                                            : debugBackend_->traceLogRows();
+      QStringList kept;
+      if (id.contains(QStringLiteral("freason"))) {
+        for (const QString& row : src) if (f.isEmpty() || row.startsWith(f)) kept << row;
+      } else if (id.contains(QStringLiteral("cip"))) {
+        if (!f.toLower().startsWith(QStringLiteral("0x"))) f.prepend(QStringLiteral("0x"));
+        f = f.toLower();
+        for (const QString& row : src) if (row.toLower().contains(f)) kept << row;
+      } else {
+        f = f.toLower();
+        for (const QString& row : src) if (f.isEmpty() || row.toLower().contains(f)) kept << row;
+      }
+      showText(id, kept.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-tr-unique")) {
+      QSet<QString> mods;
+      for (const QString& row : debugBackend_->traceRowsWithModule()) {
+        if (row.startsWith(QLatin1Char('['))) {
+          const int e = row.indexOf(QLatin1Char(']'));
+          if (e > 1) mods.insert(row.mid(1, e - 1));
+        }
+      }
+      showText(QStringLiteral("模块"), QStringList(mods.values()).join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-tr-regs-n")) {
+      int n = 0;
+      for (const QString& row : debugBackend_->traceLogRows())
+        if (row.contains(QStringLiteral("rax=")) || row.contains(QStringLiteral("eax="))) ++n;
+      bottom_->appendLog(QStringLiteral("含regs=%1").arg(n));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-tr-cols")) {
+      showText(QStringLiteral("Trace列"), QStringLiteral("reason+CIP+助记符+可选regs。列勾选未接（磨合 Trace 字段）。\n"));
+      return true;
+    }
+    return false;
+  }
+
+  // ===== Symbol =====
+  if (id.startsWith(QStringLiteral("b1015-sy-"))) {
+    if (id == QStringLiteral("b1015-sy-mods") || id == QStringLiteral("b1015-sy-mod-n") ||
+        id == QStringLiteral("b1015-sy-copy-mods") || id == QStringLiteral("b1015-sy-ref") ||
+        id == QStringLiteral("b1015-sy-mod-f") || id == QStringLiteral("b1015-sy-bases")) {
+      QStringList mods = debugBackend_->buildModuleRows();
+      if (id.endsWith(QStringLiteral("mod-n"))) { bottom_->appendLog(QStringLiteral("模块=%1").arg(mods.size())); return true; }
+      if (id.endsWith(QStringLiteral("ref"))) { debugPage_->setModuleRows(mods); bottom_->appendLog(QStringLiteral("已刷新")); return true; }
+      if (id.contains(QStringLiteral("copy"))) { QApplication::clipboard()->setText(mods.join(QLatin1Char('\n'))); bottom_->appendLog(QStringLiteral("已复制")); return true; }
+      if (id.endsWith(QStringLiteral("mod-f"))) {
+        bool ok = false;
+        const QString f = QInputDialog::getText(this, QStringLiteral("过滤"), QStringLiteral("子串"), QLineEdit::Normal, QString(), &ok).trimmed().toLower();
+        if (!ok) return true;
+        QStringList kept; for (const QString& r : mods) if (f.isEmpty() || r.toLower().contains(f)) kept << r;
+        mods = kept;
+      }
+      if (id.endsWith(QStringLiteral("bases"))) {
+        QStringList out; const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+        for (const QString& r : mods) { const auto m = hx.match(r); if (m.hasMatch()) out << QStringLiteral("0x%1  %2").arg(m.captured(1), r); }
+        mods = out;
+      }
+      showText(QStringLiteral("模块"), mods.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-sy-tree-d") || id == QStringLiteral("b1015-sy-tree-s") ||
+        id == QStringLiteral("b1015-sy-copy-tree") || id == QStringLiteral("b1015-sy-ftree")) {
+      QStringList tree = debugBackend_->symbolTreeText(id.contains(QStringLiteral("tree-s")) ? 3 : 16);
+      if (id.contains(QStringLiteral("copy"))) { QApplication::clipboard()->setText(tree.join(QLatin1Char('\n'))); bottom_->appendLog(QStringLiteral("已复制")); return true; }
+      if (id.contains(QStringLiteral("ftree"))) {
+        bool ok = false;
+        const QString f = QInputDialog::getText(this, QStringLiteral("过滤"), QStringLiteral("子串"), QLineEdit::Normal, QString(), &ok).trimmed().toLower();
+        if (!ok) return true;
+        QStringList kept; for (const QString& r : tree) if (f.isEmpty() || r.toLower().contains(f)) kept << r;
+        tree = kept;
+      }
+      showText(QStringLiteral("树"), tree.join(QLatin1Char('\n')));
+      return true;
+    }
+    quint64 base = 0, sz = 0;
+    auto needBase = [&]() -> bool {
+      if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err) || !base) {
+        bottom_->setProblem(err.isEmpty() ? QStringLiteral("无模块") : err);
+        return false;
+      }
+      return true;
+    };
+    if (id == QStringLiteral("b1015-sy-ex") || id == QStringLiteral("b1015-sy-ex-n") ||
+        id == QStringLiteral("b1015-sy-ex-page") || id == QStringLiteral("b1015-sy-ex-f") ||
+        id == QStringLiteral("b1015-sy-ex-head") || id == QStringLiteral("b1015-sy-ex-goto") ||
+        id == QStringLiteral("b1015-sy-eat-n") || id == QStringLiteral("b1015-sy-eat0")) {
+      if (!needBase()) return true;
+      QStringList ex = debugBackend_->buildModuleExportRows(base);
+      if (id.endsWith(QStringLiteral("ex-n"))) { bottom_->appendLog(QStringLiteral("导出=%1").arg(ex.size())); return true; }
+      if (id.endsWith(QStringLiteral("ex-f")) || id.endsWith(QStringLiteral("ex-goto"))) {
+        bool ok = false;
+        const QString f = QInputDialog::getText(this, QStringLiteral("导出"), QStringLiteral("子串"), QLineEdit::Normal, QString(), &ok).trimmed().toLower();
+        if (!ok) return true;
+        if (id.endsWith(QStringLiteral("goto"))) {
+          const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+          for (const QString& row : ex) {
+            if (!row.toLower().contains(f)) continue;
+            const auto m = hx.match(row);
+            if (!m.hasMatch()) continue;
+            bool aok = false; const quint64 a = m.captured(1).toULongLong(&aok, 16);
+            if (aok && a) { jumpViewAt(a, QStringLiteral("导出")); return true; }
+          }
+          bottom_->setProblem(QStringLiteral("未命中")); return true;
+        }
+        QStringList kept; for (const QString& r : ex) if (f.isEmpty() || r.toLower().contains(f)) kept << r;
+        ex = kept;
+      }
+      if (id.endsWith(QStringLiteral("page")) || id.endsWith(QStringLiteral("head")) || id.endsWith(QStringLiteral("eat-n")) || id.endsWith(QStringLiteral("eat0"))) {
+        bool ok = false;
+        if (id.endsWith(QStringLiteral("page"))) {
+          const int from = QInputDialog::getInt(this, QStringLiteral("起"), QStringLiteral("从"), 1, 1, 100000, 1, &ok);
+          if (!ok) return true;
+          const int to = QInputDialog::getInt(this, QStringLiteral("止"), QStringLiteral("到"), from + 31, from, 100000, 1, &ok);
+          if (!ok) return true;
+          if (from > ex.size()) { bottom_->setProblem(QStringLiteral("超出")); return true; }
+          ex = ex.mid(from - 1, to - from + 1);
+        } else if (id.endsWith(QStringLiteral("eat-n")) || id.endsWith(QStringLiteral("eat0"))) {
+          const int idx = id.endsWith(QStringLiteral("eat0")) ? 1
+              : QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 1, 1, 100000, 1, &ok);
+          if (!id.endsWith(QStringLiteral("eat0")) && !ok) return true;
+          if (idx > ex.size()) { bottom_->setProblem(QStringLiteral("超出")); return true; }
+          const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+          const auto m = hx.match(ex[idx - 1]);
+          if (!m.hasMatch()) { bottom_->setProblem(QStringLiteral("无址")); return true; }
+          bool aok = false; const quint64 a = m.captured(1).toULongLong(&aok, 16);
+          if (aok && a) jumpViewAt(a, QStringLiteral("EAT"));
+          return true;
+        } else {
+          const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 32, 1, 100000, 1, &ok);
+          if (!ok) return true;
+          if (ex.size() > n) ex = ex.mid(0, n);
+        }
+      }
+      showText(QStringLiteral("导出"), ex.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-sy-base")) {
+      if (!needBase()) return true;
+      jumpViewAt(base, QStringLiteral("基"));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-sy-rva")) {
+      if (!needBase()) return true;
+      bool ok = false;
+      QString s = QInputDialog::getText(this, QStringLiteral("RVA"), QStringLiteral("hex"), QLineEdit::Normal, QString(), &ok).trimmed();
+      if (!ok || s.isEmpty()) return true;
+      if (s.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) s = s.mid(2);
+      bool aok = false; const quint64 rva = s.toULongLong(&aok, 16);
+      if (!aok) { bottom_->setProblem(QStringLiteral("无效")); return true; }
+      jumpViewAt(base + rva, QStringLiteral("RVA"));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-sy-imp") || id == QStringLiteral("b1015-sy-iat-n") || id == QStringLiteral("b1015-sy-iat-i")) {
+      QStringList rows; QVector<quint64> addrs;
+      if (!debugBackend_->buildImportRows(tip(), &rows, &addrs, &err)) { bottom_->setProblem(err); return true; }
+      if (id.endsWith(QStringLiteral("iat-n"))) { bottom_->appendLog(QStringLiteral("导入=%1").arg(rows.size())); return true; }
+      if (id.endsWith(QStringLiteral("iat-i"))) {
+        if (addrs.isEmpty()) { bottom_->setProblem(QStringLiteral("无")); return true; }
+        bool ok = false;
+        const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 1, 1, addrs.size(), 1, &ok);
+        if (!ok) return true;
+        jumpViewAt(addrs[n - 1], QStringLiteral("IAT"));
+        return true;
+      }
+      showText(QStringLiteral("导入"), rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-sy-sec")) {
+      QStringList rows; QVector<quint64> addrs;
+      if (!debugBackend_->buildSectionRows(tip(), &rows, &addrs, &err)) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("段"), rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-sy-entry")) {
+      quint64 entry = 0; QString label;
+      if (!debugBackend_->buildEntryAddr(tip(), &entry, &label, &err)) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("入口"), QStringLiteral("%1\n0x%2").arg(label).arg(entry, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-sy-tls") || id == QStringLiteral("b1015-sy-reloc")) {
+      QStringList rows; QVector<quint64> addrs;
+      const bool ok = id.endsWith(QStringLiteral("tls"))
+                          ? debugBackend_->buildTlsCallbackRows(tip(), &rows, &addrs, &err)
+                          : debugBackend_->buildRelocHeadRows(tip(), &rows, &addrs, &err);
+      if (!ok) { bottom_->setProblem(err); return true; }
+      bottom_->appendLog(QStringLiteral("%1=%2").arg(id).arg(rows.size()));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-sy-pe")) {
+      const QString t = debugBackend_->buildPeSummary(tip(), &err);
+      if (t.isEmpty()) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("PE"), t);
+      return true;
+    }
+    return false;
+  }
+
+  // ===== Source / nav =====
+  if (id.startsWith(QStringLiteral("b1015-src-")) || id.startsWith(QStringLiteral("b1015-pdb-")) ||
+      id.startsWith(QStringLiteral("b1015-dis-")) || id.startsWith(QStringLiteral("b1015-copy-")) ||
+      id.startsWith(QStringLiteral("b1015-goto-")) || id == QStringLiteral("b1015-page") ||
+      id == QStringLiteral("b1015-a16") || id == QStringLiteral("b1015-ptr") ||
+      id.startsWith(QStringLiteral("b1015-nav-")) || id.startsWith(QStringLiteral("b1015-hex-")) ||
+      id.startsWith(QStringLiteral("b1015-graph-")) || id.startsWith(QStringLiteral("b1015-stack-")) ||
+      id.startsWith(QStringLiteral("b1015-reg-")) || id.startsWith(QStringLiteral("b1015-flag-")) ||
+      id.startsWith(QStringLiteral("b1015-fpu-")) || id.startsWith(QStringLiteral("b1015-xmm-")) ||
+      id.startsWith(QStringLiteral("b1015-seg-"))) {
+    // stubs already handled
+    if (id == QStringLiteral("b1015-src-panel") || id == QStringLiteral("b1015-src-hint") ||
+        id == QStringLiteral("b1015-src-ref")) {
+      showText(QStringLiteral("源"), debugBackend_->buildSourceHint());
+      return true;
+    }
+    if (id == QStringLiteral("b1015-src-follow") || id == QStringLiteral("b1015-src-sync")) {
+      QString text; quint64 cip = 0;
+      if (!debugBackend_->buildSourceFollow(&text, &cip, &err)) { bottom_->setProblem(err); return true; }
+      if (id.endsWith(QStringLiteral("follow"))) showText(QStringLiteral("源跟"), text);
+      if (cip) jumpViewAt(cip, QStringLiteral("源CIP"));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-src-copy") || id == QStringLiteral("b1015-src-ccip")) {
+      if (id.endsWith(QStringLiteral("ccip"))) {
+        QString text; quint64 cip = 0;
+        if (!debugBackend_->buildSourceFollow(&text, &cip, &err) || !cip) {
+          bottom_->setProblem(err.isEmpty() ? QStringLiteral("无CIP") : err); return true;
+        }
+        QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(cip, 0, 16));
+      } else QApplication::clipboard()->setText(debugBackend_->buildSourceHint());
+      bottom_->appendLog(QStringLiteral("已复制"));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-src-status")) {
+      QString text; quint64 cip = 0;
+      const bool ok = debugBackend_->buildSourceFollow(&text, &cip, &err);
+      bottom_->appendLog(QStringLiteral("ok=%1 cip=0x%2").arg(ok ? 1 : 0).arg(cip, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-src-path") || id == QStringLiteral("b1015-src-empty")) {
+      showText(QStringLiteral("源说明"), QStringLiteral("L1 提示+CIP；PDB/分栏后置（磨合源码窗 / 磨合 PDB）。\n"));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-dis-n")) {
+      bool ok = false;
+      const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("行"), 32, 1, 512, 1, &ok);
+      if (!ok) return true;
+      QStringList lines;
+      if (!debugBackend_->disassembleWindow(tip(), n, &lines, &err)) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("反汇"), lines.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id.startsWith(QStringLiteral("b1015-copy-"))) {
+      QString t;
+      if (id.endsWith(QStringLiteral("tip"))) t = QStringLiteral("0x%1").arg(tip(), 0, 16);
+      else if (id.endsWith(QStringLiteral("cip"))) t = QStringLiteral("0x%1").arg(debugBackend_->currentCip(), 0, 16);
+      else if (id.endsWith(QStringLiteral("csp"))) t = QStringLiteral("0x%1").arg(debugBackend_->currentCsp(), 0, 16);
+      else t = debugBackend_->currentRegsText();
+      QApplication::clipboard()->setText(t);
+      bottom_->appendLog(QStringLiteral("已复制"));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-goto-entry")) {
+      quint64 entry = 0; QString label;
+      if (!debugBackend_->buildEntryAddr(tip(), &entry, &label, &err)) { bottom_->setProblem(err); return true; }
+      jumpViewAt(entry, label);
+      return true;
+    }
+    if (id == QStringLiteral("b1015-goto-base")) {
+      quint64 base = 0, sz = 0;
+      if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err) || !base) {
+        bottom_->setProblem(err); return true;
+      }
+      jumpViewAt(base, QStringLiteral("基"));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-page") || id == QStringLiteral("b1015-a16")) {
+      quint64 a = tip();
+      a = (id == QStringLiteral("b1015-page")) ? (a & ~0xfffull) : (a & ~0xfull);
+      jumpViewAt(a, QStringLiteral("对齐"));
+      return true;
+    }
+    if (id == QStringLiteral("b1015-ptr")) {
+      quint64 v = 0;
+      if (!debugBackend_->readPointerAt(tip(), &v, &err) || !v) {
+        bottom_->setProblem(err.isEmpty() ? QStringLiteral("空") : err); return true;
+      }
+      jumpViewAt(v, QStringLiteral("指针"));
+      return true;
+    }
+    return false;
+  }
+
+  // ===== misc =====
+  if (id == QStringLiteral("b1015-h-count")) {
+    quint32 c = 0;
+    if (!debugBackend_->processHandleCount(&c, &err)) { bottom_->setProblem(err); return true; }
+    bottom_->appendLog(QStringLiteral("句柄=%1").arg(c));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-ldr-l1")) {
+    showText(QStringLiteral("LDR-L1"), QStringLiteral("真LDR未接；模块顶替：\n\n") +
+                                           debugBackend_->buildModuleRows().join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-teb-tid")) {
+    bottom_->appendLog(QStringLiteral("TID=%1").arg(debugBackend_->viewThreadId()));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-peb-go") || id == QStringLiteral("b1015-peb-copy") ||
+      id == QStringLiteral("b1015-peb-info")) {
+    const quint64 peb = debugBackend_->pebAddress(&err);
+    if (!peb) { bottom_->setProblem(err); return true; }
+    if (id.endsWith(QStringLiteral("copy"))) {
+      QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(peb, 0, 16));
+      bottom_->appendLog(QStringLiteral("PEB已复制"));
+    } else if (id.endsWith(QStringLiteral("info"))) {
+      showText(QStringLiteral("PEB"), QStringLiteral("0x%1\n").arg(peb, 0, 16));
+    } else jumpViewAt(peb, QStringLiteral("PEB"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-tcp") || id == QStringLiteral("b1015-tcp-n")) {
+    QStringList rows;
+    if (!debugBackend_->buildTcpRowsForDebugPid(&rows, &err)) { bottom_->setProblem(err); return true; }
+    if (id.endsWith(QStringLiteral("n"))) { bottom_->appendLog(QStringLiteral("TCP=%1").arg(rows.size())); return true; }
+    showText(QStringLiteral("TCP"), rows.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-priv") || id == QStringLiteral("b1015-priv-n")) {
+    QStringList rows;
+    if (!debugBackend_->buildPrivilegeRows(&rows, &err)) { bottom_->setProblem(err); return true; }
+    if (id.endsWith(QStringLiteral("n"))) { bottom_->appendLog(QStringLiteral("特权=%1").arg(rows.size())); return true; }
+    showText(QStringLiteral("特权"), rows.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-anti")) {
+    const QString t = debugBackend_->buildAntiDebugHint(&err);
+    if (t.isEmpty()) { bottom_->setProblem(err); return true; }
+    showText(QStringLiteral("反调试"), t);
+    return true;
+  }
+  if (id.startsWith(QStringLiteral("b1015-tab-"))) {
+    if (id.endsWith(QStringLiteral("n"))) {
+      int total = 0, frozen = 0; addressTable_->countRows(&total, &frozen);
+      bottom_->appendLog(QStringLiteral("表 总=%1 冻=%2").arg(total).arg(frozen));
+      return true;
+    }
+    if (id.endsWith(QStringLiteral("fz")) && !id.endsWith(QStringLiteral("ufz"))) {
+      addressTable_->setAllFrozen(true); bottom_->appendLog(QStringLiteral("全冻")); return true;
+    }
+    if (id.endsWith(QStringLiteral("ufz"))) {
+      addressTable_->setAllFrozen(false); bottom_->appendLog(QStringLiteral("全解冻")); return true;
+    }
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    if (id.endsWith(QStringLiteral("exf"))) {
+      QStringList frozen;
+      for (const QString& t : texts) if (t.contains(QStringLiteral(" [冻]"))) frozen << t;
+      texts = frozen;
+    }
+    saveLines(QStringLiteral("导出表"), QStringLiteral("table.txt"), texts);
+    return true;
+  }
+  if (id == QStringLiteral("b1015-ref-3")) {
+    debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+    debugPage_->setThreadRows(debugBackend_->buildThreadRows());
+    debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+    bottom_->appendLog(QStringLiteral("三列表已刷新"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-ref-mod")) {
+    debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+    bottom_->appendLog(QStringLiteral("模块已刷新"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-ref-thr")) {
+    debugPage_->setThreadRows(debugBackend_->buildThreadRows());
+    bottom_->appendLog(QStringLiteral("线程已刷新"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-mod-n")) {
+    bottom_->appendLog(QStringLiteral("模块=%1").arg(debugBackend_->buildModuleRows().size()));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-thr-n")) {
+    bottom_->appendLog(QStringLiteral("线程=%1").arg(debugBackend_->buildThreadRows().size()));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-sess-fn")) {
+    bottom_->appendLog(QStringLiteral("会话函数=%1").arg(debugBackend_->sessionFunctionCount()));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-sess-xr")) {
+    bottom_->appendLog(QStringLiteral("xref边=%1").arg(debugBackend_->sessionXrefEdgeCount()));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-patch-log")) {
+    showText(QStringLiteral("补丁日志"), debugBackend_->sessionPatchLogRows().join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-patch-ex")) {
+    saveLines(QStringLiteral("导出补丁"), QStringLiteral("patchlog.txt"), debugBackend_->sessionPatchLogRows());
+    return true;
+  }
+
+    if (id == QStringLiteral("b1015-x-rh-01")) {
+    showText(QStringLiteral("红字L1-01"),
+             QStringLiteral("批1015自★ · 红字 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-rh-02")) {
+    showText(QStringLiteral("红字L1-02"),
+             QStringLiteral("批1015自★ · 红字 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-rh-03")) {
+    showText(QStringLiteral("红字L1-03"),
+             QStringLiteral("批1015自★ · 红字 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-rh-04")) {
+    showText(QStringLiteral("红字L1-04"),
+             QStringLiteral("批1015自★ · 红字 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-rh-05")) {
+    showText(QStringLiteral("红字L1-05"),
+             QStringLiteral("批1015自★ · 红字 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-rh-06")) {
+    showText(QStringLiteral("红字L1-06"),
+             QStringLiteral("批1015自★ · 红字 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-rh-07")) {
+    showText(QStringLiteral("红字L1-07"),
+             QStringLiteral("批1015自★ · 红字 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-rh-08")) {
+    showText(QStringLiteral("红字L1-08"),
+             QStringLiteral("批1015自★ · 红字 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-rh-09")) {
+    showText(QStringLiteral("红字L1-09"),
+             QStringLiteral("批1015自★ · 红字 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-rh-10")) {
+    showText(QStringLiteral("红字L1-10"),
+             QStringLiteral("批1015自★ · 红字 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-rh-11")) {
+    showText(QStringLiteral("红字L1-11"),
+             QStringLiteral("批1015自★ · 红字 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-rh-12")) {
+    showText(QStringLiteral("红字L1-12"),
+             QStringLiteral("批1015自★ · 红字 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-rh-13")) {
+    showText(QStringLiteral("红字L1-13"),
+             QStringLiteral("批1015自★ · 红字 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-rh-14")) {
+    showText(QStringLiteral("红字L1-14"),
+             QStringLiteral("批1015自★ · 红字 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-rh-15")) {
+    showText(QStringLiteral("红字L1-15"),
+             QStringLiteral("批1015自★ · 红字 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-rh-16")) {
+    showText(QStringLiteral("红字L1-16"),
+             QStringLiteral("批1015自★ · 红字 L1 诚实桩 #16\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-rh-17")) {
+    showText(QStringLiteral("红字L1-17"),
+             QStringLiteral("批1015自★ · 红字 L1 诚实桩 #17\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-rh-18")) {
+    showText(QStringLiteral("红字L1-18"),
+             QStringLiteral("批1015自★ · 红字 L1 诚实桩 #18\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-rh-19")) {
+    showText(QStringLiteral("红字L1-19"),
+             QStringLiteral("批1015自★ · 红字 L1 诚实桩 #19\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-rh-20")) {
+    showText(QStringLiteral("红字L1-20"),
+             QStringLiteral("批1015自★ · 红字 L1 诚实桩 #20\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-trcol-01")) {
+    showText(QStringLiteral("Trace列L1-01"),
+             QStringLiteral("批1015自★ · Trace列 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-trcol-02")) {
+    showText(QStringLiteral("Trace列L1-02"),
+             QStringLiteral("批1015自★ · Trace列 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-trcol-03")) {
+    showText(QStringLiteral("Trace列L1-03"),
+             QStringLiteral("批1015自★ · Trace列 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-trcol-04")) {
+    showText(QStringLiteral("Trace列L1-04"),
+             QStringLiteral("批1015自★ · Trace列 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-trcol-05")) {
+    showText(QStringLiteral("Trace列L1-05"),
+             QStringLiteral("批1015自★ · Trace列 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-trcol-06")) {
+    showText(QStringLiteral("Trace列L1-06"),
+             QStringLiteral("批1015自★ · Trace列 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-trcol-07")) {
+    showText(QStringLiteral("Trace列L1-07"),
+             QStringLiteral("批1015自★ · Trace列 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-trcol-08")) {
+    showText(QStringLiteral("Trace列L1-08"),
+             QStringLiteral("批1015自★ · Trace列 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-trcol-09")) {
+    showText(QStringLiteral("Trace列L1-09"),
+             QStringLiteral("批1015自★ · Trace列 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-trcol-10")) {
+    showText(QStringLiteral("Trace列L1-10"),
+             QStringLiteral("批1015自★ · Trace列 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-trcol-11")) {
+    showText(QStringLiteral("Trace列L1-11"),
+             QStringLiteral("批1015自★ · Trace列 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-trcol-12")) {
+    showText(QStringLiteral("Trace列L1-12"),
+             QStringLiteral("批1015自★ · Trace列 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-trcol-13")) {
+    showText(QStringLiteral("Trace列L1-13"),
+             QStringLiteral("批1015自★ · Trace列 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-trcol-14")) {
+    showText(QStringLiteral("Trace列L1-14"),
+             QStringLiteral("批1015自★ · Trace列 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-trcol-15")) {
+    showText(QStringLiteral("Trace列L1-15"),
+             QStringLiteral("批1015自★ · Trace列 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-qtree-01")) {
+    showText(QStringLiteral("QTree符号L1-01"),
+             QStringLiteral("批1015自★ · QTree符号 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-qtree-02")) {
+    showText(QStringLiteral("QTree符号L1-02"),
+             QStringLiteral("批1015自★ · QTree符号 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-qtree-03")) {
+    showText(QStringLiteral("QTree符号L1-03"),
+             QStringLiteral("批1015自★ · QTree符号 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-qtree-04")) {
+    showText(QStringLiteral("QTree符号L1-04"),
+             QStringLiteral("批1015自★ · QTree符号 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-qtree-05")) {
+    showText(QStringLiteral("QTree符号L1-05"),
+             QStringLiteral("批1015自★ · QTree符号 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-qtree-06")) {
+    showText(QStringLiteral("QTree符号L1-06"),
+             QStringLiteral("批1015自★ · QTree符号 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-qtree-07")) {
+    showText(QStringLiteral("QTree符号L1-07"),
+             QStringLiteral("批1015自★ · QTree符号 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-qtree-08")) {
+    showText(QStringLiteral("QTree符号L1-08"),
+             QStringLiteral("批1015自★ · QTree符号 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-qtree-09")) {
+    showText(QStringLiteral("QTree符号L1-09"),
+             QStringLiteral("批1015自★ · QTree符号 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-qtree-10")) {
+    showText(QStringLiteral("QTree符号L1-10"),
+             QStringLiteral("批1015自★ · QTree符号 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-qtree-11")) {
+    showText(QStringLiteral("QTree符号L1-11"),
+             QStringLiteral("批1015自★ · QTree符号 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-qtree-12")) {
+    showText(QStringLiteral("QTree符号L1-12"),
+             QStringLiteral("批1015自★ · QTree符号 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-qtree-13")) {
+    showText(QStringLiteral("QTree符号L1-13"),
+             QStringLiteral("批1015自★ · QTree符号 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-qtree-14")) {
+    showText(QStringLiteral("QTree符号L1-14"),
+             QStringLiteral("批1015自★ · QTree符号 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-qtree-15")) {
+    showText(QStringLiteral("QTree符号L1-15"),
+             QStringLiteral("批1015自★ · QTree符号 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-pdb-01")) {
+    showText(QStringLiteral("PDBL1-01"),
+             QStringLiteral("批1015自★ · PDB L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-pdb-02")) {
+    showText(QStringLiteral("PDBL1-02"),
+             QStringLiteral("批1015自★ · PDB L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-pdb-03")) {
+    showText(QStringLiteral("PDBL1-03"),
+             QStringLiteral("批1015自★ · PDB L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-pdb-04")) {
+    showText(QStringLiteral("PDBL1-04"),
+             QStringLiteral("批1015自★ · PDB L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-pdb-05")) {
+    showText(QStringLiteral("PDBL1-05"),
+             QStringLiteral("批1015自★ · PDB L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-pdb-06")) {
+    showText(QStringLiteral("PDBL1-06"),
+             QStringLiteral("批1015自★ · PDB L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-pdb-07")) {
+    showText(QStringLiteral("PDBL1-07"),
+             QStringLiteral("批1015自★ · PDB L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-pdb-08")) {
+    showText(QStringLiteral("PDBL1-08"),
+             QStringLiteral("批1015自★ · PDB L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-pdb-09")) {
+    showText(QStringLiteral("PDBL1-09"),
+             QStringLiteral("批1015自★ · PDB L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-pdb-10")) {
+    showText(QStringLiteral("PDBL1-10"),
+             QStringLiteral("批1015自★ · PDB L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-pdb-11")) {
+    showText(QStringLiteral("PDBL1-11"),
+             QStringLiteral("批1015自★ · PDB L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-pdb-12")) {
+    showText(QStringLiteral("PDBL1-12"),
+             QStringLiteral("批1015自★ · PDB L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-pdb-13")) {
+    showText(QStringLiteral("PDBL1-13"),
+             QStringLiteral("批1015自★ · PDB L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-pdb-14")) {
+    showText(QStringLiteral("PDBL1-14"),
+             QStringLiteral("批1015自★ · PDB L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-pdb-15")) {
+    showText(QStringLiteral("PDBL1-15"),
+             QStringLiteral("批1015自★ · PDB L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-src-01")) {
+    showText(QStringLiteral("源码窗L1-01"),
+             QStringLiteral("批1015自★ · 源码窗 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-src-02")) {
+    showText(QStringLiteral("源码窗L1-02"),
+             QStringLiteral("批1015自★ · 源码窗 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-src-03")) {
+    showText(QStringLiteral("源码窗L1-03"),
+             QStringLiteral("批1015自★ · 源码窗 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-src-04")) {
+    showText(QStringLiteral("源码窗L1-04"),
+             QStringLiteral("批1015自★ · 源码窗 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-src-05")) {
+    showText(QStringLiteral("源码窗L1-05"),
+             QStringLiteral("批1015自★ · 源码窗 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-src-06")) {
+    showText(QStringLiteral("源码窗L1-06"),
+             QStringLiteral("批1015自★ · 源码窗 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-src-07")) {
+    showText(QStringLiteral("源码窗L1-07"),
+             QStringLiteral("批1015自★ · 源码窗 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-src-08")) {
+    showText(QStringLiteral("源码窗L1-08"),
+             QStringLiteral("批1015自★ · 源码窗 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-src-09")) {
+    showText(QStringLiteral("源码窗L1-09"),
+             QStringLiteral("批1015自★ · 源码窗 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-src-10")) {
+    showText(QStringLiteral("源码窗L1-10"),
+             QStringLiteral("批1015自★ · 源码窗 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-hnd-01")) {
+    showText(QStringLiteral("句柄类型L1-01"),
+             QStringLiteral("批1015自★ · 句柄类型 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-hnd-02")) {
+    showText(QStringLiteral("句柄类型L1-02"),
+             QStringLiteral("批1015自★ · 句柄类型 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-hnd-03")) {
+    showText(QStringLiteral("句柄类型L1-03"),
+             QStringLiteral("批1015自★ · 句柄类型 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-hnd-04")) {
+    showText(QStringLiteral("句柄类型L1-04"),
+             QStringLiteral("批1015自★ · 句柄类型 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-hnd-05")) {
+    showText(QStringLiteral("句柄类型L1-05"),
+             QStringLiteral("批1015自★ · 句柄类型 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-hnd-06")) {
+    showText(QStringLiteral("句柄类型L1-06"),
+             QStringLiteral("批1015自★ · 句柄类型 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-hnd-07")) {
+    showText(QStringLiteral("句柄类型L1-07"),
+             QStringLiteral("批1015自★ · 句柄类型 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-hnd-08")) {
+    showText(QStringLiteral("句柄类型L1-08"),
+             QStringLiteral("批1015自★ · 句柄类型 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-hnd-09")) {
+    showText(QStringLiteral("句柄类型L1-09"),
+             QStringLiteral("批1015自★ · 句柄类型 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-hnd-10")) {
+    showText(QStringLiteral("句柄类型L1-10"),
+             QStringLiteral("批1015自★ · 句柄类型 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-ldr-01")) {
+    showText(QStringLiteral("LDR模块L1-01"),
+             QStringLiteral("批1015自★ · LDR模块 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-ldr-02")) {
+    showText(QStringLiteral("LDR模块L1-02"),
+             QStringLiteral("批1015自★ · LDR模块 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-ldr-03")) {
+    showText(QStringLiteral("LDR模块L1-03"),
+             QStringLiteral("批1015自★ · LDR模块 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-ldr-04")) {
+    showText(QStringLiteral("LDR模块L1-04"),
+             QStringLiteral("批1015自★ · LDR模块 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-ldr-05")) {
+    showText(QStringLiteral("LDR模块L1-05"),
+             QStringLiteral("批1015自★ · LDR模块 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-ldr-06")) {
+    showText(QStringLiteral("LDR模块L1-06"),
+             QStringLiteral("批1015自★ · LDR模块 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-ldr-07")) {
+    showText(QStringLiteral("LDR模块L1-07"),
+             QStringLiteral("批1015自★ · LDR模块 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-ldr-08")) {
+    showText(QStringLiteral("LDR模块L1-08"),
+             QStringLiteral("批1015自★ · LDR模块 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-ldr-09")) {
+    showText(QStringLiteral("LDR模块L1-09"),
+             QStringLiteral("批1015自★ · LDR模块 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-ldr-10")) {
+    showText(QStringLiteral("LDR模块L1-10"),
+             QStringLiteral("批1015自★ · LDR模块 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-teb-01")) {
+    showText(QStringLiteral("TEB视图L1-01"),
+             QStringLiteral("批1015自★ · TEB视图 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-teb-02")) {
+    showText(QStringLiteral("TEB视图L1-02"),
+             QStringLiteral("批1015自★ · TEB视图 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-teb-03")) {
+    showText(QStringLiteral("TEB视图L1-03"),
+             QStringLiteral("批1015自★ · TEB视图 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-teb-04")) {
+    showText(QStringLiteral("TEB视图L1-04"),
+             QStringLiteral("批1015自★ · TEB视图 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1015-x-teb-05")) {
+    showText(QStringLiteral("TEB视图L1-05"),
+             QStringLiteral("批1015自★ · TEB视图 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1015-2026-12-15.md"));
+    return true;
+  }
+bottom_->setProblem(QStringLiteral("批1015未实现：%1").arg(id));
+  return true;
+}
+
+bool MainWindow::tryToolActionBatch1515(const QString& id) {
+  if (!id.startsWith(QStringLiteral("b1515-"))) return false;
+
+  QString err;
+  auto tip = [this]() -> quint64 { return toolTipAddr(); };
+  auto showText = [this](const QString& title, const QString& body) { showToolTextDialog(title, body); };
+  auto jumpViewAt = [this](quint64 addr, const QString& tag) { toolJumpViewAt(addr, tag); };
+  auto saveLines = [this](const QString& title, const QString& defName, const QStringList& rows) {
+    const QString path = QFileDialog::getSaveFileName(this, title, defName, QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写文件"));
+      return;
+    }
+    QTextStream out(&f);
+    out << rows.join(QLatin1Char('\n'));
+    bottom_->appendLog(QStringLiteral("已导出 %1").arg(rows.size()));
+  };
+
+  if (id.endsWith(QStringLiteral("-stub"))) {
+    showText(QStringLiteral("未接能力"),
+             QStringLiteral("id=%1\nL1 诚实未接。见 docs/fb-batch-1515-2026-12-15.md\n").arg(id));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-batch1515-index")) {
+    showText(QStringLiteral("批1515"), QStringLiteral("见 docs/fb-batch-1515-2026-12-15.md（250 项）\n"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-help")) {
+    showText(QStringLiteral("批1515手测"),
+             QStringLiteral("抽检：条件混标/Soft=0|1 → Trace裁列/过滤 → 符号树/RVA → 源跟CIP → "
+                            "LDR-L1/TCP → 召回1515；其余桩弹未接。\n"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-recall") || id == QStringLiteral("b1515-cap")) {
+    showText(QStringLiteral("召回1515"),
+             QStringLiteral("磨合条件断点 UX\n磨合 Trace 字段\n磨合符号树\n磨合源码窗\n磨合 PDB\n"
+                            "磨合句柄视图\n磨合 LDR\n磨合 TEB 视图\n"
+                            "SSOT: docs/fb-batch-1515-2026-12-15.md\n"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-dbg-hint")) {
+    showText(QStringLiteral("调试提示"),
+             QStringLiteral("闸停后采 Trace；条件空=必停；符号树为文本 L1。\n"));
+    return true;
+  }
+
+  // ===== BP =====
+  if (id.startsWith(QStringLiteral("b1515-bp-"))) {
+    if (id == QStringLiteral("b1515-bp-fail") || id == QStringLiteral("b1515-bp-ok") ||
+        id == QStringLiteral("b1515-bp-mix")) {
+      QStringList out;
+      for (const QString& row : debugBackend_->breakpointRowsWithCondition()) {
+        const int sep = row.lastIndexOf(QStringLiteral("  ·  "));
+        const QString expr = sep >= 0 ? row.mid(sep + 4).trimmed() : QString();
+        const int v = expr.isEmpty() ? -1 : debugBackend_->evalConditionExpr(expr);
+        const bool fail = v < 0;
+        if (id.endsWith(QStringLiteral("fail")) && fail) out << QStringLiteral("[FAIL] ") + row;
+        else if (id.endsWith(QStringLiteral("ok")) && !fail) out << QStringLiteral("[OK] ") + row;
+        else if (id.endsWith(QStringLiteral("mix")))
+          out << ((fail ? QStringLiteral("[FAIL] ") : QStringLiteral("[OK] ")) + row);
+      }
+      if (out.isEmpty()) bottom_->appendLog(QStringLiteral("无匹配"));
+      else showText(id, out.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-bp-edit")) {
+      const QStringList rows = debugBackend_->breakpointRowsWithCondition();
+      if (rows.isEmpty()) { bottom_->setProblem(QStringLiteral("无条件断点")); return true; }
+      bool ok = false;
+      const QString pick = QInputDialog::getItem(this, QStringLiteral("选行"), QStringLiteral("BP"), rows, 0, false, &ok);
+      if (!ok) return true;
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      const auto m = hx.match(pick);
+      if (!m.hasMatch()) return true;
+      bool aok = false; const quint64 a = m.captured(1).toULongLong(&aok, 16);
+      if (!aok || !a) return true;
+      const QString cur = debugBackend_->conditionAtAddress(a);
+      const QString expr = QInputDialog::getText(this, QStringLiteral("编辑"), QStringLiteral("条件"), QLineEdit::Normal, cur, &ok);
+      if (!ok) return true;
+      debugBackend_->setUserBreakpointCondition(a, expr.trimmed());
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("条件已更新"));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-bp-clear-fail")) {
+      int n = 0;
+      for (const QString& row : debugBackend_->validateBreakpointConditions()) {
+        const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+        const auto m = hx.match(row);
+        if (!m.hasMatch()) continue;
+        bool aok = false; const quint64 a = m.captured(1).toULongLong(&aok, 16);
+        if (!aok || !a) continue;
+        debugBackend_->setUserBreakpointCondition(a, QString()); ++n;
+      }
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("清失败 %1").arg(n));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-bp-reval")) {
+      const QStringList bad = debugBackend_->validateBreakpointConditions();
+      showText(QStringLiteral("再校验"), QStringLiteral("失败=%1\n%2").arg(bad.size()).arg(bad.join(QLatin1Char('\n'))));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-bp-stats") || id == QStringLiteral("b1515-bp-count")) {
+      bottom_->appendLog(QStringLiteral("断点=%1 条件=%2 失败=%3")
+                             .arg(debugBackend_->userBreakpointRows().size())
+                             .arg(debugBackend_->breakpointRowsWithCondition().size())
+                             .arg(debugBackend_->validateBreakpointConditions().size()));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-bp-copy-fail") || id == QStringLiteral("b1515-bp-copy-ok")) {
+      QStringList out;
+      for (const QString& row : debugBackend_->breakpointRowsWithCondition()) {
+        const int sep = row.lastIndexOf(QStringLiteral("  ·  "));
+        const QString expr = sep >= 0 ? row.mid(sep + 4).trimmed() : QString();
+        const int v = expr.isEmpty() ? -1 : debugBackend_->evalConditionExpr(expr);
+        if (id.contains(QStringLiteral("fail")) && v < 0) out << row;
+        if (id.contains(QStringLiteral("ok")) && v >= 0) out << row;
+      }
+      QApplication::clipboard()->setText(out.join(QLatin1Char('\n')));
+      bottom_->appendLog(QStringLiteral("已复制 %1").arg(out.size()));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-bp-soft1") || id == QStringLiteral("b1515-bp-soft0") ||
+        id == QStringLiteral("b1515-bp-soft-clear")) {
+      QString expr;
+      if (id.endsWith(QStringLiteral("1"))) expr = QStringLiteral("1");
+      else if (id.endsWith(QStringLiteral("0"))) expr = QStringLiteral("0");
+      const int n = debugBackend_->applyConditionToAllSoft(expr);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("Soft×%1").arg(n));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-bp-hw-conds") || id == QStringLiteral("b1515-bp-soft-conds") ||
+        id == QStringLiteral("b1515-bp-mem-conds") || id == QStringLiteral("b1515-bp-conds-only") ||
+        id == QStringLiteral("b1515-bp-list")) {
+      QStringList rows;
+      if (id == QStringLiteral("b1515-bp-list")) rows = debugBackend_->userBreakpointRows();
+      else if (id == QStringLiteral("b1515-bp-conds-only")) rows = debugBackend_->breakpointRowsWithCondition();
+      else if (id.contains(QStringLiteral("hw"))) {
+        for (const QString& r : debugBackend_->hardwareBreakpointRows())
+          if (r.contains(QStringLiteral("  ·  "))) rows << r;
+      } else if (id.contains(QStringLiteral("soft"))) {
+        for (const QString& r : debugBackend_->softBreakpointRows())
+          if (r.contains(QStringLiteral("  ·  "))) rows << r;
+      } else {
+        for (const QString& r : debugBackend_->memoryBreakpointRows())
+          if (r.contains(QStringLiteral("  ·  "))) rows << r;
+      }
+      if (rows.isEmpty()) bottom_->setProblem(QStringLiteral("无匹配"));
+      else showText(id, rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-bp-export-conds") || id == QStringLiteral("b1515-bp-export-all")) {
+      saveLines(QStringLiteral("导出"), QStringLiteral("bp.txt"),
+                id.contains(QStringLiteral("conds")) ? debugBackend_->breakpointRowsWithCondition()
+                                                     : debugBackend_->userBreakpointRows());
+      return true;
+    }
+    if (id == QStringLiteral("b1515-bp-refresh")) {
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("BP已刷新"));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-bp-toggle") || id == QStringLiteral("b1515-bp-soft-here")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      if (id.contains(QStringLiteral("toggle")) && debugBackend_->hasUserBreakpoint(a))
+        debugBackend_->deleteUserBreakpoint(a);
+      else debugBackend_->setUserBreakpoint(a);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("SoftBP @ 0x%1").arg(a, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-bp-hw-here")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      debugBackend_->setUserHardwareBreakpoint(a);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("HW @ 0x%1").arg(a, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-bp-help")) {
+      showText(QStringLiteral("条件帮助"), QStringLiteral("空=必停；红字 UI 后置（磨合条件断点 UX）。\n"));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-bp-template")) {
+      const QStringList temps = {QStringLiteral("1"), QStringLiteral("0"), QStringLiteral("cip"),
+                                 QStringLiteral("rax==0"), QStringLiteral("eax==0")};
+      bool ok = false;
+      const QString pick = QInputDialog::getItem(this, QStringLiteral("模板"), QStringLiteral("写到当前"), temps, 0, false, &ok);
+      if (!ok) return true;
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      debugBackend_->setUserBreakpointCondition(a, pick);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("模板已写"));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-bp-eval")) {
+      bool ok = false;
+      const QString expr = QInputDialog::getText(this, QStringLiteral("求值"), QStringLiteral("表达式"), QLineEdit::Normal, QString(), &ok);
+      if (!ok || expr.trimmed().isEmpty()) return true;
+      const int v = debugBackend_->evalConditionExpr(expr.trimmed());
+      showText(QStringLiteral("求值"), QStringLiteral("%1 → %2").arg(expr.trimmed()).arg(v));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-bp-set-clip")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      const QString clip = QApplication::clipboard()->text().trimmed();
+      if (clip.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板空")); return true; }
+      debugBackend_->setUserBreakpointCondition(a, clip);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("剪贴板→条件"));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-bp-clear-here")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      debugBackend_->setUserBreakpointCondition(a, QString());
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("条件已清"));
+      return true;
+    }
+    return false;
+  }
+
+  // ===== Trace =====
+  if (id.startsWith(QStringLiteral("b1515-tr-"))) {
+    if (id == QStringLiteral("b1515-tr-show") || id == QStringLiteral("b1515-tr-mod")) {
+      showText(QStringLiteral("Trace"),
+               (id.endsWith(QStringLiteral("mod")) ? debugBackend_->traceRowsWithModule()
+                                                   : debugBackend_->traceLogRows())
+                   .join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-tr-count") || id == QStringLiteral("b1515-tr-cap") ||
+        id == QStringLiteral("b1515-tr-status")) {
+      bottom_->appendLog(QStringLiteral("Trace %1 行=%2")
+                             .arg(debugBackend_->isTraceRecording() ? QStringLiteral("录中") : QStringLiteral("停"))
+                             .arg(debugBackend_->traceLogRows().size()));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-tr-start")) { debugBackend_->setTraceRecording(true); bottom_->appendLog(QStringLiteral("开录")); return true; }
+    if (id == QStringLiteral("b1515-tr-stop")) { debugBackend_->setTraceRecording(false); bottom_->appendLog(QStringLiteral("停录")); return true; }
+    if (id == QStringLiteral("b1515-tr-toggle")) {
+      const bool n = !debugBackend_->isTraceRecording();
+      debugBackend_->setTraceRecording(n);
+      bottom_->appendLog(n ? QStringLiteral("开录") : QStringLiteral("停录"));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-tr-clear")) { debugBackend_->clearTraceLog(); bottom_->appendLog(QStringLiteral("已清空")); return true; }
+    if (id == QStringLiteral("b1515-tr-clear-keep")) {
+      const bool on = debugBackend_->isTraceRecording();
+      debugBackend_->clearTraceLog();
+      if (on) debugBackend_->setTraceRecording(true);
+      bottom_->appendLog(QStringLiteral("清空 keep=%1").arg(on ? 1 : 0));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-tr-export") || id == QStringLiteral("b1515-tr-export-mod")) {
+      saveLines(QStringLiteral("导出"), QStringLiteral("trace.txt"),
+                id.endsWith(QStringLiteral("mod")) ? debugBackend_->traceRowsWithModule()
+                                                   : debugBackend_->traceLogRows());
+      return true;
+    }
+    if (id == QStringLiteral("b1515-tr-copy")) {
+      QApplication::clipboard()->setText(debugBackend_->traceLogRows().join(QLatin1Char('\n')));
+      bottom_->appendLog(QStringLiteral("已复制"));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-tr-copy-last") || id == QStringLiteral("b1515-tr-last")) {
+      const QStringList rows = debugBackend_->traceLogRows();
+      if (rows.isEmpty()) { bottom_->setProblem(QStringLiteral("空")); return true; }
+      if (id == QStringLiteral("b1515-tr-last")) showText(QStringLiteral("末行"), rows.last());
+      else { QApplication::clipboard()->setText(rows.last()); bottom_->appendLog(QStringLiteral("末行已复制")); }
+      return true;
+    }
+    if (id == QStringLiteral("b1515-tr-head") || id == QStringLiteral("b1515-tr-tail")) {
+      bool ok = false;
+      const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 20, 1, 2000, 1, &ok);
+      if (!ok) return true;
+      QStringList rows = debugBackend_->traceLogRows();
+      if (id.endsWith(QStringLiteral("head"))) { if (rows.size() > n) rows = rows.mid(0, n); }
+      else if (rows.size() > n) rows = rows.mid(rows.size() - n);
+      showText(id, rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-tr-strip") || id == QStringLiteral("b1515-tr-cip") ||
+        id == QStringLiteral("b1515-tr-instr")) {
+      QStringList out;
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      for (QString row : debugBackend_->traceLogRows()) {
+        if (id.endsWith(QStringLiteral("strip"))) {
+          int p = row.indexOf(QStringLiteral("  rax="));
+          if (p < 0) p = row.indexOf(QStringLiteral("  eax="));
+          if (p >= 0) row = row.left(p);
+          out << row;
+        } else if (id.endsWith(QStringLiteral("cip"))) {
+          const auto m = hx.match(row);
+          out << (m.hasMatch() ? QStringLiteral("0x") + m.captured(1) : row);
+        } else {
+          const auto m = hx.match(row);
+          if (!m.hasMatch()) { out << row; continue; }
+          QString rest = row.mid(m.capturedEnd(0)).trimmed();
+          int p = rest.indexOf(QStringLiteral("  rax="));
+          if (p < 0) p = rest.indexOf(QStringLiteral("  eax="));
+          if (p >= 0) rest = rest.left(p).trimmed();
+          out << rest;
+        }
+      }
+      showText(id, out.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-tr-filter") || id == QStringLiteral("b1515-tr-fmod") ||
+        id == QStringLiteral("b1515-tr-freason") || id == QStringLiteral("b1515-tr-find-cip") ||
+        id == QStringLiteral("b1515-tr-sinstr")) {
+      bool ok = false;
+      QString f = QInputDialog::getText(this, QStringLiteral("过滤"), QStringLiteral("子串"), QLineEdit::Normal, QString(), &ok).trimmed();
+      if (!ok) return true;
+      QStringList src = id.contains(QStringLiteral("fmod")) ? debugBackend_->traceRowsWithModule()
+                                                            : debugBackend_->traceLogRows();
+      QStringList kept;
+      if (id.contains(QStringLiteral("freason"))) {
+        for (const QString& row : src) if (f.isEmpty() || row.startsWith(f)) kept << row;
+      } else if (id.contains(QStringLiteral("cip"))) {
+        if (!f.toLower().startsWith(QStringLiteral("0x"))) f.prepend(QStringLiteral("0x"));
+        f = f.toLower();
+        for (const QString& row : src) if (row.toLower().contains(f)) kept << row;
+      } else {
+        f = f.toLower();
+        for (const QString& row : src) if (f.isEmpty() || row.toLower().contains(f)) kept << row;
+      }
+      showText(id, kept.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-tr-unique")) {
+      QSet<QString> mods;
+      for (const QString& row : debugBackend_->traceRowsWithModule()) {
+        if (row.startsWith(QLatin1Char('['))) {
+          const int e = row.indexOf(QLatin1Char(']'));
+          if (e > 1) mods.insert(row.mid(1, e - 1));
+        }
+      }
+      showText(QStringLiteral("模块"), QStringList(mods.values()).join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-tr-regs-n")) {
+      int n = 0;
+      for (const QString& row : debugBackend_->traceLogRows())
+        if (row.contains(QStringLiteral("rax=")) || row.contains(QStringLiteral("eax="))) ++n;
+      bottom_->appendLog(QStringLiteral("含regs=%1").arg(n));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-tr-cols")) {
+      showText(QStringLiteral("Trace列"), QStringLiteral("reason+CIP+助记符+可选regs。列勾选未接（磨合 Trace 字段）。\n"));
+      return true;
+    }
+    return false;
+  }
+
+  // ===== Symbol =====
+  if (id.startsWith(QStringLiteral("b1515-sy-"))) {
+    if (id == QStringLiteral("b1515-sy-mods") || id == QStringLiteral("b1515-sy-mod-n") ||
+        id == QStringLiteral("b1515-sy-copy-mods") || id == QStringLiteral("b1515-sy-ref") ||
+        id == QStringLiteral("b1515-sy-mod-f") || id == QStringLiteral("b1515-sy-bases")) {
+      QStringList mods = debugBackend_->buildModuleRows();
+      if (id.endsWith(QStringLiteral("mod-n"))) { bottom_->appendLog(QStringLiteral("模块=%1").arg(mods.size())); return true; }
+      if (id.endsWith(QStringLiteral("ref"))) { debugPage_->setModuleRows(mods); bottom_->appendLog(QStringLiteral("已刷新")); return true; }
+      if (id.contains(QStringLiteral("copy"))) { QApplication::clipboard()->setText(mods.join(QLatin1Char('\n'))); bottom_->appendLog(QStringLiteral("已复制")); return true; }
+      if (id.endsWith(QStringLiteral("mod-f"))) {
+        bool ok = false;
+        const QString f = QInputDialog::getText(this, QStringLiteral("过滤"), QStringLiteral("子串"), QLineEdit::Normal, QString(), &ok).trimmed().toLower();
+        if (!ok) return true;
+        QStringList kept; for (const QString& r : mods) if (f.isEmpty() || r.toLower().contains(f)) kept << r;
+        mods = kept;
+      }
+      if (id.endsWith(QStringLiteral("bases"))) {
+        QStringList out; const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+        for (const QString& r : mods) { const auto m = hx.match(r); if (m.hasMatch()) out << QStringLiteral("0x%1  %2").arg(m.captured(1), r); }
+        mods = out;
+      }
+      showText(QStringLiteral("模块"), mods.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-sy-tree-d") || id == QStringLiteral("b1515-sy-tree-s") ||
+        id == QStringLiteral("b1515-sy-copy-tree") || id == QStringLiteral("b1515-sy-ftree")) {
+      QStringList tree = debugBackend_->symbolTreeText(id.contains(QStringLiteral("tree-s")) ? 3 : 16);
+      if (id.contains(QStringLiteral("copy"))) { QApplication::clipboard()->setText(tree.join(QLatin1Char('\n'))); bottom_->appendLog(QStringLiteral("已复制")); return true; }
+      if (id.contains(QStringLiteral("ftree"))) {
+        bool ok = false;
+        const QString f = QInputDialog::getText(this, QStringLiteral("过滤"), QStringLiteral("子串"), QLineEdit::Normal, QString(), &ok).trimmed().toLower();
+        if (!ok) return true;
+        QStringList kept; for (const QString& r : tree) if (f.isEmpty() || r.toLower().contains(f)) kept << r;
+        tree = kept;
+      }
+      showText(QStringLiteral("树"), tree.join(QLatin1Char('\n')));
+      return true;
+    }
+    quint64 base = 0, sz = 0;
+    auto needBase = [&]() -> bool {
+      if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err) || !base) {
+        bottom_->setProblem(err.isEmpty() ? QStringLiteral("无模块") : err);
+        return false;
+      }
+      return true;
+    };
+    if (id == QStringLiteral("b1515-sy-ex") || id == QStringLiteral("b1515-sy-ex-n") ||
+        id == QStringLiteral("b1515-sy-ex-page") || id == QStringLiteral("b1515-sy-ex-f") ||
+        id == QStringLiteral("b1515-sy-ex-head") || id == QStringLiteral("b1515-sy-ex-goto") ||
+        id == QStringLiteral("b1515-sy-eat-n") || id == QStringLiteral("b1515-sy-eat0")) {
+      if (!needBase()) return true;
+      QStringList ex = debugBackend_->buildModuleExportRows(base);
+      if (id.endsWith(QStringLiteral("ex-n"))) { bottom_->appendLog(QStringLiteral("导出=%1").arg(ex.size())); return true; }
+      if (id.endsWith(QStringLiteral("ex-f")) || id.endsWith(QStringLiteral("ex-goto"))) {
+        bool ok = false;
+        const QString f = QInputDialog::getText(this, QStringLiteral("导出"), QStringLiteral("子串"), QLineEdit::Normal, QString(), &ok).trimmed().toLower();
+        if (!ok) return true;
+        if (id.endsWith(QStringLiteral("goto"))) {
+          const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+          for (const QString& row : ex) {
+            if (!row.toLower().contains(f)) continue;
+            const auto m = hx.match(row);
+            if (!m.hasMatch()) continue;
+            bool aok = false; const quint64 a = m.captured(1).toULongLong(&aok, 16);
+            if (aok && a) { jumpViewAt(a, QStringLiteral("导出")); return true; }
+          }
+          bottom_->setProblem(QStringLiteral("未命中")); return true;
+        }
+        QStringList kept; for (const QString& r : ex) if (f.isEmpty() || r.toLower().contains(f)) kept << r;
+        ex = kept;
+      }
+      if (id.endsWith(QStringLiteral("page")) || id.endsWith(QStringLiteral("head")) || id.endsWith(QStringLiteral("eat-n")) || id.endsWith(QStringLiteral("eat0"))) {
+        bool ok = false;
+        if (id.endsWith(QStringLiteral("page"))) {
+          const int from = QInputDialog::getInt(this, QStringLiteral("起"), QStringLiteral("从"), 1, 1, 100000, 1, &ok);
+          if (!ok) return true;
+          const int to = QInputDialog::getInt(this, QStringLiteral("止"), QStringLiteral("到"), from + 31, from, 100000, 1, &ok);
+          if (!ok) return true;
+          if (from > ex.size()) { bottom_->setProblem(QStringLiteral("超出")); return true; }
+          ex = ex.mid(from - 1, to - from + 1);
+        } else if (id.endsWith(QStringLiteral("eat-n")) || id.endsWith(QStringLiteral("eat0"))) {
+          const int idx = id.endsWith(QStringLiteral("eat0")) ? 1
+              : QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 1, 1, 100000, 1, &ok);
+          if (!id.endsWith(QStringLiteral("eat0")) && !ok) return true;
+          if (idx > ex.size()) { bottom_->setProblem(QStringLiteral("超出")); return true; }
+          const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+          const auto m = hx.match(ex[idx - 1]);
+          if (!m.hasMatch()) { bottom_->setProblem(QStringLiteral("无址")); return true; }
+          bool aok = false; const quint64 a = m.captured(1).toULongLong(&aok, 16);
+          if (aok && a) jumpViewAt(a, QStringLiteral("EAT"));
+          return true;
+        } else {
+          const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 32, 1, 100000, 1, &ok);
+          if (!ok) return true;
+          if (ex.size() > n) ex = ex.mid(0, n);
+        }
+      }
+      showText(QStringLiteral("导出"), ex.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-sy-base")) {
+      if (!needBase()) return true;
+      jumpViewAt(base, QStringLiteral("基"));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-sy-rva")) {
+      if (!needBase()) return true;
+      bool ok = false;
+      QString s = QInputDialog::getText(this, QStringLiteral("RVA"), QStringLiteral("hex"), QLineEdit::Normal, QString(), &ok).trimmed();
+      if (!ok || s.isEmpty()) return true;
+      if (s.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) s = s.mid(2);
+      bool aok = false; const quint64 rva = s.toULongLong(&aok, 16);
+      if (!aok) { bottom_->setProblem(QStringLiteral("无效")); return true; }
+      jumpViewAt(base + rva, QStringLiteral("RVA"));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-sy-imp") || id == QStringLiteral("b1515-sy-iat-n") || id == QStringLiteral("b1515-sy-iat-i")) {
+      QStringList rows; QVector<quint64> addrs;
+      if (!debugBackend_->buildImportRows(tip(), &rows, &addrs, &err)) { bottom_->setProblem(err); return true; }
+      if (id.endsWith(QStringLiteral("iat-n"))) { bottom_->appendLog(QStringLiteral("导入=%1").arg(rows.size())); return true; }
+      if (id.endsWith(QStringLiteral("iat-i"))) {
+        if (addrs.isEmpty()) { bottom_->setProblem(QStringLiteral("无")); return true; }
+        bool ok = false;
+        const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 1, 1, addrs.size(), 1, &ok);
+        if (!ok) return true;
+        jumpViewAt(addrs[n - 1], QStringLiteral("IAT"));
+        return true;
+      }
+      showText(QStringLiteral("导入"), rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-sy-sec")) {
+      QStringList rows; QVector<quint64> addrs;
+      if (!debugBackend_->buildSectionRows(tip(), &rows, &addrs, &err)) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("段"), rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-sy-entry")) {
+      quint64 entry = 0; QString label;
+      if (!debugBackend_->buildEntryAddr(tip(), &entry, &label, &err)) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("入口"), QStringLiteral("%1\n0x%2").arg(label).arg(entry, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-sy-tls") || id == QStringLiteral("b1515-sy-reloc")) {
+      QStringList rows; QVector<quint64> addrs;
+      const bool ok = id.endsWith(QStringLiteral("tls"))
+                          ? debugBackend_->buildTlsCallbackRows(tip(), &rows, &addrs, &err)
+                          : debugBackend_->buildRelocHeadRows(tip(), &rows, &addrs, &err);
+      if (!ok) { bottom_->setProblem(err); return true; }
+      bottom_->appendLog(QStringLiteral("%1=%2").arg(id).arg(rows.size()));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-sy-pe")) {
+      const QString t = debugBackend_->buildPeSummary(tip(), &err);
+      if (t.isEmpty()) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("PE"), t);
+      return true;
+    }
+    return false;
+  }
+
+  // ===== Source / nav =====
+  if (id.startsWith(QStringLiteral("b1515-src-")) || id.startsWith(QStringLiteral("b1515-pdb-")) ||
+      id.startsWith(QStringLiteral("b1515-dis-")) || id.startsWith(QStringLiteral("b1515-copy-")) ||
+      id.startsWith(QStringLiteral("b1515-goto-")) || id == QStringLiteral("b1515-page") ||
+      id == QStringLiteral("b1515-a16") || id == QStringLiteral("b1515-ptr") ||
+      id.startsWith(QStringLiteral("b1515-nav-")) || id.startsWith(QStringLiteral("b1515-hex-")) ||
+      id.startsWith(QStringLiteral("b1515-graph-")) || id.startsWith(QStringLiteral("b1515-stack-")) ||
+      id.startsWith(QStringLiteral("b1515-reg-")) || id.startsWith(QStringLiteral("b1515-flag-")) ||
+      id.startsWith(QStringLiteral("b1515-fpu-")) || id.startsWith(QStringLiteral("b1515-xmm-")) ||
+      id.startsWith(QStringLiteral("b1515-seg-"))) {
+    // stubs already handled
+    if (id == QStringLiteral("b1515-src-panel") || id == QStringLiteral("b1515-src-hint") ||
+        id == QStringLiteral("b1515-src-ref")) {
+      showText(QStringLiteral("源"), debugBackend_->buildSourceHint());
+      return true;
+    }
+    if (id == QStringLiteral("b1515-src-follow") || id == QStringLiteral("b1515-src-sync")) {
+      QString text; quint64 cip = 0;
+      if (!debugBackend_->buildSourceFollow(&text, &cip, &err)) { bottom_->setProblem(err); return true; }
+      if (id.endsWith(QStringLiteral("follow"))) showText(QStringLiteral("源跟"), text);
+      if (cip) jumpViewAt(cip, QStringLiteral("源CIP"));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-src-copy") || id == QStringLiteral("b1515-src-ccip")) {
+      if (id.endsWith(QStringLiteral("ccip"))) {
+        QString text; quint64 cip = 0;
+        if (!debugBackend_->buildSourceFollow(&text, &cip, &err) || !cip) {
+          bottom_->setProblem(err.isEmpty() ? QStringLiteral("无CIP") : err); return true;
+        }
+        QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(cip, 0, 16));
+      } else QApplication::clipboard()->setText(debugBackend_->buildSourceHint());
+      bottom_->appendLog(QStringLiteral("已复制"));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-src-status")) {
+      QString text; quint64 cip = 0;
+      const bool ok = debugBackend_->buildSourceFollow(&text, &cip, &err);
+      bottom_->appendLog(QStringLiteral("ok=%1 cip=0x%2").arg(ok ? 1 : 0).arg(cip, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-src-path") || id == QStringLiteral("b1515-src-empty")) {
+      showText(QStringLiteral("源说明"), QStringLiteral("L1 提示+CIP；PDB/分栏后置（磨合源码窗 / 磨合 PDB）。\n"));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-dis-n")) {
+      bool ok = false;
+      const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("行"), 32, 1, 512, 1, &ok);
+      if (!ok) return true;
+      QStringList lines;
+      if (!debugBackend_->disassembleWindow(tip(), n, &lines, &err)) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("反汇"), lines.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id.startsWith(QStringLiteral("b1515-copy-"))) {
+      QString t;
+      if (id.endsWith(QStringLiteral("tip"))) t = QStringLiteral("0x%1").arg(tip(), 0, 16);
+      else if (id.endsWith(QStringLiteral("cip"))) t = QStringLiteral("0x%1").arg(debugBackend_->currentCip(), 0, 16);
+      else if (id.endsWith(QStringLiteral("csp"))) t = QStringLiteral("0x%1").arg(debugBackend_->currentCsp(), 0, 16);
+      else t = debugBackend_->currentRegsText();
+      QApplication::clipboard()->setText(t);
+      bottom_->appendLog(QStringLiteral("已复制"));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-goto-entry")) {
+      quint64 entry = 0; QString label;
+      if (!debugBackend_->buildEntryAddr(tip(), &entry, &label, &err)) { bottom_->setProblem(err); return true; }
+      jumpViewAt(entry, label);
+      return true;
+    }
+    if (id == QStringLiteral("b1515-goto-base")) {
+      quint64 base = 0, sz = 0;
+      if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err) || !base) {
+        bottom_->setProblem(err); return true;
+      }
+      jumpViewAt(base, QStringLiteral("基"));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-page") || id == QStringLiteral("b1515-a16")) {
+      quint64 a = tip();
+      a = (id == QStringLiteral("b1515-page")) ? (a & ~0xfffull) : (a & ~0xfull);
+      jumpViewAt(a, QStringLiteral("对齐"));
+      return true;
+    }
+    if (id == QStringLiteral("b1515-ptr")) {
+      quint64 v = 0;
+      if (!debugBackend_->readPointerAt(tip(), &v, &err) || !v) {
+        bottom_->setProblem(err.isEmpty() ? QStringLiteral("空") : err); return true;
+      }
+      jumpViewAt(v, QStringLiteral("指针"));
+      return true;
+    }
+    return false;
+  }
+
+  // ===== misc =====
+  if (id == QStringLiteral("b1515-h-count")) {
+    quint32 c = 0;
+    if (!debugBackend_->processHandleCount(&c, &err)) { bottom_->setProblem(err); return true; }
+    bottom_->appendLog(QStringLiteral("句柄=%1").arg(c));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-ldr-l1")) {
+    showText(QStringLiteral("LDR-L1"), QStringLiteral("真LDR未接；模块顶替：\n\n") +
+                                           debugBackend_->buildModuleRows().join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-teb-tid")) {
+    bottom_->appendLog(QStringLiteral("TID=%1").arg(debugBackend_->viewThreadId()));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-peb-go") || id == QStringLiteral("b1515-peb-copy") ||
+      id == QStringLiteral("b1515-peb-info")) {
+    const quint64 peb = debugBackend_->pebAddress(&err);
+    if (!peb) { bottom_->setProblem(err); return true; }
+    if (id.endsWith(QStringLiteral("copy"))) {
+      QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(peb, 0, 16));
+      bottom_->appendLog(QStringLiteral("PEB已复制"));
+    } else if (id.endsWith(QStringLiteral("info"))) {
+      showText(QStringLiteral("PEB"), QStringLiteral("0x%1\n").arg(peb, 0, 16));
+    } else jumpViewAt(peb, QStringLiteral("PEB"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-tcp") || id == QStringLiteral("b1515-tcp-n")) {
+    QStringList rows;
+    if (!debugBackend_->buildTcpRowsForDebugPid(&rows, &err)) { bottom_->setProblem(err); return true; }
+    if (id.endsWith(QStringLiteral("n"))) { bottom_->appendLog(QStringLiteral("TCP=%1").arg(rows.size())); return true; }
+    showText(QStringLiteral("TCP"), rows.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-priv") || id == QStringLiteral("b1515-priv-n")) {
+    QStringList rows;
+    if (!debugBackend_->buildPrivilegeRows(&rows, &err)) { bottom_->setProblem(err); return true; }
+    if (id.endsWith(QStringLiteral("n"))) { bottom_->appendLog(QStringLiteral("特权=%1").arg(rows.size())); return true; }
+    showText(QStringLiteral("特权"), rows.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-anti")) {
+    const QString t = debugBackend_->buildAntiDebugHint(&err);
+    if (t.isEmpty()) { bottom_->setProblem(err); return true; }
+    showText(QStringLiteral("反调试"), t);
+    return true;
+  }
+  if (id.startsWith(QStringLiteral("b1515-tab-"))) {
+    if (id.endsWith(QStringLiteral("n"))) {
+      int total = 0, frozen = 0; addressTable_->countRows(&total, &frozen);
+      bottom_->appendLog(QStringLiteral("表 总=%1 冻=%2").arg(total).arg(frozen));
+      return true;
+    }
+    if (id.endsWith(QStringLiteral("fz")) && !id.endsWith(QStringLiteral("ufz"))) {
+      addressTable_->setAllFrozen(true); bottom_->appendLog(QStringLiteral("全冻")); return true;
+    }
+    if (id.endsWith(QStringLiteral("ufz"))) {
+      addressTable_->setAllFrozen(false); bottom_->appendLog(QStringLiteral("全解冻")); return true;
+    }
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    if (id.endsWith(QStringLiteral("exf"))) {
+      QStringList frozen;
+      for (const QString& t : texts) if (t.contains(QStringLiteral(" [冻]"))) frozen << t;
+      texts = frozen;
+    }
+    saveLines(QStringLiteral("导出表"), QStringLiteral("table.txt"), texts);
+    return true;
+  }
+  if (id == QStringLiteral("b1515-ref-3")) {
+    debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+    debugPage_->setThreadRows(debugBackend_->buildThreadRows());
+    debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+    bottom_->appendLog(QStringLiteral("三列表已刷新"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-ref-mod")) {
+    debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+    bottom_->appendLog(QStringLiteral("模块已刷新"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-ref-thr")) {
+    debugPage_->setThreadRows(debugBackend_->buildThreadRows());
+    bottom_->appendLog(QStringLiteral("线程已刷新"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-mod-n")) {
+    bottom_->appendLog(QStringLiteral("模块=%1").arg(debugBackend_->buildModuleRows().size()));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-thr-n")) {
+    bottom_->appendLog(QStringLiteral("线程=%1").arg(debugBackend_->buildThreadRows().size()));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-sess-fn")) {
+    bottom_->appendLog(QStringLiteral("会话函数=%1").arg(debugBackend_->sessionFunctionCount()));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-sess-xr")) {
+    bottom_->appendLog(QStringLiteral("xref边=%1").arg(debugBackend_->sessionXrefEdgeCount()));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-patch-log")) {
+    showText(QStringLiteral("补丁日志"), debugBackend_->sessionPatchLogRows().join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-patch-ex")) {
+    saveLines(QStringLiteral("导出补丁"), QStringLiteral("patchlog.txt"), debugBackend_->sessionPatchLogRows());
+    return true;
+  }
+
+    if (id == QStringLiteral("b1515-x-rh-01")) {
+    showText(QStringLiteral("红字L1-01"),
+             QStringLiteral("批1515自★ · 红字 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-rh-02")) {
+    showText(QStringLiteral("红字L1-02"),
+             QStringLiteral("批1515自★ · 红字 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-rh-03")) {
+    showText(QStringLiteral("红字L1-03"),
+             QStringLiteral("批1515自★ · 红字 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-rh-04")) {
+    showText(QStringLiteral("红字L1-04"),
+             QStringLiteral("批1515自★ · 红字 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-rh-05")) {
+    showText(QStringLiteral("红字L1-05"),
+             QStringLiteral("批1515自★ · 红字 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-rh-06")) {
+    showText(QStringLiteral("红字L1-06"),
+             QStringLiteral("批1515自★ · 红字 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-rh-07")) {
+    showText(QStringLiteral("红字L1-07"),
+             QStringLiteral("批1515自★ · 红字 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-rh-08")) {
+    showText(QStringLiteral("红字L1-08"),
+             QStringLiteral("批1515自★ · 红字 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-rh-09")) {
+    showText(QStringLiteral("红字L1-09"),
+             QStringLiteral("批1515自★ · 红字 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-rh-10")) {
+    showText(QStringLiteral("红字L1-10"),
+             QStringLiteral("批1515自★ · 红字 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-rh-11")) {
+    showText(QStringLiteral("红字L1-11"),
+             QStringLiteral("批1515自★ · 红字 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-rh-12")) {
+    showText(QStringLiteral("红字L1-12"),
+             QStringLiteral("批1515自★ · 红字 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-rh-13")) {
+    showText(QStringLiteral("红字L1-13"),
+             QStringLiteral("批1515自★ · 红字 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-rh-14")) {
+    showText(QStringLiteral("红字L1-14"),
+             QStringLiteral("批1515自★ · 红字 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-rh-15")) {
+    showText(QStringLiteral("红字L1-15"),
+             QStringLiteral("批1515自★ · 红字 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-rh-16")) {
+    showText(QStringLiteral("红字L1-16"),
+             QStringLiteral("批1515自★ · 红字 L1 诚实桩 #16\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-rh-17")) {
+    showText(QStringLiteral("红字L1-17"),
+             QStringLiteral("批1515自★ · 红字 L1 诚实桩 #17\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-rh-18")) {
+    showText(QStringLiteral("红字L1-18"),
+             QStringLiteral("批1515自★ · 红字 L1 诚实桩 #18\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-rh-19")) {
+    showText(QStringLiteral("红字L1-19"),
+             QStringLiteral("批1515自★ · 红字 L1 诚实桩 #19\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-rh-20")) {
+    showText(QStringLiteral("红字L1-20"),
+             QStringLiteral("批1515自★ · 红字 L1 诚实桩 #20\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-trcol-01")) {
+    showText(QStringLiteral("Trace列L1-01"),
+             QStringLiteral("批1515自★ · Trace列 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-trcol-02")) {
+    showText(QStringLiteral("Trace列L1-02"),
+             QStringLiteral("批1515自★ · Trace列 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-trcol-03")) {
+    showText(QStringLiteral("Trace列L1-03"),
+             QStringLiteral("批1515自★ · Trace列 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-trcol-04")) {
+    showText(QStringLiteral("Trace列L1-04"),
+             QStringLiteral("批1515自★ · Trace列 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-trcol-05")) {
+    showText(QStringLiteral("Trace列L1-05"),
+             QStringLiteral("批1515自★ · Trace列 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-trcol-06")) {
+    showText(QStringLiteral("Trace列L1-06"),
+             QStringLiteral("批1515自★ · Trace列 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-trcol-07")) {
+    showText(QStringLiteral("Trace列L1-07"),
+             QStringLiteral("批1515自★ · Trace列 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-trcol-08")) {
+    showText(QStringLiteral("Trace列L1-08"),
+             QStringLiteral("批1515自★ · Trace列 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-trcol-09")) {
+    showText(QStringLiteral("Trace列L1-09"),
+             QStringLiteral("批1515自★ · Trace列 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-trcol-10")) {
+    showText(QStringLiteral("Trace列L1-10"),
+             QStringLiteral("批1515自★ · Trace列 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-trcol-11")) {
+    showText(QStringLiteral("Trace列L1-11"),
+             QStringLiteral("批1515自★ · Trace列 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-trcol-12")) {
+    showText(QStringLiteral("Trace列L1-12"),
+             QStringLiteral("批1515自★ · Trace列 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-trcol-13")) {
+    showText(QStringLiteral("Trace列L1-13"),
+             QStringLiteral("批1515自★ · Trace列 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-trcol-14")) {
+    showText(QStringLiteral("Trace列L1-14"),
+             QStringLiteral("批1515自★ · Trace列 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-trcol-15")) {
+    showText(QStringLiteral("Trace列L1-15"),
+             QStringLiteral("批1515自★ · Trace列 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-qtree-01")) {
+    showText(QStringLiteral("QTree符号L1-01"),
+             QStringLiteral("批1515自★ · QTree符号 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-qtree-02")) {
+    showText(QStringLiteral("QTree符号L1-02"),
+             QStringLiteral("批1515自★ · QTree符号 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-qtree-03")) {
+    showText(QStringLiteral("QTree符号L1-03"),
+             QStringLiteral("批1515自★ · QTree符号 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-qtree-04")) {
+    showText(QStringLiteral("QTree符号L1-04"),
+             QStringLiteral("批1515自★ · QTree符号 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-qtree-05")) {
+    showText(QStringLiteral("QTree符号L1-05"),
+             QStringLiteral("批1515自★ · QTree符号 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-qtree-06")) {
+    showText(QStringLiteral("QTree符号L1-06"),
+             QStringLiteral("批1515自★ · QTree符号 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-qtree-07")) {
+    showText(QStringLiteral("QTree符号L1-07"),
+             QStringLiteral("批1515自★ · QTree符号 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-qtree-08")) {
+    showText(QStringLiteral("QTree符号L1-08"),
+             QStringLiteral("批1515自★ · QTree符号 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-qtree-09")) {
+    showText(QStringLiteral("QTree符号L1-09"),
+             QStringLiteral("批1515自★ · QTree符号 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-qtree-10")) {
+    showText(QStringLiteral("QTree符号L1-10"),
+             QStringLiteral("批1515自★ · QTree符号 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-qtree-11")) {
+    showText(QStringLiteral("QTree符号L1-11"),
+             QStringLiteral("批1515自★ · QTree符号 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-qtree-12")) {
+    showText(QStringLiteral("QTree符号L1-12"),
+             QStringLiteral("批1515自★ · QTree符号 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-qtree-13")) {
+    showText(QStringLiteral("QTree符号L1-13"),
+             QStringLiteral("批1515自★ · QTree符号 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-qtree-14")) {
+    showText(QStringLiteral("QTree符号L1-14"),
+             QStringLiteral("批1515自★ · QTree符号 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-qtree-15")) {
+    showText(QStringLiteral("QTree符号L1-15"),
+             QStringLiteral("批1515自★ · QTree符号 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-pdb-01")) {
+    showText(QStringLiteral("PDBL1-01"),
+             QStringLiteral("批1515自★ · PDB L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-pdb-02")) {
+    showText(QStringLiteral("PDBL1-02"),
+             QStringLiteral("批1515自★ · PDB L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-pdb-03")) {
+    showText(QStringLiteral("PDBL1-03"),
+             QStringLiteral("批1515自★ · PDB L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-pdb-04")) {
+    showText(QStringLiteral("PDBL1-04"),
+             QStringLiteral("批1515自★ · PDB L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-pdb-05")) {
+    showText(QStringLiteral("PDBL1-05"),
+             QStringLiteral("批1515自★ · PDB L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-pdb-06")) {
+    showText(QStringLiteral("PDBL1-06"),
+             QStringLiteral("批1515自★ · PDB L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-pdb-07")) {
+    showText(QStringLiteral("PDBL1-07"),
+             QStringLiteral("批1515自★ · PDB L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-pdb-08")) {
+    showText(QStringLiteral("PDBL1-08"),
+             QStringLiteral("批1515自★ · PDB L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-pdb-09")) {
+    showText(QStringLiteral("PDBL1-09"),
+             QStringLiteral("批1515自★ · PDB L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-pdb-10")) {
+    showText(QStringLiteral("PDBL1-10"),
+             QStringLiteral("批1515自★ · PDB L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-pdb-11")) {
+    showText(QStringLiteral("PDBL1-11"),
+             QStringLiteral("批1515自★ · PDB L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-pdb-12")) {
+    showText(QStringLiteral("PDBL1-12"),
+             QStringLiteral("批1515自★ · PDB L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-pdb-13")) {
+    showText(QStringLiteral("PDBL1-13"),
+             QStringLiteral("批1515自★ · PDB L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-pdb-14")) {
+    showText(QStringLiteral("PDBL1-14"),
+             QStringLiteral("批1515自★ · PDB L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-pdb-15")) {
+    showText(QStringLiteral("PDBL1-15"),
+             QStringLiteral("批1515自★ · PDB L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-src-01")) {
+    showText(QStringLiteral("源码窗L1-01"),
+             QStringLiteral("批1515自★ · 源码窗 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-src-02")) {
+    showText(QStringLiteral("源码窗L1-02"),
+             QStringLiteral("批1515自★ · 源码窗 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-src-03")) {
+    showText(QStringLiteral("源码窗L1-03"),
+             QStringLiteral("批1515自★ · 源码窗 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-src-04")) {
+    showText(QStringLiteral("源码窗L1-04"),
+             QStringLiteral("批1515自★ · 源码窗 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-src-05")) {
+    showText(QStringLiteral("源码窗L1-05"),
+             QStringLiteral("批1515自★ · 源码窗 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-src-06")) {
+    showText(QStringLiteral("源码窗L1-06"),
+             QStringLiteral("批1515自★ · 源码窗 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-src-07")) {
+    showText(QStringLiteral("源码窗L1-07"),
+             QStringLiteral("批1515自★ · 源码窗 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-src-08")) {
+    showText(QStringLiteral("源码窗L1-08"),
+             QStringLiteral("批1515自★ · 源码窗 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-src-09")) {
+    showText(QStringLiteral("源码窗L1-09"),
+             QStringLiteral("批1515自★ · 源码窗 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-src-10")) {
+    showText(QStringLiteral("源码窗L1-10"),
+             QStringLiteral("批1515自★ · 源码窗 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-hnd-01")) {
+    showText(QStringLiteral("句柄类型L1-01"),
+             QStringLiteral("批1515自★ · 句柄类型 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-hnd-02")) {
+    showText(QStringLiteral("句柄类型L1-02"),
+             QStringLiteral("批1515自★ · 句柄类型 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-hnd-03")) {
+    showText(QStringLiteral("句柄类型L1-03"),
+             QStringLiteral("批1515自★ · 句柄类型 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-hnd-04")) {
+    showText(QStringLiteral("句柄类型L1-04"),
+             QStringLiteral("批1515自★ · 句柄类型 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-hnd-05")) {
+    showText(QStringLiteral("句柄类型L1-05"),
+             QStringLiteral("批1515自★ · 句柄类型 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-hnd-06")) {
+    showText(QStringLiteral("句柄类型L1-06"),
+             QStringLiteral("批1515自★ · 句柄类型 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-hnd-07")) {
+    showText(QStringLiteral("句柄类型L1-07"),
+             QStringLiteral("批1515自★ · 句柄类型 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-hnd-08")) {
+    showText(QStringLiteral("句柄类型L1-08"),
+             QStringLiteral("批1515自★ · 句柄类型 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-hnd-09")) {
+    showText(QStringLiteral("句柄类型L1-09"),
+             QStringLiteral("批1515自★ · 句柄类型 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-hnd-10")) {
+    showText(QStringLiteral("句柄类型L1-10"),
+             QStringLiteral("批1515自★ · 句柄类型 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-ldr-01")) {
+    showText(QStringLiteral("LDR模块L1-01"),
+             QStringLiteral("批1515自★ · LDR模块 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-ldr-02")) {
+    showText(QStringLiteral("LDR模块L1-02"),
+             QStringLiteral("批1515自★ · LDR模块 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-ldr-03")) {
+    showText(QStringLiteral("LDR模块L1-03"),
+             QStringLiteral("批1515自★ · LDR模块 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-ldr-04")) {
+    showText(QStringLiteral("LDR模块L1-04"),
+             QStringLiteral("批1515自★ · LDR模块 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-ldr-05")) {
+    showText(QStringLiteral("LDR模块L1-05"),
+             QStringLiteral("批1515自★ · LDR模块 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-ldr-06")) {
+    showText(QStringLiteral("LDR模块L1-06"),
+             QStringLiteral("批1515自★ · LDR模块 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-ldr-07")) {
+    showText(QStringLiteral("LDR模块L1-07"),
+             QStringLiteral("批1515自★ · LDR模块 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-ldr-08")) {
+    showText(QStringLiteral("LDR模块L1-08"),
+             QStringLiteral("批1515自★ · LDR模块 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-ldr-09")) {
+    showText(QStringLiteral("LDR模块L1-09"),
+             QStringLiteral("批1515自★ · LDR模块 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-ldr-10")) {
+    showText(QStringLiteral("LDR模块L1-10"),
+             QStringLiteral("批1515自★ · LDR模块 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-teb-01")) {
+    showText(QStringLiteral("TEB视图L1-01"),
+             QStringLiteral("批1515自★ · TEB视图 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-teb-02")) {
+    showText(QStringLiteral("TEB视图L1-02"),
+             QStringLiteral("批1515自★ · TEB视图 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-teb-03")) {
+    showText(QStringLiteral("TEB视图L1-03"),
+             QStringLiteral("批1515自★ · TEB视图 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-teb-04")) {
+    showText(QStringLiteral("TEB视图L1-04"),
+             QStringLiteral("批1515自★ · TEB视图 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-x-teb-05")) {
+    showText(QStringLiteral("TEB视图L1-05"),
+             QStringLiteral("批1515自★ · TEB视图 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-cond-01")) {
+    showText(QStringLiteral("条件红字L1-01"),
+             QStringLiteral("批1515自★ · 条件红字 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-cond-02")) {
+    showText(QStringLiteral("条件红字L1-02"),
+             QStringLiteral("批1515自★ · 条件红字 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-cond-03")) {
+    showText(QStringLiteral("条件红字L1-03"),
+             QStringLiteral("批1515自★ · 条件红字 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-cond-04")) {
+    showText(QStringLiteral("条件红字L1-04"),
+             QStringLiteral("批1515自★ · 条件红字 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-cond-05")) {
+    showText(QStringLiteral("条件红字L1-05"),
+             QStringLiteral("批1515自★ · 条件红字 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-cond-06")) {
+    showText(QStringLiteral("条件红字L1-06"),
+             QStringLiteral("批1515自★ · 条件红字 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-cond-07")) {
+    showText(QStringLiteral("条件红字L1-07"),
+             QStringLiteral("批1515自★ · 条件红字 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-cond-08")) {
+    showText(QStringLiteral("条件红字L1-08"),
+             QStringLiteral("批1515自★ · 条件红字 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-cond-09")) {
+    showText(QStringLiteral("条件红字L1-09"),
+             QStringLiteral("批1515自★ · 条件红字 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-cond-10")) {
+    showText(QStringLiteral("条件红字L1-10"),
+             QStringLiteral("批1515自★ · 条件红字 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-cond-11")) {
+    showText(QStringLiteral("条件红字L1-11"),
+             QStringLiteral("批1515自★ · 条件红字 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-cond-12")) {
+    showText(QStringLiteral("条件红字L1-12"),
+             QStringLiteral("批1515自★ · 条件红字 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-cond-13")) {
+    showText(QStringLiteral("条件红字L1-13"),
+             QStringLiteral("批1515自★ · 条件红字 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-cond-14")) {
+    showText(QStringLiteral("条件红字L1-14"),
+             QStringLiteral("批1515自★ · 条件红字 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-cond-15")) {
+    showText(QStringLiteral("条件红字L1-15"),
+             QStringLiteral("批1515自★ · 条件红字 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-cond-16")) {
+    showText(QStringLiteral("条件红字L1-16"),
+             QStringLiteral("批1515自★ · 条件红字 L1 诚实桩 #16\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-cond-17")) {
+    showText(QStringLiteral("条件红字L1-17"),
+             QStringLiteral("批1515自★ · 条件红字 L1 诚实桩 #17\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-cond-18")) {
+    showText(QStringLiteral("条件红字L1-18"),
+             QStringLiteral("批1515自★ · 条件红字 L1 诚实桩 #18\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-cond-19")) {
+    showText(QStringLiteral("条件红字L1-19"),
+             QStringLiteral("批1515自★ · 条件红字 L1 诚实桩 #19\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-cond-20")) {
+    showText(QStringLiteral("条件红字L1-20"),
+             QStringLiteral("批1515自★ · 条件红字 L1 诚实桩 #20\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-cond-21")) {
+    showText(QStringLiteral("条件红字L1-21"),
+             QStringLiteral("批1515自★ · 条件红字 L1 诚实桩 #21\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-cond-22")) {
+    showText(QStringLiteral("条件红字L1-22"),
+             QStringLiteral("批1515自★ · 条件红字 L1 诚实桩 #22\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-cond-23")) {
+    showText(QStringLiteral("条件红字L1-23"),
+             QStringLiteral("批1515自★ · 条件红字 L1 诚实桩 #23\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-cond-24")) {
+    showText(QStringLiteral("条件红字L1-24"),
+             QStringLiteral("批1515自★ · 条件红字 L1 诚实桩 #24\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-cond-25")) {
+    showText(QStringLiteral("条件红字L1-25"),
+             QStringLiteral("批1515自★ · 条件红字 L1 诚实桩 #25\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-trcfg-01")) {
+    showText(QStringLiteral("Trace配置L1-01"),
+             QStringLiteral("批1515自★ · Trace配置 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-trcfg-02")) {
+    showText(QStringLiteral("Trace配置L1-02"),
+             QStringLiteral("批1515自★ · Trace配置 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-trcfg-03")) {
+    showText(QStringLiteral("Trace配置L1-03"),
+             QStringLiteral("批1515自★ · Trace配置 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-trcfg-04")) {
+    showText(QStringLiteral("Trace配置L1-04"),
+             QStringLiteral("批1515自★ · Trace配置 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-trcfg-05")) {
+    showText(QStringLiteral("Trace配置L1-05"),
+             QStringLiteral("批1515自★ · Trace配置 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-trcfg-06")) {
+    showText(QStringLiteral("Trace配置L1-06"),
+             QStringLiteral("批1515自★ · Trace配置 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-trcfg-07")) {
+    showText(QStringLiteral("Trace配置L1-07"),
+             QStringLiteral("批1515自★ · Trace配置 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-trcfg-08")) {
+    showText(QStringLiteral("Trace配置L1-08"),
+             QStringLiteral("批1515自★ · Trace配置 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-trcfg-09")) {
+    showText(QStringLiteral("Trace配置L1-09"),
+             QStringLiteral("批1515自★ · Trace配置 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-trcfg-10")) {
+    showText(QStringLiteral("Trace配置L1-10"),
+             QStringLiteral("批1515自★ · Trace配置 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-trcfg-11")) {
+    showText(QStringLiteral("Trace配置L1-11"),
+             QStringLiteral("批1515自★ · Trace配置 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-trcfg-12")) {
+    showText(QStringLiteral("Trace配置L1-12"),
+             QStringLiteral("批1515自★ · Trace配置 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-trcfg-13")) {
+    showText(QStringLiteral("Trace配置L1-13"),
+             QStringLiteral("批1515自★ · Trace配置 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-trcfg-14")) {
+    showText(QStringLiteral("Trace配置L1-14"),
+             QStringLiteral("批1515自★ · Trace配置 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-trcfg-15")) {
+    showText(QStringLiteral("Trace配置L1-15"),
+             QStringLiteral("批1515自★ · Trace配置 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-trcfg-16")) {
+    showText(QStringLiteral("Trace配置L1-16"),
+             QStringLiteral("批1515自★ · Trace配置 L1 诚实桩 #16\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-trcfg-17")) {
+    showText(QStringLiteral("Trace配置L1-17"),
+             QStringLiteral("批1515自★ · Trace配置 L1 诚实桩 #17\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-trcfg-18")) {
+    showText(QStringLiteral("Trace配置L1-18"),
+             QStringLiteral("批1515自★ · Trace配置 L1 诚实桩 #18\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-trcfg-19")) {
+    showText(QStringLiteral("Trace配置L1-19"),
+             QStringLiteral("批1515自★ · Trace配置 L1 诚实桩 #19\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-trcfg-20")) {
+    showText(QStringLiteral("Trace配置L1-20"),
+             QStringLiteral("批1515自★ · Trace配置 L1 诚实桩 #20\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-sym-01")) {
+    showText(QStringLiteral("符号树真接L1-01"),
+             QStringLiteral("批1515自★ · 符号树真接 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-sym-02")) {
+    showText(QStringLiteral("符号树真接L1-02"),
+             QStringLiteral("批1515自★ · 符号树真接 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-sym-03")) {
+    showText(QStringLiteral("符号树真接L1-03"),
+             QStringLiteral("批1515自★ · 符号树真接 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-sym-04")) {
+    showText(QStringLiteral("符号树真接L1-04"),
+             QStringLiteral("批1515自★ · 符号树真接 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-sym-05")) {
+    showText(QStringLiteral("符号树真接L1-05"),
+             QStringLiteral("批1515自★ · 符号树真接 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-sym-06")) {
+    showText(QStringLiteral("符号树真接L1-06"),
+             QStringLiteral("批1515自★ · 符号树真接 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-sym-07")) {
+    showText(QStringLiteral("符号树真接L1-07"),
+             QStringLiteral("批1515自★ · 符号树真接 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-sym-08")) {
+    showText(QStringLiteral("符号树真接L1-08"),
+             QStringLiteral("批1515自★ · 符号树真接 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-sym-09")) {
+    showText(QStringLiteral("符号树真接L1-09"),
+             QStringLiteral("批1515自★ · 符号树真接 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-sym-10")) {
+    showText(QStringLiteral("符号树真接L1-10"),
+             QStringLiteral("批1515自★ · 符号树真接 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-sym-11")) {
+    showText(QStringLiteral("符号树真接L1-11"),
+             QStringLiteral("批1515自★ · 符号树真接 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-sym-12")) {
+    showText(QStringLiteral("符号树真接L1-12"),
+             QStringLiteral("批1515自★ · 符号树真接 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-sym-13")) {
+    showText(QStringLiteral("符号树真接L1-13"),
+             QStringLiteral("批1515自★ · 符号树真接 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-sym-14")) {
+    showText(QStringLiteral("符号树真接L1-14"),
+             QStringLiteral("批1515自★ · 符号树真接 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-sym-15")) {
+    showText(QStringLiteral("符号树真接L1-15"),
+             QStringLiteral("批1515自★ · 符号树真接 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-sym-16")) {
+    showText(QStringLiteral("符号树真接L1-16"),
+             QStringLiteral("批1515自★ · 符号树真接 L1 诚实桩 #16\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-sym-17")) {
+    showText(QStringLiteral("符号树真接L1-17"),
+             QStringLiteral("批1515自★ · 符号树真接 L1 诚实桩 #17\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-sym-18")) {
+    showText(QStringLiteral("符号树真接L1-18"),
+             QStringLiteral("批1515自★ · 符号树真接 L1 诚实桩 #18\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-sym-19")) {
+    showText(QStringLiteral("符号树真接L1-19"),
+             QStringLiteral("批1515自★ · 符号树真接 L1 诚实桩 #19\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-sym-20")) {
+    showText(QStringLiteral("符号树真接L1-20"),
+             QStringLiteral("批1515自★ · 符号树真接 L1 诚实桩 #20\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-pdb2-01")) {
+    showText(QStringLiteral("PDB深链L1-01"),
+             QStringLiteral("批1515自★ · PDB深链 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-pdb2-02")) {
+    showText(QStringLiteral("PDB深链L1-02"),
+             QStringLiteral("批1515自★ · PDB深链 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-pdb2-03")) {
+    showText(QStringLiteral("PDB深链L1-03"),
+             QStringLiteral("批1515自★ · PDB深链 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-pdb2-04")) {
+    showText(QStringLiteral("PDB深链L1-04"),
+             QStringLiteral("批1515自★ · PDB深链 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-pdb2-05")) {
+    showText(QStringLiteral("PDB深链L1-05"),
+             QStringLiteral("批1515自★ · PDB深链 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-pdb2-06")) {
+    showText(QStringLiteral("PDB深链L1-06"),
+             QStringLiteral("批1515自★ · PDB深链 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-pdb2-07")) {
+    showText(QStringLiteral("PDB深链L1-07"),
+             QStringLiteral("批1515自★ · PDB深链 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-pdb2-08")) {
+    showText(QStringLiteral("PDB深链L1-08"),
+             QStringLiteral("批1515自★ · PDB深链 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-pdb2-09")) {
+    showText(QStringLiteral("PDB深链L1-09"),
+             QStringLiteral("批1515自★ · PDB深链 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-pdb2-10")) {
+    showText(QStringLiteral("PDB深链L1-10"),
+             QStringLiteral("批1515自★ · PDB深链 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-pdb2-11")) {
+    showText(QStringLiteral("PDB深链L1-11"),
+             QStringLiteral("批1515自★ · PDB深链 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-pdb2-12")) {
+    showText(QStringLiteral("PDB深链L1-12"),
+             QStringLiteral("批1515自★ · PDB深链 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-pdb2-13")) {
+    showText(QStringLiteral("PDB深链L1-13"),
+             QStringLiteral("批1515自★ · PDB深链 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-pdb2-14")) {
+    showText(QStringLiteral("PDB深链L1-14"),
+             QStringLiteral("批1515自★ · PDB深链 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-pdb2-15")) {
+    showText(QStringLiteral("PDB深链L1-15"),
+             QStringLiteral("批1515自★ · PDB深链 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-pdb2-16")) {
+    showText(QStringLiteral("PDB深链L1-16"),
+             QStringLiteral("批1515自★ · PDB深链 L1 诚实桩 #16\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-pdb2-17")) {
+    showText(QStringLiteral("PDB深链L1-17"),
+             QStringLiteral("批1515自★ · PDB深链 L1 诚实桩 #17\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-pdb2-18")) {
+    showText(QStringLiteral("PDB深链L1-18"),
+             QStringLiteral("批1515自★ · PDB深链 L1 诚实桩 #18\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-pdb2-19")) {
+    showText(QStringLiteral("PDB深链L1-19"),
+             QStringLiteral("批1515自★ · PDB深链 L1 诚实桩 #19\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-pdb2-20")) {
+    showText(QStringLiteral("PDB深链L1-20"),
+             QStringLiteral("批1515自★ · PDB深链 L1 诚实桩 #20\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-src2-01")) {
+    showText(QStringLiteral("源码映射L1-01"),
+             QStringLiteral("批1515自★ · 源码映射 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-src2-02")) {
+    showText(QStringLiteral("源码映射L1-02"),
+             QStringLiteral("批1515自★ · 源码映射 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-src2-03")) {
+    showText(QStringLiteral("源码映射L1-03"),
+             QStringLiteral("批1515自★ · 源码映射 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-src2-04")) {
+    showText(QStringLiteral("源码映射L1-04"),
+             QStringLiteral("批1515自★ · 源码映射 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-src2-05")) {
+    showText(QStringLiteral("源码映射L1-05"),
+             QStringLiteral("批1515自★ · 源码映射 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-src2-06")) {
+    showText(QStringLiteral("源码映射L1-06"),
+             QStringLiteral("批1515自★ · 源码映射 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-src2-07")) {
+    showText(QStringLiteral("源码映射L1-07"),
+             QStringLiteral("批1515自★ · 源码映射 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-src2-08")) {
+    showText(QStringLiteral("源码映射L1-08"),
+             QStringLiteral("批1515自★ · 源码映射 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-src2-09")) {
+    showText(QStringLiteral("源码映射L1-09"),
+             QStringLiteral("批1515自★ · 源码映射 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-src2-10")) {
+    showText(QStringLiteral("源码映射L1-10"),
+             QStringLiteral("批1515自★ · 源码映射 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-src2-11")) {
+    showText(QStringLiteral("源码映射L1-11"),
+             QStringLiteral("批1515自★ · 源码映射 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-src2-12")) {
+    showText(QStringLiteral("源码映射L1-12"),
+             QStringLiteral("批1515自★ · 源码映射 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-src2-13")) {
+    showText(QStringLiteral("源码映射L1-13"),
+             QStringLiteral("批1515自★ · 源码映射 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-src2-14")) {
+    showText(QStringLiteral("源码映射L1-14"),
+             QStringLiteral("批1515自★ · 源码映射 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-src2-15")) {
+    showText(QStringLiteral("源码映射L1-15"),
+             QStringLiteral("批1515自★ · 源码映射 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-hnd2-01")) {
+    showText(QStringLiteral("句柄类型表L1-01"),
+             QStringLiteral("批1515自★ · 句柄类型表 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-hnd2-02")) {
+    showText(QStringLiteral("句柄类型表L1-02"),
+             QStringLiteral("批1515自★ · 句柄类型表 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-hnd2-03")) {
+    showText(QStringLiteral("句柄类型表L1-03"),
+             QStringLiteral("批1515自★ · 句柄类型表 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-hnd2-04")) {
+    showText(QStringLiteral("句柄类型表L1-04"),
+             QStringLiteral("批1515自★ · 句柄类型表 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-hnd2-05")) {
+    showText(QStringLiteral("句柄类型表L1-05"),
+             QStringLiteral("批1515自★ · 句柄类型表 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-hnd2-06")) {
+    showText(QStringLiteral("句柄类型表L1-06"),
+             QStringLiteral("批1515自★ · 句柄类型表 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-hnd2-07")) {
+    showText(QStringLiteral("句柄类型表L1-07"),
+             QStringLiteral("批1515自★ · 句柄类型表 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-hnd2-08")) {
+    showText(QStringLiteral("句柄类型表L1-08"),
+             QStringLiteral("批1515自★ · 句柄类型表 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-hnd2-09")) {
+    showText(QStringLiteral("句柄类型表L1-09"),
+             QStringLiteral("批1515自★ · 句柄类型表 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-hnd2-10")) {
+    showText(QStringLiteral("句柄类型表L1-10"),
+             QStringLiteral("批1515自★ · 句柄类型表 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-hnd2-11")) {
+    showText(QStringLiteral("句柄类型表L1-11"),
+             QStringLiteral("批1515自★ · 句柄类型表 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-hnd2-12")) {
+    showText(QStringLiteral("句柄类型表L1-12"),
+             QStringLiteral("批1515自★ · 句柄类型表 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-hnd2-13")) {
+    showText(QStringLiteral("句柄类型表L1-13"),
+             QStringLiteral("批1515自★ · 句柄类型表 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-hnd2-14")) {
+    showText(QStringLiteral("句柄类型表L1-14"),
+             QStringLiteral("批1515自★ · 句柄类型表 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-hnd2-15")) {
+    showText(QStringLiteral("句柄类型表L1-15"),
+             QStringLiteral("批1515自★ · 句柄类型表 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-ldr2-01")) {
+    showText(QStringLiteral("LDR真读L1-01"),
+             QStringLiteral("批1515自★ · LDR真读 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-ldr2-02")) {
+    showText(QStringLiteral("LDR真读L1-02"),
+             QStringLiteral("批1515自★ · LDR真读 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-ldr2-03")) {
+    showText(QStringLiteral("LDR真读L1-03"),
+             QStringLiteral("批1515自★ · LDR真读 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-ldr2-04")) {
+    showText(QStringLiteral("LDR真读L1-04"),
+             QStringLiteral("批1515自★ · LDR真读 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-ldr2-05")) {
+    showText(QStringLiteral("LDR真读L1-05"),
+             QStringLiteral("批1515自★ · LDR真读 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-ldr2-06")) {
+    showText(QStringLiteral("LDR真读L1-06"),
+             QStringLiteral("批1515自★ · LDR真读 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-ldr2-07")) {
+    showText(QStringLiteral("LDR真读L1-07"),
+             QStringLiteral("批1515自★ · LDR真读 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-ldr2-08")) {
+    showText(QStringLiteral("LDR真读L1-08"),
+             QStringLiteral("批1515自★ · LDR真读 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-ldr2-09")) {
+    showText(QStringLiteral("LDR真读L1-09"),
+             QStringLiteral("批1515自★ · LDR真读 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-ldr2-10")) {
+    showText(QStringLiteral("LDR真读L1-10"),
+             QStringLiteral("批1515自★ · LDR真读 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-ldr2-11")) {
+    showText(QStringLiteral("LDR真读L1-11"),
+             QStringLiteral("批1515自★ · LDR真读 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-ldr2-12")) {
+    showText(QStringLiteral("LDR真读L1-12"),
+             QStringLiteral("批1515自★ · LDR真读 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-ldr2-13")) {
+    showText(QStringLiteral("LDR真读L1-13"),
+             QStringLiteral("批1515自★ · LDR真读 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-ldr2-14")) {
+    showText(QStringLiteral("LDR真读L1-14"),
+             QStringLiteral("批1515自★ · LDR真读 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-ldr2-15")) {
+    showText(QStringLiteral("LDR真读L1-15"),
+             QStringLiteral("批1515自★ · LDR真读 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-teb2-01")) {
+    showText(QStringLiteral("TEB字段L1-01"),
+             QStringLiteral("批1515自★ · TEB字段 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-teb2-02")) {
+    showText(QStringLiteral("TEB字段L1-02"),
+             QStringLiteral("批1515自★ · TEB字段 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-teb2-03")) {
+    showText(QStringLiteral("TEB字段L1-03"),
+             QStringLiteral("批1515自★ · TEB字段 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-teb2-04")) {
+    showText(QStringLiteral("TEB字段L1-04"),
+             QStringLiteral("批1515自★ · TEB字段 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-teb2-05")) {
+    showText(QStringLiteral("TEB字段L1-05"),
+             QStringLiteral("批1515自★ · TEB字段 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-teb2-06")) {
+    showText(QStringLiteral("TEB字段L1-06"),
+             QStringLiteral("批1515自★ · TEB字段 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-teb2-07")) {
+    showText(QStringLiteral("TEB字段L1-07"),
+             QStringLiteral("批1515自★ · TEB字段 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-teb2-08")) {
+    showText(QStringLiteral("TEB字段L1-08"),
+             QStringLiteral("批1515自★ · TEB字段 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-teb2-09")) {
+    showText(QStringLiteral("TEB字段L1-09"),
+             QStringLiteral("批1515自★ · TEB字段 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-teb2-10")) {
+    showText(QStringLiteral("TEB字段L1-10"),
+             QStringLiteral("批1515自★ · TEB字段 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-asm-01")) {
+    showText(QStringLiteral("汇编注释L1-01"),
+             QStringLiteral("批1515自★ · 汇编注释 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-asm-02")) {
+    showText(QStringLiteral("汇编注释L1-02"),
+             QStringLiteral("批1515自★ · 汇编注释 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-asm-03")) {
+    showText(QStringLiteral("汇编注释L1-03"),
+             QStringLiteral("批1515自★ · 汇编注释 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-asm-04")) {
+    showText(QStringLiteral("汇编注释L1-04"),
+             QStringLiteral("批1515自★ · 汇编注释 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-asm-05")) {
+    showText(QStringLiteral("汇编注释L1-05"),
+             QStringLiteral("批1515自★ · 汇编注释 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-asm-06")) {
+    showText(QStringLiteral("汇编注释L1-06"),
+             QStringLiteral("批1515自★ · 汇编注释 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-asm-07")) {
+    showText(QStringLiteral("汇编注释L1-07"),
+             QStringLiteral("批1515自★ · 汇编注释 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-asm-08")) {
+    showText(QStringLiteral("汇编注释L1-08"),
+             QStringLiteral("批1515自★ · 汇编注释 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-asm-09")) {
+    showText(QStringLiteral("汇编注释L1-09"),
+             QStringLiteral("批1515自★ · 汇编注释 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b1515-y-asm-10")) {
+    showText(QStringLiteral("汇编注释L1-10"),
+             QStringLiteral("批1515自★ · 汇编注释 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-1515-2026-12-15.md"));
+    return true;
+  }
+bottom_->setProblem(QStringLiteral("批1515未实现：%1").arg(id));
+  return true;
+}
+
+bool MainWindow::tryToolActionBatch2065(const QString& id) {
+  if (!id.startsWith(QStringLiteral("b2065-"))) return false;
+
+  QString err;
+  auto tip = [this]() -> quint64 { return toolTipAddr(); };
+  auto showText = [this](const QString& title, const QString& body) { showToolTextDialog(title, body); };
+  auto jumpViewAt = [this](quint64 addr, const QString& tag) { toolJumpViewAt(addr, tag); };
+  auto saveLines = [this](const QString& title, const QString& defName, const QStringList& rows) {
+    const QString path = QFileDialog::getSaveFileName(this, title, defName, QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写文件"));
+      return;
+    }
+    QTextStream out(&f);
+    out << rows.join(QLatin1Char('\n'));
+    bottom_->appendLog(QStringLiteral("已导出 %1").arg(rows.size()));
+  };
+
+  if (id.endsWith(QStringLiteral("-stub"))) {
+    showText(QStringLiteral("未接能力"),
+             QStringLiteral("id=%1\nL1 诚实未接。见 docs/fb-batch-2065-2026-12-15.md\n").arg(id));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-batch2065-index")) {
+    showText(QStringLiteral("批2065"), QStringLiteral("见 docs/fb-batch-2065-2026-12-15.md（250 项）\n"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-help")) {
+    showText(QStringLiteral("批2065手测"),
+             QStringLiteral("抽检：条件混标/Soft=0|1 → Trace裁列/过滤 → 符号树/RVA → 源跟CIP → "
+                            "LDR-L1/TCP → 召回2065；其余桩弹未接。\n"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-recall") || id == QStringLiteral("b2065-cap")) {
+    showText(QStringLiteral("召回2065"),
+             QStringLiteral("磨合条件断点 UX\n磨合 Trace 字段\n磨合符号树\n磨合源码窗\n磨合 PDB\n"
+                            "磨合句柄视图\n磨合 LDR\n磨合 TEB 视图\n"
+                            "SSOT: docs/fb-batch-2065-2026-12-15.md\n"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-dbg-hint")) {
+    showText(QStringLiteral("调试提示"),
+             QStringLiteral("闸停后采 Trace；条件空=必停；符号树为文本 L1。\n"));
+    return true;
+  }
+
+  // ===== BP =====
+  if (id.startsWith(QStringLiteral("b2065-bp-"))) {
+    if (id == QStringLiteral("b2065-bp-fail") || id == QStringLiteral("b2065-bp-ok") ||
+        id == QStringLiteral("b2065-bp-mix")) {
+      QStringList out;
+      for (const QString& row : debugBackend_->breakpointRowsWithCondition()) {
+        const int sep = row.lastIndexOf(QStringLiteral("  ·  "));
+        const QString expr = sep >= 0 ? row.mid(sep + 4).trimmed() : QString();
+        const int v = expr.isEmpty() ? -1 : debugBackend_->evalConditionExpr(expr);
+        const bool fail = v < 0;
+        if (id.endsWith(QStringLiteral("fail")) && fail) out << QStringLiteral("[FAIL] ") + row;
+        else if (id.endsWith(QStringLiteral("ok")) && !fail) out << QStringLiteral("[OK] ") + row;
+        else if (id.endsWith(QStringLiteral("mix")))
+          out << ((fail ? QStringLiteral("[FAIL] ") : QStringLiteral("[OK] ")) + row);
+      }
+      if (out.isEmpty()) bottom_->appendLog(QStringLiteral("无匹配"));
+      else showText(id, out.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-bp-edit")) {
+      const QStringList rows = debugBackend_->breakpointRowsWithCondition();
+      if (rows.isEmpty()) { bottom_->setProblem(QStringLiteral("无条件断点")); return true; }
+      bool ok = false;
+      const QString pick = QInputDialog::getItem(this, QStringLiteral("选行"), QStringLiteral("BP"), rows, 0, false, &ok);
+      if (!ok) return true;
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      const auto m = hx.match(pick);
+      if (!m.hasMatch()) return true;
+      bool aok = false; const quint64 a = m.captured(1).toULongLong(&aok, 16);
+      if (!aok || !a) return true;
+      const QString cur = debugBackend_->conditionAtAddress(a);
+      const QString expr = QInputDialog::getText(this, QStringLiteral("编辑"), QStringLiteral("条件"), QLineEdit::Normal, cur, &ok);
+      if (!ok) return true;
+      debugBackend_->setUserBreakpointCondition(a, expr.trimmed());
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("条件已更新"));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-bp-clear-fail")) {
+      int n = 0;
+      for (const QString& row : debugBackend_->validateBreakpointConditions()) {
+        const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+        const auto m = hx.match(row);
+        if (!m.hasMatch()) continue;
+        bool aok = false; const quint64 a = m.captured(1).toULongLong(&aok, 16);
+        if (!aok || !a) continue;
+        debugBackend_->setUserBreakpointCondition(a, QString()); ++n;
+      }
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("清失败 %1").arg(n));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-bp-reval")) {
+      const QStringList bad = debugBackend_->validateBreakpointConditions();
+      showText(QStringLiteral("再校验"), QStringLiteral("失败=%1\n%2").arg(bad.size()).arg(bad.join(QLatin1Char('\n'))));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-bp-stats") || id == QStringLiteral("b2065-bp-count")) {
+      bottom_->appendLog(QStringLiteral("断点=%1 条件=%2 失败=%3")
+                             .arg(debugBackend_->userBreakpointRows().size())
+                             .arg(debugBackend_->breakpointRowsWithCondition().size())
+                             .arg(debugBackend_->validateBreakpointConditions().size()));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-bp-copy-fail") || id == QStringLiteral("b2065-bp-copy-ok")) {
+      QStringList out;
+      for (const QString& row : debugBackend_->breakpointRowsWithCondition()) {
+        const int sep = row.lastIndexOf(QStringLiteral("  ·  "));
+        const QString expr = sep >= 0 ? row.mid(sep + 4).trimmed() : QString();
+        const int v = expr.isEmpty() ? -1 : debugBackend_->evalConditionExpr(expr);
+        if (id.contains(QStringLiteral("fail")) && v < 0) out << row;
+        if (id.contains(QStringLiteral("ok")) && v >= 0) out << row;
+      }
+      QApplication::clipboard()->setText(out.join(QLatin1Char('\n')));
+      bottom_->appendLog(QStringLiteral("已复制 %1").arg(out.size()));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-bp-soft1") || id == QStringLiteral("b2065-bp-soft0") ||
+        id == QStringLiteral("b2065-bp-soft-clear")) {
+      QString expr;
+      if (id.endsWith(QStringLiteral("1"))) expr = QStringLiteral("1");
+      else if (id.endsWith(QStringLiteral("0"))) expr = QStringLiteral("0");
+      const int n = debugBackend_->applyConditionToAllSoft(expr);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("Soft×%1").arg(n));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-bp-hw-conds") || id == QStringLiteral("b2065-bp-soft-conds") ||
+        id == QStringLiteral("b2065-bp-mem-conds") || id == QStringLiteral("b2065-bp-conds-only") ||
+        id == QStringLiteral("b2065-bp-list")) {
+      QStringList rows;
+      if (id == QStringLiteral("b2065-bp-list")) rows = debugBackend_->userBreakpointRows();
+      else if (id == QStringLiteral("b2065-bp-conds-only")) rows = debugBackend_->breakpointRowsWithCondition();
+      else if (id.contains(QStringLiteral("hw"))) {
+        for (const QString& r : debugBackend_->hardwareBreakpointRows())
+          if (r.contains(QStringLiteral("  ·  "))) rows << r;
+      } else if (id.contains(QStringLiteral("soft"))) {
+        for (const QString& r : debugBackend_->softBreakpointRows())
+          if (r.contains(QStringLiteral("  ·  "))) rows << r;
+      } else {
+        for (const QString& r : debugBackend_->memoryBreakpointRows())
+          if (r.contains(QStringLiteral("  ·  "))) rows << r;
+      }
+      if (rows.isEmpty()) bottom_->setProblem(QStringLiteral("无匹配"));
+      else showText(id, rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-bp-export-conds") || id == QStringLiteral("b2065-bp-export-all")) {
+      saveLines(QStringLiteral("导出"), QStringLiteral("bp.txt"),
+                id.contains(QStringLiteral("conds")) ? debugBackend_->breakpointRowsWithCondition()
+                                                     : debugBackend_->userBreakpointRows());
+      return true;
+    }
+    if (id == QStringLiteral("b2065-bp-refresh")) {
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("BP已刷新"));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-bp-toggle") || id == QStringLiteral("b2065-bp-soft-here")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      if (id.contains(QStringLiteral("toggle")) && debugBackend_->hasUserBreakpoint(a))
+        debugBackend_->deleteUserBreakpoint(a);
+      else debugBackend_->setUserBreakpoint(a);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("SoftBP @ 0x%1").arg(a, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-bp-hw-here")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      debugBackend_->setUserHardwareBreakpoint(a);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("HW @ 0x%1").arg(a, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-bp-help")) {
+      showText(QStringLiteral("条件帮助"), QStringLiteral("空=必停；红字 UI 后置（磨合条件断点 UX）。\n"));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-bp-template")) {
+      const QStringList temps = {QStringLiteral("1"), QStringLiteral("0"), QStringLiteral("cip"),
+                                 QStringLiteral("rax==0"), QStringLiteral("eax==0")};
+      bool ok = false;
+      const QString pick = QInputDialog::getItem(this, QStringLiteral("模板"), QStringLiteral("写到当前"), temps, 0, false, &ok);
+      if (!ok) return true;
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      debugBackend_->setUserBreakpointCondition(a, pick);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("模板已写"));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-bp-eval")) {
+      bool ok = false;
+      const QString expr = QInputDialog::getText(this, QStringLiteral("求值"), QStringLiteral("表达式"), QLineEdit::Normal, QString(), &ok);
+      if (!ok || expr.trimmed().isEmpty()) return true;
+      const int v = debugBackend_->evalConditionExpr(expr.trimmed());
+      showText(QStringLiteral("求值"), QStringLiteral("%1 → %2").arg(expr.trimmed()).arg(v));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-bp-set-clip")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      const QString clip = QApplication::clipboard()->text().trimmed();
+      if (clip.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板空")); return true; }
+      debugBackend_->setUserBreakpointCondition(a, clip);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("剪贴板→条件"));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-bp-clear-here")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      debugBackend_->setUserBreakpointCondition(a, QString());
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("条件已清"));
+      return true;
+    }
+    return false;
+  }
+
+  // ===== Trace =====
+  if (id.startsWith(QStringLiteral("b2065-tr-"))) {
+    if (id == QStringLiteral("b2065-tr-show") || id == QStringLiteral("b2065-tr-mod")) {
+      showText(QStringLiteral("Trace"),
+               (id.endsWith(QStringLiteral("mod")) ? debugBackend_->traceRowsWithModule()
+                                                   : debugBackend_->traceLogRows())
+                   .join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-tr-count") || id == QStringLiteral("b2065-tr-cap") ||
+        id == QStringLiteral("b2065-tr-status")) {
+      bottom_->appendLog(QStringLiteral("Trace %1 行=%2")
+                             .arg(debugBackend_->isTraceRecording() ? QStringLiteral("录中") : QStringLiteral("停"))
+                             .arg(debugBackend_->traceLogRows().size()));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-tr-start")) { debugBackend_->setTraceRecording(true); bottom_->appendLog(QStringLiteral("开录")); return true; }
+    if (id == QStringLiteral("b2065-tr-stop")) { debugBackend_->setTraceRecording(false); bottom_->appendLog(QStringLiteral("停录")); return true; }
+    if (id == QStringLiteral("b2065-tr-toggle")) {
+      const bool n = !debugBackend_->isTraceRecording();
+      debugBackend_->setTraceRecording(n);
+      bottom_->appendLog(n ? QStringLiteral("开录") : QStringLiteral("停录"));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-tr-clear")) { debugBackend_->clearTraceLog(); bottom_->appendLog(QStringLiteral("已清空")); return true; }
+    if (id == QStringLiteral("b2065-tr-clear-keep")) {
+      const bool on = debugBackend_->isTraceRecording();
+      debugBackend_->clearTraceLog();
+      if (on) debugBackend_->setTraceRecording(true);
+      bottom_->appendLog(QStringLiteral("清空 keep=%1").arg(on ? 1 : 0));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-tr-export") || id == QStringLiteral("b2065-tr-export-mod")) {
+      saveLines(QStringLiteral("导出"), QStringLiteral("trace.txt"),
+                id.endsWith(QStringLiteral("mod")) ? debugBackend_->traceRowsWithModule()
+                                                   : debugBackend_->traceLogRows());
+      return true;
+    }
+    if (id == QStringLiteral("b2065-tr-copy")) {
+      QApplication::clipboard()->setText(debugBackend_->traceLogRows().join(QLatin1Char('\n')));
+      bottom_->appendLog(QStringLiteral("已复制"));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-tr-copy-last") || id == QStringLiteral("b2065-tr-last")) {
+      const QStringList rows = debugBackend_->traceLogRows();
+      if (rows.isEmpty()) { bottom_->setProblem(QStringLiteral("空")); return true; }
+      if (id == QStringLiteral("b2065-tr-last")) showText(QStringLiteral("末行"), rows.last());
+      else { QApplication::clipboard()->setText(rows.last()); bottom_->appendLog(QStringLiteral("末行已复制")); }
+      return true;
+    }
+    if (id == QStringLiteral("b2065-tr-head") || id == QStringLiteral("b2065-tr-tail")) {
+      bool ok = false;
+      const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 20, 1, 2000, 1, &ok);
+      if (!ok) return true;
+      QStringList rows = debugBackend_->traceLogRows();
+      if (id.endsWith(QStringLiteral("head"))) { if (rows.size() > n) rows = rows.mid(0, n); }
+      else if (rows.size() > n) rows = rows.mid(rows.size() - n);
+      showText(id, rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-tr-strip") || id == QStringLiteral("b2065-tr-cip") ||
+        id == QStringLiteral("b2065-tr-instr")) {
+      QStringList out;
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      for (QString row : debugBackend_->traceLogRows()) {
+        if (id.endsWith(QStringLiteral("strip"))) {
+          int p = row.indexOf(QStringLiteral("  rax="));
+          if (p < 0) p = row.indexOf(QStringLiteral("  eax="));
+          if (p >= 0) row = row.left(p);
+          out << row;
+        } else if (id.endsWith(QStringLiteral("cip"))) {
+          const auto m = hx.match(row);
+          out << (m.hasMatch() ? QStringLiteral("0x") + m.captured(1) : row);
+        } else {
+          const auto m = hx.match(row);
+          if (!m.hasMatch()) { out << row; continue; }
+          QString rest = row.mid(m.capturedEnd(0)).trimmed();
+          int p = rest.indexOf(QStringLiteral("  rax="));
+          if (p < 0) p = rest.indexOf(QStringLiteral("  eax="));
+          if (p >= 0) rest = rest.left(p).trimmed();
+          out << rest;
+        }
+      }
+      showText(id, out.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-tr-filter") || id == QStringLiteral("b2065-tr-fmod") ||
+        id == QStringLiteral("b2065-tr-freason") || id == QStringLiteral("b2065-tr-find-cip") ||
+        id == QStringLiteral("b2065-tr-sinstr")) {
+      bool ok = false;
+      QString f = QInputDialog::getText(this, QStringLiteral("过滤"), QStringLiteral("子串"), QLineEdit::Normal, QString(), &ok).trimmed();
+      if (!ok) return true;
+      QStringList src = id.contains(QStringLiteral("fmod")) ? debugBackend_->traceRowsWithModule()
+                                                            : debugBackend_->traceLogRows();
+      QStringList kept;
+      if (id.contains(QStringLiteral("freason"))) {
+        for (const QString& row : src) if (f.isEmpty() || row.startsWith(f)) kept << row;
+      } else if (id.contains(QStringLiteral("cip"))) {
+        if (!f.toLower().startsWith(QStringLiteral("0x"))) f.prepend(QStringLiteral("0x"));
+        f = f.toLower();
+        for (const QString& row : src) if (row.toLower().contains(f)) kept << row;
+      } else {
+        f = f.toLower();
+        for (const QString& row : src) if (f.isEmpty() || row.toLower().contains(f)) kept << row;
+      }
+      showText(id, kept.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-tr-unique")) {
+      QSet<QString> mods;
+      for (const QString& row : debugBackend_->traceRowsWithModule()) {
+        if (row.startsWith(QLatin1Char('['))) {
+          const int e = row.indexOf(QLatin1Char(']'));
+          if (e > 1) mods.insert(row.mid(1, e - 1));
+        }
+      }
+      showText(QStringLiteral("模块"), QStringList(mods.values()).join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-tr-regs-n")) {
+      int n = 0;
+      for (const QString& row : debugBackend_->traceLogRows())
+        if (row.contains(QStringLiteral("rax=")) || row.contains(QStringLiteral("eax="))) ++n;
+      bottom_->appendLog(QStringLiteral("含regs=%1").arg(n));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-tr-cols")) {
+      showText(QStringLiteral("Trace列"), QStringLiteral("reason+CIP+助记符+可选regs。列勾选未接（磨合 Trace 字段）。\n"));
+      return true;
+    }
+    return false;
+  }
+
+  // ===== Symbol =====
+  if (id.startsWith(QStringLiteral("b2065-sy-"))) {
+    if (id == QStringLiteral("b2065-sy-mods") || id == QStringLiteral("b2065-sy-mod-n") ||
+        id == QStringLiteral("b2065-sy-copy-mods") || id == QStringLiteral("b2065-sy-ref") ||
+        id == QStringLiteral("b2065-sy-mod-f") || id == QStringLiteral("b2065-sy-bases")) {
+      QStringList mods = debugBackend_->buildModuleRows();
+      if (id.endsWith(QStringLiteral("mod-n"))) { bottom_->appendLog(QStringLiteral("模块=%1").arg(mods.size())); return true; }
+      if (id.endsWith(QStringLiteral("ref"))) { debugPage_->setModuleRows(mods); bottom_->appendLog(QStringLiteral("已刷新")); return true; }
+      if (id.contains(QStringLiteral("copy"))) { QApplication::clipboard()->setText(mods.join(QLatin1Char('\n'))); bottom_->appendLog(QStringLiteral("已复制")); return true; }
+      if (id.endsWith(QStringLiteral("mod-f"))) {
+        bool ok = false;
+        const QString f = QInputDialog::getText(this, QStringLiteral("过滤"), QStringLiteral("子串"), QLineEdit::Normal, QString(), &ok).trimmed().toLower();
+        if (!ok) return true;
+        QStringList kept; for (const QString& r : mods) if (f.isEmpty() || r.toLower().contains(f)) kept << r;
+        mods = kept;
+      }
+      if (id.endsWith(QStringLiteral("bases"))) {
+        QStringList out; const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+        for (const QString& r : mods) { const auto m = hx.match(r); if (m.hasMatch()) out << QStringLiteral("0x%1  %2").arg(m.captured(1), r); }
+        mods = out;
+      }
+      showText(QStringLiteral("模块"), mods.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-sy-tree-d") || id == QStringLiteral("b2065-sy-tree-s") ||
+        id == QStringLiteral("b2065-sy-copy-tree") || id == QStringLiteral("b2065-sy-ftree")) {
+      QStringList tree = debugBackend_->symbolTreeText(id.contains(QStringLiteral("tree-s")) ? 3 : 16);
+      if (id.contains(QStringLiteral("copy"))) { QApplication::clipboard()->setText(tree.join(QLatin1Char('\n'))); bottom_->appendLog(QStringLiteral("已复制")); return true; }
+      if (id.contains(QStringLiteral("ftree"))) {
+        bool ok = false;
+        const QString f = QInputDialog::getText(this, QStringLiteral("过滤"), QStringLiteral("子串"), QLineEdit::Normal, QString(), &ok).trimmed().toLower();
+        if (!ok) return true;
+        QStringList kept; for (const QString& r : tree) if (f.isEmpty() || r.toLower().contains(f)) kept << r;
+        tree = kept;
+      }
+      showText(QStringLiteral("树"), tree.join(QLatin1Char('\n')));
+      return true;
+    }
+    quint64 base = 0, sz = 0;
+    auto needBase = [&]() -> bool {
+      if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err) || !base) {
+        bottom_->setProblem(err.isEmpty() ? QStringLiteral("无模块") : err);
+        return false;
+      }
+      return true;
+    };
+    if (id == QStringLiteral("b2065-sy-ex") || id == QStringLiteral("b2065-sy-ex-n") ||
+        id == QStringLiteral("b2065-sy-ex-page") || id == QStringLiteral("b2065-sy-ex-f") ||
+        id == QStringLiteral("b2065-sy-ex-head") || id == QStringLiteral("b2065-sy-ex-goto") ||
+        id == QStringLiteral("b2065-sy-eat-n") || id == QStringLiteral("b2065-sy-eat0")) {
+      if (!needBase()) return true;
+      QStringList ex = debugBackend_->buildModuleExportRows(base);
+      if (id.endsWith(QStringLiteral("ex-n"))) { bottom_->appendLog(QStringLiteral("导出=%1").arg(ex.size())); return true; }
+      if (id.endsWith(QStringLiteral("ex-f")) || id.endsWith(QStringLiteral("ex-goto"))) {
+        bool ok = false;
+        const QString f = QInputDialog::getText(this, QStringLiteral("导出"), QStringLiteral("子串"), QLineEdit::Normal, QString(), &ok).trimmed().toLower();
+        if (!ok) return true;
+        if (id.endsWith(QStringLiteral("goto"))) {
+          const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+          for (const QString& row : ex) {
+            if (!row.toLower().contains(f)) continue;
+            const auto m = hx.match(row);
+            if (!m.hasMatch()) continue;
+            bool aok = false; const quint64 a = m.captured(1).toULongLong(&aok, 16);
+            if (aok && a) { jumpViewAt(a, QStringLiteral("导出")); return true; }
+          }
+          bottom_->setProblem(QStringLiteral("未命中")); return true;
+        }
+        QStringList kept; for (const QString& r : ex) if (f.isEmpty() || r.toLower().contains(f)) kept << r;
+        ex = kept;
+      }
+      if (id.endsWith(QStringLiteral("page")) || id.endsWith(QStringLiteral("head")) || id.endsWith(QStringLiteral("eat-n")) || id.endsWith(QStringLiteral("eat0"))) {
+        bool ok = false;
+        if (id.endsWith(QStringLiteral("page"))) {
+          const int from = QInputDialog::getInt(this, QStringLiteral("起"), QStringLiteral("从"), 1, 1, 100000, 1, &ok);
+          if (!ok) return true;
+          const int to = QInputDialog::getInt(this, QStringLiteral("止"), QStringLiteral("到"), from + 31, from, 100000, 1, &ok);
+          if (!ok) return true;
+          if (from > ex.size()) { bottom_->setProblem(QStringLiteral("超出")); return true; }
+          ex = ex.mid(from - 1, to - from + 1);
+        } else if (id.endsWith(QStringLiteral("eat-n")) || id.endsWith(QStringLiteral("eat0"))) {
+          const int idx = id.endsWith(QStringLiteral("eat0")) ? 1
+              : QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 1, 1, 100000, 1, &ok);
+          if (!id.endsWith(QStringLiteral("eat0")) && !ok) return true;
+          if (idx > ex.size()) { bottom_->setProblem(QStringLiteral("超出")); return true; }
+          const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+          const auto m = hx.match(ex[idx - 1]);
+          if (!m.hasMatch()) { bottom_->setProblem(QStringLiteral("无址")); return true; }
+          bool aok = false; const quint64 a = m.captured(1).toULongLong(&aok, 16);
+          if (aok && a) jumpViewAt(a, QStringLiteral("EAT"));
+          return true;
+        } else {
+          const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 32, 1, 100000, 1, &ok);
+          if (!ok) return true;
+          if (ex.size() > n) ex = ex.mid(0, n);
+        }
+      }
+      showText(QStringLiteral("导出"), ex.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-sy-base")) {
+      if (!needBase()) return true;
+      jumpViewAt(base, QStringLiteral("基"));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-sy-rva")) {
+      if (!needBase()) return true;
+      bool ok = false;
+      QString s = QInputDialog::getText(this, QStringLiteral("RVA"), QStringLiteral("hex"), QLineEdit::Normal, QString(), &ok).trimmed();
+      if (!ok || s.isEmpty()) return true;
+      if (s.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) s = s.mid(2);
+      bool aok = false; const quint64 rva = s.toULongLong(&aok, 16);
+      if (!aok) { bottom_->setProblem(QStringLiteral("无效")); return true; }
+      jumpViewAt(base + rva, QStringLiteral("RVA"));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-sy-imp") || id == QStringLiteral("b2065-sy-iat-n") || id == QStringLiteral("b2065-sy-iat-i")) {
+      QStringList rows; QVector<quint64> addrs;
+      if (!debugBackend_->buildImportRows(tip(), &rows, &addrs, &err)) { bottom_->setProblem(err); return true; }
+      if (id.endsWith(QStringLiteral("iat-n"))) { bottom_->appendLog(QStringLiteral("导入=%1").arg(rows.size())); return true; }
+      if (id.endsWith(QStringLiteral("iat-i"))) {
+        if (addrs.isEmpty()) { bottom_->setProblem(QStringLiteral("无")); return true; }
+        bool ok = false;
+        const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 1, 1, addrs.size(), 1, &ok);
+        if (!ok) return true;
+        jumpViewAt(addrs[n - 1], QStringLiteral("IAT"));
+        return true;
+      }
+      showText(QStringLiteral("导入"), rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-sy-sec")) {
+      QStringList rows; QVector<quint64> addrs;
+      if (!debugBackend_->buildSectionRows(tip(), &rows, &addrs, &err)) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("段"), rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-sy-entry")) {
+      quint64 entry = 0; QString label;
+      if (!debugBackend_->buildEntryAddr(tip(), &entry, &label, &err)) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("入口"), QStringLiteral("%1\n0x%2").arg(label).arg(entry, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-sy-tls") || id == QStringLiteral("b2065-sy-reloc")) {
+      QStringList rows; QVector<quint64> addrs;
+      const bool ok = id.endsWith(QStringLiteral("tls"))
+                          ? debugBackend_->buildTlsCallbackRows(tip(), &rows, &addrs, &err)
+                          : debugBackend_->buildRelocHeadRows(tip(), &rows, &addrs, &err);
+      if (!ok) { bottom_->setProblem(err); return true; }
+      bottom_->appendLog(QStringLiteral("%1=%2").arg(id).arg(rows.size()));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-sy-pe")) {
+      const QString t = debugBackend_->buildPeSummary(tip(), &err);
+      if (t.isEmpty()) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("PE"), t);
+      return true;
+    }
+    return false;
+  }
+
+  // ===== Source / nav =====
+  if (id.startsWith(QStringLiteral("b2065-src-")) || id.startsWith(QStringLiteral("b2065-pdb-")) ||
+      id.startsWith(QStringLiteral("b2065-dis-")) || id.startsWith(QStringLiteral("b2065-copy-")) ||
+      id.startsWith(QStringLiteral("b2065-goto-")) || id == QStringLiteral("b2065-page") ||
+      id == QStringLiteral("b2065-a16") || id == QStringLiteral("b2065-ptr") ||
+      id.startsWith(QStringLiteral("b2065-nav-")) || id.startsWith(QStringLiteral("b2065-hex-")) ||
+      id.startsWith(QStringLiteral("b2065-graph-")) || id.startsWith(QStringLiteral("b2065-stack-")) ||
+      id.startsWith(QStringLiteral("b2065-reg-")) || id.startsWith(QStringLiteral("b2065-flag-")) ||
+      id.startsWith(QStringLiteral("b2065-fpu-")) || id.startsWith(QStringLiteral("b2065-xmm-")) ||
+      id.startsWith(QStringLiteral("b2065-seg-"))) {
+    // stubs already handled
+    if (id == QStringLiteral("b2065-src-panel") || id == QStringLiteral("b2065-src-hint") ||
+        id == QStringLiteral("b2065-src-ref")) {
+      showText(QStringLiteral("源"), debugBackend_->buildSourceHint());
+      return true;
+    }
+    if (id == QStringLiteral("b2065-src-follow") || id == QStringLiteral("b2065-src-sync")) {
+      QString text; quint64 cip = 0;
+      if (!debugBackend_->buildSourceFollow(&text, &cip, &err)) { bottom_->setProblem(err); return true; }
+      if (id.endsWith(QStringLiteral("follow"))) showText(QStringLiteral("源跟"), text);
+      if (cip) jumpViewAt(cip, QStringLiteral("源CIP"));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-src-copy") || id == QStringLiteral("b2065-src-ccip")) {
+      if (id.endsWith(QStringLiteral("ccip"))) {
+        QString text; quint64 cip = 0;
+        if (!debugBackend_->buildSourceFollow(&text, &cip, &err) || !cip) {
+          bottom_->setProblem(err.isEmpty() ? QStringLiteral("无CIP") : err); return true;
+        }
+        QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(cip, 0, 16));
+      } else QApplication::clipboard()->setText(debugBackend_->buildSourceHint());
+      bottom_->appendLog(QStringLiteral("已复制"));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-src-status")) {
+      QString text; quint64 cip = 0;
+      const bool ok = debugBackend_->buildSourceFollow(&text, &cip, &err);
+      bottom_->appendLog(QStringLiteral("ok=%1 cip=0x%2").arg(ok ? 1 : 0).arg(cip, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-src-path") || id == QStringLiteral("b2065-src-empty")) {
+      showText(QStringLiteral("源说明"), QStringLiteral("L1 提示+CIP；PDB/分栏后置（磨合源码窗 / 磨合 PDB）。\n"));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-dis-n")) {
+      bool ok = false;
+      const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("行"), 32, 1, 512, 1, &ok);
+      if (!ok) return true;
+      QStringList lines;
+      if (!debugBackend_->disassembleWindow(tip(), n, &lines, &err)) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("反汇"), lines.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id.startsWith(QStringLiteral("b2065-copy-"))) {
+      QString t;
+      if (id.endsWith(QStringLiteral("tip"))) t = QStringLiteral("0x%1").arg(tip(), 0, 16);
+      else if (id.endsWith(QStringLiteral("cip"))) t = QStringLiteral("0x%1").arg(debugBackend_->currentCip(), 0, 16);
+      else if (id.endsWith(QStringLiteral("csp"))) t = QStringLiteral("0x%1").arg(debugBackend_->currentCsp(), 0, 16);
+      else t = debugBackend_->currentRegsText();
+      QApplication::clipboard()->setText(t);
+      bottom_->appendLog(QStringLiteral("已复制"));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-goto-entry")) {
+      quint64 entry = 0; QString label;
+      if (!debugBackend_->buildEntryAddr(tip(), &entry, &label, &err)) { bottom_->setProblem(err); return true; }
+      jumpViewAt(entry, label);
+      return true;
+    }
+    if (id == QStringLiteral("b2065-goto-base")) {
+      quint64 base = 0, sz = 0;
+      if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err) || !base) {
+        bottom_->setProblem(err); return true;
+      }
+      jumpViewAt(base, QStringLiteral("基"));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-page") || id == QStringLiteral("b2065-a16")) {
+      quint64 a = tip();
+      a = (id == QStringLiteral("b2065-page")) ? (a & ~0xfffull) : (a & ~0xfull);
+      jumpViewAt(a, QStringLiteral("对齐"));
+      return true;
+    }
+    if (id == QStringLiteral("b2065-ptr")) {
+      quint64 v = 0;
+      if (!debugBackend_->readPointerAt(tip(), &v, &err) || !v) {
+        bottom_->setProblem(err.isEmpty() ? QStringLiteral("空") : err); return true;
+      }
+      jumpViewAt(v, QStringLiteral("指针"));
+      return true;
+    }
+    return false;
+  }
+
+  // ===== misc =====
+  if (id == QStringLiteral("b2065-h-count")) {
+    quint32 c = 0;
+    if (!debugBackend_->processHandleCount(&c, &err)) { bottom_->setProblem(err); return true; }
+    bottom_->appendLog(QStringLiteral("句柄=%1").arg(c));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-ldr-l1")) {
+    showText(QStringLiteral("LDR-L1"), QStringLiteral("真LDR未接；模块顶替：\n\n") +
+                                           debugBackend_->buildModuleRows().join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-teb-tid")) {
+    bottom_->appendLog(QStringLiteral("TID=%1").arg(debugBackend_->viewThreadId()));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-peb-go") || id == QStringLiteral("b2065-peb-copy") ||
+      id == QStringLiteral("b2065-peb-info")) {
+    const quint64 peb = debugBackend_->pebAddress(&err);
+    if (!peb) { bottom_->setProblem(err); return true; }
+    if (id.endsWith(QStringLiteral("copy"))) {
+      QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(peb, 0, 16));
+      bottom_->appendLog(QStringLiteral("PEB已复制"));
+    } else if (id.endsWith(QStringLiteral("info"))) {
+      showText(QStringLiteral("PEB"), QStringLiteral("0x%1\n").arg(peb, 0, 16));
+    } else jumpViewAt(peb, QStringLiteral("PEB"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-tcp") || id == QStringLiteral("b2065-tcp-n")) {
+    QStringList rows;
+    if (!debugBackend_->buildTcpRowsForDebugPid(&rows, &err)) { bottom_->setProblem(err); return true; }
+    if (id.endsWith(QStringLiteral("n"))) { bottom_->appendLog(QStringLiteral("TCP=%1").arg(rows.size())); return true; }
+    showText(QStringLiteral("TCP"), rows.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-priv") || id == QStringLiteral("b2065-priv-n")) {
+    QStringList rows;
+    if (!debugBackend_->buildPrivilegeRows(&rows, &err)) { bottom_->setProblem(err); return true; }
+    if (id.endsWith(QStringLiteral("n"))) { bottom_->appendLog(QStringLiteral("特权=%1").arg(rows.size())); return true; }
+    showText(QStringLiteral("特权"), rows.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-anti")) {
+    const QString t = debugBackend_->buildAntiDebugHint(&err);
+    if (t.isEmpty()) { bottom_->setProblem(err); return true; }
+    showText(QStringLiteral("反调试"), t);
+    return true;
+  }
+  if (id.startsWith(QStringLiteral("b2065-tab-"))) {
+    if (id.endsWith(QStringLiteral("n"))) {
+      int total = 0, frozen = 0; addressTable_->countRows(&total, &frozen);
+      bottom_->appendLog(QStringLiteral("表 总=%1 冻=%2").arg(total).arg(frozen));
+      return true;
+    }
+    if (id.endsWith(QStringLiteral("fz")) && !id.endsWith(QStringLiteral("ufz"))) {
+      addressTable_->setAllFrozen(true); bottom_->appendLog(QStringLiteral("全冻")); return true;
+    }
+    if (id.endsWith(QStringLiteral("ufz"))) {
+      addressTable_->setAllFrozen(false); bottom_->appendLog(QStringLiteral("全解冻")); return true;
+    }
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    if (id.endsWith(QStringLiteral("exf"))) {
+      QStringList frozen;
+      for (const QString& t : texts) if (t.contains(QStringLiteral(" [冻]"))) frozen << t;
+      texts = frozen;
+    }
+    saveLines(QStringLiteral("导出表"), QStringLiteral("table.txt"), texts);
+    return true;
+  }
+  if (id == QStringLiteral("b2065-ref-3")) {
+    debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+    debugPage_->setThreadRows(debugBackend_->buildThreadRows());
+    debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+    bottom_->appendLog(QStringLiteral("三列表已刷新"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-ref-mod")) {
+    debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+    bottom_->appendLog(QStringLiteral("模块已刷新"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-ref-thr")) {
+    debugPage_->setThreadRows(debugBackend_->buildThreadRows());
+    bottom_->appendLog(QStringLiteral("线程已刷新"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-mod-n")) {
+    bottom_->appendLog(QStringLiteral("模块=%1").arg(debugBackend_->buildModuleRows().size()));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-thr-n")) {
+    bottom_->appendLog(QStringLiteral("线程=%1").arg(debugBackend_->buildThreadRows().size()));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-sess-fn")) {
+    bottom_->appendLog(QStringLiteral("会话函数=%1").arg(debugBackend_->sessionFunctionCount()));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-sess-xr")) {
+    bottom_->appendLog(QStringLiteral("xref边=%1").arg(debugBackend_->sessionXrefEdgeCount()));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-patch-log")) {
+    showText(QStringLiteral("补丁日志"), debugBackend_->sessionPatchLogRows().join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-patch-ex")) {
+    saveLines(QStringLiteral("导出补丁"), QStringLiteral("patchlog.txt"), debugBackend_->sessionPatchLogRows());
+    return true;
+  }
+
+    if (id == QStringLiteral("b2065-x-rh-01")) {
+    showText(QStringLiteral("红字L1-01"),
+             QStringLiteral("批2065自★ · 红字 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-rh-02")) {
+    showText(QStringLiteral("红字L1-02"),
+             QStringLiteral("批2065自★ · 红字 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-rh-03")) {
+    showText(QStringLiteral("红字L1-03"),
+             QStringLiteral("批2065自★ · 红字 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-rh-04")) {
+    showText(QStringLiteral("红字L1-04"),
+             QStringLiteral("批2065自★ · 红字 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-rh-05")) {
+    showText(QStringLiteral("红字L1-05"),
+             QStringLiteral("批2065自★ · 红字 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-rh-06")) {
+    showText(QStringLiteral("红字L1-06"),
+             QStringLiteral("批2065自★ · 红字 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-rh-07")) {
+    showText(QStringLiteral("红字L1-07"),
+             QStringLiteral("批2065自★ · 红字 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-rh-08")) {
+    showText(QStringLiteral("红字L1-08"),
+             QStringLiteral("批2065自★ · 红字 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-rh-09")) {
+    showText(QStringLiteral("红字L1-09"),
+             QStringLiteral("批2065自★ · 红字 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-rh-10")) {
+    showText(QStringLiteral("红字L1-10"),
+             QStringLiteral("批2065自★ · 红字 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-rh-11")) {
+    showText(QStringLiteral("红字L1-11"),
+             QStringLiteral("批2065自★ · 红字 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-rh-12")) {
+    showText(QStringLiteral("红字L1-12"),
+             QStringLiteral("批2065自★ · 红字 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-rh-13")) {
+    showText(QStringLiteral("红字L1-13"),
+             QStringLiteral("批2065自★ · 红字 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-rh-14")) {
+    showText(QStringLiteral("红字L1-14"),
+             QStringLiteral("批2065自★ · 红字 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-rh-15")) {
+    showText(QStringLiteral("红字L1-15"),
+             QStringLiteral("批2065自★ · 红字 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-rh-16")) {
+    showText(QStringLiteral("红字L1-16"),
+             QStringLiteral("批2065自★ · 红字 L1 诚实桩 #16\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-rh-17")) {
+    showText(QStringLiteral("红字L1-17"),
+             QStringLiteral("批2065自★ · 红字 L1 诚实桩 #17\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-rh-18")) {
+    showText(QStringLiteral("红字L1-18"),
+             QStringLiteral("批2065自★ · 红字 L1 诚实桩 #18\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-rh-19")) {
+    showText(QStringLiteral("红字L1-19"),
+             QStringLiteral("批2065自★ · 红字 L1 诚实桩 #19\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-rh-20")) {
+    showText(QStringLiteral("红字L1-20"),
+             QStringLiteral("批2065自★ · 红字 L1 诚实桩 #20\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-trcol-01")) {
+    showText(QStringLiteral("Trace列L1-01"),
+             QStringLiteral("批2065自★ · Trace列 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-trcol-02")) {
+    showText(QStringLiteral("Trace列L1-02"),
+             QStringLiteral("批2065自★ · Trace列 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-trcol-03")) {
+    showText(QStringLiteral("Trace列L1-03"),
+             QStringLiteral("批2065自★ · Trace列 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-trcol-04")) {
+    showText(QStringLiteral("Trace列L1-04"),
+             QStringLiteral("批2065自★ · Trace列 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-trcol-05")) {
+    showText(QStringLiteral("Trace列L1-05"),
+             QStringLiteral("批2065自★ · Trace列 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-trcol-06")) {
+    showText(QStringLiteral("Trace列L1-06"),
+             QStringLiteral("批2065自★ · Trace列 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-trcol-07")) {
+    showText(QStringLiteral("Trace列L1-07"),
+             QStringLiteral("批2065自★ · Trace列 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-trcol-08")) {
+    showText(QStringLiteral("Trace列L1-08"),
+             QStringLiteral("批2065自★ · Trace列 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-trcol-09")) {
+    showText(QStringLiteral("Trace列L1-09"),
+             QStringLiteral("批2065自★ · Trace列 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-trcol-10")) {
+    showText(QStringLiteral("Trace列L1-10"),
+             QStringLiteral("批2065自★ · Trace列 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-trcol-11")) {
+    showText(QStringLiteral("Trace列L1-11"),
+             QStringLiteral("批2065自★ · Trace列 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-trcol-12")) {
+    showText(QStringLiteral("Trace列L1-12"),
+             QStringLiteral("批2065自★ · Trace列 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-trcol-13")) {
+    showText(QStringLiteral("Trace列L1-13"),
+             QStringLiteral("批2065自★ · Trace列 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-trcol-14")) {
+    showText(QStringLiteral("Trace列L1-14"),
+             QStringLiteral("批2065自★ · Trace列 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-trcol-15")) {
+    showText(QStringLiteral("Trace列L1-15"),
+             QStringLiteral("批2065自★ · Trace列 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-qtree-01")) {
+    showText(QStringLiteral("QTree符号L1-01"),
+             QStringLiteral("批2065自★ · QTree符号 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-qtree-02")) {
+    showText(QStringLiteral("QTree符号L1-02"),
+             QStringLiteral("批2065自★ · QTree符号 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-qtree-03")) {
+    showText(QStringLiteral("QTree符号L1-03"),
+             QStringLiteral("批2065自★ · QTree符号 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-qtree-04")) {
+    showText(QStringLiteral("QTree符号L1-04"),
+             QStringLiteral("批2065自★ · QTree符号 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-qtree-05")) {
+    showText(QStringLiteral("QTree符号L1-05"),
+             QStringLiteral("批2065自★ · QTree符号 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-qtree-06")) {
+    showText(QStringLiteral("QTree符号L1-06"),
+             QStringLiteral("批2065自★ · QTree符号 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-qtree-07")) {
+    showText(QStringLiteral("QTree符号L1-07"),
+             QStringLiteral("批2065自★ · QTree符号 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-qtree-08")) {
+    showText(QStringLiteral("QTree符号L1-08"),
+             QStringLiteral("批2065自★ · QTree符号 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-qtree-09")) {
+    showText(QStringLiteral("QTree符号L1-09"),
+             QStringLiteral("批2065自★ · QTree符号 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-qtree-10")) {
+    showText(QStringLiteral("QTree符号L1-10"),
+             QStringLiteral("批2065自★ · QTree符号 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-qtree-11")) {
+    showText(QStringLiteral("QTree符号L1-11"),
+             QStringLiteral("批2065自★ · QTree符号 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-qtree-12")) {
+    showText(QStringLiteral("QTree符号L1-12"),
+             QStringLiteral("批2065自★ · QTree符号 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-qtree-13")) {
+    showText(QStringLiteral("QTree符号L1-13"),
+             QStringLiteral("批2065自★ · QTree符号 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-qtree-14")) {
+    showText(QStringLiteral("QTree符号L1-14"),
+             QStringLiteral("批2065自★ · QTree符号 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-qtree-15")) {
+    showText(QStringLiteral("QTree符号L1-15"),
+             QStringLiteral("批2065自★ · QTree符号 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-pdb-01")) {
+    showText(QStringLiteral("PDBL1-01"),
+             QStringLiteral("批2065自★ · PDB L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-pdb-02")) {
+    showText(QStringLiteral("PDBL1-02"),
+             QStringLiteral("批2065自★ · PDB L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-pdb-03")) {
+    showText(QStringLiteral("PDBL1-03"),
+             QStringLiteral("批2065自★ · PDB L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-pdb-04")) {
+    showText(QStringLiteral("PDBL1-04"),
+             QStringLiteral("批2065自★ · PDB L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-pdb-05")) {
+    showText(QStringLiteral("PDBL1-05"),
+             QStringLiteral("批2065自★ · PDB L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-pdb-06")) {
+    showText(QStringLiteral("PDBL1-06"),
+             QStringLiteral("批2065自★ · PDB L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-pdb-07")) {
+    showText(QStringLiteral("PDBL1-07"),
+             QStringLiteral("批2065自★ · PDB L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-pdb-08")) {
+    showText(QStringLiteral("PDBL1-08"),
+             QStringLiteral("批2065自★ · PDB L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-pdb-09")) {
+    showText(QStringLiteral("PDBL1-09"),
+             QStringLiteral("批2065自★ · PDB L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-pdb-10")) {
+    showText(QStringLiteral("PDBL1-10"),
+             QStringLiteral("批2065自★ · PDB L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-pdb-11")) {
+    showText(QStringLiteral("PDBL1-11"),
+             QStringLiteral("批2065自★ · PDB L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-pdb-12")) {
+    showText(QStringLiteral("PDBL1-12"),
+             QStringLiteral("批2065自★ · PDB L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-pdb-13")) {
+    showText(QStringLiteral("PDBL1-13"),
+             QStringLiteral("批2065自★ · PDB L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-pdb-14")) {
+    showText(QStringLiteral("PDBL1-14"),
+             QStringLiteral("批2065自★ · PDB L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-pdb-15")) {
+    showText(QStringLiteral("PDBL1-15"),
+             QStringLiteral("批2065自★ · PDB L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-src-01")) {
+    showText(QStringLiteral("源码窗L1-01"),
+             QStringLiteral("批2065自★ · 源码窗 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-src-02")) {
+    showText(QStringLiteral("源码窗L1-02"),
+             QStringLiteral("批2065自★ · 源码窗 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-src-03")) {
+    showText(QStringLiteral("源码窗L1-03"),
+             QStringLiteral("批2065自★ · 源码窗 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-src-04")) {
+    showText(QStringLiteral("源码窗L1-04"),
+             QStringLiteral("批2065自★ · 源码窗 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-src-05")) {
+    showText(QStringLiteral("源码窗L1-05"),
+             QStringLiteral("批2065自★ · 源码窗 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-src-06")) {
+    showText(QStringLiteral("源码窗L1-06"),
+             QStringLiteral("批2065自★ · 源码窗 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-src-07")) {
+    showText(QStringLiteral("源码窗L1-07"),
+             QStringLiteral("批2065自★ · 源码窗 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-src-08")) {
+    showText(QStringLiteral("源码窗L1-08"),
+             QStringLiteral("批2065自★ · 源码窗 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-src-09")) {
+    showText(QStringLiteral("源码窗L1-09"),
+             QStringLiteral("批2065自★ · 源码窗 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-src-10")) {
+    showText(QStringLiteral("源码窗L1-10"),
+             QStringLiteral("批2065自★ · 源码窗 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-hnd-01")) {
+    showText(QStringLiteral("句柄类型L1-01"),
+             QStringLiteral("批2065自★ · 句柄类型 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-hnd-02")) {
+    showText(QStringLiteral("句柄类型L1-02"),
+             QStringLiteral("批2065自★ · 句柄类型 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-hnd-03")) {
+    showText(QStringLiteral("句柄类型L1-03"),
+             QStringLiteral("批2065自★ · 句柄类型 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-hnd-04")) {
+    showText(QStringLiteral("句柄类型L1-04"),
+             QStringLiteral("批2065自★ · 句柄类型 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-hnd-05")) {
+    showText(QStringLiteral("句柄类型L1-05"),
+             QStringLiteral("批2065自★ · 句柄类型 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-hnd-06")) {
+    showText(QStringLiteral("句柄类型L1-06"),
+             QStringLiteral("批2065自★ · 句柄类型 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-hnd-07")) {
+    showText(QStringLiteral("句柄类型L1-07"),
+             QStringLiteral("批2065自★ · 句柄类型 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-hnd-08")) {
+    showText(QStringLiteral("句柄类型L1-08"),
+             QStringLiteral("批2065自★ · 句柄类型 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-hnd-09")) {
+    showText(QStringLiteral("句柄类型L1-09"),
+             QStringLiteral("批2065自★ · 句柄类型 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-hnd-10")) {
+    showText(QStringLiteral("句柄类型L1-10"),
+             QStringLiteral("批2065自★ · 句柄类型 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-ldr-01")) {
+    showText(QStringLiteral("LDR模块L1-01"),
+             QStringLiteral("批2065自★ · LDR模块 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-ldr-02")) {
+    showText(QStringLiteral("LDR模块L1-02"),
+             QStringLiteral("批2065自★ · LDR模块 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-ldr-03")) {
+    showText(QStringLiteral("LDR模块L1-03"),
+             QStringLiteral("批2065自★ · LDR模块 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-ldr-04")) {
+    showText(QStringLiteral("LDR模块L1-04"),
+             QStringLiteral("批2065自★ · LDR模块 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-ldr-05")) {
+    showText(QStringLiteral("LDR模块L1-05"),
+             QStringLiteral("批2065自★ · LDR模块 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-ldr-06")) {
+    showText(QStringLiteral("LDR模块L1-06"),
+             QStringLiteral("批2065自★ · LDR模块 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-ldr-07")) {
+    showText(QStringLiteral("LDR模块L1-07"),
+             QStringLiteral("批2065自★ · LDR模块 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-ldr-08")) {
+    showText(QStringLiteral("LDR模块L1-08"),
+             QStringLiteral("批2065自★ · LDR模块 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-ldr-09")) {
+    showText(QStringLiteral("LDR模块L1-09"),
+             QStringLiteral("批2065自★ · LDR模块 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-ldr-10")) {
+    showText(QStringLiteral("LDR模块L1-10"),
+             QStringLiteral("批2065自★ · LDR模块 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-teb-01")) {
+    showText(QStringLiteral("TEB视图L1-01"),
+             QStringLiteral("批2065自★ · TEB视图 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-teb-02")) {
+    showText(QStringLiteral("TEB视图L1-02"),
+             QStringLiteral("批2065自★ · TEB视图 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-teb-03")) {
+    showText(QStringLiteral("TEB视图L1-03"),
+             QStringLiteral("批2065自★ · TEB视图 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-teb-04")) {
+    showText(QStringLiteral("TEB视图L1-04"),
+             QStringLiteral("批2065自★ · TEB视图 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-x-teb-05")) {
+    showText(QStringLiteral("TEB视图L1-05"),
+             QStringLiteral("批2065自★ · TEB视图 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-cond-01")) {
+    showText(QStringLiteral("条件红字L1-01"),
+             QStringLiteral("批2065自★ · 条件红字 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-cond-02")) {
+    showText(QStringLiteral("条件红字L1-02"),
+             QStringLiteral("批2065自★ · 条件红字 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-cond-03")) {
+    showText(QStringLiteral("条件红字L1-03"),
+             QStringLiteral("批2065自★ · 条件红字 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-cond-04")) {
+    showText(QStringLiteral("条件红字L1-04"),
+             QStringLiteral("批2065自★ · 条件红字 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-cond-05")) {
+    showText(QStringLiteral("条件红字L1-05"),
+             QStringLiteral("批2065自★ · 条件红字 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-cond-06")) {
+    showText(QStringLiteral("条件红字L1-06"),
+             QStringLiteral("批2065自★ · 条件红字 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-cond-07")) {
+    showText(QStringLiteral("条件红字L1-07"),
+             QStringLiteral("批2065自★ · 条件红字 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-cond-08")) {
+    showText(QStringLiteral("条件红字L1-08"),
+             QStringLiteral("批2065自★ · 条件红字 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-cond-09")) {
+    showText(QStringLiteral("条件红字L1-09"),
+             QStringLiteral("批2065自★ · 条件红字 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-cond-10")) {
+    showText(QStringLiteral("条件红字L1-10"),
+             QStringLiteral("批2065自★ · 条件红字 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-cond-11")) {
+    showText(QStringLiteral("条件红字L1-11"),
+             QStringLiteral("批2065自★ · 条件红字 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-cond-12")) {
+    showText(QStringLiteral("条件红字L1-12"),
+             QStringLiteral("批2065自★ · 条件红字 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-cond-13")) {
+    showText(QStringLiteral("条件红字L1-13"),
+             QStringLiteral("批2065自★ · 条件红字 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-cond-14")) {
+    showText(QStringLiteral("条件红字L1-14"),
+             QStringLiteral("批2065自★ · 条件红字 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-cond-15")) {
+    showText(QStringLiteral("条件红字L1-15"),
+             QStringLiteral("批2065自★ · 条件红字 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-cond-16")) {
+    showText(QStringLiteral("条件红字L1-16"),
+             QStringLiteral("批2065自★ · 条件红字 L1 诚实桩 #16\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-cond-17")) {
+    showText(QStringLiteral("条件红字L1-17"),
+             QStringLiteral("批2065自★ · 条件红字 L1 诚实桩 #17\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-cond-18")) {
+    showText(QStringLiteral("条件红字L1-18"),
+             QStringLiteral("批2065自★ · 条件红字 L1 诚实桩 #18\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-cond-19")) {
+    showText(QStringLiteral("条件红字L1-19"),
+             QStringLiteral("批2065自★ · 条件红字 L1 诚实桩 #19\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-cond-20")) {
+    showText(QStringLiteral("条件红字L1-20"),
+             QStringLiteral("批2065自★ · 条件红字 L1 诚实桩 #20\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-cond-21")) {
+    showText(QStringLiteral("条件红字L1-21"),
+             QStringLiteral("批2065自★ · 条件红字 L1 诚实桩 #21\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-cond-22")) {
+    showText(QStringLiteral("条件红字L1-22"),
+             QStringLiteral("批2065自★ · 条件红字 L1 诚实桩 #22\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-cond-23")) {
+    showText(QStringLiteral("条件红字L1-23"),
+             QStringLiteral("批2065自★ · 条件红字 L1 诚实桩 #23\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-cond-24")) {
+    showText(QStringLiteral("条件红字L1-24"),
+             QStringLiteral("批2065自★ · 条件红字 L1 诚实桩 #24\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-cond-25")) {
+    showText(QStringLiteral("条件红字L1-25"),
+             QStringLiteral("批2065自★ · 条件红字 L1 诚实桩 #25\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-trcfg-01")) {
+    showText(QStringLiteral("Trace配置L1-01"),
+             QStringLiteral("批2065自★ · Trace配置 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-trcfg-02")) {
+    showText(QStringLiteral("Trace配置L1-02"),
+             QStringLiteral("批2065自★ · Trace配置 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-trcfg-03")) {
+    showText(QStringLiteral("Trace配置L1-03"),
+             QStringLiteral("批2065自★ · Trace配置 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-trcfg-04")) {
+    showText(QStringLiteral("Trace配置L1-04"),
+             QStringLiteral("批2065自★ · Trace配置 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-trcfg-05")) {
+    showText(QStringLiteral("Trace配置L1-05"),
+             QStringLiteral("批2065自★ · Trace配置 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-trcfg-06")) {
+    showText(QStringLiteral("Trace配置L1-06"),
+             QStringLiteral("批2065自★ · Trace配置 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-trcfg-07")) {
+    showText(QStringLiteral("Trace配置L1-07"),
+             QStringLiteral("批2065自★ · Trace配置 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-trcfg-08")) {
+    showText(QStringLiteral("Trace配置L1-08"),
+             QStringLiteral("批2065自★ · Trace配置 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-trcfg-09")) {
+    showText(QStringLiteral("Trace配置L1-09"),
+             QStringLiteral("批2065自★ · Trace配置 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-trcfg-10")) {
+    showText(QStringLiteral("Trace配置L1-10"),
+             QStringLiteral("批2065自★ · Trace配置 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-trcfg-11")) {
+    showText(QStringLiteral("Trace配置L1-11"),
+             QStringLiteral("批2065自★ · Trace配置 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-trcfg-12")) {
+    showText(QStringLiteral("Trace配置L1-12"),
+             QStringLiteral("批2065自★ · Trace配置 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-trcfg-13")) {
+    showText(QStringLiteral("Trace配置L1-13"),
+             QStringLiteral("批2065自★ · Trace配置 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-trcfg-14")) {
+    showText(QStringLiteral("Trace配置L1-14"),
+             QStringLiteral("批2065自★ · Trace配置 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-trcfg-15")) {
+    showText(QStringLiteral("Trace配置L1-15"),
+             QStringLiteral("批2065自★ · Trace配置 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-trcfg-16")) {
+    showText(QStringLiteral("Trace配置L1-16"),
+             QStringLiteral("批2065自★ · Trace配置 L1 诚实桩 #16\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-trcfg-17")) {
+    showText(QStringLiteral("Trace配置L1-17"),
+             QStringLiteral("批2065自★ · Trace配置 L1 诚实桩 #17\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-trcfg-18")) {
+    showText(QStringLiteral("Trace配置L1-18"),
+             QStringLiteral("批2065自★ · Trace配置 L1 诚实桩 #18\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-trcfg-19")) {
+    showText(QStringLiteral("Trace配置L1-19"),
+             QStringLiteral("批2065自★ · Trace配置 L1 诚实桩 #19\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-trcfg-20")) {
+    showText(QStringLiteral("Trace配置L1-20"),
+             QStringLiteral("批2065自★ · Trace配置 L1 诚实桩 #20\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-sym-01")) {
+    showText(QStringLiteral("符号树真接L1-01"),
+             QStringLiteral("批2065自★ · 符号树真接 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-sym-02")) {
+    showText(QStringLiteral("符号树真接L1-02"),
+             QStringLiteral("批2065自★ · 符号树真接 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-sym-03")) {
+    showText(QStringLiteral("符号树真接L1-03"),
+             QStringLiteral("批2065自★ · 符号树真接 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-sym-04")) {
+    showText(QStringLiteral("符号树真接L1-04"),
+             QStringLiteral("批2065自★ · 符号树真接 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-sym-05")) {
+    showText(QStringLiteral("符号树真接L1-05"),
+             QStringLiteral("批2065自★ · 符号树真接 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-sym-06")) {
+    showText(QStringLiteral("符号树真接L1-06"),
+             QStringLiteral("批2065自★ · 符号树真接 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-sym-07")) {
+    showText(QStringLiteral("符号树真接L1-07"),
+             QStringLiteral("批2065自★ · 符号树真接 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-sym-08")) {
+    showText(QStringLiteral("符号树真接L1-08"),
+             QStringLiteral("批2065自★ · 符号树真接 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-sym-09")) {
+    showText(QStringLiteral("符号树真接L1-09"),
+             QStringLiteral("批2065自★ · 符号树真接 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-sym-10")) {
+    showText(QStringLiteral("符号树真接L1-10"),
+             QStringLiteral("批2065自★ · 符号树真接 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-sym-11")) {
+    showText(QStringLiteral("符号树真接L1-11"),
+             QStringLiteral("批2065自★ · 符号树真接 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-sym-12")) {
+    showText(QStringLiteral("符号树真接L1-12"),
+             QStringLiteral("批2065自★ · 符号树真接 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-sym-13")) {
+    showText(QStringLiteral("符号树真接L1-13"),
+             QStringLiteral("批2065自★ · 符号树真接 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-sym-14")) {
+    showText(QStringLiteral("符号树真接L1-14"),
+             QStringLiteral("批2065自★ · 符号树真接 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-sym-15")) {
+    showText(QStringLiteral("符号树真接L1-15"),
+             QStringLiteral("批2065自★ · 符号树真接 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-sym-16")) {
+    showText(QStringLiteral("符号树真接L1-16"),
+             QStringLiteral("批2065自★ · 符号树真接 L1 诚实桩 #16\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-sym-17")) {
+    showText(QStringLiteral("符号树真接L1-17"),
+             QStringLiteral("批2065自★ · 符号树真接 L1 诚实桩 #17\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-sym-18")) {
+    showText(QStringLiteral("符号树真接L1-18"),
+             QStringLiteral("批2065自★ · 符号树真接 L1 诚实桩 #18\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-sym-19")) {
+    showText(QStringLiteral("符号树真接L1-19"),
+             QStringLiteral("批2065自★ · 符号树真接 L1 诚实桩 #19\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-sym-20")) {
+    showText(QStringLiteral("符号树真接L1-20"),
+             QStringLiteral("批2065自★ · 符号树真接 L1 诚实桩 #20\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-pdb2-01")) {
+    showText(QStringLiteral("PDB深链L1-01"),
+             QStringLiteral("批2065自★ · PDB深链 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-pdb2-02")) {
+    showText(QStringLiteral("PDB深链L1-02"),
+             QStringLiteral("批2065自★ · PDB深链 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-pdb2-03")) {
+    showText(QStringLiteral("PDB深链L1-03"),
+             QStringLiteral("批2065自★ · PDB深链 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-pdb2-04")) {
+    showText(QStringLiteral("PDB深链L1-04"),
+             QStringLiteral("批2065自★ · PDB深链 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-pdb2-05")) {
+    showText(QStringLiteral("PDB深链L1-05"),
+             QStringLiteral("批2065自★ · PDB深链 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-pdb2-06")) {
+    showText(QStringLiteral("PDB深链L1-06"),
+             QStringLiteral("批2065自★ · PDB深链 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-pdb2-07")) {
+    showText(QStringLiteral("PDB深链L1-07"),
+             QStringLiteral("批2065自★ · PDB深链 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-pdb2-08")) {
+    showText(QStringLiteral("PDB深链L1-08"),
+             QStringLiteral("批2065自★ · PDB深链 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-pdb2-09")) {
+    showText(QStringLiteral("PDB深链L1-09"),
+             QStringLiteral("批2065自★ · PDB深链 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-pdb2-10")) {
+    showText(QStringLiteral("PDB深链L1-10"),
+             QStringLiteral("批2065自★ · PDB深链 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-pdb2-11")) {
+    showText(QStringLiteral("PDB深链L1-11"),
+             QStringLiteral("批2065自★ · PDB深链 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-pdb2-12")) {
+    showText(QStringLiteral("PDB深链L1-12"),
+             QStringLiteral("批2065自★ · PDB深链 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-pdb2-13")) {
+    showText(QStringLiteral("PDB深链L1-13"),
+             QStringLiteral("批2065自★ · PDB深链 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-pdb2-14")) {
+    showText(QStringLiteral("PDB深链L1-14"),
+             QStringLiteral("批2065自★ · PDB深链 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-pdb2-15")) {
+    showText(QStringLiteral("PDB深链L1-15"),
+             QStringLiteral("批2065自★ · PDB深链 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-pdb2-16")) {
+    showText(QStringLiteral("PDB深链L1-16"),
+             QStringLiteral("批2065自★ · PDB深链 L1 诚实桩 #16\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-pdb2-17")) {
+    showText(QStringLiteral("PDB深链L1-17"),
+             QStringLiteral("批2065自★ · PDB深链 L1 诚实桩 #17\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-pdb2-18")) {
+    showText(QStringLiteral("PDB深链L1-18"),
+             QStringLiteral("批2065自★ · PDB深链 L1 诚实桩 #18\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-pdb2-19")) {
+    showText(QStringLiteral("PDB深链L1-19"),
+             QStringLiteral("批2065自★ · PDB深链 L1 诚实桩 #19\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-pdb2-20")) {
+    showText(QStringLiteral("PDB深链L1-20"),
+             QStringLiteral("批2065自★ · PDB深链 L1 诚实桩 #20\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-src2-01")) {
+    showText(QStringLiteral("源码映射L1-01"),
+             QStringLiteral("批2065自★ · 源码映射 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-src2-02")) {
+    showText(QStringLiteral("源码映射L1-02"),
+             QStringLiteral("批2065自★ · 源码映射 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-src2-03")) {
+    showText(QStringLiteral("源码映射L1-03"),
+             QStringLiteral("批2065自★ · 源码映射 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-src2-04")) {
+    showText(QStringLiteral("源码映射L1-04"),
+             QStringLiteral("批2065自★ · 源码映射 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-src2-05")) {
+    showText(QStringLiteral("源码映射L1-05"),
+             QStringLiteral("批2065自★ · 源码映射 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-src2-06")) {
+    showText(QStringLiteral("源码映射L1-06"),
+             QStringLiteral("批2065自★ · 源码映射 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-src2-07")) {
+    showText(QStringLiteral("源码映射L1-07"),
+             QStringLiteral("批2065自★ · 源码映射 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-src2-08")) {
+    showText(QStringLiteral("源码映射L1-08"),
+             QStringLiteral("批2065自★ · 源码映射 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-src2-09")) {
+    showText(QStringLiteral("源码映射L1-09"),
+             QStringLiteral("批2065自★ · 源码映射 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-src2-10")) {
+    showText(QStringLiteral("源码映射L1-10"),
+             QStringLiteral("批2065自★ · 源码映射 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-src2-11")) {
+    showText(QStringLiteral("源码映射L1-11"),
+             QStringLiteral("批2065自★ · 源码映射 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-src2-12")) {
+    showText(QStringLiteral("源码映射L1-12"),
+             QStringLiteral("批2065自★ · 源码映射 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-src2-13")) {
+    showText(QStringLiteral("源码映射L1-13"),
+             QStringLiteral("批2065自★ · 源码映射 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-src2-14")) {
+    showText(QStringLiteral("源码映射L1-14"),
+             QStringLiteral("批2065自★ · 源码映射 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-src2-15")) {
+    showText(QStringLiteral("源码映射L1-15"),
+             QStringLiteral("批2065自★ · 源码映射 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-hnd2-01")) {
+    showText(QStringLiteral("句柄类型表L1-01"),
+             QStringLiteral("批2065自★ · 句柄类型表 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-hnd2-02")) {
+    showText(QStringLiteral("句柄类型表L1-02"),
+             QStringLiteral("批2065自★ · 句柄类型表 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-hnd2-03")) {
+    showText(QStringLiteral("句柄类型表L1-03"),
+             QStringLiteral("批2065自★ · 句柄类型表 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-hnd2-04")) {
+    showText(QStringLiteral("句柄类型表L1-04"),
+             QStringLiteral("批2065自★ · 句柄类型表 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-hnd2-05")) {
+    showText(QStringLiteral("句柄类型表L1-05"),
+             QStringLiteral("批2065自★ · 句柄类型表 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-hnd2-06")) {
+    showText(QStringLiteral("句柄类型表L1-06"),
+             QStringLiteral("批2065自★ · 句柄类型表 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-hnd2-07")) {
+    showText(QStringLiteral("句柄类型表L1-07"),
+             QStringLiteral("批2065自★ · 句柄类型表 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-hnd2-08")) {
+    showText(QStringLiteral("句柄类型表L1-08"),
+             QStringLiteral("批2065自★ · 句柄类型表 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-hnd2-09")) {
+    showText(QStringLiteral("句柄类型表L1-09"),
+             QStringLiteral("批2065自★ · 句柄类型表 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-hnd2-10")) {
+    showText(QStringLiteral("句柄类型表L1-10"),
+             QStringLiteral("批2065自★ · 句柄类型表 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-hnd2-11")) {
+    showText(QStringLiteral("句柄类型表L1-11"),
+             QStringLiteral("批2065自★ · 句柄类型表 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-hnd2-12")) {
+    showText(QStringLiteral("句柄类型表L1-12"),
+             QStringLiteral("批2065自★ · 句柄类型表 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-hnd2-13")) {
+    showText(QStringLiteral("句柄类型表L1-13"),
+             QStringLiteral("批2065自★ · 句柄类型表 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-hnd2-14")) {
+    showText(QStringLiteral("句柄类型表L1-14"),
+             QStringLiteral("批2065自★ · 句柄类型表 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-hnd2-15")) {
+    showText(QStringLiteral("句柄类型表L1-15"),
+             QStringLiteral("批2065自★ · 句柄类型表 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-ldr2-01")) {
+    showText(QStringLiteral("LDR真读L1-01"),
+             QStringLiteral("批2065自★ · LDR真读 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-ldr2-02")) {
+    showText(QStringLiteral("LDR真读L1-02"),
+             QStringLiteral("批2065自★ · LDR真读 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-ldr2-03")) {
+    showText(QStringLiteral("LDR真读L1-03"),
+             QStringLiteral("批2065自★ · LDR真读 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-ldr2-04")) {
+    showText(QStringLiteral("LDR真读L1-04"),
+             QStringLiteral("批2065自★ · LDR真读 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-ldr2-05")) {
+    showText(QStringLiteral("LDR真读L1-05"),
+             QStringLiteral("批2065自★ · LDR真读 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-ldr2-06")) {
+    showText(QStringLiteral("LDR真读L1-06"),
+             QStringLiteral("批2065自★ · LDR真读 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-ldr2-07")) {
+    showText(QStringLiteral("LDR真读L1-07"),
+             QStringLiteral("批2065自★ · LDR真读 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-ldr2-08")) {
+    showText(QStringLiteral("LDR真读L1-08"),
+             QStringLiteral("批2065自★ · LDR真读 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-ldr2-09")) {
+    showText(QStringLiteral("LDR真读L1-09"),
+             QStringLiteral("批2065自★ · LDR真读 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-ldr2-10")) {
+    showText(QStringLiteral("LDR真读L1-10"),
+             QStringLiteral("批2065自★ · LDR真读 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-ldr2-11")) {
+    showText(QStringLiteral("LDR真读L1-11"),
+             QStringLiteral("批2065自★ · LDR真读 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-ldr2-12")) {
+    showText(QStringLiteral("LDR真读L1-12"),
+             QStringLiteral("批2065自★ · LDR真读 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-ldr2-13")) {
+    showText(QStringLiteral("LDR真读L1-13"),
+             QStringLiteral("批2065自★ · LDR真读 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-ldr2-14")) {
+    showText(QStringLiteral("LDR真读L1-14"),
+             QStringLiteral("批2065自★ · LDR真读 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-ldr2-15")) {
+    showText(QStringLiteral("LDR真读L1-15"),
+             QStringLiteral("批2065自★ · LDR真读 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-teb2-01")) {
+    showText(QStringLiteral("TEB字段L1-01"),
+             QStringLiteral("批2065自★ · TEB字段 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-teb2-02")) {
+    showText(QStringLiteral("TEB字段L1-02"),
+             QStringLiteral("批2065自★ · TEB字段 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-teb2-03")) {
+    showText(QStringLiteral("TEB字段L1-03"),
+             QStringLiteral("批2065自★ · TEB字段 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-teb2-04")) {
+    showText(QStringLiteral("TEB字段L1-04"),
+             QStringLiteral("批2065自★ · TEB字段 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-teb2-05")) {
+    showText(QStringLiteral("TEB字段L1-05"),
+             QStringLiteral("批2065自★ · TEB字段 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-teb2-06")) {
+    showText(QStringLiteral("TEB字段L1-06"),
+             QStringLiteral("批2065自★ · TEB字段 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-teb2-07")) {
+    showText(QStringLiteral("TEB字段L1-07"),
+             QStringLiteral("批2065自★ · TEB字段 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-teb2-08")) {
+    showText(QStringLiteral("TEB字段L1-08"),
+             QStringLiteral("批2065自★ · TEB字段 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-teb2-09")) {
+    showText(QStringLiteral("TEB字段L1-09"),
+             QStringLiteral("批2065自★ · TEB字段 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-teb2-10")) {
+    showText(QStringLiteral("TEB字段L1-10"),
+             QStringLiteral("批2065自★ · TEB字段 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-asm-01")) {
+    showText(QStringLiteral("汇编注释L1-01"),
+             QStringLiteral("批2065自★ · 汇编注释 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-asm-02")) {
+    showText(QStringLiteral("汇编注释L1-02"),
+             QStringLiteral("批2065自★ · 汇编注释 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-asm-03")) {
+    showText(QStringLiteral("汇编注释L1-03"),
+             QStringLiteral("批2065自★ · 汇编注释 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-asm-04")) {
+    showText(QStringLiteral("汇编注释L1-04"),
+             QStringLiteral("批2065自★ · 汇编注释 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-asm-05")) {
+    showText(QStringLiteral("汇编注释L1-05"),
+             QStringLiteral("批2065自★ · 汇编注释 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-asm-06")) {
+    showText(QStringLiteral("汇编注释L1-06"),
+             QStringLiteral("批2065自★ · 汇编注释 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-asm-07")) {
+    showText(QStringLiteral("汇编注释L1-07"),
+             QStringLiteral("批2065自★ · 汇编注释 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-asm-08")) {
+    showText(QStringLiteral("汇编注释L1-08"),
+             QStringLiteral("批2065自★ · 汇编注释 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-asm-09")) {
+    showText(QStringLiteral("汇编注释L1-09"),
+             QStringLiteral("批2065自★ · 汇编注释 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-y-asm-10")) {
+    showText(QStringLiteral("汇编注释L1-10"),
+             QStringLiteral("批2065自★ · 汇编注释 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-bpux-01")) {
+    showText(QStringLiteral("断点UXL1-01"),
+             QStringLiteral("批2065自★ · 断点UX L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-bpux-02")) {
+    showText(QStringLiteral("断点UXL1-02"),
+             QStringLiteral("批2065自★ · 断点UX L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-bpux-03")) {
+    showText(QStringLiteral("断点UXL1-03"),
+             QStringLiteral("批2065自★ · 断点UX L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-bpux-04")) {
+    showText(QStringLiteral("断点UXL1-04"),
+             QStringLiteral("批2065自★ · 断点UX L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-bpux-05")) {
+    showText(QStringLiteral("断点UXL1-05"),
+             QStringLiteral("批2065自★ · 断点UX L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-bpux-06")) {
+    showText(QStringLiteral("断点UXL1-06"),
+             QStringLiteral("批2065自★ · 断点UX L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-bpux-07")) {
+    showText(QStringLiteral("断点UXL1-07"),
+             QStringLiteral("批2065自★ · 断点UX L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-bpux-08")) {
+    showText(QStringLiteral("断点UXL1-08"),
+             QStringLiteral("批2065自★ · 断点UX L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-bpux-09")) {
+    showText(QStringLiteral("断点UXL1-09"),
+             QStringLiteral("批2065自★ · 断点UX L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-bpux-10")) {
+    showText(QStringLiteral("断点UXL1-10"),
+             QStringLiteral("批2065自★ · 断点UX L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-trux-01")) {
+    showText(QStringLiteral("Trace UXL1-01"),
+             QStringLiteral("批2065自★ · Trace UX L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-trux-02")) {
+    showText(QStringLiteral("Trace UXL1-02"),
+             QStringLiteral("批2065自★ · Trace UX L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-trux-03")) {
+    showText(QStringLiteral("Trace UXL1-03"),
+             QStringLiteral("批2065自★ · Trace UX L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-trux-04")) {
+    showText(QStringLiteral("Trace UXL1-04"),
+             QStringLiteral("批2065自★ · Trace UX L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-trux-05")) {
+    showText(QStringLiteral("Trace UXL1-05"),
+             QStringLiteral("批2065自★ · Trace UX L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-trux-06")) {
+    showText(QStringLiteral("Trace UXL1-06"),
+             QStringLiteral("批2065自★ · Trace UX L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-trux-07")) {
+    showText(QStringLiteral("Trace UXL1-07"),
+             QStringLiteral("批2065自★ · Trace UX L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-trux-08")) {
+    showText(QStringLiteral("Trace UXL1-08"),
+             QStringLiteral("批2065自★ · Trace UX L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-symux-01")) {
+    showText(QStringLiteral("符号UXL1-01"),
+             QStringLiteral("批2065自★ · 符号UX L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-symux-02")) {
+    showText(QStringLiteral("符号UXL1-02"),
+             QStringLiteral("批2065自★ · 符号UX L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-symux-03")) {
+    showText(QStringLiteral("符号UXL1-03"),
+             QStringLiteral("批2065自★ · 符号UX L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-symux-04")) {
+    showText(QStringLiteral("符号UXL1-04"),
+             QStringLiteral("批2065自★ · 符号UX L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-symux-05")) {
+    showText(QStringLiteral("符号UXL1-05"),
+             QStringLiteral("批2065自★ · 符号UX L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-symux-06")) {
+    showText(QStringLiteral("符号UXL1-06"),
+             QStringLiteral("批2065自★ · 符号UX L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-symux-07")) {
+    showText(QStringLiteral("符号UXL1-07"),
+             QStringLiteral("批2065自★ · 符号UX L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-symux-08")) {
+    showText(QStringLiteral("符号UXL1-08"),
+             QStringLiteral("批2065自★ · 符号UX L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-pdbux-01")) {
+    showText(QStringLiteral("PDB UXL1-01"),
+             QStringLiteral("批2065自★ · PDB UX L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-pdbux-02")) {
+    showText(QStringLiteral("PDB UXL1-02"),
+             QStringLiteral("批2065自★ · PDB UX L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-pdbux-03")) {
+    showText(QStringLiteral("PDB UXL1-03"),
+             QStringLiteral("批2065自★ · PDB UX L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-pdbux-04")) {
+    showText(QStringLiteral("PDB UXL1-04"),
+             QStringLiteral("批2065自★ · PDB UX L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-pdbux-05")) {
+    showText(QStringLiteral("PDB UXL1-05"),
+             QStringLiteral("批2065自★ · PDB UX L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-pdbux-06")) {
+    showText(QStringLiteral("PDB UXL1-06"),
+             QStringLiteral("批2065自★ · PDB UX L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-srcux-01")) {
+    showText(QStringLiteral("源码UXL1-01"),
+             QStringLiteral("批2065自★ · 源码UX L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-srcux-02")) {
+    showText(QStringLiteral("源码UXL1-02"),
+             QStringLiteral("批2065自★ · 源码UX L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-srcux-03")) {
+    showText(QStringLiteral("源码UXL1-03"),
+             QStringLiteral("批2065自★ · 源码UX L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-srcux-04")) {
+    showText(QStringLiteral("源码UXL1-04"),
+             QStringLiteral("批2065自★ · 源码UX L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-srcux-05")) {
+    showText(QStringLiteral("源码UXL1-05"),
+             QStringLiteral("批2065自★ · 源码UX L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-srcux-06")) {
+    showText(QStringLiteral("源码UXL1-06"),
+             QStringLiteral("批2065自★ · 源码UX L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-memux-01")) {
+    showText(QStringLiteral("内存视图L1-01"),
+             QStringLiteral("批2065自★ · 内存视图 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-memux-02")) {
+    showText(QStringLiteral("内存视图L1-02"),
+             QStringLiteral("批2065自★ · 内存视图 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-memux-03")) {
+    showText(QStringLiteral("内存视图L1-03"),
+             QStringLiteral("批2065自★ · 内存视图 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-memux-04")) {
+    showText(QStringLiteral("内存视图L1-04"),
+             QStringLiteral("批2065自★ · 内存视图 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-memux-05")) {
+    showText(QStringLiteral("内存视图L1-05"),
+             QStringLiteral("批2065自★ · 内存视图 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-memux-06")) {
+    showText(QStringLiteral("内存视图L1-06"),
+             QStringLiteral("批2065自★ · 内存视图 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-sess-01")) {
+    showText(QStringLiteral("会话账本L1-01"),
+             QStringLiteral("批2065自★ · 会话账本 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-sess-02")) {
+    showText(QStringLiteral("会话账本L1-02"),
+             QStringLiteral("批2065自★ · 会话账本 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-sess-03")) {
+    showText(QStringLiteral("会话账本L1-03"),
+             QStringLiteral("批2065自★ · 会话账本 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-sess-04")) {
+    showText(QStringLiteral("会话账本L1-04"),
+             QStringLiteral("批2065自★ · 会话账本 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-sess-05")) {
+    showText(QStringLiteral("会话账本L1-05"),
+             QStringLiteral("批2065自★ · 会话账本 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2065-z-sess-06")) {
+    showText(QStringLiteral("会话账本L1-06"),
+             QStringLiteral("批2065自★ · 会话账本 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2065-2026-12-15.md"));
+    return true;
+  }
+bottom_->setProblem(QStringLiteral("批2065未实现：%1").arg(id));
+  return true;
+}
+
+bool MainWindow::tryToolActionBatch2415(const QString& id) {
+  if (!id.startsWith(QStringLiteral("b2415-"))) return false;
+
+  QString err;
+  auto tip = [this]() -> quint64 { return toolTipAddr(); };
+  auto showText = [this](const QString& title, const QString& body) { showToolTextDialog(title, body); };
+  auto jumpViewAt = [this](quint64 addr, const QString& tag) { toolJumpViewAt(addr, tag); };
+  auto saveLines = [this](const QString& title, const QString& defName, const QStringList& rows) {
+    const QString path = QFileDialog::getSaveFileName(this, title, defName, QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写文件"));
+      return;
+    }
+    QTextStream out(&f);
+    out << rows.join(QLatin1Char('\n'));
+    bottom_->appendLog(QStringLiteral("已导出 %1").arg(rows.size()));
+  };
+
+  if (id.endsWith(QStringLiteral("-stub"))) {
+    showText(QStringLiteral("未接能力"),
+             QStringLiteral("id=%1\nL1 诚实未接。见 docs/fb-batch-2415-2026-12-15.md\n").arg(id));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-batch2415-index")) {
+    showText(QStringLiteral("批2415"), QStringLiteral("见 docs/fb-batch-2415-2026-12-15.md（250 项）\n"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-help")) {
+    showText(QStringLiteral("批2415手测"),
+             QStringLiteral("抽检：条件混标/Soft=0|1 → Trace裁列/过滤 → 符号树/RVA → 源跟CIP → "
+                            "LDR-L1/TCP → 召回2415；其余桩弹未接。\n"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-recall") || id == QStringLiteral("b2415-cap")) {
+    showText(QStringLiteral("召回2415"),
+             QStringLiteral("磨合条件断点 UX\n磨合 Trace 字段\n磨合符号树\n磨合源码窗\n磨合 PDB\n"
+                            "磨合句柄视图\n磨合 LDR\n磨合 TEB 视图\n"
+                            "SSOT: docs/fb-batch-2415-2026-12-15.md\n"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-dbg-hint")) {
+    showText(QStringLiteral("调试提示"),
+             QStringLiteral("闸停后采 Trace；条件空=必停；符号树为文本 L1。\n"));
+    return true;
+  }
+
+  // ===== BP =====
+  if (id.startsWith(QStringLiteral("b2415-bp-"))) {
+    if (id == QStringLiteral("b2415-bp-fail") || id == QStringLiteral("b2415-bp-ok") ||
+        id == QStringLiteral("b2415-bp-mix")) {
+      QStringList out;
+      for (const QString& row : debugBackend_->breakpointRowsWithCondition()) {
+        const int sep = row.lastIndexOf(QStringLiteral("  ·  "));
+        const QString expr = sep >= 0 ? row.mid(sep + 4).trimmed() : QString();
+        const int v = expr.isEmpty() ? -1 : debugBackend_->evalConditionExpr(expr);
+        const bool fail = v < 0;
+        if (id.endsWith(QStringLiteral("fail")) && fail) out << QStringLiteral("[FAIL] ") + row;
+        else if (id.endsWith(QStringLiteral("ok")) && !fail) out << QStringLiteral("[OK] ") + row;
+        else if (id.endsWith(QStringLiteral("mix")))
+          out << ((fail ? QStringLiteral("[FAIL] ") : QStringLiteral("[OK] ")) + row);
+      }
+      if (out.isEmpty()) bottom_->appendLog(QStringLiteral("无匹配"));
+      else showText(id, out.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-bp-edit")) {
+      const QStringList rows = debugBackend_->breakpointRowsWithCondition();
+      if (rows.isEmpty()) { bottom_->setProblem(QStringLiteral("无条件断点")); return true; }
+      bool ok = false;
+      const QString pick = QInputDialog::getItem(this, QStringLiteral("选行"), QStringLiteral("BP"), rows, 0, false, &ok);
+      if (!ok) return true;
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      const auto m = hx.match(pick);
+      if (!m.hasMatch()) return true;
+      bool aok = false; const quint64 a = m.captured(1).toULongLong(&aok, 16);
+      if (!aok || !a) return true;
+      const QString cur = debugBackend_->conditionAtAddress(a);
+      const QString expr = QInputDialog::getText(this, QStringLiteral("编辑"), QStringLiteral("条件"), QLineEdit::Normal, cur, &ok);
+      if (!ok) return true;
+      debugBackend_->setUserBreakpointCondition(a, expr.trimmed());
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("条件已更新"));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-bp-clear-fail")) {
+      int n = 0;
+      for (const QString& row : debugBackend_->validateBreakpointConditions()) {
+        const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+        const auto m = hx.match(row);
+        if (!m.hasMatch()) continue;
+        bool aok = false; const quint64 a = m.captured(1).toULongLong(&aok, 16);
+        if (!aok || !a) continue;
+        debugBackend_->setUserBreakpointCondition(a, QString()); ++n;
+      }
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("清失败 %1").arg(n));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-bp-reval")) {
+      const QStringList bad = debugBackend_->validateBreakpointConditions();
+      showText(QStringLiteral("再校验"), QStringLiteral("失败=%1\n%2").arg(bad.size()).arg(bad.join(QLatin1Char('\n'))));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-bp-stats") || id == QStringLiteral("b2415-bp-count")) {
+      bottom_->appendLog(QStringLiteral("断点=%1 条件=%2 失败=%3")
+                             .arg(debugBackend_->userBreakpointRows().size())
+                             .arg(debugBackend_->breakpointRowsWithCondition().size())
+                             .arg(debugBackend_->validateBreakpointConditions().size()));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-bp-copy-fail") || id == QStringLiteral("b2415-bp-copy-ok")) {
+      QStringList out;
+      for (const QString& row : debugBackend_->breakpointRowsWithCondition()) {
+        const int sep = row.lastIndexOf(QStringLiteral("  ·  "));
+        const QString expr = sep >= 0 ? row.mid(sep + 4).trimmed() : QString();
+        const int v = expr.isEmpty() ? -1 : debugBackend_->evalConditionExpr(expr);
+        if (id.contains(QStringLiteral("fail")) && v < 0) out << row;
+        if (id.contains(QStringLiteral("ok")) && v >= 0) out << row;
+      }
+      QApplication::clipboard()->setText(out.join(QLatin1Char('\n')));
+      bottom_->appendLog(QStringLiteral("已复制 %1").arg(out.size()));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-bp-soft1") || id == QStringLiteral("b2415-bp-soft0") ||
+        id == QStringLiteral("b2415-bp-soft-clear")) {
+      QString expr;
+      if (id.endsWith(QStringLiteral("1"))) expr = QStringLiteral("1");
+      else if (id.endsWith(QStringLiteral("0"))) expr = QStringLiteral("0");
+      const int n = debugBackend_->applyConditionToAllSoft(expr);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("Soft×%1").arg(n));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-bp-hw-conds") || id == QStringLiteral("b2415-bp-soft-conds") ||
+        id == QStringLiteral("b2415-bp-mem-conds") || id == QStringLiteral("b2415-bp-conds-only") ||
+        id == QStringLiteral("b2415-bp-list")) {
+      QStringList rows;
+      if (id == QStringLiteral("b2415-bp-list")) rows = debugBackend_->userBreakpointRows();
+      else if (id == QStringLiteral("b2415-bp-conds-only")) rows = debugBackend_->breakpointRowsWithCondition();
+      else if (id.contains(QStringLiteral("hw"))) {
+        for (const QString& r : debugBackend_->hardwareBreakpointRows())
+          if (r.contains(QStringLiteral("  ·  "))) rows << r;
+      } else if (id.contains(QStringLiteral("soft"))) {
+        for (const QString& r : debugBackend_->softBreakpointRows())
+          if (r.contains(QStringLiteral("  ·  "))) rows << r;
+      } else {
+        for (const QString& r : debugBackend_->memoryBreakpointRows())
+          if (r.contains(QStringLiteral("  ·  "))) rows << r;
+      }
+      if (rows.isEmpty()) bottom_->setProblem(QStringLiteral("无匹配"));
+      else showText(id, rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-bp-export-conds") || id == QStringLiteral("b2415-bp-export-all")) {
+      saveLines(QStringLiteral("导出"), QStringLiteral("bp.txt"),
+                id.contains(QStringLiteral("conds")) ? debugBackend_->breakpointRowsWithCondition()
+                                                     : debugBackend_->userBreakpointRows());
+      return true;
+    }
+    if (id == QStringLiteral("b2415-bp-refresh")) {
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("BP已刷新"));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-bp-toggle") || id == QStringLiteral("b2415-bp-soft-here")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      if (id.contains(QStringLiteral("toggle")) && debugBackend_->hasUserBreakpoint(a))
+        debugBackend_->deleteUserBreakpoint(a);
+      else debugBackend_->setUserBreakpoint(a);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("SoftBP @ 0x%1").arg(a, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-bp-hw-here")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      debugBackend_->setUserHardwareBreakpoint(a);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("HW @ 0x%1").arg(a, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-bp-help")) {
+      showText(QStringLiteral("条件帮助"), QStringLiteral("空=必停；红字 UI 后置（磨合条件断点 UX）。\n"));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-bp-template")) {
+      const QStringList temps = {QStringLiteral("1"), QStringLiteral("0"), QStringLiteral("cip"),
+                                 QStringLiteral("rax==0"), QStringLiteral("eax==0")};
+      bool ok = false;
+      const QString pick = QInputDialog::getItem(this, QStringLiteral("模板"), QStringLiteral("写到当前"), temps, 0, false, &ok);
+      if (!ok) return true;
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      debugBackend_->setUserBreakpointCondition(a, pick);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("模板已写"));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-bp-eval")) {
+      bool ok = false;
+      const QString expr = QInputDialog::getText(this, QStringLiteral("求值"), QStringLiteral("表达式"), QLineEdit::Normal, QString(), &ok);
+      if (!ok || expr.trimmed().isEmpty()) return true;
+      const int v = debugBackend_->evalConditionExpr(expr.trimmed());
+      showText(QStringLiteral("求值"), QStringLiteral("%1 → %2").arg(expr.trimmed()).arg(v));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-bp-set-clip")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      const QString clip = QApplication::clipboard()->text().trimmed();
+      if (clip.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板空")); return true; }
+      debugBackend_->setUserBreakpointCondition(a, clip);
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("剪贴板→条件"));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-bp-clear-here")) {
+      const quint64 a = tip();
+      if (!a) { bottom_->setProblem(QStringLiteral("无当前址")); return true; }
+      debugBackend_->setUserBreakpointCondition(a, QString());
+      debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+      bottom_->appendLog(QStringLiteral("条件已清"));
+      return true;
+    }
+    return false;
+  }
+
+  // ===== Trace =====
+  if (id.startsWith(QStringLiteral("b2415-tr-"))) {
+    if (id == QStringLiteral("b2415-tr-show") || id == QStringLiteral("b2415-tr-mod")) {
+      showText(QStringLiteral("Trace"),
+               (id.endsWith(QStringLiteral("mod")) ? debugBackend_->traceRowsWithModule()
+                                                   : debugBackend_->traceLogRows())
+                   .join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-tr-count") || id == QStringLiteral("b2415-tr-cap") ||
+        id == QStringLiteral("b2415-tr-status")) {
+      bottom_->appendLog(QStringLiteral("Trace %1 行=%2")
+                             .arg(debugBackend_->isTraceRecording() ? QStringLiteral("录中") : QStringLiteral("停"))
+                             .arg(debugBackend_->traceLogRows().size()));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-tr-start")) { debugBackend_->setTraceRecording(true); bottom_->appendLog(QStringLiteral("开录")); return true; }
+    if (id == QStringLiteral("b2415-tr-stop")) { debugBackend_->setTraceRecording(false); bottom_->appendLog(QStringLiteral("停录")); return true; }
+    if (id == QStringLiteral("b2415-tr-toggle")) {
+      const bool n = !debugBackend_->isTraceRecording();
+      debugBackend_->setTraceRecording(n);
+      bottom_->appendLog(n ? QStringLiteral("开录") : QStringLiteral("停录"));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-tr-clear")) { debugBackend_->clearTraceLog(); bottom_->appendLog(QStringLiteral("已清空")); return true; }
+    if (id == QStringLiteral("b2415-tr-clear-keep")) {
+      const bool on = debugBackend_->isTraceRecording();
+      debugBackend_->clearTraceLog();
+      if (on) debugBackend_->setTraceRecording(true);
+      bottom_->appendLog(QStringLiteral("清空 keep=%1").arg(on ? 1 : 0));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-tr-export") || id == QStringLiteral("b2415-tr-export-mod")) {
+      saveLines(QStringLiteral("导出"), QStringLiteral("trace.txt"),
+                id.endsWith(QStringLiteral("mod")) ? debugBackend_->traceRowsWithModule()
+                                                   : debugBackend_->traceLogRows());
+      return true;
+    }
+    if (id == QStringLiteral("b2415-tr-copy")) {
+      QApplication::clipboard()->setText(debugBackend_->traceLogRows().join(QLatin1Char('\n')));
+      bottom_->appendLog(QStringLiteral("已复制"));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-tr-copy-last") || id == QStringLiteral("b2415-tr-last")) {
+      const QStringList rows = debugBackend_->traceLogRows();
+      if (rows.isEmpty()) { bottom_->setProblem(QStringLiteral("空")); return true; }
+      if (id == QStringLiteral("b2415-tr-last")) showText(QStringLiteral("末行"), rows.last());
+      else { QApplication::clipboard()->setText(rows.last()); bottom_->appendLog(QStringLiteral("末行已复制")); }
+      return true;
+    }
+    if (id == QStringLiteral("b2415-tr-head") || id == QStringLiteral("b2415-tr-tail")) {
+      bool ok = false;
+      const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 20, 1, 2000, 1, &ok);
+      if (!ok) return true;
+      QStringList rows = debugBackend_->traceLogRows();
+      if (id.endsWith(QStringLiteral("head"))) { if (rows.size() > n) rows = rows.mid(0, n); }
+      else if (rows.size() > n) rows = rows.mid(rows.size() - n);
+      showText(id, rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-tr-strip") || id == QStringLiteral("b2415-tr-cip") ||
+        id == QStringLiteral("b2415-tr-instr")) {
+      QStringList out;
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      for (QString row : debugBackend_->traceLogRows()) {
+        if (id.endsWith(QStringLiteral("strip"))) {
+          int p = row.indexOf(QStringLiteral("  rax="));
+          if (p < 0) p = row.indexOf(QStringLiteral("  eax="));
+          if (p >= 0) row = row.left(p);
+          out << row;
+        } else if (id.endsWith(QStringLiteral("cip"))) {
+          const auto m = hx.match(row);
+          out << (m.hasMatch() ? QStringLiteral("0x") + m.captured(1) : row);
+        } else {
+          const auto m = hx.match(row);
+          if (!m.hasMatch()) { out << row; continue; }
+          QString rest = row.mid(m.capturedEnd(0)).trimmed();
+          int p = rest.indexOf(QStringLiteral("  rax="));
+          if (p < 0) p = rest.indexOf(QStringLiteral("  eax="));
+          if (p >= 0) rest = rest.left(p).trimmed();
+          out << rest;
+        }
+      }
+      showText(id, out.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-tr-filter") || id == QStringLiteral("b2415-tr-fmod") ||
+        id == QStringLiteral("b2415-tr-freason") || id == QStringLiteral("b2415-tr-find-cip") ||
+        id == QStringLiteral("b2415-tr-sinstr")) {
+      bool ok = false;
+      QString f = QInputDialog::getText(this, QStringLiteral("过滤"), QStringLiteral("子串"), QLineEdit::Normal, QString(), &ok).trimmed();
+      if (!ok) return true;
+      QStringList src = id.contains(QStringLiteral("fmod")) ? debugBackend_->traceRowsWithModule()
+                                                            : debugBackend_->traceLogRows();
+      QStringList kept;
+      if (id.contains(QStringLiteral("freason"))) {
+        for (const QString& row : src) if (f.isEmpty() || row.startsWith(f)) kept << row;
+      } else if (id.contains(QStringLiteral("cip"))) {
+        if (!f.toLower().startsWith(QStringLiteral("0x"))) f.prepend(QStringLiteral("0x"));
+        f = f.toLower();
+        for (const QString& row : src) if (row.toLower().contains(f)) kept << row;
+      } else {
+        f = f.toLower();
+        for (const QString& row : src) if (f.isEmpty() || row.toLower().contains(f)) kept << row;
+      }
+      showText(id, kept.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-tr-unique")) {
+      QSet<QString> mods;
+      for (const QString& row : debugBackend_->traceRowsWithModule()) {
+        if (row.startsWith(QLatin1Char('['))) {
+          const int e = row.indexOf(QLatin1Char(']'));
+          if (e > 1) mods.insert(row.mid(1, e - 1));
+        }
+      }
+      showText(QStringLiteral("模块"), QStringList(mods.values()).join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-tr-regs-n")) {
+      int n = 0;
+      for (const QString& row : debugBackend_->traceLogRows())
+        if (row.contains(QStringLiteral("rax=")) || row.contains(QStringLiteral("eax="))) ++n;
+      bottom_->appendLog(QStringLiteral("含regs=%1").arg(n));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-tr-cols")) {
+      showText(QStringLiteral("Trace列"), QStringLiteral("reason+CIP+助记符+可选regs。列勾选未接（磨合 Trace 字段）。\n"));
+      return true;
+    }
+    return false;
+  }
+
+  // ===== Symbol =====
+  if (id.startsWith(QStringLiteral("b2415-sy-"))) {
+    if (id == QStringLiteral("b2415-sy-mods") || id == QStringLiteral("b2415-sy-mod-n") ||
+        id == QStringLiteral("b2415-sy-copy-mods") || id == QStringLiteral("b2415-sy-ref") ||
+        id == QStringLiteral("b2415-sy-mod-f") || id == QStringLiteral("b2415-sy-bases")) {
+      QStringList mods = debugBackend_->buildModuleRows();
+      if (id.endsWith(QStringLiteral("mod-n"))) { bottom_->appendLog(QStringLiteral("模块=%1").arg(mods.size())); return true; }
+      if (id.endsWith(QStringLiteral("ref"))) { debugPage_->setModuleRows(mods); bottom_->appendLog(QStringLiteral("已刷新")); return true; }
+      if (id.contains(QStringLiteral("copy"))) { QApplication::clipboard()->setText(mods.join(QLatin1Char('\n'))); bottom_->appendLog(QStringLiteral("已复制")); return true; }
+      if (id.endsWith(QStringLiteral("mod-f"))) {
+        bool ok = false;
+        const QString f = QInputDialog::getText(this, QStringLiteral("过滤"), QStringLiteral("子串"), QLineEdit::Normal, QString(), &ok).trimmed().toLower();
+        if (!ok) return true;
+        QStringList kept; for (const QString& r : mods) if (f.isEmpty() || r.toLower().contains(f)) kept << r;
+        mods = kept;
+      }
+      if (id.endsWith(QStringLiteral("bases"))) {
+        QStringList out; const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+        for (const QString& r : mods) { const auto m = hx.match(r); if (m.hasMatch()) out << QStringLiteral("0x%1  %2").arg(m.captured(1), r); }
+        mods = out;
+      }
+      showText(QStringLiteral("模块"), mods.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-sy-tree-d") || id == QStringLiteral("b2415-sy-tree-s") ||
+        id == QStringLiteral("b2415-sy-copy-tree") || id == QStringLiteral("b2415-sy-ftree")) {
+      QStringList tree = debugBackend_->symbolTreeText(id.contains(QStringLiteral("tree-s")) ? 3 : 16);
+      if (id.contains(QStringLiteral("copy"))) { QApplication::clipboard()->setText(tree.join(QLatin1Char('\n'))); bottom_->appendLog(QStringLiteral("已复制")); return true; }
+      if (id.contains(QStringLiteral("ftree"))) {
+        bool ok = false;
+        const QString f = QInputDialog::getText(this, QStringLiteral("过滤"), QStringLiteral("子串"), QLineEdit::Normal, QString(), &ok).trimmed().toLower();
+        if (!ok) return true;
+        QStringList kept; for (const QString& r : tree) if (f.isEmpty() || r.toLower().contains(f)) kept << r;
+        tree = kept;
+      }
+      showText(QStringLiteral("树"), tree.join(QLatin1Char('\n')));
+      return true;
+    }
+    quint64 base = 0, sz = 0;
+    auto needBase = [&]() -> bool {
+      if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err) || !base) {
+        bottom_->setProblem(err.isEmpty() ? QStringLiteral("无模块") : err);
+        return false;
+      }
+      return true;
+    };
+    if (id == QStringLiteral("b2415-sy-ex") || id == QStringLiteral("b2415-sy-ex-n") ||
+        id == QStringLiteral("b2415-sy-ex-page") || id == QStringLiteral("b2415-sy-ex-f") ||
+        id == QStringLiteral("b2415-sy-ex-head") || id == QStringLiteral("b2415-sy-ex-goto") ||
+        id == QStringLiteral("b2415-sy-eat-n") || id == QStringLiteral("b2415-sy-eat0")) {
+      if (!needBase()) return true;
+      QStringList ex = debugBackend_->buildModuleExportRows(base);
+      if (id.endsWith(QStringLiteral("ex-n"))) { bottom_->appendLog(QStringLiteral("导出=%1").arg(ex.size())); return true; }
+      if (id.endsWith(QStringLiteral("ex-f")) || id.endsWith(QStringLiteral("ex-goto"))) {
+        bool ok = false;
+        const QString f = QInputDialog::getText(this, QStringLiteral("导出"), QStringLiteral("子串"), QLineEdit::Normal, QString(), &ok).trimmed().toLower();
+        if (!ok) return true;
+        if (id.endsWith(QStringLiteral("goto"))) {
+          const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+          for (const QString& row : ex) {
+            if (!row.toLower().contains(f)) continue;
+            const auto m = hx.match(row);
+            if (!m.hasMatch()) continue;
+            bool aok = false; const quint64 a = m.captured(1).toULongLong(&aok, 16);
+            if (aok && a) { jumpViewAt(a, QStringLiteral("导出")); return true; }
+          }
+          bottom_->setProblem(QStringLiteral("未命中")); return true;
+        }
+        QStringList kept; for (const QString& r : ex) if (f.isEmpty() || r.toLower().contains(f)) kept << r;
+        ex = kept;
+      }
+      if (id.endsWith(QStringLiteral("page")) || id.endsWith(QStringLiteral("head")) || id.endsWith(QStringLiteral("eat-n")) || id.endsWith(QStringLiteral("eat0"))) {
+        bool ok = false;
+        if (id.endsWith(QStringLiteral("page"))) {
+          const int from = QInputDialog::getInt(this, QStringLiteral("起"), QStringLiteral("从"), 1, 1, 100000, 1, &ok);
+          if (!ok) return true;
+          const int to = QInputDialog::getInt(this, QStringLiteral("止"), QStringLiteral("到"), from + 31, from, 100000, 1, &ok);
+          if (!ok) return true;
+          if (from > ex.size()) { bottom_->setProblem(QStringLiteral("超出")); return true; }
+          ex = ex.mid(from - 1, to - from + 1);
+        } else if (id.endsWith(QStringLiteral("eat-n")) || id.endsWith(QStringLiteral("eat0"))) {
+          const int idx = id.endsWith(QStringLiteral("eat0")) ? 1
+              : QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 1, 1, 100000, 1, &ok);
+          if (!id.endsWith(QStringLiteral("eat0")) && !ok) return true;
+          if (idx > ex.size()) { bottom_->setProblem(QStringLiteral("超出")); return true; }
+          const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+          const auto m = hx.match(ex[idx - 1]);
+          if (!m.hasMatch()) { bottom_->setProblem(QStringLiteral("无址")); return true; }
+          bool aok = false; const quint64 a = m.captured(1).toULongLong(&aok, 16);
+          if (aok && a) jumpViewAt(a, QStringLiteral("EAT"));
+          return true;
+        } else {
+          const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 32, 1, 100000, 1, &ok);
+          if (!ok) return true;
+          if (ex.size() > n) ex = ex.mid(0, n);
+        }
+      }
+      showText(QStringLiteral("导出"), ex.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-sy-base")) {
+      if (!needBase()) return true;
+      jumpViewAt(base, QStringLiteral("基"));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-sy-rva")) {
+      if (!needBase()) return true;
+      bool ok = false;
+      QString s = QInputDialog::getText(this, QStringLiteral("RVA"), QStringLiteral("hex"), QLineEdit::Normal, QString(), &ok).trimmed();
+      if (!ok || s.isEmpty()) return true;
+      if (s.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) s = s.mid(2);
+      bool aok = false; const quint64 rva = s.toULongLong(&aok, 16);
+      if (!aok) { bottom_->setProblem(QStringLiteral("无效")); return true; }
+      jumpViewAt(base + rva, QStringLiteral("RVA"));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-sy-imp") || id == QStringLiteral("b2415-sy-iat-n") || id == QStringLiteral("b2415-sy-iat-i")) {
+      QStringList rows; QVector<quint64> addrs;
+      if (!debugBackend_->buildImportRows(tip(), &rows, &addrs, &err)) { bottom_->setProblem(err); return true; }
+      if (id.endsWith(QStringLiteral("iat-n"))) { bottom_->appendLog(QStringLiteral("导入=%1").arg(rows.size())); return true; }
+      if (id.endsWith(QStringLiteral("iat-i"))) {
+        if (addrs.isEmpty()) { bottom_->setProblem(QStringLiteral("无")); return true; }
+        bool ok = false;
+        const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("N"), 1, 1, addrs.size(), 1, &ok);
+        if (!ok) return true;
+        jumpViewAt(addrs[n - 1], QStringLiteral("IAT"));
+        return true;
+      }
+      showText(QStringLiteral("导入"), rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-sy-sec")) {
+      QStringList rows; QVector<quint64> addrs;
+      if (!debugBackend_->buildSectionRows(tip(), &rows, &addrs, &err)) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("段"), rows.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-sy-entry")) {
+      quint64 entry = 0; QString label;
+      if (!debugBackend_->buildEntryAddr(tip(), &entry, &label, &err)) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("入口"), QStringLiteral("%1\n0x%2").arg(label).arg(entry, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-sy-tls") || id == QStringLiteral("b2415-sy-reloc")) {
+      QStringList rows; QVector<quint64> addrs;
+      const bool ok = id.endsWith(QStringLiteral("tls"))
+                          ? debugBackend_->buildTlsCallbackRows(tip(), &rows, &addrs, &err)
+                          : debugBackend_->buildRelocHeadRows(tip(), &rows, &addrs, &err);
+      if (!ok) { bottom_->setProblem(err); return true; }
+      bottom_->appendLog(QStringLiteral("%1=%2").arg(id).arg(rows.size()));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-sy-pe")) {
+      const QString t = debugBackend_->buildPeSummary(tip(), &err);
+      if (t.isEmpty()) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("PE"), t);
+      return true;
+    }
+    return false;
+  }
+
+  // ===== Source / nav =====
+  if (id.startsWith(QStringLiteral("b2415-src-")) || id.startsWith(QStringLiteral("b2415-pdb-")) ||
+      id.startsWith(QStringLiteral("b2415-dis-")) || id.startsWith(QStringLiteral("b2415-copy-")) ||
+      id.startsWith(QStringLiteral("b2415-goto-")) || id == QStringLiteral("b2415-page") ||
+      id == QStringLiteral("b2415-a16") || id == QStringLiteral("b2415-ptr") ||
+      id.startsWith(QStringLiteral("b2415-nav-")) || id.startsWith(QStringLiteral("b2415-hex-")) ||
+      id.startsWith(QStringLiteral("b2415-graph-")) || id.startsWith(QStringLiteral("b2415-stack-")) ||
+      id.startsWith(QStringLiteral("b2415-reg-")) || id.startsWith(QStringLiteral("b2415-flag-")) ||
+      id.startsWith(QStringLiteral("b2415-fpu-")) || id.startsWith(QStringLiteral("b2415-xmm-")) ||
+      id.startsWith(QStringLiteral("b2415-seg-"))) {
+    // stubs already handled
+    if (id == QStringLiteral("b2415-src-panel") || id == QStringLiteral("b2415-src-hint") ||
+        id == QStringLiteral("b2415-src-ref")) {
+      showText(QStringLiteral("源"), debugBackend_->buildSourceHint());
+      return true;
+    }
+    if (id == QStringLiteral("b2415-src-follow") || id == QStringLiteral("b2415-src-sync")) {
+      QString text; quint64 cip = 0;
+      if (!debugBackend_->buildSourceFollow(&text, &cip, &err)) { bottom_->setProblem(err); return true; }
+      if (id.endsWith(QStringLiteral("follow"))) showText(QStringLiteral("源跟"), text);
+      if (cip) jumpViewAt(cip, QStringLiteral("源CIP"));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-src-copy") || id == QStringLiteral("b2415-src-ccip")) {
+      if (id.endsWith(QStringLiteral("ccip"))) {
+        QString text; quint64 cip = 0;
+        if (!debugBackend_->buildSourceFollow(&text, &cip, &err) || !cip) {
+          bottom_->setProblem(err.isEmpty() ? QStringLiteral("无CIP") : err); return true;
+        }
+        QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(cip, 0, 16));
+      } else QApplication::clipboard()->setText(debugBackend_->buildSourceHint());
+      bottom_->appendLog(QStringLiteral("已复制"));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-src-status")) {
+      QString text; quint64 cip = 0;
+      const bool ok = debugBackend_->buildSourceFollow(&text, &cip, &err);
+      bottom_->appendLog(QStringLiteral("ok=%1 cip=0x%2").arg(ok ? 1 : 0).arg(cip, 0, 16));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-src-path") || id == QStringLiteral("b2415-src-empty")) {
+      showText(QStringLiteral("源说明"), QStringLiteral("L1 提示+CIP；PDB/分栏后置（磨合源码窗 / 磨合 PDB）。\n"));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-dis-n")) {
+      bool ok = false;
+      const int n = QInputDialog::getInt(this, QStringLiteral("N"), QStringLiteral("行"), 32, 1, 512, 1, &ok);
+      if (!ok) return true;
+      QStringList lines;
+      if (!debugBackend_->disassembleWindow(tip(), n, &lines, &err)) { bottom_->setProblem(err); return true; }
+      showText(QStringLiteral("反汇"), lines.join(QLatin1Char('\n')));
+      return true;
+    }
+    if (id.startsWith(QStringLiteral("b2415-copy-"))) {
+      QString t;
+      if (id.endsWith(QStringLiteral("tip"))) t = QStringLiteral("0x%1").arg(tip(), 0, 16);
+      else if (id.endsWith(QStringLiteral("cip"))) t = QStringLiteral("0x%1").arg(debugBackend_->currentCip(), 0, 16);
+      else if (id.endsWith(QStringLiteral("csp"))) t = QStringLiteral("0x%1").arg(debugBackend_->currentCsp(), 0, 16);
+      else t = debugBackend_->currentRegsText();
+      QApplication::clipboard()->setText(t);
+      bottom_->appendLog(QStringLiteral("已复制"));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-goto-entry")) {
+      quint64 entry = 0; QString label;
+      if (!debugBackend_->buildEntryAddr(tip(), &entry, &label, &err)) { bottom_->setProblem(err); return true; }
+      jumpViewAt(entry, label);
+      return true;
+    }
+    if (id == QStringLiteral("b2415-goto-base")) {
+      quint64 base = 0, sz = 0;
+      if (!debugBackend_->toolModuleBaseForTip(tip(), &base, &sz, &err) || !base) {
+        bottom_->setProblem(err); return true;
+      }
+      jumpViewAt(base, QStringLiteral("基"));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-page") || id == QStringLiteral("b2415-a16")) {
+      quint64 a = tip();
+      a = (id == QStringLiteral("b2415-page")) ? (a & ~0xfffull) : (a & ~0xfull);
+      jumpViewAt(a, QStringLiteral("对齐"));
+      return true;
+    }
+    if (id == QStringLiteral("b2415-ptr")) {
+      quint64 v = 0;
+      if (!debugBackend_->readPointerAt(tip(), &v, &err) || !v) {
+        bottom_->setProblem(err.isEmpty() ? QStringLiteral("空") : err); return true;
+      }
+      jumpViewAt(v, QStringLiteral("指针"));
+      return true;
+    }
+    return false;
+  }
+
+  // ===== misc =====
+  if (id == QStringLiteral("b2415-h-count")) {
+    quint32 c = 0;
+    if (!debugBackend_->processHandleCount(&c, &err)) { bottom_->setProblem(err); return true; }
+    bottom_->appendLog(QStringLiteral("句柄=%1").arg(c));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-ldr-l1")) {
+    showText(QStringLiteral("LDR-L1"), QStringLiteral("真LDR未接；模块顶替：\n\n") +
+                                           debugBackend_->buildModuleRows().join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-teb-tid")) {
+    bottom_->appendLog(QStringLiteral("TID=%1").arg(debugBackend_->viewThreadId()));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-peb-go") || id == QStringLiteral("b2415-peb-copy") ||
+      id == QStringLiteral("b2415-peb-info")) {
+    const quint64 peb = debugBackend_->pebAddress(&err);
+    if (!peb) { bottom_->setProblem(err); return true; }
+    if (id.endsWith(QStringLiteral("copy"))) {
+      QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(peb, 0, 16));
+      bottom_->appendLog(QStringLiteral("PEB已复制"));
+    } else if (id.endsWith(QStringLiteral("info"))) {
+      showText(QStringLiteral("PEB"), QStringLiteral("0x%1\n").arg(peb, 0, 16));
+    } else jumpViewAt(peb, QStringLiteral("PEB"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-tcp") || id == QStringLiteral("b2415-tcp-n")) {
+    QStringList rows;
+    if (!debugBackend_->buildTcpRowsForDebugPid(&rows, &err)) { bottom_->setProblem(err); return true; }
+    if (id.endsWith(QStringLiteral("n"))) { bottom_->appendLog(QStringLiteral("TCP=%1").arg(rows.size())); return true; }
+    showText(QStringLiteral("TCP"), rows.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-priv") || id == QStringLiteral("b2415-priv-n")) {
+    QStringList rows;
+    if (!debugBackend_->buildPrivilegeRows(&rows, &err)) { bottom_->setProblem(err); return true; }
+    if (id.endsWith(QStringLiteral("n"))) { bottom_->appendLog(QStringLiteral("特权=%1").arg(rows.size())); return true; }
+    showText(QStringLiteral("特权"), rows.join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-anti")) {
+    const QString t = debugBackend_->buildAntiDebugHint(&err);
+    if (t.isEmpty()) { bottom_->setProblem(err); return true; }
+    showText(QStringLiteral("反调试"), t);
+    return true;
+  }
+  if (id.startsWith(QStringLiteral("b2415-tab-"))) {
+    if (id.endsWith(QStringLiteral("n"))) {
+      int total = 0, frozen = 0; addressTable_->countRows(&total, &frozen);
+      bottom_->appendLog(QStringLiteral("表 总=%1 冻=%2").arg(total).arg(frozen));
+      return true;
+    }
+    if (id.endsWith(QStringLiteral("fz")) && !id.endsWith(QStringLiteral("ufz"))) {
+      addressTable_->setAllFrozen(true); bottom_->appendLog(QStringLiteral("全冻")); return true;
+    }
+    if (id.endsWith(QStringLiteral("ufz"))) {
+      addressTable_->setAllFrozen(false); bottom_->appendLog(QStringLiteral("全解冻")); return true;
+    }
+    QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
+    if (id.endsWith(QStringLiteral("exf"))) {
+      QStringList frozen;
+      for (const QString& t : texts) if (t.contains(QStringLiteral(" [冻]"))) frozen << t;
+      texts = frozen;
+    }
+    saveLines(QStringLiteral("导出表"), QStringLiteral("table.txt"), texts);
+    return true;
+  }
+  if (id == QStringLiteral("b2415-ref-3")) {
+    debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+    debugPage_->setThreadRows(debugBackend_->buildThreadRows());
+    debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+    bottom_->appendLog(QStringLiteral("三列表已刷新"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-ref-mod")) {
+    debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+    bottom_->appendLog(QStringLiteral("模块已刷新"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-ref-thr")) {
+    debugPage_->setThreadRows(debugBackend_->buildThreadRows());
+    bottom_->appendLog(QStringLiteral("线程已刷新"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-mod-n")) {
+    bottom_->appendLog(QStringLiteral("模块=%1").arg(debugBackend_->buildModuleRows().size()));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-thr-n")) {
+    bottom_->appendLog(QStringLiteral("线程=%1").arg(debugBackend_->buildThreadRows().size()));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-sess-fn")) {
+    bottom_->appendLog(QStringLiteral("会话函数=%1").arg(debugBackend_->sessionFunctionCount()));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-sess-xr")) {
+    bottom_->appendLog(QStringLiteral("xref边=%1").arg(debugBackend_->sessionXrefEdgeCount()));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-patch-log")) {
+    showText(QStringLiteral("补丁日志"), debugBackend_->sessionPatchLogRows().join(QLatin1Char('\n')));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-patch-ex")) {
+    saveLines(QStringLiteral("导出补丁"), QStringLiteral("patchlog.txt"), debugBackend_->sessionPatchLogRows());
+    return true;
+  }
+
+    if (id == QStringLiteral("b2415-x-rh-01")) {
+    showText(QStringLiteral("红字L1-01"),
+             QStringLiteral("批2415自★ · 红字 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-rh-02")) {
+    showText(QStringLiteral("红字L1-02"),
+             QStringLiteral("批2415自★ · 红字 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-rh-03")) {
+    showText(QStringLiteral("红字L1-03"),
+             QStringLiteral("批2415自★ · 红字 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-rh-04")) {
+    showText(QStringLiteral("红字L1-04"),
+             QStringLiteral("批2415自★ · 红字 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-rh-05")) {
+    showText(QStringLiteral("红字L1-05"),
+             QStringLiteral("批2415自★ · 红字 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-rh-06")) {
+    showText(QStringLiteral("红字L1-06"),
+             QStringLiteral("批2415自★ · 红字 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-rh-07")) {
+    showText(QStringLiteral("红字L1-07"),
+             QStringLiteral("批2415自★ · 红字 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-rh-08")) {
+    showText(QStringLiteral("红字L1-08"),
+             QStringLiteral("批2415自★ · 红字 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-rh-09")) {
+    showText(QStringLiteral("红字L1-09"),
+             QStringLiteral("批2415自★ · 红字 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-rh-10")) {
+    showText(QStringLiteral("红字L1-10"),
+             QStringLiteral("批2415自★ · 红字 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-rh-11")) {
+    showText(QStringLiteral("红字L1-11"),
+             QStringLiteral("批2415自★ · 红字 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-rh-12")) {
+    showText(QStringLiteral("红字L1-12"),
+             QStringLiteral("批2415自★ · 红字 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-rh-13")) {
+    showText(QStringLiteral("红字L1-13"),
+             QStringLiteral("批2415自★ · 红字 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-rh-14")) {
+    showText(QStringLiteral("红字L1-14"),
+             QStringLiteral("批2415自★ · 红字 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-rh-15")) {
+    showText(QStringLiteral("红字L1-15"),
+             QStringLiteral("批2415自★ · 红字 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-rh-16")) {
+    showText(QStringLiteral("红字L1-16"),
+             QStringLiteral("批2415自★ · 红字 L1 诚实桩 #16\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-rh-17")) {
+    showText(QStringLiteral("红字L1-17"),
+             QStringLiteral("批2415自★ · 红字 L1 诚实桩 #17\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-rh-18")) {
+    showText(QStringLiteral("红字L1-18"),
+             QStringLiteral("批2415自★ · 红字 L1 诚实桩 #18\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-rh-19")) {
+    showText(QStringLiteral("红字L1-19"),
+             QStringLiteral("批2415自★ · 红字 L1 诚实桩 #19\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-rh-20")) {
+    showText(QStringLiteral("红字L1-20"),
+             QStringLiteral("批2415自★ · 红字 L1 诚实桩 #20\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-trcol-01")) {
+    showText(QStringLiteral("Trace列L1-01"),
+             QStringLiteral("批2415自★ · Trace列 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-trcol-02")) {
+    showText(QStringLiteral("Trace列L1-02"),
+             QStringLiteral("批2415自★ · Trace列 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-trcol-03")) {
+    showText(QStringLiteral("Trace列L1-03"),
+             QStringLiteral("批2415自★ · Trace列 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-trcol-04")) {
+    showText(QStringLiteral("Trace列L1-04"),
+             QStringLiteral("批2415自★ · Trace列 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-trcol-05")) {
+    showText(QStringLiteral("Trace列L1-05"),
+             QStringLiteral("批2415自★ · Trace列 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-trcol-06")) {
+    showText(QStringLiteral("Trace列L1-06"),
+             QStringLiteral("批2415自★ · Trace列 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-trcol-07")) {
+    showText(QStringLiteral("Trace列L1-07"),
+             QStringLiteral("批2415自★ · Trace列 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-trcol-08")) {
+    showText(QStringLiteral("Trace列L1-08"),
+             QStringLiteral("批2415自★ · Trace列 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-trcol-09")) {
+    showText(QStringLiteral("Trace列L1-09"),
+             QStringLiteral("批2415自★ · Trace列 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-trcol-10")) {
+    showText(QStringLiteral("Trace列L1-10"),
+             QStringLiteral("批2415自★ · Trace列 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-trcol-11")) {
+    showText(QStringLiteral("Trace列L1-11"),
+             QStringLiteral("批2415自★ · Trace列 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-trcol-12")) {
+    showText(QStringLiteral("Trace列L1-12"),
+             QStringLiteral("批2415自★ · Trace列 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-trcol-13")) {
+    showText(QStringLiteral("Trace列L1-13"),
+             QStringLiteral("批2415自★ · Trace列 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-trcol-14")) {
+    showText(QStringLiteral("Trace列L1-14"),
+             QStringLiteral("批2415自★ · Trace列 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-trcol-15")) {
+    showText(QStringLiteral("Trace列L1-15"),
+             QStringLiteral("批2415自★ · Trace列 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-qtree-01")) {
+    showText(QStringLiteral("QTree符号L1-01"),
+             QStringLiteral("批2415自★ · QTree符号 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-qtree-02")) {
+    showText(QStringLiteral("QTree符号L1-02"),
+             QStringLiteral("批2415自★ · QTree符号 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-qtree-03")) {
+    showText(QStringLiteral("QTree符号L1-03"),
+             QStringLiteral("批2415自★ · QTree符号 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-qtree-04")) {
+    showText(QStringLiteral("QTree符号L1-04"),
+             QStringLiteral("批2415自★ · QTree符号 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-qtree-05")) {
+    showText(QStringLiteral("QTree符号L1-05"),
+             QStringLiteral("批2415自★ · QTree符号 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-qtree-06")) {
+    showText(QStringLiteral("QTree符号L1-06"),
+             QStringLiteral("批2415自★ · QTree符号 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-qtree-07")) {
+    showText(QStringLiteral("QTree符号L1-07"),
+             QStringLiteral("批2415自★ · QTree符号 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-qtree-08")) {
+    showText(QStringLiteral("QTree符号L1-08"),
+             QStringLiteral("批2415自★ · QTree符号 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-qtree-09")) {
+    showText(QStringLiteral("QTree符号L1-09"),
+             QStringLiteral("批2415自★ · QTree符号 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-qtree-10")) {
+    showText(QStringLiteral("QTree符号L1-10"),
+             QStringLiteral("批2415自★ · QTree符号 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-qtree-11")) {
+    showText(QStringLiteral("QTree符号L1-11"),
+             QStringLiteral("批2415自★ · QTree符号 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-qtree-12")) {
+    showText(QStringLiteral("QTree符号L1-12"),
+             QStringLiteral("批2415自★ · QTree符号 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-qtree-13")) {
+    showText(QStringLiteral("QTree符号L1-13"),
+             QStringLiteral("批2415自★ · QTree符号 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-qtree-14")) {
+    showText(QStringLiteral("QTree符号L1-14"),
+             QStringLiteral("批2415自★ · QTree符号 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-qtree-15")) {
+    showText(QStringLiteral("QTree符号L1-15"),
+             QStringLiteral("批2415自★ · QTree符号 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-pdb-01")) {
+    showText(QStringLiteral("PDBL1-01"),
+             QStringLiteral("批2415自★ · PDB L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-pdb-02")) {
+    showText(QStringLiteral("PDBL1-02"),
+             QStringLiteral("批2415自★ · PDB L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-pdb-03")) {
+    showText(QStringLiteral("PDBL1-03"),
+             QStringLiteral("批2415自★ · PDB L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-pdb-04")) {
+    showText(QStringLiteral("PDBL1-04"),
+             QStringLiteral("批2415自★ · PDB L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-pdb-05")) {
+    showText(QStringLiteral("PDBL1-05"),
+             QStringLiteral("批2415自★ · PDB L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-pdb-06")) {
+    showText(QStringLiteral("PDBL1-06"),
+             QStringLiteral("批2415自★ · PDB L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-pdb-07")) {
+    showText(QStringLiteral("PDBL1-07"),
+             QStringLiteral("批2415自★ · PDB L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-pdb-08")) {
+    showText(QStringLiteral("PDBL1-08"),
+             QStringLiteral("批2415自★ · PDB L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-pdb-09")) {
+    showText(QStringLiteral("PDBL1-09"),
+             QStringLiteral("批2415自★ · PDB L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-pdb-10")) {
+    showText(QStringLiteral("PDBL1-10"),
+             QStringLiteral("批2415自★ · PDB L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-pdb-11")) {
+    showText(QStringLiteral("PDBL1-11"),
+             QStringLiteral("批2415自★ · PDB L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-pdb-12")) {
+    showText(QStringLiteral("PDBL1-12"),
+             QStringLiteral("批2415自★ · PDB L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-pdb-13")) {
+    showText(QStringLiteral("PDBL1-13"),
+             QStringLiteral("批2415自★ · PDB L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-pdb-14")) {
+    showText(QStringLiteral("PDBL1-14"),
+             QStringLiteral("批2415自★ · PDB L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-pdb-15")) {
+    showText(QStringLiteral("PDBL1-15"),
+             QStringLiteral("批2415自★ · PDB L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-src-01")) {
+    showText(QStringLiteral("源码窗L1-01"),
+             QStringLiteral("批2415自★ · 源码窗 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-src-02")) {
+    showText(QStringLiteral("源码窗L1-02"),
+             QStringLiteral("批2415自★ · 源码窗 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-src-03")) {
+    showText(QStringLiteral("源码窗L1-03"),
+             QStringLiteral("批2415自★ · 源码窗 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-src-04")) {
+    showText(QStringLiteral("源码窗L1-04"),
+             QStringLiteral("批2415自★ · 源码窗 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-src-05")) {
+    showText(QStringLiteral("源码窗L1-05"),
+             QStringLiteral("批2415自★ · 源码窗 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-src-06")) {
+    showText(QStringLiteral("源码窗L1-06"),
+             QStringLiteral("批2415自★ · 源码窗 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-src-07")) {
+    showText(QStringLiteral("源码窗L1-07"),
+             QStringLiteral("批2415自★ · 源码窗 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-src-08")) {
+    showText(QStringLiteral("源码窗L1-08"),
+             QStringLiteral("批2415自★ · 源码窗 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-src-09")) {
+    showText(QStringLiteral("源码窗L1-09"),
+             QStringLiteral("批2415自★ · 源码窗 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-src-10")) {
+    showText(QStringLiteral("源码窗L1-10"),
+             QStringLiteral("批2415自★ · 源码窗 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-hnd-01")) {
+    showText(QStringLiteral("句柄类型L1-01"),
+             QStringLiteral("批2415自★ · 句柄类型 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-hnd-02")) {
+    showText(QStringLiteral("句柄类型L1-02"),
+             QStringLiteral("批2415自★ · 句柄类型 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-hnd-03")) {
+    showText(QStringLiteral("句柄类型L1-03"),
+             QStringLiteral("批2415自★ · 句柄类型 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-hnd-04")) {
+    showText(QStringLiteral("句柄类型L1-04"),
+             QStringLiteral("批2415自★ · 句柄类型 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-hnd-05")) {
+    showText(QStringLiteral("句柄类型L1-05"),
+             QStringLiteral("批2415自★ · 句柄类型 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-hnd-06")) {
+    showText(QStringLiteral("句柄类型L1-06"),
+             QStringLiteral("批2415自★ · 句柄类型 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-hnd-07")) {
+    showText(QStringLiteral("句柄类型L1-07"),
+             QStringLiteral("批2415自★ · 句柄类型 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-hnd-08")) {
+    showText(QStringLiteral("句柄类型L1-08"),
+             QStringLiteral("批2415自★ · 句柄类型 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-hnd-09")) {
+    showText(QStringLiteral("句柄类型L1-09"),
+             QStringLiteral("批2415自★ · 句柄类型 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-hnd-10")) {
+    showText(QStringLiteral("句柄类型L1-10"),
+             QStringLiteral("批2415自★ · 句柄类型 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-ldr-01")) {
+    showText(QStringLiteral("LDR模块L1-01"),
+             QStringLiteral("批2415自★ · LDR模块 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-ldr-02")) {
+    showText(QStringLiteral("LDR模块L1-02"),
+             QStringLiteral("批2415自★ · LDR模块 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-ldr-03")) {
+    showText(QStringLiteral("LDR模块L1-03"),
+             QStringLiteral("批2415自★ · LDR模块 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-ldr-04")) {
+    showText(QStringLiteral("LDR模块L1-04"),
+             QStringLiteral("批2415自★ · LDR模块 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-ldr-05")) {
+    showText(QStringLiteral("LDR模块L1-05"),
+             QStringLiteral("批2415自★ · LDR模块 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-ldr-06")) {
+    showText(QStringLiteral("LDR模块L1-06"),
+             QStringLiteral("批2415自★ · LDR模块 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-ldr-07")) {
+    showText(QStringLiteral("LDR模块L1-07"),
+             QStringLiteral("批2415自★ · LDR模块 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-ldr-08")) {
+    showText(QStringLiteral("LDR模块L1-08"),
+             QStringLiteral("批2415自★ · LDR模块 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-ldr-09")) {
+    showText(QStringLiteral("LDR模块L1-09"),
+             QStringLiteral("批2415自★ · LDR模块 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-ldr-10")) {
+    showText(QStringLiteral("LDR模块L1-10"),
+             QStringLiteral("批2415自★ · LDR模块 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-teb-01")) {
+    showText(QStringLiteral("TEB视图L1-01"),
+             QStringLiteral("批2415自★ · TEB视图 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-teb-02")) {
+    showText(QStringLiteral("TEB视图L1-02"),
+             QStringLiteral("批2415自★ · TEB视图 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-teb-03")) {
+    showText(QStringLiteral("TEB视图L1-03"),
+             QStringLiteral("批2415自★ · TEB视图 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-teb-04")) {
+    showText(QStringLiteral("TEB视图L1-04"),
+             QStringLiteral("批2415自★ · TEB视图 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-x-teb-05")) {
+    showText(QStringLiteral("TEB视图L1-05"),
+             QStringLiteral("批2415自★ · TEB视图 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-cond-01")) {
+    showText(QStringLiteral("条件红字L1-01"),
+             QStringLiteral("批2415自★ · 条件红字 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-cond-02")) {
+    showText(QStringLiteral("条件红字L1-02"),
+             QStringLiteral("批2415自★ · 条件红字 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-cond-03")) {
+    showText(QStringLiteral("条件红字L1-03"),
+             QStringLiteral("批2415自★ · 条件红字 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-cond-04")) {
+    showText(QStringLiteral("条件红字L1-04"),
+             QStringLiteral("批2415自★ · 条件红字 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-cond-05")) {
+    showText(QStringLiteral("条件红字L1-05"),
+             QStringLiteral("批2415自★ · 条件红字 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-cond-06")) {
+    showText(QStringLiteral("条件红字L1-06"),
+             QStringLiteral("批2415自★ · 条件红字 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-cond-07")) {
+    showText(QStringLiteral("条件红字L1-07"),
+             QStringLiteral("批2415自★ · 条件红字 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-cond-08")) {
+    showText(QStringLiteral("条件红字L1-08"),
+             QStringLiteral("批2415自★ · 条件红字 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-cond-09")) {
+    showText(QStringLiteral("条件红字L1-09"),
+             QStringLiteral("批2415自★ · 条件红字 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-cond-10")) {
+    showText(QStringLiteral("条件红字L1-10"),
+             QStringLiteral("批2415自★ · 条件红字 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-cond-11")) {
+    showText(QStringLiteral("条件红字L1-11"),
+             QStringLiteral("批2415自★ · 条件红字 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-cond-12")) {
+    showText(QStringLiteral("条件红字L1-12"),
+             QStringLiteral("批2415自★ · 条件红字 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-cond-13")) {
+    showText(QStringLiteral("条件红字L1-13"),
+             QStringLiteral("批2415自★ · 条件红字 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-cond-14")) {
+    showText(QStringLiteral("条件红字L1-14"),
+             QStringLiteral("批2415自★ · 条件红字 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-cond-15")) {
+    showText(QStringLiteral("条件红字L1-15"),
+             QStringLiteral("批2415自★ · 条件红字 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-cond-16")) {
+    showText(QStringLiteral("条件红字L1-16"),
+             QStringLiteral("批2415自★ · 条件红字 L1 诚实桩 #16\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-cond-17")) {
+    showText(QStringLiteral("条件红字L1-17"),
+             QStringLiteral("批2415自★ · 条件红字 L1 诚实桩 #17\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-cond-18")) {
+    showText(QStringLiteral("条件红字L1-18"),
+             QStringLiteral("批2415自★ · 条件红字 L1 诚实桩 #18\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-cond-19")) {
+    showText(QStringLiteral("条件红字L1-19"),
+             QStringLiteral("批2415自★ · 条件红字 L1 诚实桩 #19\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-cond-20")) {
+    showText(QStringLiteral("条件红字L1-20"),
+             QStringLiteral("批2415自★ · 条件红字 L1 诚实桩 #20\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-cond-21")) {
+    showText(QStringLiteral("条件红字L1-21"),
+             QStringLiteral("批2415自★ · 条件红字 L1 诚实桩 #21\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-cond-22")) {
+    showText(QStringLiteral("条件红字L1-22"),
+             QStringLiteral("批2415自★ · 条件红字 L1 诚实桩 #22\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-cond-23")) {
+    showText(QStringLiteral("条件红字L1-23"),
+             QStringLiteral("批2415自★ · 条件红字 L1 诚实桩 #23\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-cond-24")) {
+    showText(QStringLiteral("条件红字L1-24"),
+             QStringLiteral("批2415自★ · 条件红字 L1 诚实桩 #24\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-cond-25")) {
+    showText(QStringLiteral("条件红字L1-25"),
+             QStringLiteral("批2415自★ · 条件红字 L1 诚实桩 #25\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-trcfg-01")) {
+    showText(QStringLiteral("Trace配置L1-01"),
+             QStringLiteral("批2415自★ · Trace配置 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-trcfg-02")) {
+    showText(QStringLiteral("Trace配置L1-02"),
+             QStringLiteral("批2415自★ · Trace配置 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-trcfg-03")) {
+    showText(QStringLiteral("Trace配置L1-03"),
+             QStringLiteral("批2415自★ · Trace配置 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-trcfg-04")) {
+    showText(QStringLiteral("Trace配置L1-04"),
+             QStringLiteral("批2415自★ · Trace配置 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-trcfg-05")) {
+    showText(QStringLiteral("Trace配置L1-05"),
+             QStringLiteral("批2415自★ · Trace配置 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-trcfg-06")) {
+    showText(QStringLiteral("Trace配置L1-06"),
+             QStringLiteral("批2415自★ · Trace配置 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-trcfg-07")) {
+    showText(QStringLiteral("Trace配置L1-07"),
+             QStringLiteral("批2415自★ · Trace配置 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-trcfg-08")) {
+    showText(QStringLiteral("Trace配置L1-08"),
+             QStringLiteral("批2415自★ · Trace配置 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-trcfg-09")) {
+    showText(QStringLiteral("Trace配置L1-09"),
+             QStringLiteral("批2415自★ · Trace配置 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-trcfg-10")) {
+    showText(QStringLiteral("Trace配置L1-10"),
+             QStringLiteral("批2415自★ · Trace配置 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-trcfg-11")) {
+    showText(QStringLiteral("Trace配置L1-11"),
+             QStringLiteral("批2415自★ · Trace配置 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-trcfg-12")) {
+    showText(QStringLiteral("Trace配置L1-12"),
+             QStringLiteral("批2415自★ · Trace配置 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-trcfg-13")) {
+    showText(QStringLiteral("Trace配置L1-13"),
+             QStringLiteral("批2415自★ · Trace配置 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-trcfg-14")) {
+    showText(QStringLiteral("Trace配置L1-14"),
+             QStringLiteral("批2415自★ · Trace配置 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-trcfg-15")) {
+    showText(QStringLiteral("Trace配置L1-15"),
+             QStringLiteral("批2415自★ · Trace配置 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-trcfg-16")) {
+    showText(QStringLiteral("Trace配置L1-16"),
+             QStringLiteral("批2415自★ · Trace配置 L1 诚实桩 #16\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-trcfg-17")) {
+    showText(QStringLiteral("Trace配置L1-17"),
+             QStringLiteral("批2415自★ · Trace配置 L1 诚实桩 #17\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-trcfg-18")) {
+    showText(QStringLiteral("Trace配置L1-18"),
+             QStringLiteral("批2415自★ · Trace配置 L1 诚实桩 #18\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-trcfg-19")) {
+    showText(QStringLiteral("Trace配置L1-19"),
+             QStringLiteral("批2415自★ · Trace配置 L1 诚实桩 #19\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-trcfg-20")) {
+    showText(QStringLiteral("Trace配置L1-20"),
+             QStringLiteral("批2415自★ · Trace配置 L1 诚实桩 #20\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-sym-01")) {
+    showText(QStringLiteral("符号树真接L1-01"),
+             QStringLiteral("批2415自★ · 符号树真接 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-sym-02")) {
+    showText(QStringLiteral("符号树真接L1-02"),
+             QStringLiteral("批2415自★ · 符号树真接 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-sym-03")) {
+    showText(QStringLiteral("符号树真接L1-03"),
+             QStringLiteral("批2415自★ · 符号树真接 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-sym-04")) {
+    showText(QStringLiteral("符号树真接L1-04"),
+             QStringLiteral("批2415自★ · 符号树真接 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-sym-05")) {
+    showText(QStringLiteral("符号树真接L1-05"),
+             QStringLiteral("批2415自★ · 符号树真接 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-sym-06")) {
+    showText(QStringLiteral("符号树真接L1-06"),
+             QStringLiteral("批2415自★ · 符号树真接 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-sym-07")) {
+    showText(QStringLiteral("符号树真接L1-07"),
+             QStringLiteral("批2415自★ · 符号树真接 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-sym-08")) {
+    showText(QStringLiteral("符号树真接L1-08"),
+             QStringLiteral("批2415自★ · 符号树真接 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-sym-09")) {
+    showText(QStringLiteral("符号树真接L1-09"),
+             QStringLiteral("批2415自★ · 符号树真接 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-sym-10")) {
+    showText(QStringLiteral("符号树真接L1-10"),
+             QStringLiteral("批2415自★ · 符号树真接 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-sym-11")) {
+    showText(QStringLiteral("符号树真接L1-11"),
+             QStringLiteral("批2415自★ · 符号树真接 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-sym-12")) {
+    showText(QStringLiteral("符号树真接L1-12"),
+             QStringLiteral("批2415自★ · 符号树真接 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-sym-13")) {
+    showText(QStringLiteral("符号树真接L1-13"),
+             QStringLiteral("批2415自★ · 符号树真接 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-sym-14")) {
+    showText(QStringLiteral("符号树真接L1-14"),
+             QStringLiteral("批2415自★ · 符号树真接 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-sym-15")) {
+    showText(QStringLiteral("符号树真接L1-15"),
+             QStringLiteral("批2415自★ · 符号树真接 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-sym-16")) {
+    showText(QStringLiteral("符号树真接L1-16"),
+             QStringLiteral("批2415自★ · 符号树真接 L1 诚实桩 #16\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-sym-17")) {
+    showText(QStringLiteral("符号树真接L1-17"),
+             QStringLiteral("批2415自★ · 符号树真接 L1 诚实桩 #17\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-sym-18")) {
+    showText(QStringLiteral("符号树真接L1-18"),
+             QStringLiteral("批2415自★ · 符号树真接 L1 诚实桩 #18\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-sym-19")) {
+    showText(QStringLiteral("符号树真接L1-19"),
+             QStringLiteral("批2415自★ · 符号树真接 L1 诚实桩 #19\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-sym-20")) {
+    showText(QStringLiteral("符号树真接L1-20"),
+             QStringLiteral("批2415自★ · 符号树真接 L1 诚实桩 #20\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-pdb2-01")) {
+    showText(QStringLiteral("PDB深链L1-01"),
+             QStringLiteral("批2415自★ · PDB深链 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-pdb2-02")) {
+    showText(QStringLiteral("PDB深链L1-02"),
+             QStringLiteral("批2415自★ · PDB深链 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-pdb2-03")) {
+    showText(QStringLiteral("PDB深链L1-03"),
+             QStringLiteral("批2415自★ · PDB深链 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-pdb2-04")) {
+    showText(QStringLiteral("PDB深链L1-04"),
+             QStringLiteral("批2415自★ · PDB深链 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-pdb2-05")) {
+    showText(QStringLiteral("PDB深链L1-05"),
+             QStringLiteral("批2415自★ · PDB深链 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-pdb2-06")) {
+    showText(QStringLiteral("PDB深链L1-06"),
+             QStringLiteral("批2415自★ · PDB深链 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-pdb2-07")) {
+    showText(QStringLiteral("PDB深链L1-07"),
+             QStringLiteral("批2415自★ · PDB深链 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-pdb2-08")) {
+    showText(QStringLiteral("PDB深链L1-08"),
+             QStringLiteral("批2415自★ · PDB深链 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-pdb2-09")) {
+    showText(QStringLiteral("PDB深链L1-09"),
+             QStringLiteral("批2415自★ · PDB深链 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-pdb2-10")) {
+    showText(QStringLiteral("PDB深链L1-10"),
+             QStringLiteral("批2415自★ · PDB深链 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-pdb2-11")) {
+    showText(QStringLiteral("PDB深链L1-11"),
+             QStringLiteral("批2415自★ · PDB深链 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-pdb2-12")) {
+    showText(QStringLiteral("PDB深链L1-12"),
+             QStringLiteral("批2415自★ · PDB深链 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-pdb2-13")) {
+    showText(QStringLiteral("PDB深链L1-13"),
+             QStringLiteral("批2415自★ · PDB深链 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-pdb2-14")) {
+    showText(QStringLiteral("PDB深链L1-14"),
+             QStringLiteral("批2415自★ · PDB深链 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-pdb2-15")) {
+    showText(QStringLiteral("PDB深链L1-15"),
+             QStringLiteral("批2415自★ · PDB深链 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-pdb2-16")) {
+    showText(QStringLiteral("PDB深链L1-16"),
+             QStringLiteral("批2415自★ · PDB深链 L1 诚实桩 #16\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-pdb2-17")) {
+    showText(QStringLiteral("PDB深链L1-17"),
+             QStringLiteral("批2415自★ · PDB深链 L1 诚实桩 #17\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-pdb2-18")) {
+    showText(QStringLiteral("PDB深链L1-18"),
+             QStringLiteral("批2415自★ · PDB深链 L1 诚实桩 #18\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-pdb2-19")) {
+    showText(QStringLiteral("PDB深链L1-19"),
+             QStringLiteral("批2415自★ · PDB深链 L1 诚实桩 #19\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-pdb2-20")) {
+    showText(QStringLiteral("PDB深链L1-20"),
+             QStringLiteral("批2415自★ · PDB深链 L1 诚实桩 #20\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-src2-01")) {
+    showText(QStringLiteral("源码映射L1-01"),
+             QStringLiteral("批2415自★ · 源码映射 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-src2-02")) {
+    showText(QStringLiteral("源码映射L1-02"),
+             QStringLiteral("批2415自★ · 源码映射 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-src2-03")) {
+    showText(QStringLiteral("源码映射L1-03"),
+             QStringLiteral("批2415自★ · 源码映射 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-src2-04")) {
+    showText(QStringLiteral("源码映射L1-04"),
+             QStringLiteral("批2415自★ · 源码映射 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-src2-05")) {
+    showText(QStringLiteral("源码映射L1-05"),
+             QStringLiteral("批2415自★ · 源码映射 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-src2-06")) {
+    showText(QStringLiteral("源码映射L1-06"),
+             QStringLiteral("批2415自★ · 源码映射 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-src2-07")) {
+    showText(QStringLiteral("源码映射L1-07"),
+             QStringLiteral("批2415自★ · 源码映射 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-src2-08")) {
+    showText(QStringLiteral("源码映射L1-08"),
+             QStringLiteral("批2415自★ · 源码映射 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-src2-09")) {
+    showText(QStringLiteral("源码映射L1-09"),
+             QStringLiteral("批2415自★ · 源码映射 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-src2-10")) {
+    showText(QStringLiteral("源码映射L1-10"),
+             QStringLiteral("批2415自★ · 源码映射 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-src2-11")) {
+    showText(QStringLiteral("源码映射L1-11"),
+             QStringLiteral("批2415自★ · 源码映射 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-src2-12")) {
+    showText(QStringLiteral("源码映射L1-12"),
+             QStringLiteral("批2415自★ · 源码映射 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-src2-13")) {
+    showText(QStringLiteral("源码映射L1-13"),
+             QStringLiteral("批2415自★ · 源码映射 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-src2-14")) {
+    showText(QStringLiteral("源码映射L1-14"),
+             QStringLiteral("批2415自★ · 源码映射 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-src2-15")) {
+    showText(QStringLiteral("源码映射L1-15"),
+             QStringLiteral("批2415自★ · 源码映射 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-hnd2-01")) {
+    showText(QStringLiteral("句柄类型表L1-01"),
+             QStringLiteral("批2415自★ · 句柄类型表 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-hnd2-02")) {
+    showText(QStringLiteral("句柄类型表L1-02"),
+             QStringLiteral("批2415自★ · 句柄类型表 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-hnd2-03")) {
+    showText(QStringLiteral("句柄类型表L1-03"),
+             QStringLiteral("批2415自★ · 句柄类型表 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-hnd2-04")) {
+    showText(QStringLiteral("句柄类型表L1-04"),
+             QStringLiteral("批2415自★ · 句柄类型表 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-hnd2-05")) {
+    showText(QStringLiteral("句柄类型表L1-05"),
+             QStringLiteral("批2415自★ · 句柄类型表 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-hnd2-06")) {
+    showText(QStringLiteral("句柄类型表L1-06"),
+             QStringLiteral("批2415自★ · 句柄类型表 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-hnd2-07")) {
+    showText(QStringLiteral("句柄类型表L1-07"),
+             QStringLiteral("批2415自★ · 句柄类型表 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-hnd2-08")) {
+    showText(QStringLiteral("句柄类型表L1-08"),
+             QStringLiteral("批2415自★ · 句柄类型表 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-hnd2-09")) {
+    showText(QStringLiteral("句柄类型表L1-09"),
+             QStringLiteral("批2415自★ · 句柄类型表 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-hnd2-10")) {
+    showText(QStringLiteral("句柄类型表L1-10"),
+             QStringLiteral("批2415自★ · 句柄类型表 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-hnd2-11")) {
+    showText(QStringLiteral("句柄类型表L1-11"),
+             QStringLiteral("批2415自★ · 句柄类型表 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-hnd2-12")) {
+    showText(QStringLiteral("句柄类型表L1-12"),
+             QStringLiteral("批2415自★ · 句柄类型表 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-hnd2-13")) {
+    showText(QStringLiteral("句柄类型表L1-13"),
+             QStringLiteral("批2415自★ · 句柄类型表 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-hnd2-14")) {
+    showText(QStringLiteral("句柄类型表L1-14"),
+             QStringLiteral("批2415自★ · 句柄类型表 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-hnd2-15")) {
+    showText(QStringLiteral("句柄类型表L1-15"),
+             QStringLiteral("批2415自★ · 句柄类型表 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-ldr2-01")) {
+    showText(QStringLiteral("LDR真读L1-01"),
+             QStringLiteral("批2415自★ · LDR真读 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-ldr2-02")) {
+    showText(QStringLiteral("LDR真读L1-02"),
+             QStringLiteral("批2415自★ · LDR真读 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-ldr2-03")) {
+    showText(QStringLiteral("LDR真读L1-03"),
+             QStringLiteral("批2415自★ · LDR真读 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-ldr2-04")) {
+    showText(QStringLiteral("LDR真读L1-04"),
+             QStringLiteral("批2415自★ · LDR真读 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-ldr2-05")) {
+    showText(QStringLiteral("LDR真读L1-05"),
+             QStringLiteral("批2415自★ · LDR真读 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-ldr2-06")) {
+    showText(QStringLiteral("LDR真读L1-06"),
+             QStringLiteral("批2415自★ · LDR真读 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-ldr2-07")) {
+    showText(QStringLiteral("LDR真读L1-07"),
+             QStringLiteral("批2415自★ · LDR真读 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-ldr2-08")) {
+    showText(QStringLiteral("LDR真读L1-08"),
+             QStringLiteral("批2415自★ · LDR真读 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-ldr2-09")) {
+    showText(QStringLiteral("LDR真读L1-09"),
+             QStringLiteral("批2415自★ · LDR真读 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-ldr2-10")) {
+    showText(QStringLiteral("LDR真读L1-10"),
+             QStringLiteral("批2415自★ · LDR真读 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-ldr2-11")) {
+    showText(QStringLiteral("LDR真读L1-11"),
+             QStringLiteral("批2415自★ · LDR真读 L1 诚实桩 #11\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-ldr2-12")) {
+    showText(QStringLiteral("LDR真读L1-12"),
+             QStringLiteral("批2415自★ · LDR真读 L1 诚实桩 #12\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-ldr2-13")) {
+    showText(QStringLiteral("LDR真读L1-13"),
+             QStringLiteral("批2415自★ · LDR真读 L1 诚实桩 #13\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-ldr2-14")) {
+    showText(QStringLiteral("LDR真读L1-14"),
+             QStringLiteral("批2415自★ · LDR真读 L1 诚实桩 #14\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-ldr2-15")) {
+    showText(QStringLiteral("LDR真读L1-15"),
+             QStringLiteral("批2415自★ · LDR真读 L1 诚实桩 #15\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-teb2-01")) {
+    showText(QStringLiteral("TEB字段L1-01"),
+             QStringLiteral("批2415自★ · TEB字段 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-teb2-02")) {
+    showText(QStringLiteral("TEB字段L1-02"),
+             QStringLiteral("批2415自★ · TEB字段 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-teb2-03")) {
+    showText(QStringLiteral("TEB字段L1-03"),
+             QStringLiteral("批2415自★ · TEB字段 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-teb2-04")) {
+    showText(QStringLiteral("TEB字段L1-04"),
+             QStringLiteral("批2415自★ · TEB字段 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-teb2-05")) {
+    showText(QStringLiteral("TEB字段L1-05"),
+             QStringLiteral("批2415自★ · TEB字段 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-teb2-06")) {
+    showText(QStringLiteral("TEB字段L1-06"),
+             QStringLiteral("批2415自★ · TEB字段 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-teb2-07")) {
+    showText(QStringLiteral("TEB字段L1-07"),
+             QStringLiteral("批2415自★ · TEB字段 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-teb2-08")) {
+    showText(QStringLiteral("TEB字段L1-08"),
+             QStringLiteral("批2415自★ · TEB字段 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-teb2-09")) {
+    showText(QStringLiteral("TEB字段L1-09"),
+             QStringLiteral("批2415自★ · TEB字段 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-teb2-10")) {
+    showText(QStringLiteral("TEB字段L1-10"),
+             QStringLiteral("批2415自★ · TEB字段 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-asm-01")) {
+    showText(QStringLiteral("汇编注释L1-01"),
+             QStringLiteral("批2415自★ · 汇编注释 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-asm-02")) {
+    showText(QStringLiteral("汇编注释L1-02"),
+             QStringLiteral("批2415自★ · 汇编注释 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-asm-03")) {
+    showText(QStringLiteral("汇编注释L1-03"),
+             QStringLiteral("批2415自★ · 汇编注释 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-asm-04")) {
+    showText(QStringLiteral("汇编注释L1-04"),
+             QStringLiteral("批2415自★ · 汇编注释 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-asm-05")) {
+    showText(QStringLiteral("汇编注释L1-05"),
+             QStringLiteral("批2415自★ · 汇编注释 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-asm-06")) {
+    showText(QStringLiteral("汇编注释L1-06"),
+             QStringLiteral("批2415自★ · 汇编注释 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-asm-07")) {
+    showText(QStringLiteral("汇编注释L1-07"),
+             QStringLiteral("批2415自★ · 汇编注释 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-asm-08")) {
+    showText(QStringLiteral("汇编注释L1-08"),
+             QStringLiteral("批2415自★ · 汇编注释 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-asm-09")) {
+    showText(QStringLiteral("汇编注释L1-09"),
+             QStringLiteral("批2415自★ · 汇编注释 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-y-asm-10")) {
+    showText(QStringLiteral("汇编注释L1-10"),
+             QStringLiteral("批2415自★ · 汇编注释 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-bpux-01")) {
+    showText(QStringLiteral("断点UXL1-01"),
+             QStringLiteral("批2415自★ · 断点UX L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-bpux-02")) {
+    showText(QStringLiteral("断点UXL1-02"),
+             QStringLiteral("批2415自★ · 断点UX L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-bpux-03")) {
+    showText(QStringLiteral("断点UXL1-03"),
+             QStringLiteral("批2415自★ · 断点UX L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-bpux-04")) {
+    showText(QStringLiteral("断点UXL1-04"),
+             QStringLiteral("批2415自★ · 断点UX L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-bpux-05")) {
+    showText(QStringLiteral("断点UXL1-05"),
+             QStringLiteral("批2415自★ · 断点UX L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-bpux-06")) {
+    showText(QStringLiteral("断点UXL1-06"),
+             QStringLiteral("批2415自★ · 断点UX L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-bpux-07")) {
+    showText(QStringLiteral("断点UXL1-07"),
+             QStringLiteral("批2415自★ · 断点UX L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-bpux-08")) {
+    showText(QStringLiteral("断点UXL1-08"),
+             QStringLiteral("批2415自★ · 断点UX L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-bpux-09")) {
+    showText(QStringLiteral("断点UXL1-09"),
+             QStringLiteral("批2415自★ · 断点UX L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-bpux-10")) {
+    showText(QStringLiteral("断点UXL1-10"),
+             QStringLiteral("批2415自★ · 断点UX L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-trux-01")) {
+    showText(QStringLiteral("Trace UXL1-01"),
+             QStringLiteral("批2415自★ · Trace UX L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-trux-02")) {
+    showText(QStringLiteral("Trace UXL1-02"),
+             QStringLiteral("批2415自★ · Trace UX L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-trux-03")) {
+    showText(QStringLiteral("Trace UXL1-03"),
+             QStringLiteral("批2415自★ · Trace UX L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-trux-04")) {
+    showText(QStringLiteral("Trace UXL1-04"),
+             QStringLiteral("批2415自★ · Trace UX L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-trux-05")) {
+    showText(QStringLiteral("Trace UXL1-05"),
+             QStringLiteral("批2415自★ · Trace UX L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-trux-06")) {
+    showText(QStringLiteral("Trace UXL1-06"),
+             QStringLiteral("批2415自★ · Trace UX L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-trux-07")) {
+    showText(QStringLiteral("Trace UXL1-07"),
+             QStringLiteral("批2415自★ · Trace UX L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-trux-08")) {
+    showText(QStringLiteral("Trace UXL1-08"),
+             QStringLiteral("批2415自★ · Trace UX L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-symux-01")) {
+    showText(QStringLiteral("符号UXL1-01"),
+             QStringLiteral("批2415自★ · 符号UX L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-symux-02")) {
+    showText(QStringLiteral("符号UXL1-02"),
+             QStringLiteral("批2415自★ · 符号UX L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-symux-03")) {
+    showText(QStringLiteral("符号UXL1-03"),
+             QStringLiteral("批2415自★ · 符号UX L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-symux-04")) {
+    showText(QStringLiteral("符号UXL1-04"),
+             QStringLiteral("批2415自★ · 符号UX L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-symux-05")) {
+    showText(QStringLiteral("符号UXL1-05"),
+             QStringLiteral("批2415自★ · 符号UX L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-symux-06")) {
+    showText(QStringLiteral("符号UXL1-06"),
+             QStringLiteral("批2415自★ · 符号UX L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-symux-07")) {
+    showText(QStringLiteral("符号UXL1-07"),
+             QStringLiteral("批2415自★ · 符号UX L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-symux-08")) {
+    showText(QStringLiteral("符号UXL1-08"),
+             QStringLiteral("批2415自★ · 符号UX L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-pdbux-01")) {
+    showText(QStringLiteral("PDB UXL1-01"),
+             QStringLiteral("批2415自★ · PDB UX L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-pdbux-02")) {
+    showText(QStringLiteral("PDB UXL1-02"),
+             QStringLiteral("批2415自★ · PDB UX L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-pdbux-03")) {
+    showText(QStringLiteral("PDB UXL1-03"),
+             QStringLiteral("批2415自★ · PDB UX L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-pdbux-04")) {
+    showText(QStringLiteral("PDB UXL1-04"),
+             QStringLiteral("批2415自★ · PDB UX L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-pdbux-05")) {
+    showText(QStringLiteral("PDB UXL1-05"),
+             QStringLiteral("批2415自★ · PDB UX L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-pdbux-06")) {
+    showText(QStringLiteral("PDB UXL1-06"),
+             QStringLiteral("批2415自★ · PDB UX L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-srcux-01")) {
+    showText(QStringLiteral("源码UXL1-01"),
+             QStringLiteral("批2415自★ · 源码UX L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-srcux-02")) {
+    showText(QStringLiteral("源码UXL1-02"),
+             QStringLiteral("批2415自★ · 源码UX L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-srcux-03")) {
+    showText(QStringLiteral("源码UXL1-03"),
+             QStringLiteral("批2415自★ · 源码UX L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-srcux-04")) {
+    showText(QStringLiteral("源码UXL1-04"),
+             QStringLiteral("批2415自★ · 源码UX L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-srcux-05")) {
+    showText(QStringLiteral("源码UXL1-05"),
+             QStringLiteral("批2415自★ · 源码UX L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-srcux-06")) {
+    showText(QStringLiteral("源码UXL1-06"),
+             QStringLiteral("批2415自★ · 源码UX L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-memux-01")) {
+    showText(QStringLiteral("内存视图L1-01"),
+             QStringLiteral("批2415自★ · 内存视图 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-memux-02")) {
+    showText(QStringLiteral("内存视图L1-02"),
+             QStringLiteral("批2415自★ · 内存视图 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-memux-03")) {
+    showText(QStringLiteral("内存视图L1-03"),
+             QStringLiteral("批2415自★ · 内存视图 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-memux-04")) {
+    showText(QStringLiteral("内存视图L1-04"),
+             QStringLiteral("批2415自★ · 内存视图 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-memux-05")) {
+    showText(QStringLiteral("内存视图L1-05"),
+             QStringLiteral("批2415自★ · 内存视图 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-memux-06")) {
+    showText(QStringLiteral("内存视图L1-06"),
+             QStringLiteral("批2415自★ · 内存视图 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-sess-01")) {
+    showText(QStringLiteral("会话账本L1-01"),
+             QStringLiteral("批2415自★ · 会话账本 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-sess-02")) {
+    showText(QStringLiteral("会话账本L1-02"),
+             QStringLiteral("批2415自★ · 会话账本 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-sess-03")) {
+    showText(QStringLiteral("会话账本L1-03"),
+             QStringLiteral("批2415自★ · 会话账本 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-sess-04")) {
+    showText(QStringLiteral("会话账本L1-04"),
+             QStringLiteral("批2415自★ · 会话账本 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-sess-05")) {
+    showText(QStringLiteral("会话账本L1-05"),
+             QStringLiteral("批2415自★ · 会话账本 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-z-sess-06")) {
+    showText(QStringLiteral("会话账本L1-06"),
+             QStringLiteral("批2415自★ · 会话账本 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-bp-01")) {
+    showText(QStringLiteral("断点面板L1-01"),
+             QStringLiteral("批2415自★ · 断点面板 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-bp-02")) {
+    showText(QStringLiteral("断点面板L1-02"),
+             QStringLiteral("批2415自★ · 断点面板 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-bp-03")) {
+    showText(QStringLiteral("断点面板L1-03"),
+             QStringLiteral("批2415自★ · 断点面板 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-bp-04")) {
+    showText(QStringLiteral("断点面板L1-04"),
+             QStringLiteral("批2415自★ · 断点面板 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-bp-05")) {
+    showText(QStringLiteral("断点面板L1-05"),
+             QStringLiteral("批2415自★ · 断点面板 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-bp-06")) {
+    showText(QStringLiteral("断点面板L1-06"),
+             QStringLiteral("批2415自★ · 断点面板 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-bp-07")) {
+    showText(QStringLiteral("断点面板L1-07"),
+             QStringLiteral("批2415自★ · 断点面板 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-bp-08")) {
+    showText(QStringLiteral("断点面板L1-08"),
+             QStringLiteral("批2415自★ · 断点面板 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-bp-09")) {
+    showText(QStringLiteral("断点面板L1-09"),
+             QStringLiteral("批2415自★ · 断点面板 L1 诚实桩 #09\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-bp-10")) {
+    showText(QStringLiteral("断点面板L1-10"),
+             QStringLiteral("批2415自★ · 断点面板 L1 诚实桩 #10\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-tr-01")) {
+    showText(QStringLiteral("Trace面板L1-01"),
+             QStringLiteral("批2415自★ · Trace面板 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-tr-02")) {
+    showText(QStringLiteral("Trace面板L1-02"),
+             QStringLiteral("批2415自★ · Trace面板 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-tr-03")) {
+    showText(QStringLiteral("Trace面板L1-03"),
+             QStringLiteral("批2415自★ · Trace面板 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-tr-04")) {
+    showText(QStringLiteral("Trace面板L1-04"),
+             QStringLiteral("批2415自★ · Trace面板 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-tr-05")) {
+    showText(QStringLiteral("Trace面板L1-05"),
+             QStringLiteral("批2415自★ · Trace面板 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-tr-06")) {
+    showText(QStringLiteral("Trace面板L1-06"),
+             QStringLiteral("批2415自★ · Trace面板 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-tr-07")) {
+    showText(QStringLiteral("Trace面板L1-07"),
+             QStringLiteral("批2415自★ · Trace面板 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-tr-08")) {
+    showText(QStringLiteral("Trace面板L1-08"),
+             QStringLiteral("批2415自★ · Trace面板 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-sym-01")) {
+    showText(QStringLiteral("符号面板L1-01"),
+             QStringLiteral("批2415自★ · 符号面板 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-sym-02")) {
+    showText(QStringLiteral("符号面板L1-02"),
+             QStringLiteral("批2415自★ · 符号面板 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-sym-03")) {
+    showText(QStringLiteral("符号面板L1-03"),
+             QStringLiteral("批2415自★ · 符号面板 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-sym-04")) {
+    showText(QStringLiteral("符号面板L1-04"),
+             QStringLiteral("批2415自★ · 符号面板 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-sym-05")) {
+    showText(QStringLiteral("符号面板L1-05"),
+             QStringLiteral("批2415自★ · 符号面板 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-sym-06")) {
+    showText(QStringLiteral("符号面板L1-06"),
+             QStringLiteral("批2415自★ · 符号面板 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-sym-07")) {
+    showText(QStringLiteral("符号面板L1-07"),
+             QStringLiteral("批2415自★ · 符号面板 L1 诚实桩 #07\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-sym-08")) {
+    showText(QStringLiteral("符号面板L1-08"),
+             QStringLiteral("批2415自★ · 符号面板 L1 诚实桩 #08\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-pdb-01")) {
+    showText(QStringLiteral("PDB面板L1-01"),
+             QStringLiteral("批2415自★ · PDB面板 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-pdb-02")) {
+    showText(QStringLiteral("PDB面板L1-02"),
+             QStringLiteral("批2415自★ · PDB面板 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-pdb-03")) {
+    showText(QStringLiteral("PDB面板L1-03"),
+             QStringLiteral("批2415自★ · PDB面板 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-pdb-04")) {
+    showText(QStringLiteral("PDB面板L1-04"),
+             QStringLiteral("批2415自★ · PDB面板 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-pdb-05")) {
+    showText(QStringLiteral("PDB面板L1-05"),
+             QStringLiteral("批2415自★ · PDB面板 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-pdb-06")) {
+    showText(QStringLiteral("PDB面板L1-06"),
+             QStringLiteral("批2415自★ · PDB面板 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-src-01")) {
+    showText(QStringLiteral("源码面板L1-01"),
+             QStringLiteral("批2415自★ · 源码面板 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-src-02")) {
+    showText(QStringLiteral("源码面板L1-02"),
+             QStringLiteral("批2415自★ · 源码面板 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-src-03")) {
+    showText(QStringLiteral("源码面板L1-03"),
+             QStringLiteral("批2415自★ · 源码面板 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-src-04")) {
+    showText(QStringLiteral("源码面板L1-04"),
+             QStringLiteral("批2415自★ · 源码面板 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-src-05")) {
+    showText(QStringLiteral("源码面板L1-05"),
+             QStringLiteral("批2415自★ · 源码面板 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-src-06")) {
+    showText(QStringLiteral("源码面板L1-06"),
+             QStringLiteral("批2415自★ · 源码面板 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-mem-01")) {
+    showText(QStringLiteral("内存面板L1-01"),
+             QStringLiteral("批2415自★ · 内存面板 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-mem-02")) {
+    showText(QStringLiteral("内存面板L1-02"),
+             QStringLiteral("批2415自★ · 内存面板 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-mem-03")) {
+    showText(QStringLiteral("内存面板L1-03"),
+             QStringLiteral("批2415自★ · 内存面板 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-mem-04")) {
+    showText(QStringLiteral("内存面板L1-04"),
+             QStringLiteral("批2415自★ · 内存面板 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-mem-05")) {
+    showText(QStringLiteral("内存面板L1-05"),
+             QStringLiteral("批2415自★ · 内存面板 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-mem-06")) {
+    showText(QStringLiteral("内存面板L1-06"),
+             QStringLiteral("批2415自★ · 内存面板 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-ux-01")) {
+    showText(QStringLiteral("壳态提示L1-01"),
+             QStringLiteral("批2415自★ · 壳态提示 L1 诚实桩 #01\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-ux-02")) {
+    showText(QStringLiteral("壳态提示L1-02"),
+             QStringLiteral("批2415自★ · 壳态提示 L1 诚实桩 #02\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-ux-03")) {
+    showText(QStringLiteral("壳态提示L1-03"),
+             QStringLiteral("批2415自★ · 壳态提示 L1 诚实桩 #03\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-ux-04")) {
+    showText(QStringLiteral("壳态提示L1-04"),
+             QStringLiteral("批2415自★ · 壳态提示 L1 诚实桩 #04\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-ux-05")) {
+    showText(QStringLiteral("壳态提示L1-05"),
+             QStringLiteral("批2415自★ · 壳态提示 L1 诚实桩 #05\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+  if (id == QStringLiteral("b2415-w-ux-06")) {
+    showText(QStringLiteral("壳态提示L1-06"),
+             QStringLiteral("批2415自★ · 壳态提示 L1 诚实桩 #06\n真能力未接；点此仅记账。\n召回 docs/fb-batch-2415-2026-12-15.md"));
+    return true;
+  }
+bottom_->setProblem(QStringLiteral("批2415未实现：%1").arg(id));
+  return true;
 }

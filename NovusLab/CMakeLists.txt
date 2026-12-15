@@ -40,6 +40,7 @@ set(NL_SOURCES
   src/inspect/InspectHostBridge.h
   src/backend/DebugBackendClient.cpp
   src/backend/DebugBackendClient.h
+  src/backend/DebugBackendNet.cpp
   src/backend/ScanWorkerClient.cpp
   src/backend/ScanWorkerClient.h
   src/backend/AddressTableClient.cpp
@@ -68,7 +69,7 @@ set(WC_BUILD_SHARED OFF CACHE BOOL "Build shared WindowCommon.dll" FORCE)
 include("${WC_ROOT}/cmake/WindowCommonLib.cmake")
 target_link_libraries(NovusLab PRIVATE WindowCommon_static)
 if (WIN32)
-  target_link_libraries(NovusLab PRIVATE Psapi)
+  target_link_libraries(NovusLab PRIVATE Psapi Iphlpapi Advapi32 Ws2_32)
 endif()
 
 # D44/D50: vendor Titan/Zydis; 64A links into NovusLab shell.

@@ -2,9 +2,11 @@
 
 #include "platform/ProcessAnchor.h"
 
+#include <QHash>
 #include <QObject>
 #include <QString>
 #include <QStringList>
+#include <QVector>
 
 #include <atomic>
 #include <condition_variable>
@@ -104,8 +106,17 @@ public slots:
   void setUserBreakpointCondition(quint64 addr, const QString& expression);
   /** D64 ★F：从 CIP 起 Zydis 控制流草图（分支目标）。 */
   QString buildControlFlowSketch() const;
+  /**
+   * FB-Graph L1：函数窗基本块表（Fn3/.pdata/符号边界）。
+   * blockLines 与 blockEntries 对齐；双击跟 entry。
+   */
+  bool buildFunctionCfgBlocks(quint64 addrHint, QStringList* blockLines,
+                              QVector<quint64>* blockEntries, QString* headerOut,
+                              QString* errorOut = nullptr) const;
   /** D64 ★F：dbghelp 行号/源文件（无 PDB 则诚实说明）。 */
   QString buildSourceHint() const;
+  /** FB-Source L1：源提示 + 可跟跳 CIP（无 PDB 仍给 CIP）。 */
+  bool buildSourceFollow(QString* textOut, quint64* cipOut, QString* errorOut = nullptr) const;
   /** D67 ★A：【NovusDbg】N-09 模块列表子集（EnumProcessModules）。 */
   QStringList buildModuleRows() const;
   /**
@@ -117,6 +128,9 @@ public slots:
   QStringList buildThreadRows() const;
   /** D67 ★C：【NovusDbg】N-13 调用栈子集（StackWalk64 薄列表）。 */
   QString buildCallStackSketch() const;
+  /** FB-CallStack L1：帧行 + PC 对齐（双击跟跳）。 */
+  bool buildCallStackFrames(QStringList* frameLines, QVector<quint64>* pcs,
+                            QString* errorOut = nullptr) const;
   /** D68 ★A：【NovusDbg】N-08 Memory map 子集（VirtualQueryEx）。 */
   QStringList buildMemoryMapRows() const;
   /**
@@ -186,15 +200,116 @@ public slots:
                          QString* errorOut = nullptr) const;
   /**
    * FB-Xref：入边扫描 + 出边摘要。
-   * scopeKind: 0=模块 1=可执行段 2=自选 3=当前页 4=用户模块 5=系统模块。
+   * scopeKind: 0=模块 1=可执行段 2=自选 3=当前页 4=用户模块 5=系统模块 6=当前函数。
    * incomingLines: "0xFROM\\t助记符"；间接出边行可带 \\tindirect。
    */
   /** matchMode: 0=代码入边 1=数据引用 2=字符串(strref) 3=裸指针(对齐指针宽字节==target)。 */
   bool findXrefsTo(quint64 target, int scopeKind, quint64 customStart, quint64 customSize,
                    QStringList* incomingLines, QStringList* outgoingLines, QString* scopeLabel,
                    QString* errorOut = nullptr, int matchMode = 0) const;
+  /**
+   * L1+X1：分析当前模块 — .pdata→会话函数表 + 模块内代码入边→会话 xref 缓存。
+   * addrInModule: 选中行定位映像；PE32 无 .pdata 时函数表失败（xref 仍可试扫可执行映像）。
+   */
+  bool analyzeModuleFunctions(quint64 addrInModule, int* addedOut, int* tableSizeOut,
+                              QString* moduleLabelOut, QString* errorOut = nullptr,
+                              int* xrefEdgesOut = nullptr);
+  int sessionFunctionCount() const;
+  int sessionXrefEdgeCount() const;
+  /** FB-Graph：CFG 文本（导出/复制用；失败回退 CIP 草图）。 */
+  QString buildFunctionCfgText(quint64 addrHint = 0) const;
+  /** FB-Stack L1：CSP 起指针槽（行+址）。 */
+  bool buildStackSlotRows(QStringList* rows, QVector<quint64>* addrs,
+                          QString* errorOut = nullptr) const;
+  /** 会话笔记 / 书签 / 标签 / 最近跟跳（不落盘）。 */
+  void sessionNoteSet(quint64 addr, const QString& text);
+  QStringList sessionNoteRows() const;
+  void sessionBookmarkToggle(quint64 addr);
+  QStringList sessionBookmarkRows() const;
+  bool sessionBookmarkHas(quint64 addr) const;
+  void sessionLabelSet(quint64 addr, const QString& label);
+  QStringList sessionLabelRows() const;
+  void recentGotoPush(quint64 addr);
+  QStringList recentGotoRows() const;
+  void clearSessionAnnotations();
+  /** 会话监视址。 */
+  void sessionWatchAdd(quint64 addr);
+  void sessionWatchRemove(quint64 addr);
+  QStringList sessionWatchRows() const;
+  /** 注解 JSON 导导入（不落盘引擎；文件由 UI 选）。 */
+  QString sessionAnnotationsToJson() const;
+  bool sessionAnnotationsFromJson(const QString& json, QString* errorOut = nullptr);
+  /** 工具批：返回行；addrs 可空（无跟跳）。moduleBase=0→CIP 所在模块。 */
+  bool toolModuleBaseForTip(quint64 tip, quint64* baseOut, quint64* sizeOut,
+                            QString* errorOut = nullptr) const;
+  bool buildSehRows(quint64 tip, QStringList* rows, QVector<quint64>* addrs,
+                    QString* errorOut = nullptr) const;
+  bool buildSectionRows(quint64 tip, QStringList* rows, QVector<quint64>* addrs,
+                        QString* errorOut = nullptr) const;
+  bool buildEntryAddr(quint64 tip, quint64* entryOut, QString* labelOut,
+                      QString* errorOut = nullptr) const;
+  bool buildImportRows(quint64 tip, QStringList* rows, QVector<quint64>* addrs,
+                       QString* errorOut = nullptr) const;
+  bool buildStringRows(quint64 tip, QStringList* rows, QVector<quint64>* addrs,
+                       QString* errorOut = nullptr) const;
+  bool buildTlsCallbackRows(quint64 tip, QStringList* rows, QVector<quint64>* addrs,
+                            QString* errorOut = nullptr) const;
+  bool buildRelocHeadRows(quint64 tip, QStringList* rows, QVector<quint64>* addrs,
+                          QString* errorOut = nullptr) const;
+  bool buildDebugDirRows(quint64 tip, QStringList* rows, QString* errorOut = nullptr) const;
+  QString buildPeSummary(quint64 tip, QString* errorOut = nullptr) const;
+  bool buildThreadCipRows(QStringList* rows, QVector<quint64>* addrs,
+                          QString* errorOut = nullptr) const;
+  QString buildAntiDebugHint(QString* errorOut = nullptr) const;
+  bool searchHexInModule(quint64 tip, const QByteArray& needle, QStringList* rows,
+                         QVector<quint64>* addrs, QString* errorOut = nullptr) const;
+  bool readInsnBytesHex(quint64 addr, QString* hexOut, QString* errorOut = nullptr) const;
+  bool fillMemoryByte(quint64 addr, quint8 value, int count, QString* errorOut = nullptr);
+  QString modulePathForTip(quint64 tip, QString* errorOut = nullptr) const;
+  /** 批50：迷你汇编 / U16 串 / VA-RVA / 保护 / 比内存 / 符号 / 补丁日志。 */
+  bool assembleMini(const QString& text, QByteArray* out, QString* errorOut = nullptr) const;
+  bool buildUtf16StringRows(quint64 tip, QStringList* rows, QVector<quint64>* addrs,
+                            QString* errorOut = nullptr) const;
+  bool vaRvaConvert(quint64 tip, quint64 input, bool inputIsVa, quint64* out,
+                    QString* errorOut = nullptr) const;
+  QString queryProtectAt(quint64 addr, QString* errorOut = nullptr) const;
+  bool compareMemory(quint64 a, quint64 b, int nbytes, QString* reportOut,
+                     QString* errorOut = nullptr) const;
+  bool saveMemoryRegion(quint64 addr, int nbytes, const QString& path,
+                        QString* errorOut = nullptr) const;
+  bool loadMemoryRegion(quint64 addr, const QString& path, QString* errorOut = nullptr);
+  bool readUtf16At(quint64 addr, QString* textOut, QString* errorOut = nullptr) const;
+  bool resolveSymbolName(const QString& name, quint64* addrOut, QString* errorOut = nullptr) const;
+  QString peTimeDateStamp(quint64 tip, QString* errorOut = nullptr) const;
+  QString peChecksumField(quint64 tip, QString* errorOut = nullptr) const;
+  void sessionPatchLogAppend(const QString& line);
+  QStringList sessionPatchLogRows() const;
+  /** 批75：句柄计数 / TCP / 特权 / PE 字段 / 函数内 call·ret / PEB。 */
+  bool processHandleCount(quint32* countOut, QString* errorOut = nullptr) const;
+  bool buildTcpRowsForDebugPid(QStringList* rows, QString* errorOut = nullptr) const;
+  bool buildPrivilegeRows(QStringList* rows, QString* errorOut = nullptr) const;
+  QString peHeaderField(quint64 tip, const QString& which, QString* errorOut = nullptr) const;
+  bool findBranchInFunction(quint64 tip, bool calls, QStringList* rows, QVector<quint64>* addrs,
+                            QString* errorOut = nullptr) const;
+  bool readPointerAt(quint64 addr, quint64* valueOut, QString* errorOut = nullptr) const;
+  quint64 pebAddress(QString* errorOut = nullptr) const;
+  /** 断点条件同款求值：1 真 / 0 假 / -1 失败。 */
+  int evalConditionExpr(const QString& expr) const;
   /** D116 ★A：当前寄存器快照文本（未调试则空）。 */
   QString currentRegsText() const;
+  /** 批100：条件断点 / Trace+模块 / 符号短标。 */
+  QStringList breakpointRowsWithCondition() const;
+  QString conditionAtAddress(quint64 addr) const;
+  QStringList hardwareBreakpointRows() const;
+  QString moduleShortLabel(quint64 addr) const;
+  QStringList traceRowsWithModule() const;
+  /** 批125：条件校验 / Soft·Mem 分列 / 批量写条件。 */
+  QStringList softBreakpointRows() const;
+  QStringList memoryBreakpointRows() const;
+  QStringList validateBreakpointConditions() const;
+  int clearAllBreakpointConditions();
+  int applyConditionToAllSoft(const QString& expression);
+  QStringList symbolTreeText(int exportsPerMod = 8) const;
 
 signals:
   void connectedChanged(bool on);
@@ -289,4 +404,30 @@ private:
 
   /** D72：视图线程（0=跟随 Titan 当前调试线程）。 */
   mutable std::atomic<quint32> viewThreadId_{0};
+
+  /** Fn3 / D10 子集：会话函数表（非完整 N-26 落盘分析库）。 */
+  struct SessionFunc {
+    quint64 start = 0;
+    quint64 end = 0;
+  };
+  mutable std::mutex sessionFuncMu_;
+  mutable std::vector<SessionFunc> sessionFuncs_;
+  /** X1：会话 xref（代码入边）；仅覆盖最近一次「分析当前模块」的映像。 */
+  mutable quint64 sessionXrefModBase_{0};
+  mutable quint64 sessionXrefModSize_{0};
+  mutable QHash<quint64, QStringList> sessionXrefIncoming_;
+  mutable int sessionXrefEdges_{0};
+  mutable std::mutex sessionAnnoMu_;
+  mutable QHash<quint64, QString> sessionNotes_;
+  mutable QHash<quint64, QString> sessionLabels_;
+  mutable QVector<quint64> sessionBookmarks_;
+  mutable QVector<quint64> recentGotos_;
+  mutable QVector<quint64> sessionWatches_;
+  mutable QStringList sessionPatchLog_;
+  void clearSessionFunctions();
+  bool sessionFunctionGet(quint64 addr, quint64* start, quint64* end) const;
+  void sessionFunctionAdd(quint64 start, quint64 end) const;
+  bool resolveFunctionBoundsRemote(quintptr hProcess, quint64 addr, quint64* start, quint64* end,
+                                   QString* howOut) const;
+  int fillSessionCodeXrefs(quintptr hProcess, quint64 moduleBase, quint64 moduleSize);
 };

@@ -33,3 +33,9 @@ flowchart LR
 
 `openExe`（打开文件调试）与 `openPe`（Inspect 打开 PE）分键；最近文件菜单仍后。  
 **写入本面，禁新微文。**
+
+## 挂起 · Rust/Tauri 解包插件（G-PLG-UNTAURI）
+
+打开 exe 之后，若判定是 **Rust 编的**，并且二进制里有 **Tauri 前端资源表**，以后用插件调 [untauri](https://github.com/hbofz/untauri)（`hbofz/untauri`）：解包到目录、改前端、再 `repack` 写出新 exe。  
+做不到的要当面说：解不出 Rust 后端；不是 Tauri 的 Rust exe 不能走这条解包。插件宿主还没定（N-23 / F-22），本项挂起，不进当前调试队首。  
+**写入本面，禁新微文。**

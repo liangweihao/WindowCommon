@@ -148,12 +148,14 @@
 | R-1497 | TR | 本刀不做全量采集 |
 | R-1498 | TR | 加厚 [fb-trace-view.md](fb-trace-view.md) |
 | G-TR-CF | TR | 【NovusDbg】Trace「仅含 call/jmp」与子串、仅当前模块 AND；导出/复制跟可见。编通待统一手测。仍欠全量采集、分支热图。加厚 [fb-trace-view.md](fb-trace-view.md) |
+| G-TR-TGT | TR | 【NovusDbg】Trace「跟目标」：选中 call/jmp 且指令是直接地址的行，反汇跳到那个地址。没有直接目标则底栏「这一行没有直接目标」。双击仍跟 CIP。未调试灰。编通待手测。仍欠全量采集、分支热图。加厚 [fb-trace-view.md](fb-trace-view.md) |
 
 - 2026-12-15 **编通待手测**：工具 Trace 导出同键 R-1491～1498。
+- 2026-12-16 **编通待手测**：G-TR-TGT。
 
 ## 待办
 
-（本模块待办空。）
+（无）
 
 ## 说明
 

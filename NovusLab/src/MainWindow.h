@@ -31,6 +31,7 @@ private slots:
   void onPause();
   void onStepOver();
   void onStepInto();
+  void onStepOut();
   void onModeChanged(int index);
   void onGreyCapability(const QString& ledgerId, const QString& title);
   void onStartScan(const QString& value, int widthIndex, int firstMode);
@@ -38,6 +39,8 @@ private slots:
   void onBreakpointAddressRequested(quint64 addr);
   void onLogBreakpointAddressRequested(quint64 addr);
   void onLogBreakpointMessageRequested(quint64 addr);
+  void onRememberLogBreakpointMessageRequested(quint64 addr);
+  void onApplyRememberedLogBreakpointMessageRequested(quint64 addr);
   void onHardwareBreakpointAddressRequested(quint64 addr);
   void onHardwareWriteBreakpointAddressRequested(quint64 addr, quint32 sizeBytes);
   void onMemoryBreakpointRequested(quint64 base, quint64 sizeBytes, int kind);
@@ -74,6 +77,7 @@ private:
 
   SessionState* session_ = nullptr;
   DebugBackendClient* debugBackend_ = nullptr;
+  QString rememberedLogMessage_;
   ScanWorkerClient* scanWorker_ = nullptr;
   AddressTableClient* addressTable_ = nullptr;
 
@@ -91,6 +95,7 @@ private:
   QAction* actPause_ = nullptr;
   QAction* actStep_ = nullptr;
   QAction* actStepInto_ = nullptr;
+  QAction* actStepOut_ = nullptr;
   QAction* actEnterDebug_ = nullptr;
   QAction* actToggleBottom_ = nullptr;
 

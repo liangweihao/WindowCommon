@@ -339,6 +339,29 @@ quint32 DebugBackendClient::userBreakpointHitCount(quint64 addr) const {
   return 0;
 }
 
+bool DebugBackendClient::clearLogBreakpointHitCount(quint64 addr, QString* errorOut) {
+  auto fail = [&](const QString& m) {
+    if (errorOut) *errorOut = m;
+    return false;
+  };
+  if (!debugging_.load()) return fail(QStringLiteral("未在调试"));
+  if (addr == 0) return fail(QStringLiteral("选中的不是日志断点"));
+  bool found = false;
+  {
+    std::lock_guard<std::mutex> lock(userBpMu_);
+    for (UserBp& bp : userBps_) {
+      if (bp.addr != addr) continue;
+      if (!bp.logOnly) break;
+      bp.hitCount = 0;
+      found = true;
+      break;
+    }
+  }
+  if (!found) return fail(QStringLiteral("选中的不是日志断点"));
+  emitBreakpointsChanged();
+  return true;
+}
+
 bool DebugBackendClient::userBreakpointEnabled(quint64 addr) const {
   std::lock_guard<std::mutex> lock(userBpMu_);
   for (const UserBp& bp : userBps_) {
@@ -975,7 +998,86 @@ void DebugBackendClient::emitStoppedSnapshotFromProcess() {
   const QStringList disasm = buildDisasm(hp, cip);
   const QString regs = buildRegs(ht);
   emit log(QStringLiteral("DebugBackend：暂停 CIP=0x%1").arg(cip, 0, 16));
+  consumeRunToLanding(cip);
   emit debugStopped(disasm, regs);
+}
+
+void DebugBackendClient::discardRunTo() {
+  const quint64 addr = runToAddr_.exchange(0);
+  const bool temp = runToTemp_.exchange(false);
+  runToLanded_.store(false);
+  runToKind_.store(0);
+  if (temp && addr != 0) DeleteBPX(static_cast<ULONG_PTR>(addr));
+}
+
+void DebugBackendClient::consumeRunToLanding(quint64 cip) {
+  const quint64 want = runToAddr_.exchange(0);
+  const bool temp = runToTemp_.exchange(false);
+  if (temp && want != 0) DeleteBPX(static_cast<ULONG_PTR>(want));
+  const bool landed = want != 0 && cip != 0 && cip == want;
+  runToLanded_.store(landed);
+  if (!landed) runToKind_.store(0);
+}
+
+QString DebugBackendClient::takeRunToLandingLine() {
+  if (!runToLanded_.exchange(false)) return {};
+  const int kind = runToKind_.exchange(0);
+  if (kind == 2) return QStringLiteral("已步出");
+  return QStringLiteral("已停在这一行");
+}
+
+bool DebugBackendClient::armRunTo(quint64 addr, QString* errorOut, int landingKind) {
+  auto fail = [&](const QString& m) {
+    if (errorOut) *errorOut = m;
+    return false;
+  };
+  const bool stepOut = landingKind == 2;
+  if (!debugging_.load()) return fail(QStringLiteral("未在调试"));
+  if (!atGate_.load() && !softPaused_.load())
+    return fail(stepOut ? QStringLiteral("仅闸停时可步出") : QStringLiteral("仅闸停时可跑到这里"));
+  if (addr == 0)
+    return fail(stepOut ? QStringLiteral("这一帧没有返回地址") : QStringLiteral("这一行没有地址"));
+
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  HANDLE th = pi ? pi->hThread : nullptr;
+  const quint64 cip = th ? static_cast<quint64>(GetContextDataEx(th, UE_CIP)) : 0;
+  if (cip != 0 && addr == cip)
+    return fail(stepOut ? QStringLiteral("这一帧没有返回地址") : QStringLiteral("已经在这一行"));
+
+  discardRunTo();
+  const bool haveUser = hasUserBreakpoint(addr) || hasUserHardwareBreakpoint(addr);
+  if (!haveUser) {
+    if (!SetBPX(static_cast<ULONG_PTR>(addr), UE_BREAKPOINT,
+                &DebugBackendClient::onUserBpCallback)) {
+      return fail(QStringLiteral("SetBPX 失败 @ 0x%1").arg(addr, 0, 16));
+    }
+    runToTemp_.store(true);
+  }
+  runToAddr_.store(addr);
+  runToKind_.store(stepOut ? 2 : 1);
+  const QString verb = stepOut ? QStringLiteral("步出") : QStringLiteral("跑到这里");
+  emit log(haveUser ? QStringLiteral("%1：沿用已有断点 0x%2").arg(verb).arg(addr, 0, 16)
+                    : QStringLiteral("%1：临时断点 0x%2").arg(verb).arg(addr, 0, 16));
+  return true;
+}
+
+bool DebugBackendClient::armStepOut(QString* errorOut) {
+  auto fail = [&](const QString& m) {
+    if (errorOut) *errorOut = m;
+    return false;
+  };
+  if (!debugging_.load()) return fail(QStringLiteral("未在调试"));
+  if (!atGate_.load() && !softPaused_.load()) return fail(QStringLiteral("仅闸停时可步出"));
+  QStringList lines;
+  QVector<quint64> pcs;
+  quint64 ret = 0;
+  QString walkErr;
+  if (!buildCallStackFrames(&lines, &pcs, &walkErr, &ret) || ret == 0) {
+    if (!walkErr.isEmpty())
+      emit log(QStringLiteral("步出：%1").arg(walkErr));
+    return fail(QStringLiteral("这一帧没有返回地址"));
+  }
+  return armRunTo(ret, errorOut, 2);
 }
 
 bool DebugBackendClient::setRegisterValue(const QString& name, quint64 value, QString* errorOut) {
@@ -1289,6 +1391,7 @@ void DebugBackendClient::enterStopGate(const QString& reasonTag) {
   HANDLE hProcess = pi ? pi->hProcess : nullptr;
   const quint64 cip =
       hThread ? static_cast<quint64>(GetContextDataEx(hThread, UE_CIP)) : 0;
+  consumeRunToLanding(cip);
   const auto hp = static_cast<quintptr>(reinterpret_cast<uintptr_t>(hProcess));
   const auto ht = static_cast<quintptr>(reinterpret_cast<uintptr_t>(hThread));
   const QStringList disasm = buildDisasm(hp, cip);
@@ -1408,6 +1511,7 @@ void DebugBackendClient::detachDebug() {
   if (!debugging_.load()) return;
   emit log(QStringLiteral("DebugBackend：detach（目标留活 · D39）"));
   preferAliveOnEnd_.store(true);
+  discardRunTo();
   clearSoftPauseIfNeeded();
   clearUserBreakpoints();
   // 若卡在首停闸：走 gate；若已 continue 在 DebugLoop：直接 DetachDebuggerEx。
@@ -1419,6 +1523,7 @@ void DebugBackendClient::stopDebug() {
   if (!debugging_.load()) return;
   emit log(QStringLiteral("DebugBackend：stop（可杀目标 · D39）"));
   preferAliveOnEnd_.store(false);
+  discardRunTo();
   clearSoftPauseIfNeeded();
   clearUserBreakpoints();
   requestGate(GateAction::Stop);
@@ -1450,6 +1555,10 @@ void DebugBackendClient::onUserBpCallback() {
   HANDLE th = pi ? pi->hThread : nullptr;
   const quint64 cip =
       th ? static_cast<quint64>(GetContextDataEx(th, UE_CIP)) : 0;
+  if (g_dbgClient->runToTemp_.load() && cip != 0 && cip == g_dbgClient->runToAddr_.load()) {
+    g_dbgClient->enterStopGate(QStringLiteral("跑到这里"));
+    return;
+  }
   if (g_dbgClient->isEnabledLogBreakpoint(cip)) {
     g_dbgClient->noteUserBreakpointHit(cip);
     const quint32 hits = g_dbgClient->userBreakpointHitCount(cip);
@@ -1614,6 +1723,10 @@ void DebugBackendClient::finishDebugWorker(bool ok, bool targetAliveHint) {
         atGate_.store(false);
         softPaused_.store(false);
         pathAutoSteps_.store(0);
+        runToAddr_.store(0);
+        runToTemp_.store(false);
+        runToLanded_.store(false);
+        runToKind_.store(0);
         const bool wasInit = initSession_.load();
         initSession_.store(false);
         clearUserBreakpoints();
@@ -6005,10 +6118,11 @@ bool DebugBackendClient::setThreadPriorityById(quint32 tid, int priority, QStrin
 }
 
 bool DebugBackendClient::buildCallStackFrames(QStringList* frameLines, QVector<quint64>* pcs,
-                                              QString* errorOut) const {
+                                              QString* errorOut, quint64* firstReturn) const {
   if (frameLines) frameLines->clear();
   if (pcs) pcs->clear();
   if (errorOut) errorOut->clear();
+  if (firstReturn) *firstReturn = 0;
   if (!frameLines || !pcs) {
     if (errorOut) *errorOut = QStringLiteral("内部：输出指针空");
     return false;
@@ -6090,6 +6204,8 @@ bool DebugBackendClient::buildCallStackFrames(QStringList* frameLines, QVector<q
       break;
     }
     if (frame.AddrPC.Offset == 0) break;
+    if (i == 0 && firstReturn)
+      *firstReturn = static_cast<quint64>(frame.AddrReturn.Offset);
 
     QString symName = QStringLiteral("?");
     char nameBuf[sizeof(SYMBOL_INFO) + 256] = {};

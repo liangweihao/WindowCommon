@@ -40,7 +40,7 @@
 | F-19 | Mono 收集 | MonoDataCollector | Mono | 后 | 后 | — |
 | F-20 | Java JVMTI | Java/ | Java | 后 | 后 | — |
 | F-21 | DirectX 旁路 | Direct x mess | 图形 | 后 | 后 | — |
-| F-22 | 插件 API（CE v6 血统） | plugin.pas / plugin/ | 插件策略 | 未定；与 N-23 统一 | 后 | 生态后话 |
+| F-22 | 插件 API（CE v6 血统） | plugin.pas / plugin/ | 插件策略 | 未定；与 N-23 统一 | 后（与 N-23 同一只挂起插件 G-PLG-UNTAURI，不在 B 链另做一套） | 生态后话 |
 | F-23 | Tutorial 靶场联调 | Tutorial/ | 学练入口 | 自有导航+复用靶 | 近 | 无自测靶，UX 难发现问题 |
 | F-24 | 便携包 / autorun / clibs | pack-release · cross-machine | 发布 | 纪律必守 | 近 | 换机不可跑 |
 | F-25 | WindowCommon PE 插件 | plugins/forgelab | 共用检视 | WC 已有 | 首里程 | 与 W-01 重复接即可 |

@@ -126,6 +126,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
   connect(debugBackend_, &DebugBackendClient::debugStarted, this, [this]() {
     session_->markDebugRunning();
+    debugPage_->setTraceFollowTargetEnabled(true);
+    debugPage_->setDisasmDumpLineEnabled(true);
     hostBridge_->installPathHost();
     hostBridge_->installApiHost();
   });
@@ -146,6 +148,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
             debugPage_->setStoppedSnapshot(disasm, regs);
             debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
             debugPage_->setPausedShellEnabled(true);
+            debugPage_->setTraceFollowTargetEnabled(true);
+            debugPage_->setDisasmDumpLineEnabled(true);
+            if (const QString landed = debugBackend_->takeRunToLandingLine(); !landed.isEmpty()) {
+              bottom_->setProblem(QString());
+              bottom_->appendLog(QStringLiteral("结论：%1").arg(landed));
+            }
             // 对齐刷新：模块↔符号、线程↔TEB、LDR↔模块、Trace、栈/调用栈/内存/特权/源
             debugPage_->setModuleRows(debugBackend_->buildModuleRows());
             debugPage_->setSymbolTreeFlat(debugBackend_->symbolTreeText(12));
@@ -278,6 +286,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   connect(debugBackend_, &DebugBackendClient::debugEnded, this, [this](bool targetAlive) {
     hostBridge_->uninstall();
     debugPage_->setPausedShellEnabled(false);
+    debugPage_->setTraceFollowTargetEnabled(false);
+    debugPage_->setDisasmDumpLineEnabled(false);
     debugPage_->setBreakpointRows({});
     bottom_->appendLog(targetAlive ? QStringLiteral("结论：调试结束 · 锚定保留")
                                    : QStringLiteral("结论：调试结束 · 已断开"));
@@ -291,6 +301,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     bottom_->setProblem(reason);
     bottom_->appendLog(QStringLiteral("结论：调试失败 · %1").arg(reason));
     debugPage_->setPausedShellEnabled(false);
+    debugPage_->setTraceFollowTargetEnabled(false);
+    debugPage_->setDisasmDumpLineEnabled(false);
     if (session_->isDebugging()) {
       session_->markDebugEndedKeepAnchor();
     }
@@ -324,10 +336,12 @@ void MainWindow::buildMenus() {
   actPause_ = debugMenu->addAction(QStringLiteral("暂停"), this, &MainWindow::onPause);
   actStep_ = debugMenu->addAction(QStringLiteral("步过"), this, &MainWindow::onStepOver);
   actStepInto_ = debugMenu->addAction(QStringLiteral("步入"), this, &MainWindow::onStepInto);
+  actStepOut_ = debugMenu->addAction(QStringLiteral("步出"), this, &MainWindow::onStepOut);
   actContinue_->setEnabled(false);
   actPause_->setEnabled(false);
   actStep_->setEnabled(false);
   actStepInto_->setEnabled(false);
+  actStepOut_->setEnabled(false);
 
   auto* bpMenu = menuBar()->addMenu(QStringLiteral("断点"));
   menuBar()->addMenu(QStringLiteral("扫描"));
@@ -361,6 +375,7 @@ void MainWindow::buildUi() {
   if (actPause_) tool->addAction(actPause_);
   if (actStep_) tool->addAction(actStep_);
   if (actStepInto_) tool->addAction(actStepInto_);
+  if (actStepOut_) tool->addAction(actStepOut_);
 
   sessionBar_ = new QLabel(this);
   sessionBar_->setFrameStyle(QFrame::Panel | QFrame::Sunken);
@@ -874,6 +889,27 @@ void MainWindow::buildUi() {
           &MainWindow::onLogBreakpointAddressRequested);
   connect(debugPage_, &DebugModePage::logBreakpointMessageRequested, this,
           &MainWindow::onLogBreakpointMessageRequested);
+  connect(debugPage_, &DebugModePage::rememberLogBreakpointMessageRequested, this,
+          &MainWindow::onRememberLogBreakpointMessageRequested);
+  connect(debugPage_, &DebugModePage::applyRememberedLogBreakpointMessageRequested, this,
+          &MainWindow::onApplyRememberedLogBreakpointMessageRequested);
+  connect(debugPage_, &DebugModePage::clearLogBreakpointHitsRequested, this, [this](quint64 addr) {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    if (!debugPage_->breakpointUiEnabled()) {
+      bottom_->setProblem(QStringLiteral("须闸停后才可清零次数"));
+      return;
+    }
+    QString err;
+    if (!debugBackend_->clearLogBreakpointHitCount(addr, &err)) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("选中的不是日志断点") : err);
+      return;
+    }
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已清零次数"));
+  });
   connect(debugPage_, &DebugModePage::hardwareBreakpointAddressRequested, this,
           &MainWindow::onHardwareBreakpointAddressRequested);
   connect(debugPage_, &DebugModePage::hardwareWriteBreakpointAddressRequested, this,
@@ -20051,6 +20087,17 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     bottom_->appendLog(QStringLiteral("结论：跟跳目标 0x%1").arg(target, 0, 16));
     bottom_->setProblem(QString());
   });
+  connect(debugPage_, &DebugModePage::runToDisasmLineRequested, this, [this](quint64 addr) {
+    QString err;
+    if (!debugBackend_->armRunTo(addr, &err)) {
+      const QString problem = err.isEmpty() ? QStringLiteral("下断失败") : err;
+      bottom_->setProblem(problem);
+      bottom_->appendLog(QStringLiteral("结论：跑到这里失败 · %1").arg(problem));
+      return;
+    }
+    bottom_->setProblem(QString());
+    debugBackend_->continueDebug();
+  });
   connect(debugPage_, &DebugModePage::annotationsJsonExportRequested, this, [this]() {
     QSettings s;
     const QString last = s.value(QStringLiteral("annoJson/lastPath")).toString();
@@ -20686,6 +20733,7 @@ void MainWindow::refreshSessionChrome() {
   if (actContinue_) actContinue_->setEnabled(paused);
   if (actStep_) actStep_->setEnabled(paused);
   if (actStepInto_) actStepInto_->setEnabled(paused);
+  if (actStepOut_) actStepOut_->setEnabled(paused);
   if (actPause_) actPause_->setEnabled(debugging && !paused);
 
   if (!attached && !disconnected) {
@@ -20778,6 +20826,22 @@ void MainWindow::onStepInto() {
   debugBackend_->stepInto();
 }
 
+void MainWindow::onStepOut() {
+  if (session_->phase() != SessionPhase::Paused) {
+    bottom_->setProblem(QStringLiteral("仅在调试暂停时可步出"));
+    return;
+  }
+  QString err;
+  if (!debugBackend_->armStepOut(&err)) {
+    const QString problem = err.isEmpty() ? QStringLiteral("这一帧没有返回地址") : err;
+    bottom_->setProblem(problem);
+    bottom_->appendLog(QStringLiteral("结论：步出失败 · %1").arg(problem));
+    return;
+  }
+  bottom_->setProblem(QString());
+  debugBackend_->continueDebug();
+}
+
 void MainWindow::onModeChanged(int index) {
   lastModeIndex_ = index;
   if (index == 0) {
@@ -20841,6 +20905,49 @@ void MainWindow::onLogBreakpointMessageRequested(quint64 addr) {
       debugBackend_->userLogBreakpointMessage(addr), &ok);
   if (!ok) return;
   debugBackend_->setUserLogBreakpointMessage(addr, text);
+}
+
+void MainWindow::onRememberLogBreakpointMessageRequested(quint64 addr) {
+  if (!isDebugging()) {
+    bottom_->setProblem(QStringLiteral("请先进入调试"));
+    return;
+  }
+  if (!debugPage_->breakpointUiEnabled()) {
+    bottom_->setProblem(QStringLiteral("须闸停后才可记下日志留言"));
+    return;
+  }
+  if (!debugBackend_->isLogBreakpoint(addr)) {
+    bottom_->setProblem(QStringLiteral("选中的不是日志断点"));
+    return;
+  }
+  const QString msg = debugBackend_->userLogBreakpointMessage(addr).trimmed();
+  if (msg.isEmpty()) {
+    bottom_->setProblem(QStringLiteral("这条日志断点没有留言"));
+    return;
+  }
+  rememberedLogMessage_ = msg;
+  bottom_->setProblem(QString());
+  bottom_->appendLog(QStringLiteral("已记下日志留言"));
+}
+
+void MainWindow::onApplyRememberedLogBreakpointMessageRequested(quint64 addr) {
+  if (!isDebugging()) {
+    bottom_->setProblem(QStringLiteral("请先进入调试"));
+    return;
+  }
+  if (!debugPage_->breakpointUiEnabled()) {
+    bottom_->setProblem(QStringLiteral("须闸停后才可套用日志留言"));
+    return;
+  }
+  if (rememberedLogMessage_.isEmpty()) {
+    bottom_->setProblem(QStringLiteral("还没有记下日志留言"));
+    return;
+  }
+  if (!debugBackend_->isLogBreakpoint(addr)) {
+    bottom_->setProblem(QStringLiteral("选中的不是日志断点"));
+    return;
+  }
+  debugBackend_->setUserLogBreakpointMessage(addr, rememberedLogMessage_);
 }
 
 void MainWindow::onLogBreakpointAddressRequested(quint64 addr) {

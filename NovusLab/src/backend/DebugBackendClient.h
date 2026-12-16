@@ -54,6 +54,15 @@ public slots:
   void enterInitDebug(const QString& exePath, const QString& commandLine = QString(),
                       const QString& currentDir = QString(), bool reserveModuleBase = false);
   void continueDebug();
+  /**
+   * G-CPU-RUN：闸上跑到 addr。该址已有 Soft/HW 则沿用、不删。
+   * 否则临时 SetBPX，不进断点列表；下次停住时卸掉。失败不继续。
+   */
+  bool armRunTo(quint64 addr, QString* errorOut, int landingKind = 1);
+  /** G-CPU-OUT：闸上步出到当前帧返回地址。失败不继续。 */
+  bool armStepOut(QString* errorOut);
+  /** 本次停住落点文案。空=不是这次跑到/步出。读一次即清。 */
+  QString takeRunToLandingLine();
   /** 当前调试目标 pid（Attach/Init 成功后有效）。 */
   quint32 debugPid() const { return debugPid_; }
   bool isInitSession() const { return initSession_.load(); }
@@ -87,6 +96,8 @@ public slots:
   /** 只写日志断点。空句清空留言。非日志断点发 breakpointFailed。 */
   void setUserLogBreakpointMessage(quint64 addr, const QString& message);
   quint32 userBreakpointHitCount(quint64 addr) const;
+  /** G-BP-ZERO：只把这一条日志断点的次数清成 0。不是日志断点则失败。 */
+  bool clearLogBreakpointHitCount(quint64 addr, QString* errorOut = nullptr);
   /** R-521/522：Soft 启停（禁用卸 Titan 留表；启用重挂）。 */
   void setUserBreakpointEnabled(quint64 addr, bool enabled);
   bool userBreakpointEnabled(quint64 addr) const;
@@ -149,7 +160,7 @@ public slots:
   QString buildCallStackSketch() const;
   /** FB-CallStack L1：帧行 + PC 对齐（双击跟跳）。 */
   bool buildCallStackFrames(QStringList* frameLines, QVector<quint64>* pcs,
-                            QString* errorOut = nullptr) const;
+                            QString* errorOut = nullptr, quint64* firstReturn = nullptr) const;
   /** D68 ★A：【NovusDbg】N-08 Memory map 子集（VirtualQueryEx）。 */
   QStringList buildMemoryMapRows() const;
   /**
@@ -460,6 +471,8 @@ private:
   void requestGate(GateAction action);
   void clearSoftPauseIfNeeded();
   void emitStoppedSnapshotFromProcess();
+  void consumeRunToLanding(quint64 cip);
+  void discardRunTo();
   void emitBreakpointsChanged();
   void finishDebugWorker(bool ok, bool targetAliveHint);
   QStringList buildDisasm(quintptr hProcess, quint64 cip) const;
@@ -504,6 +517,10 @@ private:
   std::atomic<bool> atGate_{false};
   /** DebugRunning 下 ThreaderPauseProcess 软暂停。 */
   std::atomic<bool> softPaused_{false};
+  std::atomic<quint64> runToAddr_{0};
+  std::atomic<bool> runToTemp_{false};
+  std::atomic<bool> runToLanded_{false};
+  std::atomic<int> runToKind_{0};  // 1=已停在这一行  2=已步出
   /** D55：本会话由 InitDebugW 创建（非 Attach）。 */
   std::atomic<bool> initSession_{false};
   /** 结束时是否倾向目标仍活（detach=true / stop=false）。 */

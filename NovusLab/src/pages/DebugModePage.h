@@ -39,6 +39,8 @@ public:
   void setBreakpointUiEnabled(bool on);
   /** M-META：闸停才可写/刷；未停住灰显交互钮（R-326/R-327）。 */
   void setPausedShellEnabled(bool on);
+  void setTraceFollowTargetEnabled(bool on);
+  void setDisasmDumpLineEnabled(bool on);
   /** D67 ★A/★B：闸停刷新模块/线程。 */
   void setModuleRows(const QStringList& rows);
   void setSymbolTreeFlat(const QStringList& flatRows);
@@ -112,6 +114,12 @@ signals:
   void logBreakpointAddressRequested(quint64 addr);
   /** G-BP-MSG：选中的日志断点地址 → 写一句留言。 */
   void logBreakpointMessageRequested(quint64 addr);
+  /** G-BP-REUSE：从这条日志断点记下当前留言。 */
+  void rememberLogBreakpointMessageRequested(quint64 addr);
+  /** G-BP-REUSE：把记下的留言套到这条日志断点。 */
+  void applyRememberedLogBreakpointMessageRequested(quint64 addr);
+  /** G-BP-ZERO：把选中的日志断点次数清成 0。 */
+  void clearLogBreakpointHitsRequested(quint64 addr);
   /** D58 ★A：反汇当前行 → 执行型 HW。 */
   void hardwareBreakpointAddressRequested(quint64 addr);
   /** D59/D63：地址 + size(1/2/4/8) → 写 HW。 */
@@ -700,6 +708,8 @@ signals:
   void memoryProtectSelectionEmpty();
   /** R-672：跟跳当前行分支目标。 */
   void followDisasmTargetRequested(quint64 target);
+  /** G-CPU-RUN：跑到选中反汇行。 */
+  void runToDisasmLineRequested(quint64 addr);
   /** R-581/R-582：会话注解 JSON 导出/导入。 */
   void annotationsJsonExportRequested();
   void annotationsJsonImportRequested();
@@ -850,6 +860,8 @@ private:
   /** D104 ★A：按 bpFilterEdit_ 重刷断点列表。 */
   void applyBreakpointFilter();
   void refreshLogBpHitSummary();
+  void refreshLogBpHitBar();
+  bool selectedLogBreakpointAddr(quint64* out);
   /** D106 ★A：按 moduleFilterEdit_ 重刷模块列表。 */
   void applyModuleFilter();
   /** D108 ★A：按 threadFilterEdit_ 重刷线程列表。 */
@@ -917,6 +929,7 @@ private:
   QCheckBox* traceFollowBox_ = nullptr;
   QCheckBox* traceOnlyModuleBox_ = nullptr;
   QCheckBox* traceCallJmpBox_ = nullptr;      // G-TR-CF  // R-821
+  QPushButton* traceFollowTargetBtn_ = nullptr;  // G-TR-TGT
   QLineEdit* traceFilterEdit_ = nullptr;
   QLabel* traceCapacityLabel_ = nullptr;
   QListWidget* traceList_ = nullptr;
@@ -985,22 +998,31 @@ private:
   QTabBar* bpKindTabs_ = nullptr;         // Soft/HW/Mem/日志 分栏
   QListWidget* breakpoints_ = nullptr;
   QLabel* bpHitSummary_ = nullptr;
+  QListWidget* bpHitBar_ = nullptr;
   bool bpRowsUpdating_ = false;
   QStringList allBreakpointRows_;  // D104：过滤源
   QListWidget* disasm_ = nullptr;  // FB-CPU：虚拟续解列表（非固定文本窗）
   QPushButton* disasmNavBackBtn_ = nullptr;  // FB-CPU 加厚：←
   QPushButton* disasmNavFwdBtn_ = nullptr;   // FB-CPU 加厚：→
   QPushButton* disasmFollowBtn_ = nullptr;   // R-672：跟跳目标
+  QPushButton* disasmNavFromBtn_ = nullptr;  // G-CPU-FROM：跟来处
+  QPushButton* disasmRunToBtn_ = nullptr;    // G-CPU-RUN：跑到这里
+  QPushButton* disasmDumpLineBtn_ = nullptr; // G-MEM-LINE：Dump 这一行
   QListWidget* disasmNavHistoryList_ = nullptr;  // R-731：跟跳历史迷你列表
   QLineEdit* disasmGotoEdit_ = nullptr;          // R-861：转到地址
   QLabel* insnHelpLabel_ = nullptr;          // R-443：当前行助记符帮助
   QLabel* cipBannerLabel_ = nullptr;         // R-483：CIP 高亮横幅
   quint64 lastHighlightCip_ = 0;
   QVector<quint64> disasmNavHistory_;
+  QVector<QString> disasmNavInsn_;
+  QVector<quint64> disasmNavFrom_;  // G-CPU-FROM：0 = 这一跳没有来处
+  quint64 disasmNavPendingFrom_ = 0;
   int disasmNavIndex_ = -1;
   bool disasmNavApplying_ = false;
   int disasmNavIndexBeforeApply_ = -1;
   void refreshDisasmNavHistoryList();
+  QString disasmNavHistoryLine(int index) const;
+  QString currentWindowFirstInsn() const;
   QPlainTextEdit* regs_ = nullptr;
   QString lastRegsText_;  // R-571：变化高亮基线
   void applyRegsTextWithChangeHighlight(const QString& regsText);

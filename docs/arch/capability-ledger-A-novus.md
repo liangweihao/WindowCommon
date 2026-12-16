@@ -30,7 +30,7 @@
 | N-20 | 用户库（注释/标签/书签 JSON） | Feature-set | 标签/书签 | 自有存储+复用 | 近（**会话书签+标签常驻 R-401～R-408** + **JSON 进出 R-581～R-588** + **记住路径 R-781～R-788** + **书签/标签导出路径 R-901～R-908** + **工具 JSON 同键 R-1471～R-1488 2026-12-15 编通待手测**；自动持久化仍后） | 会话知识留不住 |
 | N-21 | PDB 基础符号 | Feature-set | 符号解析 | 复用 | 近（D94 `sym.name` + D98★A `sym.fromname`**子集手测 OK**；符号树仍后） | 有 PDB 也像裸地址 |
 | N-22 | 可扩展脚本 | Feature-set | 脚本面板 | 后置（与 FL Lua 对齐再定） | 后 | 自动化弱 |
-| N-23 | 插件 API | Feature-set | 插件宿主策略 | 未定 | 后 | 生态后话 |
+| N-23 | 插件 API | Feature-set | 插件宿主策略 | 未定 | 后（首只具名插件挂起 **G-PLG-UNTAURI**：Rust/Tauri exe 用 [untauri](https://github.com/hbofz/untauri) 解包再重打包前端；见 [M-META](../features/M-META.md)） | 生态后话 |
 | N-24 | 基础反调试 | Feature-set | 设置/透明 | 复用 | 后 | 部分目标附不上 |
 | N-25 | Import 重建（Scylla） | Feature-set Advanced | 工具 | 复用/外链工具 | 后 | dump 修复弱 |
 | N-26 | Analysis | Feature-set Advanced | 分析 | 复用 | 后（全量仍后置；Lab **L1 分析当前模块→会话表** · 2026-12-14） | 无落盘 analadv；有模块 .pdata 灌表 |

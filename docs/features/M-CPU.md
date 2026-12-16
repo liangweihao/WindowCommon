@@ -289,8 +289,15 @@ FB-CPU、指令旁注、CIP/跳转、栈槽跟跳入口
 | G-CPU-NAV | CPU | 【NovusDbg】跟跳历史复制全部 + 导出记路径。编通待统一手测。仍欠完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
 | G-CPU-REG | CPU | 【NovusDbg】闸停写 RAX～R15 十六进制，非法拒，写后黄底。编通待统一手测。仍欠完整段描述符。加厚 [fb-regs-change-highlight.md](fb-regs-change-highlight.md) |
 | G-CPU-SEG | CPU | 【NovusDbg】闸停看段描述符：CS/DS/ES/FS/GS/SS 各一行，带 base、limit、类型名、DPL。读不到只标该行不可读。编通待手测。仍欠 GDT 浏览器、改访问权。加厚 [fb-seg-regs-annotate.md](fb-seg-regs-annotate.md) |
+| G-CPU-INSN | CPU | 【NovusDbg】跟跳历史每一行带当时那一窗的首条指令；解不出写「无指令」。复制和导出带上这句。编通待手测。仍欠完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-CPU-FROM | CPU | 【NovusDbg】跟跳记下离开的那一条。选中该历史点「跟来处」回到那一条；没有来处则底栏拒绝。← → 与双击仍按窗。未闸停灰。编通待手测。仍欠完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-CPU-RUN | CPU | 【NovusDbg】跑到选中行：闸停时选中不是当前 CIP 的反汇，点「跑到这里」，下次停在那一条。没有地址或已在这一行就拒绝。已有断点沿用、不删。临时断点下次停住卸掉，不进列表。未闸停灰。编通待手测。仍欠完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-CPU-OUT | CPU | 【NovusDbg】步出：闸停时点「步出」，停在当前帧返回后的那一条。走不出返回地址就拒绝。已有断点沿用、不删。临时断点不进列表，下次停住卸掉。未闸停灰。编通待手测。仍欠完整跟跳栈 GUI、完整调用栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
 
 - 2026-12-15 **编通待手测**：工具补丁日志导出同键 R-1501～1508。
+- 2026-12-16 **编通待手测**：G-CPU-FROM。
+- 2026-12-16 **编通待手测**：G-CPU-RUN。
+- 2026-12-16 **编通待手测**：G-CPU-OUT。
 
 ## 待办
 

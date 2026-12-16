@@ -308,6 +308,11 @@ Memory Map/Dump、内存图常驻
 | R-1548 | DUMP | 加厚 [fb-map-dump.md](fb-map-dump.md) |
 
 - 2026-12-15 **编通待手测**：Dump R14/R15 R-1531～1548。
+- 2026-12-16 **编通待手测**：G-MEM-LINE。
+
+| ID | 域 | 要点 |
+|----|----|------|
+| G-MEM-LINE | DUMP | 【NovusDbg】反汇选中行 Dump：点「Dump 这一行」，同一个工作台跟到该地址。没有地址就拒绝。未调试灰。双击反汇、寄存器旁钮不改。编通待手测。仍欠：完整浏览器、多类型 Dump 窗、跟随寄存器多窗。加厚 [fb-map-dump.md](fb-map-dump.md) |
 
 ## 待办
 

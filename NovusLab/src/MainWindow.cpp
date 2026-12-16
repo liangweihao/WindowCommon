@@ -872,6 +872,8 @@ void MainWindow::buildUi() {
           &MainWindow::onBreakpointAddressRequested);
   connect(debugPage_, &DebugModePage::logBreakpointAddressRequested, this,
           &MainWindow::onLogBreakpointAddressRequested);
+  connect(debugPage_, &DebugModePage::logBreakpointMessageRequested, this,
+          &MainWindow::onLogBreakpointMessageRequested);
   connect(debugPage_, &DebugModePage::hardwareBreakpointAddressRequested, this,
           &MainWindow::onHardwareBreakpointAddressRequested);
   connect(debugPage_, &DebugModePage::hardwareWriteBreakpointAddressRequested, this,
@@ -20817,6 +20819,28 @@ void MainWindow::onNextScan(const QString& value, int widthIndex, int nextMode) 
   bottom_->setProblem(QString());
   scanWorker_->startNextScan(session_->pid(), value, widthIndex, nextMode,
                              scanPage_->floatRounded(), scanPage_->floatDigits());
+}
+
+void MainWindow::onLogBreakpointMessageRequested(quint64 addr) {
+  if (!isDebugging()) {
+    bottom_->setProblem(QStringLiteral("请先进入调试"));
+    return;
+  }
+  if (!debugPage_->breakpointUiEnabled()) {
+    bottom_->setProblem(QStringLiteral("须闸停后才可写日志留言"));
+    return;
+  }
+  if (!debugBackend_->isLogBreakpoint(addr)) {
+    bottom_->setProblem(QStringLiteral("选中的不是日志断点"));
+    return;
+  }
+  bool ok = false;
+  const QString text = QInputDialog::getText(
+      this, QStringLiteral("日志留言"),
+      QStringLiteral("命中时底栏显示这句话。留空则仍用默认命中行。"), QLineEdit::Normal,
+      debugBackend_->userLogBreakpointMessage(addr), &ok);
+  if (!ok) return;
+  debugBackend_->setUserLogBreakpointMessage(addr, text);
 }
 
 void MainWindow::onLogBreakpointAddressRequested(quint64 addr) {

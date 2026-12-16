@@ -80,6 +80,12 @@ public slots:
   /** G-BP-LOG：同址 Soft 引擎断，命中只记次数并写底栏，不进停闸。 */
   void setUserLogBreakpoint(quint64 addr);
   bool isEnabledLogBreakpoint(quint64 addr) const;
+  /** G-BP-MSG：该址是日志断点（含已禁用）。Soft 返回 false。 */
+  bool isLogBreakpoint(quint64 addr) const;
+  /** 空串表示命中时仍用默认底栏行。非日志断点返回空。 */
+  QString userLogBreakpointMessage(quint64 addr) const;
+  /** 只写日志断点。空句清空留言。非日志断点发 breakpointFailed。 */
+  void setUserLogBreakpointMessage(quint64 addr, const QString& message);
   quint32 userBreakpointHitCount(quint64 addr) const;
   /** R-521/522：Soft 启停（禁用卸 Titan 留表；启用重挂）。 */
   void setUserBreakpointEnabled(quint64 addr, bool enabled);
@@ -468,6 +474,7 @@ private:
     quint32 hitCount = 0;
     bool enabled = true;  // R-521：false=表在、Titan 已卸
     bool logOnly = false;  // G-BP-LOG：命中不闸停
+    QString logMessage;    // G-BP-MSG：空=默认命中行
   };
   enum class HwKind { Execute, Write };
   struct UserHwBp {

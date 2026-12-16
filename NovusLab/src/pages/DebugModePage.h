@@ -110,6 +110,8 @@ signals:
   void breakpointAddressRequested(quint64 addr);
   /** G-BP-LOG：反汇当前行 → 日志断点（命中不闸停）。 */
   void logBreakpointAddressRequested(quint64 addr);
+  /** G-BP-MSG：选中的日志断点地址 → 写一句留言。 */
+  void logBreakpointMessageRequested(quint64 addr);
   /** D58 ★A：反汇当前行 → 执行型 HW。 */
   void hardwareBreakpointAddressRequested(quint64 addr);
   /** D59/D63：地址 + size(1/2/4/8) → 写 HW。 */

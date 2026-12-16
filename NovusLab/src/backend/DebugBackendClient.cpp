@@ -126,6 +126,11 @@ QStringList DebugBackendClient::userBreakpointRows() const {
     for (const UserBp& bp : userBps_) {
       QString row = bp.logOnly ? QStringLiteral("Log · 0x%1 [日志]").arg(bp.addr, 0, 16)
                                : QStringLiteral("Soft · 0x%1").arg(bp.addr, 0, 16);
+      if (bp.logOnly && !bp.logMessage.isEmpty()) {
+        QString preview = bp.logMessage.left(24);
+        if (bp.logMessage.size() > 24) preview += QStringLiteral("…");
+        row += QStringLiteral(" 「%1」").arg(preview);
+      }
       if (!bp.enabled) row += QStringLiteral(" [禁用]");
       appendHits(&row, bp.hitCount);
       drafts.push_back({row, bp.condition});
@@ -260,6 +265,62 @@ void DebugBackendClient::setUserLogBreakpoint(quint64 addr) {
   }
   emit log(QStringLiteral("DebugBackend：日志断点 OK @ 0x%1（命中不闸停）").arg(addr, 0, 16));
   emitBreakpointsChanged();
+}
+
+void DebugBackendClient::setUserLogBreakpointMessage(quint64 addr, const QString& message) {
+  if (!debugging_.load()) {
+    emit breakpointFailed(QStringLiteral("未在调试会话中，不能写日志留言"));
+    return;
+  }
+  if (addr == 0) {
+    emit breakpointFailed(QStringLiteral("无效断点地址"));
+    return;
+  }
+  QString cleaned = message;
+  cleaned.replace(QStringLiteral("「"), QString());
+  cleaned.replace(QStringLiteral("」"), QString());
+  cleaned.replace(QStringLiteral("  ·  "), QStringLiteral(" · "));
+  cleaned.replace(QLatin1Char('\r'), QLatin1Char(' '));
+  cleaned.replace(QLatin1Char('\n'), QLatin1Char(' '));
+  cleaned = cleaned.simplified();
+  if (cleaned.size() > 200) cleaned = cleaned.left(200);
+
+  bool foundLog = false;
+  {
+    std::lock_guard<std::mutex> lock(userBpMu_);
+    for (UserBp& bp : userBps_) {
+      if (bp.addr != addr) continue;
+      if (!bp.logOnly) break;
+      bp.logMessage = cleaned;
+      foundLog = true;
+      break;
+    }
+  }
+  if (!foundLog) {
+    emit breakpointFailed(QStringLiteral("选中的不是日志断点"));
+    return;
+  }
+  if (cleaned.isEmpty())
+    emit log(QStringLiteral("日志留言已清空 @ 0x%1（命中仍用默认行）").arg(addr, 0, 16));
+  else
+    emit log(QStringLiteral("日志留言已写入 @ 0x%1").arg(addr, 0, 16));
+  emitBreakpointsChanged();
+}
+
+bool DebugBackendClient::isLogBreakpoint(quint64 addr) const {
+  std::lock_guard<std::mutex> lock(userBpMu_);
+  for (const UserBp& bp : userBps_) {
+    if (bp.addr == addr) return bp.logOnly;
+  }
+  return false;
+}
+
+QString DebugBackendClient::userLogBreakpointMessage(quint64 addr) const {
+  std::lock_guard<std::mutex> lock(userBpMu_);
+  for (const UserBp& bp : userBps_) {
+    if (bp.addr == addr && bp.logOnly) return bp.logMessage;
+  }
+  return {};
 }
 
 bool DebugBackendClient::isEnabledLogBreakpoint(quint64 addr) const {
@@ -1392,13 +1453,22 @@ void DebugBackendClient::onUserBpCallback() {
   if (g_dbgClient->isEnabledLogBreakpoint(cip)) {
     g_dbgClient->noteUserBreakpointHit(cip);
     const quint32 hits = g_dbgClient->userBreakpointHitCount(cip);
+    const QString msg = g_dbgClient->userLogBreakpointMessage(cip);
     QMetaObject::invokeMethod(
         g_dbgClient,
-        [cip, hits]() {
+        [cip, hits, msg]() {
           if (!g_dbgClient) return;
-          emit g_dbgClient->log(QStringLiteral("日志断点命中 @ 0x%1 · 命中 %2 次（不闸停）")
-                                   .arg(cip, 0, 16)
-                                   .arg(hits));
+          if (msg.isEmpty()) {
+            emit g_dbgClient->log(QStringLiteral("日志断点命中 @ 0x%1 · 命中 %2 次（不闸停）")
+                                     .arg(cip, 0, 16)
+                                     .arg(hits));
+          } else {
+            emit g_dbgClient->log(
+                QStringLiteral("日志断点命中 @ 0x%1 · %2 · 命中 %3 次（不闸停）")
+                    .arg(cip, 0, 16)
+                    .arg(msg)
+                    .arg(hits));
+          }
         },
         Qt::QueuedConnection);
     return;

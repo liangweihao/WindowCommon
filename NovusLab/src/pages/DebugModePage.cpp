@@ -442,6 +442,23 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
   });
   addBpSuiteBtn(logHereBtn);
 
+  auto* logMsgBtn = new QPushButton(QStringLiteral("写留言…"), this);
+  logMsgBtn->setToolTip(QStringLiteral("G-BP-MSG：给选中的日志断点写一句话；留空则命中仍用默认行"));
+  connect(logMsgBtn, &QPushButton::clicked, this, [this]() {
+    const auto* item = breakpoints_ ? breakpoints_->currentItem() : nullptr;
+    if (!item || !item->text().contains(QStringLiteral("[日志]"))) {
+      emit bottomNoticeRequested(QStringLiteral("请选中带 [日志] 的行"), QString());
+      return;
+    }
+    quint64 addr = 0;
+    if (!parseAddrFromBpRow(item->text(), &addr) || addr == 0) {
+      emit bottomNoticeRequested(QStringLiteral("选中的不是日志断点"), QString());
+      return;
+    }
+    emit logBreakpointMessageRequested(addr);
+  });
+  addBpSuiteBtn(logMsgBtn);
+
   auto* softCipBtn = new QPushButton(QStringLiteral("Soft@CIP"), this);
   softCipBtn->setToolTip(QStringLiteral("FB-BP / D119：真 CIP → Soft"));
   connect(softCipBtn, &QPushButton::clicked, this, [this]() { emit softBpAtCipRequested(); });
@@ -14893,9 +14910,21 @@ void DebugModePage::refreshLogBpHitSummary() {
     hits = item->text().mid(idx + 5).section(QLatin1Char(' '), 0, 0).toInt(&ok);
     if (!ok) hits = 0;
   }
-  bpHitSummary_->setText(QStringLiteral("[日志] 0x%1 · 命中 %2 次 · 命中不闸停，写入底栏")
-                             .arg(addr, 0, 16)
-                             .arg(hits));
+  const QString row = item->text();
+  const int quote = row.indexOf(QStringLiteral("「"));
+  const int quoteEnd = row.indexOf(QStringLiteral("」"), quote + 1);
+  const QString preview =
+      (quote >= 0 && quoteEnd > quote) ? row.mid(quote + 1, quoteEnd - quote - 1) : QString();
+  if (preview.isEmpty()) {
+    bpHitSummary_->setText(QStringLiteral("[日志] 0x%1 · 命中 %2 次 · 命中不闸停，写入底栏")
+                               .arg(addr, 0, 16)
+                               .arg(hits));
+  } else {
+    bpHitSummary_->setText(QStringLiteral("[日志] 0x%1 · 命中 %2 次 · 「%3」")
+                               .arg(addr, 0, 16)
+                               .arg(hits)
+                               .arg(preview));
+  }
 }
 
 void DebugModePage::setBreakpointUiEnabled(bool on) {
@@ -15165,6 +15194,8 @@ void DebugModePage::setupObjectContextMenus() {
       enableAct->setEnabled(bpUiEnabled_ && !breakpoints_->selectedItems().isEmpty());
       auto* cond = menu.addAction(QStringLiteral("设条件…"));
       cond->setEnabled(bpUiEnabled_ && breakpoints_->currentItem());
+      auto* logMsg = menu.addAction(QStringLiteral("写留言…"));
+      logMsg->setEnabled(bpUiEnabled_ && breakpoints_->currentItem());
       menu.addSeparator();
       auto* clearAll = menu.addAction(QStringLiteral("清空断点"));
       clearAll->setEnabled(bpUiEnabled_);
@@ -15188,8 +15219,20 @@ void DebugModePage::setupObjectContextMenus() {
           if (parseAddrFromBpRow(item->text(), &addr) && addr != 0) addrs.append(addr);
         }
         if (!addrs.isEmpty()) emit setBreakpointsEnabledRequested(addrs, true);
-      } else if (chosen == cond && condBpBtn_)
+      }       else if (chosen == cond && condBpBtn_)
         condBpBtn_->click();
+      else if (chosen == logMsg) {
+        const auto* item = breakpoints_->currentItem();
+        if (!item || !item->text().contains(QStringLiteral("[日志]"))) {
+          emit bottomNoticeRequested(QStringLiteral("选中的不是日志断点"), QString());
+        } else {
+          quint64 addr = 0;
+          if (!parseAddrFromBpRow(item->text(), &addr) || addr == 0)
+            emit bottomNoticeRequested(QStringLiteral("选中的不是日志断点"), QString());
+          else
+            emit logBreakpointMessageRequested(addr);
+        }
+      }
       else if (chosen == clearAll && clearAllBpBtn_)
         clearAllBpBtn_->click();
     });

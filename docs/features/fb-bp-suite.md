@@ -128,6 +128,11 @@ flowchart LR
 `bpsSoftCondPairsByMultiExport` · `bpsHwCondPairsByMultiExport` · `bpsMemCondPairsByMultiExport` · `bpsHwWCondPairsByMultiExport` · `bpsMemRCondPairsByMultiExport` · `bpsMemXCondPairsByMultiExport` · `bpsSoftUncondPairsByMultiExport` · `bpsHwUncondPairsByMultiExport`；Mem 无条件行对按址 / 日志断点面板仍后。  
 **写入本面，禁新微文。**
 
+## 加厚 · Mem 无条件行对 + HW-W/Mem-R/Mem-X 无条件址·行对按址导出记路径（R-2491～R-2558 · 编通待手测）
+
+`bpsMemUncondPairsByMultiExport` · `bpsHwWUncondAddrsByMultiExport` · `bpsMemRUncondAddrsByMultiExport` · `bpsMemXUncondAddrsByMultiExport` · `bpsHwWUncondPairsByMultiExport` · `bpsMemRUncondPairsByMultiExport` · `bpsMemXUncondPairsByMultiExport`；ByMulti 导出路径螺旋收口 / 日志断点面板仍后。  
+**写入本面，禁新微文。**
+
 ## 代码落点
 
 | 层 | 路径 |

@@ -797,6 +797,71 @@ Soft/HW/Mem、条件红字、双击编辑、筛选/导出、分栏、导入、�
 |------|------|------|----------|
 | 【NovusDbg】 | N-27 剪贴板多址×条件行对导出 | 复刻子集 | Mem 无条件行对按址 · 日志断点面板仍后 |
 
+| ID | 域 | 要点 |
+|----|----|------|
+| R-2491 | BP | Mem 无条件行对按址导出记住上次路径（`bpsMemUncondPairsByMultiExport`） |
+| R-2492 | BP | 空路径回落默认文件名 |
+| R-2493 | BP | 失败不写坏路径 |
+| R-2494 | BP | 无命中诚实拒 |
+| R-2495 | BP | 与 Mem 有条件行对键分家 |
+| R-2496 | BP | Mem 启停不回归 |
+| R-2497 | BP | 本刀不做日志断点面板 |
+| R-2498 | BP | 加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| R-2501 | BP | HW-W 无条件址按址导出记住上次路径（`bpsHwWUncondAddrsByMultiExport`） |
+| R-2502 | BP | 空路径回落默认文件名 |
+| R-2503 | BP | 失败不写坏路径 |
+| R-2504 | BP | 无命中诚实拒 |
+| R-2505 | BP | 与 HW-W 有条件址键分家 |
+| R-2506 | BP | HW 启停不回归 |
+| R-2507 | BP | 本刀不做日志断点面板 |
+| R-2508 | BP | 加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| R-2511 | BP | Mem-R 无条件址按址导出记住上次路径（`bpsMemRUncondAddrsByMultiExport`） |
+| R-2512 | BP | 空路径回落默认文件名 |
+| R-2513 | BP | 失败不写坏路径 |
+| R-2514 | BP | 无命中诚实拒 |
+| R-2515 | BP | 与 Mem-R 有条件址键分家 |
+| R-2516 | BP | Mem 启停不回归 |
+| R-2517 | BP | 本刀不做日志断点面板 |
+| R-2518 | BP | 加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| R-2521 | BP | Mem-X 无条件址按址导出记住上次路径（`bpsMemXUncondAddrsByMultiExport`） |
+| R-2522 | BP | 空路径回落默认文件名 |
+| R-2523 | BP | 失败不写坏路径 |
+| R-2524 | BP | 无命中诚实拒 |
+| R-2525 | BP | 与 Mem-X 有条件址键分家 |
+| R-2526 | BP | Mem 启停不回归 |
+| R-2527 | BP | 本刀不做日志断点面板 |
+| R-2528 | BP | 加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| R-2531 | BP | HW-W 无条件行对按址导出记住上次路径（`bpsHwWUncondPairsByMultiExport`） |
+| R-2532 | BP | 空路径回落默认文件名 |
+| R-2533 | BP | 失败不写坏路径 |
+| R-2534 | BP | 无命中诚实拒 |
+| R-2535 | BP | 与 HW-W 无条件址键分家 |
+| R-2536 | BP | HW 启停不回归 |
+| R-2537 | BP | 本刀不做日志断点面板 |
+| R-2538 | BP | 加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| R-2541 | BP | Mem-R 无条件行对按址导出记住上次路径（`bpsMemRUncondPairsByMultiExport`） |
+| R-2542 | BP | 空路径回落默认文件名 |
+| R-2543 | BP | 失败不写坏路径 |
+| R-2544 | BP | 无命中诚实拒 |
+| R-2545 | BP | 与 Mem-R 无条件址键分家 |
+| R-2546 | BP | Mem 启停不回归 |
+| R-2547 | BP | 本刀不做日志断点面板 |
+| R-2548 | BP | 加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| R-2551 | BP | Mem-X 无条件行对按址导出记住上次路径（`bpsMemXUncondPairsByMultiExport`） |
+| R-2552 | BP | 空路径回落默认文件名 |
+| R-2553 | BP | 失败不写坏路径 |
+| R-2554 | BP | 无命中诚实拒 |
+| R-2555 | BP | 与 Mem-X 无条件址键分家 |
+| R-2556 | BP | Mem 启停不回归 |
+| R-2557 | BP | 本刀不做日志断点面板 |
+| R-2558 | BP | 加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+
+- 2026-12-16 **编通待手测**：Mem 无条件行对 + HW-W/Mem-R/Mem-X 无条件址·行对按址导出路径 R-2491～2558。
+
+| 宿主 | 取块 | 关系 | 仍欠宿主 |
+|------|------|------|----------|
+| 【NovusDbg】 | N-27 剪贴板多址×无条件行对/址导出 | 复刻子集 | 日志断点面板仍后；ByMulti 导出路径螺旋收口 |
+
 ## 待办
 
 | ID | 域 | 要点 |

@@ -12675,10 +12675,17 @@ QStringList disasm;
       if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t-").arg(m.captured(1)));
     }
     if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem 无条件行对 命中剪贴板址")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 Mem 无条件行对（D350）"), QStringLiteral("novuslab-mem-uncond-pairs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("bpsMemUncondPairsByMultiExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-mem-uncond-pairs-by-multi.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Mem 无条件行对（D350）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    s.setValue(QStringLiteral("bpsMemUncondPairsByMultiExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：Mem 无条件行对 按址导出 %1 → %2（D350 ★A）").arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -12868,10 +12875,17 @@ QStringList disasm;
       if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
     }
     if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 HW-W 无条件址 命中剪贴板址")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 HW-W 无条件址（D360）"), QStringLiteral("novuslab-hww-uncond-addrs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("bpsHwWUncondAddrsByMultiExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-hww-uncond-addrs-by-multi.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 HW-W 无条件址（D360）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    s.setValue(QStringLiteral("bpsHwWUncondAddrsByMultiExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：HW-W 无条件址 按址导出 %1 → %2（D360 ★A）").arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -12899,10 +12913,17 @@ QStringList disasm;
       if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
     }
     if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem-R 无条件址 命中剪贴板址")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 Mem-R 无条件址（D361）"), QStringLiteral("novuslab-memr-uncond-addrs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("bpsMemRUncondAddrsByMultiExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-memr-uncond-addrs-by-multi.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Mem-R 无条件址（D361）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    s.setValue(QStringLiteral("bpsMemRUncondAddrsByMultiExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：Mem-R 无条件址 按址导出 %1 → %2（D361 ★A）").arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -12930,10 +12951,17 @@ QStringList disasm;
       if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1").arg(addr, 0, 16));
     }
     if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem-X 无条件址 命中剪贴板址")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 Mem-X 无条件址（D362）"), QStringLiteral("novuslab-memx-uncond-addrs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("bpsMemXUncondAddrsByMultiExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-memx-uncond-addrs-by-multi.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Mem-X 无条件址（D362）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    s.setValue(QStringLiteral("bpsMemXUncondAddrsByMultiExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：Mem-X 无条件址 按址导出 %1 → %2（D362 ★A）").arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -13222,9 +13250,16 @@ QStringList disasm;
       if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t-").arg(m.captured(1)));
     }
     if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 HW-W 无条件行对 命中剪贴板址")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 HW-W 无条件行对（D381）"), QStringLiteral("novuslab-hww-uncond-pairs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("bpsHwWUncondPairsByMultiExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-hww-uncond-pairs-by-multi.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 HW-W 无条件行对（D381）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return; QFile f(path); if (!f.open(QIODevice::WriteOnly|QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    s.setValue(QStringLiteral("bpsHwWUncondPairsByMultiExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：HW-W 无条件行对 按址导出 %1 → %2（D381 ★A）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
 
@@ -13245,9 +13280,16 @@ QStringList disasm;
       if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t-").arg(m.captured(1)));
     }
     if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem-R 无条件行对 命中剪贴板址")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 Mem-R 无条件行对（D382）"), QStringLiteral("novuslab-memr-uncond-pairs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("bpsMemRUncondPairsByMultiExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-memr-uncond-pairs-by-multi.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Mem-R 无条件行对（D382）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return; QFile f(path); if (!f.open(QIODevice::WriteOnly|QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    s.setValue(QStringLiteral("bpsMemRUncondPairsByMultiExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：Mem-R 无条件行对 按址导出 %1 → %2（D382 ★A）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
 
@@ -13268,9 +13310,16 @@ QStringList disasm;
       if (ok && want.contains(addr)) hit.append(QStringLiteral("0x%1\t-").arg(m.captured(1)));
     }
     if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无 Mem-X 无条件行对 命中剪贴板址")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出 Mem-X 无条件行对（D383）"), QStringLiteral("novuslab-memx-uncond-pairs-by-multi.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("bpsMemXUncondPairsByMultiExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-memx-uncond-pairs-by-multi.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出 Mem-X 无条件行对（D383）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return; QFile f(path); if (!f.open(QIODevice::WriteOnly|QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& row : hit) out << row << '\n';
+    s.setValue(QStringLiteral("bpsMemXUncondPairsByMultiExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("断点：Mem-X 无条件行对 按址导出 %1 → %2（D383 ★A）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
 

@@ -133,6 +133,14 @@ flowchart LR
 `bpsMemUncondPairsByMultiExport` · `bpsHwWUncondAddrsByMultiExport` · `bpsMemRUncondAddrsByMultiExport` · `bpsMemXUncondAddrsByMultiExport` · `bpsHwWUncondPairsByMultiExport` · `bpsMemRUncondPairsByMultiExport` · `bpsMemXUncondPairsByMultiExport`；ByMulti 导出路径螺旋收口 / 日志断点面板仍后。  
 **写入本面，禁新微文。**
 
+## 开搞 · 2026-12-16（缺口 · open）
+
+| 缺口 | ID | 要点 |
+|------|-----|------|
+| 日志断点 | G-BP-LOG | 可下、列表 `[日志]`、选中看见命中。排序勾选 / 分组名 / HW-W 启停挂起 |
+
+**写入本面，禁新微文。**
+
 ## 代码落点
 
 | 层 | 路径 |

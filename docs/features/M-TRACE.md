@@ -154,6 +154,7 @@
 
 | ID | 域 | 要点 |
 |----|----|------|
+| G-TR-CF | TR | 【NovusDbg】Trace 控制流过滤一整块：「仅含 call/jmp」与子串、仅当前模块 AND；导出/复制跟可见；关勾恢复。仍欠：全量采集、分支热图。加厚 [fb-trace-view.md](fb-trace-view.md) |
 
 ## 说明
 

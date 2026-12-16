@@ -293,6 +293,14 @@ FB-CPU、指令旁注、CIP/跳转、栈槽跟跳入口
 
 | ID | 域 | 要点 |
 |----|----|------|
+| G-CPU-NAV | CPU | 【NovusDbg】跟跳历史可带走：复制全部 + 导出记路径，同一次交。手测：空历史拒、与 ←→/清空/复制选中反汇分家、未调试灰。仍欠：完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-CPU-REG | CPU | 【NovusDbg】闸停可写通用寄存器（RAX～R15，十六进制，非法拒，写后黄底）。手测：未闸停拒、与改 FLAGS/改段不打架、复制导出含新值。仍欠：完整段描述符。加厚 [fb-regs-change-highlight.md](fb-regs-change-highlight.md) |
+
+### 挂起（2026-12-16 改口）
+
+| ID | 要点 | 唤醒 |
+|----|------|------|
+| R-3801～3808 | 反汇行会话注释 | 跟跳历史可带走之后 |
 
 ## 说明
 

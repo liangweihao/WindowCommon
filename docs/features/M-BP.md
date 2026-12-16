@@ -651,6 +651,79 @@ Soft/HW/Mem、条件红字、双击编辑、筛选/导出、分栏、导入、�
 |------|------|------|----------|
 | 【NovusDbg】 | N-27 剪贴板多址×条件过滤导出 | 复刻子集 | Mem-R/Mem-X 条件按址 · 日志断点面板仍后 |
 
+| ID | 域 | 要点 |
+|----|----|------|
+| R-2331 | BP | Mem-R 有条件按址导出记住上次路径（`bpsMemRCondByMultiExport`） |
+| R-2332 | BP | 空路径回落默认文件名 |
+| R-2333 | BP | 失败不写坏路径 |
+| R-2334 | BP | 无命中诚实拒 |
+| R-2335 | BP | 与 Mem-X 有条件按址键分家 |
+| R-2336 | BP | Mem 启停不回归 |
+| R-2337 | BP | 本刀不做日志断点面板 |
+| R-2338 | BP | 加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| R-2341 | BP | Mem-X 有条件按址导出记住上次路径（`bpsMemXCondByMultiExport`） |
+| R-2342 | BP | 空路径回落默认文件名 |
+| R-2343 | BP | 失败不写坏路径 |
+| R-2344 | BP | 无命中诚实拒 |
+| R-2345 | BP | 与 Mem-R 有条件按址键分家 |
+| R-2346 | BP | Mem 启停不回归 |
+| R-2347 | BP | 本刀不做日志断点面板 |
+| R-2348 | BP | 加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| R-2351 | BP | Soft 有条件址按址导出记住上次路径（`bpsSoftCondAddrsByMultiExport`） |
+| R-2352 | BP | 空路径回落默认文件名 |
+| R-2353 | BP | 失败不写坏路径 |
+| R-2354 | BP | 无命中诚实拒 |
+| R-2355 | BP | 与 Soft 有条件按址行键分家 |
+| R-2356 | BP | Soft 启停不回归 |
+| R-2357 | BP | 本刀不做日志断点面板 |
+| R-2358 | BP | 加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| R-2361 | BP | HW 有条件址按址导出记住上次路径（`bpsHwCondAddrsByMultiExport`） |
+| R-2362 | BP | 空路径回落默认文件名 |
+| R-2363 | BP | 失败不写坏路径 |
+| R-2364 | BP | 无命中诚实拒 |
+| R-2365 | BP | 与 HW 有条件按址行键分家 |
+| R-2366 | BP | HW 启停不回归 |
+| R-2367 | BP | 本刀不做日志断点面板 |
+| R-2368 | BP | 加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| R-2371 | BP | Mem 有条件址按址导出记住上次路径（`bpsMemCondAddrsByMultiExport`） |
+| R-2372 | BP | 空路径回落默认文件名 |
+| R-2373 | BP | 失败不写坏路径 |
+| R-2374 | BP | 无命中诚实拒 |
+| R-2375 | BP | 与 Mem 有条件按址行键分家 |
+| R-2376 | BP | Mem 启停不回归 |
+| R-2377 | BP | 本刀不做日志断点面板 |
+| R-2378 | BP | 加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| R-2381 | BP | Soft 无条件址按址导出记住上次路径（`bpsSoftUncondAddrsByMultiExport`） |
+| R-2382 | BP | 空路径回落默认文件名 |
+| R-2383 | BP | 失败不写坏路径 |
+| R-2384 | BP | 无命中诚实拒 |
+| R-2385 | BP | 与 Soft 有条件址键分家 |
+| R-2386 | BP | Soft 启停不回归 |
+| R-2387 | BP | 本刀不做日志断点面板 |
+| R-2388 | BP | 加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| R-2391 | BP | HW 无条件址按址导出记住上次路径（`bpsHwUncondAddrsByMultiExport`） |
+| R-2392 | BP | 空路径回落默认文件名 |
+| R-2393 | BP | 失败不写坏路径 |
+| R-2394 | BP | 无命中诚实拒 |
+| R-2395 | BP | 与 HW 有条件址键分家 |
+| R-2396 | BP | HW 启停不回归 |
+| R-2397 | BP | 本刀不做日志断点面板 |
+| R-2398 | BP | 加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| R-2401 | BP | Mem 无条件址按址导出记住上次路径（`bpsMemUncondAddrsByMultiExport`） |
+| R-2402 | BP | 空路径回落默认文件名 |
+| R-2403 | BP | 失败不写坏路径 |
+| R-2404 | BP | 无命中诚实拒 |
+| R-2405 | BP | 与 Mem 有条件址键分家 |
+| R-2406 | BP | Mem 启停不回归 |
+| R-2407 | BP | 本刀不做日志断点面板 |
+| R-2408 | BP | 加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+
+- 2026-12-15 **编通待手测**：Mem-R/Mem-X 有条件按址 + Soft/HW/Mem 有无条件址按址导出路径 R-2331～2408。
+
+| 宿主 | 取块 | 关系 | 仍欠宿主 |
+|------|------|------|----------|
+| 【NovusDbg】 | N-27 剪贴板多址×条件址导出 | 复刻子集 | 条件行对按址 · 日志断点面板仍后 |
+
 ## 待办
 
 | ID | 域 | 要点 |

@@ -25,7 +25,7 @@
 | [M-THR](M-THR.md) | 线程 · TEB · 调用栈 | 242 | 0 |
 | [M-HND](M-HND.md) | 句柄与特权 | 122 | 0 |
 | [M-MEM](M-MEM.md) | 内存 · 图 · Dump | 221 | 0 |
-| [M-SCAN](M-SCAN.md) | 扫描与地址表（辅） | 304 | 0 |
+| [M-SCAN](M-SCAN.md) | 扫描与地址表（辅） | 368 | 0 |
 | [M-META](M-META.md) | 任务元层 / 壳态 | 221 | 0 |
 
 ## 硬闸

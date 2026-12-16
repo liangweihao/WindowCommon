@@ -13533,10 +13533,17 @@ QStringList disasm;
       if (!rows[idx].frozen) continue; if (rows[idx].description.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出冻且有备注行（D416）"), QStringLiteral("novuslab-frozen-desc-rows2.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("frozenDescribedRows2Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-frozen-desc-rows2.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出冻且有备注行（D416）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("frozenDescribedRows2Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出冻且有备注行 %1 → %2（D416 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::copyUnfrozenUndescribedRowsOnlyRequested, this, [this]() {
@@ -13554,10 +13561,17 @@ QStringList disasm;
   connect(scanPage_, &ScanModePage::exportFrozenGroupedAddressesOnly2Requested, this, [this]() {
     QStringList lines; const auto rows = addressTable_->rows();
     for (const auto& r : rows) { if (!r.frozen) continue; if (r.group.trimmed().isEmpty()) continue; if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16)); }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出冻且有组址（D418）"), QStringLiteral("novuslab-frozen-group-addrs2.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("frozenGroupedAddrs2Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-frozen-group-addrs2.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出冻且有组址（D418）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : lines) ts << line << '\n';
+    s.setValue(QStringLiteral("frozenGroupedAddrs2Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出冻且有组址 %1 → %2（D418 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::copyUnfrozenUngroupedAddressesOnly2Requested, this, [this]() {
@@ -13592,10 +13606,17 @@ QStringList disasm;
       if (!rows[idx].frozen) continue; if (!rows[idx].group.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D444）"), QStringLiteral("novuslab-d444.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("frozenUngroupedRows2Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d444.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D444）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("frozenUngroupedRows2Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D444 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
 
@@ -13614,10 +13635,17 @@ QStringList disasm;
   connect(scanPage_, &ScanModePage::exportFrozenUndescribedAddressesOnly2Requested, this, [this]() {
     QStringList lines; const auto rows = addressTable_->rows();
     for (const auto& r : rows) { if (!r.frozen) continue; if (!r.description.trimmed().isEmpty()) continue; if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16)); }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出冻且无备注址（D446）"), QStringLiteral("novuslab-frozen-nodesc-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("frozenUndescribedAddrs2Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-frozen-nodesc-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出冻且无备注址（D446）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : lines) ts << line << '\n';
+    s.setValue(QStringLiteral("frozenUndescribedAddrs2Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出冻且无备注址 %1 → %2（D446 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::copyUnfrozenGroupedAddressesOnly3Requested, this, [this]() {
@@ -13642,10 +13670,17 @@ QStringList disasm;
       if (!rows[idx].frozen) continue; if (!rows[idx].pointerBase) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D454）"), QStringLiteral("novuslab-d454.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("frozenPointerRows2Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d454.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D454）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("frozenPointerRows2Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D454 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
 
@@ -13693,10 +13728,17 @@ QStringList disasm;
       if (rows[idx].group.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D482）"), QStringLiteral("novuslab-d482.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("frozenGroupedRows2Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d482.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D482）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("frozenGroupedRows2Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D482 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::copyUnfrozenUngroupedRowsOnly2Requested, this, [this]() {
@@ -13719,10 +13761,17 @@ QStringList disasm;
       if (r.description.trimmed().isEmpty()) continue;
       if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16));
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D484）"), QStringLiteral("novuslab-d484-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("frozenDescribedAddrs2Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d484-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D484）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : lines) ts << line << '\n';
+    s.setValue(QStringLiteral("frozenDescribedAddrs2Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 冻且有备注址 %1 → %2（D484 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::copyUnfrozenPointerRowsOnly2Requested, this, [this]() {
@@ -13775,10 +13824,17 @@ QStringList disasm;
       if (r.group.trimmed().isEmpty()) continue;
       if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16));
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D518）"), QStringLiteral("novuslab-d518-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("frozenGroupedAddrs3Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d518-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D518）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : lines) ts << line << '\n';
+    s.setValue(QStringLiteral("frozenGroupedAddrs3Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 冻且有组址 %1 → %2（D518 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::copyUnfrozenUngroupedAddressesOnly3Requested, this, [this]() {

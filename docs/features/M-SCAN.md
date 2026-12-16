@@ -377,6 +377,79 @@
 |------|------|------|----------|
 | 【ForgeLab】 | 地址表无指针/指针组合导出 | 复刻子集 | *Only 址导出变体 · 分组树 GUI 仍后 |
 
+| ID | 域 | 要点 |
+|----|----|------|
+| R-2561 | TABLE | 冻且有备注行2导出记住上次路径（`frozenDescribedRows2Export`） |
+| R-2562 | TABLE | 空路径回落默认文件名 |
+| R-2563 | TABLE | 失败不写坏路径 |
+| R-2564 | TABLE | 无命中可空文件 |
+| R-2565 | TABLE | 与 `frozenDescribedExport` 键分家 |
+| R-2566 | TABLE | 存盘不回归 |
+| R-2567 | TABLE | 本刀不做分组树 GUI |
+| R-2568 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-2571 | TABLE | 冻且有组址2导出记住上次路径（`frozenGroupedAddrs2Export`） |
+| R-2572 | TABLE | 空路径回落默认文件名 |
+| R-2573 | TABLE | 失败不写坏路径 |
+| R-2574 | TABLE | 无命中可空文件 |
+| R-2575 | TABLE | 与冻且有组行键分家 |
+| R-2576 | TABLE | 存盘不回归 |
+| R-2577 | TABLE | 本刀不做分组树 GUI |
+| R-2578 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-2581 | TABLE | 冻且无组行2导出记住上次路径（`frozenUngroupedRows2Export`） |
+| R-2582 | TABLE | 空路径回落默认文件名 |
+| R-2583 | TABLE | 失败不写坏路径 |
+| R-2584 | TABLE | 无命中可空文件 |
+| R-2585 | TABLE | 与冻且有组行2键分家 |
+| R-2586 | TABLE | 存盘不回归 |
+| R-2587 | TABLE | 本刀不做分组树 GUI |
+| R-2588 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-2591 | TABLE | 冻且无备注址2导出记住上次路径（`frozenUndescribedAddrs2Export`） |
+| R-2592 | TABLE | 空路径回落默认文件名 |
+| R-2593 | TABLE | 失败不写坏路径 |
+| R-2594 | TABLE | 无命中可空文件 |
+| R-2595 | TABLE | 与冻无备注行键分家 |
+| R-2596 | TABLE | 存盘不回归 |
+| R-2597 | TABLE | 本刀不做分组树 GUI |
+| R-2598 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-2601 | TABLE | 冻且有指针行2导出记住上次路径（`frozenPointerRows2Export`） |
+| R-2602 | TABLE | 空路径回落默认文件名 |
+| R-2603 | TABLE | 失败不写坏路径 |
+| R-2604 | TABLE | 无命中可空文件 |
+| R-2605 | TABLE | 与 `frozenPointerExport` 键分家 |
+| R-2606 | TABLE | 存盘不回归 |
+| R-2607 | TABLE | 本刀不做分组树 GUI |
+| R-2608 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-2611 | TABLE | 冻且有组行2导出记住上次路径（`frozenGroupedRows2Export`） |
+| R-2612 | TABLE | 空路径回落默认文件名 |
+| R-2613 | TABLE | 失败不写坏路径 |
+| R-2614 | TABLE | 无命中可空文件 |
+| R-2615 | TABLE | 与 `frozenGroupedExport` 键分家 |
+| R-2616 | TABLE | 存盘不回归 |
+| R-2617 | TABLE | 本刀不做分组树 GUI |
+| R-2618 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-2621 | TABLE | 冻且有备注址2导出记住上次路径（`frozenDescribedAddrs2Export`） |
+| R-2622 | TABLE | 空路径回落默认文件名 |
+| R-2623 | TABLE | 失败不写坏路径 |
+| R-2624 | TABLE | 无命中可空文件 |
+| R-2625 | TABLE | 与冻且有备注行2键分家 |
+| R-2626 | TABLE | 存盘不回归 |
+| R-2627 | TABLE | 本刀不做分组树 GUI |
+| R-2628 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+| R-2631 | TABLE | 冻且有组址3导出记住上次路径（`frozenGroupedAddrs3Export`） |
+| R-2632 | TABLE | 空路径回落默认文件名 |
+| R-2633 | TABLE | 失败不写坏路径 |
+| R-2634 | TABLE | 无命中可空文件 |
+| R-2635 | TABLE | 与冻且有组址2键分家 |
+| R-2636 | TABLE | 存盘不回归 |
+| R-2637 | TABLE | 本刀不做分组树 GUI |
+| R-2638 | TABLE | 加厚 [fb-table-suite.md](fb-table-suite.md) |
+
+- 2026-12-16 **编通待手测**：冻备注/组/指针行·址变体导出路径 R-2561～2638。
+
+| 宿主 | 取块 | 关系 | 仍欠宿主 |
+|------|------|------|----------|
+| 【ForgeLab】 | 地址表冻×备注/组/指针导出变体 | 复刻子集 | 更多 *Only 变体 · 分组树 GUI 仍后 |
+
 _另见下方 FB 链接与归档 wave done 行_
 
 ### 已交付能力摘要（代码侧，待统一编译验证）

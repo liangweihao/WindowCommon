@@ -288,6 +288,7 @@ FB-CPU、指令旁注、CIP/跳转、栈槽跟跳入口
 | R-1508 | PATCH | 加厚 [fb-patch-log.md](fb-patch-log.md) |
 | G-CPU-NAV | CPU | 【NovusDbg】跟跳历史复制全部 + 导出记路径。编通待统一手测。仍欠完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
 | G-CPU-REG | CPU | 【NovusDbg】闸停写 RAX～R15 十六进制，非法拒，写后黄底。编通待统一手测。仍欠完整段描述符。加厚 [fb-regs-change-highlight.md](fb-regs-change-highlight.md) |
+| G-CPU-SEG | CPU | 【NovusDbg】闸停看段描述符：CS/DS/ES/FS/GS/SS 各一行，带 base、limit、类型名、DPL。读不到只标该行不可读。编通待手测。仍欠 GDT 浏览器、改访问权。加厚 [fb-seg-regs-annotate.md](fb-seg-regs-annotate.md) |
 
 - 2026-12-15 **编通待手测**：工具补丁日志导出同键 R-1501～1508。
 

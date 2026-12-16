@@ -3014,6 +3014,122 @@ bool DebugBackendClient::findXrefsTo(quint64 target, int scopeKind, quint64 cust
 
 
 namespace {
+quint64 threadTebBase(HANDLE th) {
+  if (!th) return 0;
+  using NtQueryInformationThread_t = LONG(NTAPI*)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+  const auto nt = reinterpret_cast<NtQueryInformationThread_t>(
+      GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationThread"));
+  if (!nt) return 0;
+  struct Info {
+    LONG exitStatus;
+    PVOID teb;
+    PVOID uniqueProcess;
+    PVOID uniqueThread;
+    ULONG_PTR affinity;
+    LONG priority;
+    LONG basePriority;
+  } info{};
+  if (nt(th, 0, &info, sizeof(info), nullptr) < 0 || !info.teb) return 0;
+  return reinterpret_cast<quint64>(info.teb);
+}
+
+QString segTypeName(const LDT_ENTRY& entry) {
+  const DWORD type = entry.HighWord.Bits.Type;
+  if ((type & 0x10) == 0) {
+    switch (type & 0x0F) {
+      case 0x2:
+        return QStringLiteral("LDT");
+      case 0x9:
+      case 0xB:
+        return QStringLiteral("TSS");
+      case 0xC:
+        return QStringLiteral("调用门");
+      case 0xE:
+        return QStringLiteral("中断门");
+      case 0xF:
+        return QStringLiteral("陷阱门");
+      default:
+        return QStringLiteral("系统");
+    }
+  }
+  if ((type & 0x08) != 0) {
+    if (entry.HighWord.Bits.Reserved_0) return QStringLiteral("代码64");
+    return QStringLiteral("代码");
+  }
+  return QStringLiteral("数据");
+}
+
+quint64 segBaseOf(const LDT_ENTRY& entry) {
+  return static_cast<quint64>(entry.BaseLow) |
+         (static_cast<quint64>(entry.HighWord.Bytes.BaseMid) << 16) |
+         (static_cast<quint64>(entry.HighWord.Bytes.BaseHi) << 24);
+}
+
+quint64 segLimitOf(const LDT_ENTRY& entry) {
+  quint64 limit = entry.LimitLow |
+                  (static_cast<quint64>(entry.HighWord.Bits.LimitHi) << 16);
+  if (entry.HighWord.Bits.Granularity) limit = (limit << 12) | 0xFFF;
+  return limit;
+}
+
+QString formatSegFields(const QString& name, DWORD sel, quint64 base, quint64 limit,
+                        const QString& type, int dpl) {
+  return QStringLiteral("%1 %2  base %3  limit %4  %5  DPL %6")
+      .arg(name)
+      .arg(sel & 0xFFFF, 0, 16)
+      .arg(base, 0, 16)
+      .arg(limit, 0, 16)
+      .arg(type)
+      .arg(dpl);
+}
+
+QString formatSegLine(HANDLE th, const QString& name, DWORD sel) {
+  sel &= 0xFFFF;
+  if (sel == 0) return QStringLiteral("%1 0  空选择子").arg(name);
+
+  LDT_ENTRY entry{};
+  bool got = th && GetThreadSelectorEntry(th, sel, &entry);
+  if (!got && th) {
+    using Wow64Get_t = BOOL(WINAPI*)(HANDLE, DWORD, PWOW64_LDT_ENTRY);
+    const auto wow = reinterpret_cast<Wow64Get_t>(
+        GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "Wow64GetThreadSelectorEntry"));
+    if (wow) {
+      WOW64_LDT_ENTRY wowEntry{};
+      if (wow(th, sel, &wowEntry) && sizeof(wowEntry) == sizeof(entry)) {
+        std::memcpy(&entry, &wowEntry, sizeof(entry));
+        got = true;
+      }
+    }
+  }
+  if (got) {
+    if (!entry.HighWord.Bits.Pres) return QStringLiteral("%1 %2  不可读").arg(name).arg(sel, 0, 16);
+    quint64 base = segBaseOf(entry);
+    if (name == QLatin1String("GS") && base == 0) {
+      const quint64 teb = threadTebBase(th);
+      if (teb != 0) base = teb;
+    }
+    return formatSegFields(name, sel, base, segLimitOf(entry), segTypeName(entry),
+                           static_cast<int>(entry.HighWord.Bits.Dpl));
+  }
+
+#ifdef _WIN64
+  QString type;
+  if (sel == 0x33)
+    type = QStringLiteral("代码64");
+  else if (sel == 0x23)
+    type = QStringLiteral("代码");
+  else if (sel == 0x2B)
+    type = QStringLiteral("数据");
+  else
+    return QStringLiteral("%1 %2  不可读").arg(name).arg(sel, 0, 16);
+  quint64 base = 0;
+  if (name == QLatin1String("GS")) base = threadTebBase(th);
+  return formatSegFields(name, sel, base, 0xFFFFFFFFULL, type, static_cast<int>(sel & 3));
+#else
+  return QStringLiteral("%1 %2  不可读").arg(name).arg(sel, 0, 16);
+#endif
+}
+
 QString formatFlagsBitsLine(quint64 flags) {
   auto bit = [&](int n) -> int { return (flags >> n) & 1ULL; };
   return QStringLiteral("  CF=%1 PF=%2 AF=%3 ZF=%4 SF=%5 TF=%6 IF=%7 DF=%8 OF=%9")
@@ -3059,11 +3175,18 @@ QString DebugBackendClient::buildRegs(quintptr hThread) const {
   const auto fs = GetContextDataEx(th, UE_SEG_FS);
   const auto gs = GetContextDataEx(th, UE_SEG_GS);
   const auto ss = GetContextDataEx(th, UE_SEG_SS);
+  const QString segs = QStringLiteral("%1\n%2\n%3\n%4\n%5\n%6")
+                           .arg(formatSegLine(th, QStringLiteral("CS"), static_cast<DWORD>(cs)))
+                           .arg(formatSegLine(th, QStringLiteral("DS"), static_cast<DWORD>(ds)))
+                           .arg(formatSegLine(th, QStringLiteral("ES"), static_cast<DWORD>(es)))
+                           .arg(formatSegLine(th, QStringLiteral("FS"), static_cast<DWORD>(fs)))
+                           .arg(formatSegLine(th, QStringLiteral("GS"), static_cast<DWORD>(gs)))
+                           .arg(formatSegLine(th, QStringLiteral("SS"), static_cast<DWORD>(ss)));
   return QStringLiteral(
              "RIP %1\nRSP %2\nRAX %3\nRBX %4\nRCX %5\nRDX %6\nRSI %7\nRDI %8\nRBP %9\n"
              "R8 %10\nR9 %11\nR10 %12\nR11 %13\nR12 %14\nR13 %15\nR14 %16\nR15 %17\n"
              "RFLAGS %18\n%19\n"
-             "CS %20  DS %21  ES %22\nFS %23  GS %24  SS %25")
+             "%20")
       .arg(cip, 0, 16)
       .arg(csp, 0, 16)
       .arg(rax, 0, 16)
@@ -3083,12 +3206,7 @@ QString DebugBackendClient::buildRegs(quintptr hThread) const {
       .arg(r15, 0, 16)
       .arg(flags, 0, 16)
       .arg(formatFlagsBitsLine(flags))
-      .arg(cs, 0, 16)
-      .arg(ds, 0, 16)
-      .arg(es, 0, 16)
-      .arg(fs, 0, 16)
-      .arg(gs, 0, 16)
-      .arg(ss, 0, 16);
+      .arg(segs);
 #else
   const auto rax = GetContextDataEx(th, UE_EAX);
   const auto rbx = GetContextDataEx(th, UE_EBX);
@@ -3104,10 +3222,17 @@ QString DebugBackendClient::buildRegs(quintptr hThread) const {
   const auto fs = GetContextDataEx(th, UE_SEG_FS);
   const auto gs = GetContextDataEx(th, UE_SEG_GS);
   const auto ss = GetContextDataEx(th, UE_SEG_SS);
+  const QString segs = QStringLiteral("%1\n%2\n%3\n%4\n%5\n%6")
+                           .arg(formatSegLine(th, QStringLiteral("CS"), static_cast<DWORD>(cs)))
+                           .arg(formatSegLine(th, QStringLiteral("DS"), static_cast<DWORD>(ds)))
+                           .arg(formatSegLine(th, QStringLiteral("ES"), static_cast<DWORD>(es)))
+                           .arg(formatSegLine(th, QStringLiteral("FS"), static_cast<DWORD>(fs)))
+                           .arg(formatSegLine(th, QStringLiteral("GS"), static_cast<DWORD>(gs)))
+                           .arg(formatSegLine(th, QStringLiteral("SS"), static_cast<DWORD>(ss)));
   return QStringLiteral(
              "EIP %1\nESP %2\nEAX %3\nEBX %4\nECX %5\nEDX %6\nESI %7\nEDI %8\nEBP %9\n"
              "EFLAGS %10\n%11\n"
-             "CS %12  DS %13  ES %14\nFS %15  GS %16  SS %17")
+             "%12")
       .arg(cip, 0, 16)
       .arg(csp, 0, 16)
       .arg(rax, 0, 16)
@@ -3119,12 +3244,7 @@ QString DebugBackendClient::buildRegs(quintptr hThread) const {
       .arg(rbp, 0, 16)
       .arg(flags, 0, 16)
       .arg(formatFlagsBitsLine(flags))
-      .arg(cs, 0, 16)
-      .arg(ds, 0, 16)
-      .arg(es, 0, 16)
-      .arg(fs, 0, 16)
-      .arg(gs, 0, 16)
-      .arg(ss, 0, 16);
+      .arg(segs);
 #endif
 }
 
@@ -6034,13 +6154,21 @@ QString formatFlagsBitsLineLocal(quint64 flags) {
       .arg(bit(11));
 }
 
-QString formatRegsFromContext(const CONTEXT& ctx) {
+QString formatRegsFromContext(const CONTEXT& ctx, HANDLE th) {
 #ifdef _WIN64
+  const QString segs =
+      QStringLiteral("%1\n%2\n%3\n%4\n%5\n%6")
+          .arg(formatSegLine(th, QStringLiteral("CS"), ctx.SegCs))
+          .arg(formatSegLine(th, QStringLiteral("DS"), ctx.SegDs))
+          .arg(formatSegLine(th, QStringLiteral("ES"), ctx.SegEs))
+          .arg(formatSegLine(th, QStringLiteral("FS"), ctx.SegFs))
+          .arg(formatSegLine(th, QStringLiteral("GS"), ctx.SegGs))
+          .arg(formatSegLine(th, QStringLiteral("SS"), ctx.SegSs));
   return QStringLiteral(
              "RIP %1\nRSP %2\nRAX %3\nRBX %4\nRCX %5\nRDX %6\nRSI %7\nRDI %8\nRBP %9\n"
              "R8 %10\nR9 %11\nR10 %12\nR11 %13\nR12 %14\nR13 %15\nR14 %16\nR15 %17\n"
              "RFLAGS %18\n%19\n"
-             "CS %20  DS %21  ES %22\nFS %23  GS %24  SS %25\n"
+             "%20\n"
              "（D72 视图线程 · GetThreadContext）")
       .arg(ctx.Rip, 0, 16)
       .arg(ctx.Rsp, 0, 16)
@@ -6061,17 +6189,20 @@ QString formatRegsFromContext(const CONTEXT& ctx) {
       .arg(ctx.R15, 0, 16)
       .arg(ctx.EFlags, 0, 16)
       .arg(formatFlagsBitsLineLocal(ctx.EFlags))
-      .arg(ctx.SegCs, 0, 16)
-      .arg(ctx.SegDs, 0, 16)
-      .arg(ctx.SegEs, 0, 16)
-      .arg(ctx.SegFs, 0, 16)
-      .arg(ctx.SegGs, 0, 16)
-      .arg(ctx.SegSs, 0, 16);
+      .arg(segs);
 #else
+  const QString segs =
+      QStringLiteral("%1\n%2\n%3\n%4\n%5\n%6")
+          .arg(formatSegLine(th, QStringLiteral("CS"), ctx.SegCs))
+          .arg(formatSegLine(th, QStringLiteral("DS"), ctx.SegDs))
+          .arg(formatSegLine(th, QStringLiteral("ES"), ctx.SegEs))
+          .arg(formatSegLine(th, QStringLiteral("FS"), ctx.SegFs))
+          .arg(formatSegLine(th, QStringLiteral("GS"), ctx.SegGs))
+          .arg(formatSegLine(th, QStringLiteral("SS"), ctx.SegSs));
   return QStringLiteral(
              "EIP %1\nESP %2\nEAX %3\nEBX %4\nECX %5\nEDX %6\nESI %7\nEDI %8\nEBP %9\n"
              "EFLAGS %10\n%11\n"
-             "CS %12  DS %13  ES %14\nFS %15  GS %16  SS %17\n"
+             "%12\n"
              "（D72 视图线程 · GetThreadContext）")
       .arg(ctx.Eip, 0, 16)
       .arg(ctx.Esp, 0, 16)
@@ -6084,12 +6215,7 @@ QString formatRegsFromContext(const CONTEXT& ctx) {
       .arg(ctx.Ebp, 0, 16)
       .arg(ctx.EFlags, 0, 16)
       .arg(formatFlagsBitsLineLocal(ctx.EFlags))
-      .arg(ctx.SegCs, 0, 16)
-      .arg(ctx.SegDs, 0, 16)
-      .arg(ctx.SegEs, 0, 16)
-      .arg(ctx.SegFs, 0, 16)
-      .arg(ctx.SegGs, 0, 16)
-      .arg(ctx.SegSs, 0, 16);
+      .arg(segs);
 #endif
 }
 
@@ -6569,8 +6695,6 @@ bool DebugBackendClient::selectViewThread(quint32 tid, QStringList* disasmOut, Q
 #else
   const quint64 cip = ctx.Eip;
 #endif
-  CloseHandle(th);
-
   viewThreadId_.store(tid);
   if (disasmOut) {
     *disasmOut = buildDisasm(static_cast<quintptr>(reinterpret_cast<uintptr_t>(pi->hProcess)), cip);
@@ -6578,7 +6702,8 @@ bool DebugBackendClient::selectViewThread(quint32 tid, QStringList* disasmOut, Q
       disasmOut->prepend(QStringLiteral("; D72 视图线程 TID=%1 CIP=0x%2").arg(tid).arg(cip, 0, 16));
     }
   }
-  if (regsOut) *regsOut = formatRegsFromContext(ctx);
+  if (regsOut) *regsOut = formatRegsFromContext(ctx, th);
+  CloseHandle(th);
   return true;
 }
 

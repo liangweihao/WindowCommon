@@ -133,11 +133,26 @@ flowchart LR
 `bpsMemUncondPairsByMultiExport` · `bpsHwWUncondAddrsByMultiExport` · `bpsMemRUncondAddrsByMultiExport` · `bpsMemXUncondAddrsByMultiExport` · `bpsHwWUncondPairsByMultiExport` · `bpsMemRUncondPairsByMultiExport` · `bpsMemXUncondPairsByMultiExport`；ByMulti 导出路径螺旋收口 / 日志断点面板仍后。  
 **写入本面，禁新微文。**
 
-## 开搞 · 2026-12-16（缺口 · open）
+## 开搞 · 2026-12-16（G-BP-LOG · 编通待手测）
 
-| 缺口 | ID | 要点 |
-|------|-----|------|
-| 日志断点 | G-BP-LOG | 可下、列表 `[日志]`、选中看见命中。排序勾选 / 分组名 / HW-W 启停挂起 |
+菜单「日志@行」或反汇右键「下日志断点」→ 列表 `Log · 0x… [日志]` → 命中写底栏且不闸停 → 选中行下显示命中次数。未调试时按钮灰。删选中 / 清空全部带走。清空 Soft 不删日志行。
+
+```mermaid
+flowchart LR
+  A[调试中] --> B[日志@行或右键]
+  B --> C[列表带日志]
+  C --> D[命中写底栏]
+  D --> E[不闸停]
+  C --> F[选中见次数]
+```
+
+| 面 | 改前 | 改后 |
+|----|------|------|
+| 用户入口 | 只能下会闸停的 Soft | 菜单和反汇右键可下日志断点；未调试为灰 |
+| 主路径 | 命中进停闸 | 命中只写底栏并记次数 |
+| 可见面 | 列表无日志行 | `[日志]` 行，选中下有命中次数 |
+
+仍欠：模板库、独立图表、分组树。排序勾选 / 分组名 / HW-W 启停仍挂起。
 
 **写入本面，禁新微文。**
 

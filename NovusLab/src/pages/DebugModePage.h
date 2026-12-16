@@ -108,6 +108,8 @@ signals:
   void enterDebugRequested();
   /** 反汇行解析出的绝对地址（D54 SoftBP）。 */
   void breakpointAddressRequested(quint64 addr);
+  /** G-BP-LOG：反汇当前行 → 日志断点（命中不闸停）。 */
+  void logBreakpointAddressRequested(quint64 addr);
   /** D58 ★A：反汇当前行 → 执行型 HW。 */
   void hardwareBreakpointAddressRequested(quint64 addr);
   /** D59/D63：地址 + size(1/2/4/8) → 写 HW。 */
@@ -843,6 +845,7 @@ private:
   void navigateDisasmHistory(int delta);
   /** D104 ★A：按 bpFilterEdit_ 重刷断点列表。 */
   void applyBreakpointFilter();
+  void refreshLogBpHitSummary();
   /** D106 ★A：按 moduleFilterEdit_ 重刷模块列表。 */
   void applyModuleFilter();
   /** D108 ★A：按 threadFilterEdit_ 重刷线程列表。 */
@@ -970,8 +973,10 @@ private:
   QCheckBox* bpSoftOnlyBox_ = nullptr;    // D146 ★A
   QCheckBox* bpHwOnlyBox_ = nullptr;      // D148 ★A
   QCheckBox* bpMemOnlyBox_ = nullptr;     // D150 ★A
-  QTabBar* bpKindTabs_ = nullptr;         // Soft/HW/Mem 分栏
+  QCheckBox* bpLogOnlyBox_ = nullptr;     // G-BP-LOG
+  QTabBar* bpKindTabs_ = nullptr;         // Soft/HW/Mem/日志 分栏
   QListWidget* breakpoints_ = nullptr;
+  QLabel* bpHitSummary_ = nullptr;
   bool bpRowsUpdating_ = false;
   QStringList allBreakpointRows_;  // D104：过滤源
   QListWidget* disasm_ = nullptr;  // FB-CPU：虚拟续解列表（非固定文本窗）

@@ -36,6 +36,7 @@ private slots:
   void onStartScan(const QString& value, int widthIndex, int firstMode);
   void onNextScan(const QString& value, int widthIndex, int nextMode);
   void onBreakpointAddressRequested(quint64 addr);
+  void onLogBreakpointAddressRequested(quint64 addr);
   void onHardwareBreakpointAddressRequested(quint64 addr);
   void onHardwareWriteBreakpointAddressRequested(quint64 addr, quint32 sizeBytes);
   void onMemoryBreakpointRequested(quint64 base, quint64 sizeBytes, int kind);

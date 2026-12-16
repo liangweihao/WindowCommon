@@ -865,6 +865,8 @@ void MainWindow::buildUi() {
   connect(inspectPage_, &InspectModePage::greyCapabilityClicked, this, &MainWindow::onGreyCapability);
   connect(debugPage_, &DebugModePage::breakpointAddressRequested, this,
           &MainWindow::onBreakpointAddressRequested);
+  connect(debugPage_, &DebugModePage::logBreakpointAddressRequested, this,
+          &MainWindow::onLogBreakpointAddressRequested);
   connect(debugPage_, &DebugModePage::hardwareBreakpointAddressRequested, this,
           &MainWindow::onHardwareBreakpointAddressRequested);
   connect(debugPage_, &DebugModePage::hardwareWriteBreakpointAddressRequested, this,
@@ -2582,7 +2584,6 @@ void MainWindow::buildUi() {
       }
     }
     showMapDumpWorkspace(addr);
-    s.setValue(QStringLiteral("memMapExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("Map/Dump 工作台 → 0x%1").arg(addr, 0, 16));
   });
   connect(debugPage_, &DebugModePage::privilegePanelRefreshRequested, this, [this]() {
@@ -3795,7 +3796,6 @@ QStringList disasm;
                 bottom_->setProblem(err);
                 return;
               }
-              s.setValue(QStringLiteral("annoJson/lastPath"), path);
               bottom_->appendLog(QStringLiteral("%1 → 0x%2").arg(mode).arg(out, 0, 16));
               QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(out, 0, 16));
             } else if (id == QStringLiteral("add-table")) {
@@ -3962,7 +3962,6 @@ QStringList disasm;
                   ++n;
                 }
               }
-              s.setValue(QStringLiteral("saveMem/lastPath"), path);
               bottom_->appendLog(QStringLiteral("监视→书签：新增 %1").arg(n));
             } else if (id == QStringLiteral("clear-anno")) {
               if (QMessageBox::question(this, QStringLiteral("清空注解"),
@@ -4369,7 +4368,6 @@ QStringList disasm;
               }
               debugBackend_->setUserBreakpointCondition(a, clip);
               debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
-              s.setValue(QStringLiteral("patchExport/lastPath"), path);
               bottom_->appendLog(QStringLiteral("剪贴板→条件 @ 0x%1").arg(a, 0, 16));
             } else if (id == QStringLiteral("bp-cond-help")) {
               showText(QStringLiteral("条件语法"),
@@ -20816,6 +20814,22 @@ void MainWindow::onNextScan(const QString& value, int widthIndex, int nextMode) 
                              scanPage_->floatRounded(), scanPage_->floatDigits());
 }
 
+void MainWindow::onLogBreakpointAddressRequested(quint64 addr) {
+  if (!isDebugging()) {
+    bottom_->setProblem(QStringLiteral("请先进入调试"));
+    return;
+  }
+  if (addr == 0) {
+    bottom_->setProblem(QStringLiteral("无效断点地址"));
+    return;
+  }
+  if (hostBridge_->isApiProbeArmed(addr)) {
+    bottom_->setProblem(QStringLiteral("拒绝：该址已被 I3 API 探针占用（★X）"));
+    return;
+  }
+  debugBackend_->setUserLogBreakpoint(addr);
+}
+
 void MainWindow::onBreakpointAddressRequested(quint64 addr) {
   if (!isDebugging()) {
     bottom_->setProblem(QStringLiteral("请先进入调试"));
@@ -23089,7 +23103,6 @@ bool MainWindow::tryToolActionBatch415(const QString& id) {
       if (clip.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板空")); return true; }
       debugBackend_->setUserBreakpointCondition(a, clip);
       debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
-    s.setValue(QStringLiteral("bpsCondExport/lastPath"), path);
       bottom_->appendLog(QStringLiteral("剪贴板→条件"));
       return true;
     }

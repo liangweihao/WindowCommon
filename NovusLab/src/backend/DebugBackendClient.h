@@ -77,6 +77,10 @@ public slots:
    * 调用方须先做 ★X（拒抢 I3 探针址）。
    */
   void setUserBreakpoint(quint64 addr);
+  /** G-BP-LOG：同址 Soft 引擎断，命中只记次数并写底栏，不进停闸。 */
+  void setUserLogBreakpoint(quint64 addr);
+  bool isEnabledLogBreakpoint(quint64 addr) const;
+  quint32 userBreakpointHitCount(quint64 addr) const;
   /** R-521/522：Soft 启停（禁用卸 Titan 留表；启用重挂）。 */
   void setUserBreakpointEnabled(quint64 addr, bool enabled);
   bool userBreakpointEnabled(quint64 addr) const;
@@ -463,6 +467,7 @@ private:
     QString condition;  // empty = always break
     quint32 hitCount = 0;
     bool enabled = true;  // R-521：false=表在、Titan 已卸
+    bool logOnly = false;  // G-BP-LOG：命中不闸停
   };
   enum class HwKind { Execute, Write };
   struct UserHwBp {

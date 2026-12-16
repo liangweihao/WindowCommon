@@ -124,7 +124,8 @@ QStringList DebugBackendClient::userBreakpointRows() const {
       if (hits > 0) *row += QStringLiteral(" hits=%1").arg(hits);
     };
     for (const UserBp& bp : userBps_) {
-      QString row = QStringLiteral("Soft · 0x%1").arg(bp.addr, 0, 16);
+      QString row = bp.logOnly ? QStringLiteral("Log · 0x%1 [日志]").arg(bp.addr, 0, 16)
+                               : QStringLiteral("Soft · 0x%1").arg(bp.addr, 0, 16);
       if (!bp.enabled) row += QStringLiteral(" [禁用]");
       appendHits(&row, bp.hitCount);
       drafts.push_back({row, bp.condition});
@@ -227,6 +228,56 @@ void DebugBackendClient::setUserBreakpoint(quint64 addr) {
   emitBreakpointsChanged();
 }
 
+void DebugBackendClient::setUserLogBreakpoint(quint64 addr) {
+  if (!debugging_.load()) {
+    emit breakpointFailed(QStringLiteral("未在调试会话中，不能下日志断点"));
+    return;
+  }
+  if (addr == 0) {
+    emit breakpointFailed(QStringLiteral("无效断点地址"));
+    return;
+  }
+  if (hasUserBreakpoint(addr)) {
+    emit breakpointFailed(QStringLiteral("该地址已有断点 0x%1").arg(addr, 0, 16));
+    return;
+  }
+  if (hasUserHardwareBreakpoint(addr)) {
+    emit breakpointFailed(QStringLiteral("该地址已有硬件断点 0x%1").arg(addr, 0, 16));
+    return;
+  }
+  if (!SetBPX(static_cast<ULONG_PTR>(addr), UE_BREAKPOINT, &DebugBackendClient::onUserBpCallback)) {
+    emit log(QStringLiteral("DebugBackend：日志断点 SetBPX 失败 @ 0x%1").arg(addr, 0, 16));
+    emit breakpointFailed(QStringLiteral("SetBPX 失败 @ 0x%1").arg(addr, 0, 16));
+    return;
+  }
+  {
+    std::lock_guard<std::mutex> lock(userBpMu_);
+    UserBp bp;
+    bp.addr = addr;
+    bp.enabled = true;
+    bp.logOnly = true;
+    userBps_.push_back(bp);
+  }
+  emit log(QStringLiteral("DebugBackend：日志断点 OK @ 0x%1（命中不闸停）").arg(addr, 0, 16));
+  emitBreakpointsChanged();
+}
+
+bool DebugBackendClient::isEnabledLogBreakpoint(quint64 addr) const {
+  std::lock_guard<std::mutex> lock(userBpMu_);
+  for (const UserBp& bp : userBps_) {
+    if (bp.addr == addr) return bp.logOnly && bp.enabled;
+  }
+  return false;
+}
+
+quint32 DebugBackendClient::userBreakpointHitCount(quint64 addr) const {
+  std::lock_guard<std::mutex> lock(userBpMu_);
+  for (const UserBp& bp : userBps_) {
+    if (bp.addr == addr) return bp.hitCount;
+  }
+  return 0;
+}
+
 bool DebugBackendClient::userBreakpointEnabled(quint64 addr) const {
   std::lock_guard<std::mutex> lock(userBpMu_);
   for (const UserBp& bp : userBps_) {
@@ -246,6 +297,7 @@ void DebugBackendClient::setUserBreakpointEnabled(quint64 addr, bool enabled) {
   }
   bool found = false;
   bool wasEnabled = false;
+  bool logOnly = false;
   QString cond;
   {
     std::lock_guard<std::mutex> lock(userBpMu_);
@@ -254,6 +306,7 @@ void DebugBackendClient::setUserBreakpointEnabled(quint64 addr, bool enabled) {
       found = true;
       wasEnabled = bp.enabled;
       cond = bp.condition;
+      logOnly = bp.logOnly;
       if (bp.enabled == enabled) {
         emit log(enabled ? QStringLiteral("断点已是启用 @ 0x%1").arg(addr, 0, 16)
                          : QStringLiteral("断点已是禁用 @ 0x%1").arg(addr, 0, 16));
@@ -277,7 +330,9 @@ void DebugBackendClient::setUserBreakpointEnabled(quint64 addr, bool enabled) {
         }
       }
     }
-    emit log(QStringLiteral("断点：已禁用 Soft @ 0x%1（留表）").arg(addr, 0, 16));
+    emit log(QStringLiteral("断点：已禁用 %1 @ 0x%2（留表）")
+                 .arg(logOnly ? QStringLiteral("日志") : QStringLiteral("Soft"))
+                 .arg(addr, 0, 16));
     emitBreakpointsChanged();
     return;
   }
@@ -296,7 +351,9 @@ void DebugBackendClient::setUserBreakpointEnabled(quint64 addr, bool enabled) {
   }
   Q_UNUSED(wasEnabled);
   Q_UNUSED(cond);
-  emit log(QStringLiteral("断点：已启用 Soft @ 0x%1").arg(addr, 0, 16));
+  emit log(QStringLiteral("断点：已启用 %1 @ 0x%2")
+               .arg(logOnly ? QStringLiteral("日志") : QStringLiteral("Soft"))
+               .arg(addr, 0, 16));
   emitBreakpointsChanged();
 }
 
@@ -1320,6 +1377,20 @@ void DebugBackendClient::onUserBpCallback() {
   HANDLE th = pi ? pi->hThread : nullptr;
   const quint64 cip =
       th ? static_cast<quint64>(GetContextDataEx(th, UE_CIP)) : 0;
+  if (g_dbgClient->isEnabledLogBreakpoint(cip)) {
+    g_dbgClient->noteUserBreakpointHit(cip);
+    const quint32 hits = g_dbgClient->userBreakpointHitCount(cip);
+    QMetaObject::invokeMethod(
+        g_dbgClient,
+        [cip, hits]() {
+          if (!g_dbgClient) return;
+          emit g_dbgClient->log(QStringLiteral("日志断点命中 @ 0x%1 · 命中 %2 次（不闸停）")
+                                   .arg(cip, 0, 16)
+                                   .arg(hits));
+        },
+        Qt::QueuedConnection);
+    return;
+  }
   if (!g_dbgClient->shouldStopOnUserBp(cip)) {
     // Condition false → resume without gate (avoid HUD flash)
     QMetaObject::invokeMethod(

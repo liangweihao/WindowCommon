@@ -333,16 +333,21 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
   bpKindTabs_->addTab(QStringLiteral("Soft"));
   bpKindTabs_->addTab(QStringLiteral("HW"));
   bpKindTabs_->addTab(QStringLiteral("Mem"));
+  bpKindTabs_->addTab(QStringLiteral("日志"));
   bpKindTabs_->setExpanding(false);
-  bpKindTabs_->setToolTip(QStringLiteral("Soft / HW / Mem 分栏（R-046）"));
+  bpKindTabs_->setToolTip(QStringLiteral("Soft / HW / Mem / 日志 分栏"));
+  bpLogOnlyBox_ = new QCheckBox(QStringLiteral("仅日志"), this);
+  bpLogOnlyBox_->setVisible(false);
   connect(bpKindTabs_, &QTabBar::currentChanged, this, [this](int i) {
-    if (!bpSoftOnlyBox_ || !bpHwOnlyBox_ || !bpMemOnlyBox_) return;
+    if (!bpSoftOnlyBox_ || !bpHwOnlyBox_ || !bpMemOnlyBox_ || !bpLogOnlyBox_) return;
     const QSignalBlocker b1(bpSoftOnlyBox_);
     const QSignalBlocker b2(bpHwOnlyBox_);
     const QSignalBlocker b3(bpMemOnlyBox_);
+    const QSignalBlocker b4(bpLogOnlyBox_);
     bpSoftOnlyBox_->setChecked(i == 1);
     bpHwOnlyBox_->setChecked(i == 2);
     bpMemOnlyBox_->setChecked(i == 3);
+    bpLogOnlyBox_->setChecked(i == 4);
     applyBreakpointFilter();
   });
   left->addWidget(bpKindTabs_);
@@ -369,6 +374,10 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
   });
   breakpoints_->addItem(QStringLiteral("（进入调试后：双击就地编辑条件；或「设条件…」）"));
   left->addWidget(breakpoints_, 1);
+  bpHitSummary_ = new QLabel(QStringLiteral("选中带 [日志] 的行后，这里显示命中次数"), this);
+  bpHitSummary_->setWordWrap(true);
+  left->addWidget(bpHitSummary_);
+  connect(breakpoints_, &QListWidget::itemSelectionChanged, this, [this]() { refreshLogBpHitSummary(); });
   // FB-BP-Suite：主路径可见按钮；旧螺旋/复制导出进「归档工具」
   bpSuiteBar_ = new QWidget(this);
   auto* bpSuiteRow = new QHBoxLayout(bpSuiteBar_);
@@ -418,6 +427,15 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
     emit breakpointAddressRequested(addr);
   });
   addBpSuiteBtn(softHereBtn);
+
+  auto* logHereBtn = new QPushButton(QStringLiteral("日志@行"), this);
+  logHereBtn->setToolTip(QStringLiteral("G-BP-LOG：反汇当前行 → 日志断点（命中写底栏，不闸停）"));
+  connect(logHereBtn, &QPushButton::clicked, this, [this]() {
+    quint64 addr = 0;
+    if (!currentDisasmAddr(&addr) || addr == 0) return;
+    emit logBreakpointAddressRequested(addr);
+  });
+  addBpSuiteBtn(logHereBtn);
 
   auto* softCipBtn = new QPushButton(QStringLiteral("Soft@CIP"), this);
   softCipBtn->setToolTip(QStringLiteral("FB-BP / D119：真 CIP → Soft"));
@@ -14679,7 +14697,8 @@ void DebugModePage::applyBreakpointFilter() {
   const bool condErrOnly = bpCondErrOnlyBox_ && bpCondErrOnlyBox_->isChecked();
   const bool softOnly = bpSoftOnlyBox_ && bpSoftOnlyBox_->isChecked();
   const bool hwOnly = bpHwOnlyBox_ && bpHwOnlyBox_->isChecked();
-  const bool memOnly = bpMemOnlyBox_ && bpMemOnlyBox_->isChecked();
+    const bool memOnly = bpMemOnlyBox_ && bpMemOnlyBox_->isChecked();
+    const bool logOnly = bpLogOnlyBox_ && bpLogOnlyBox_->isChecked();
   int shown = 0;
   for (const QString& row : allBreakpointRows_) {
     if (condOnly && !row.contains(QStringLiteral("  ·  "))) continue;
@@ -14691,6 +14710,7 @@ void DebugModePage::applyBreakpointFilter() {
     if (softOnly && !row.startsWith(QStringLiteral("Soft"))) continue;
     if (hwOnly && !row.startsWith(QStringLiteral("HW"))) continue;
     if (memOnly && !row.startsWith(QStringLiteral("Mem"))) continue;
+    if (logOnly && !row.contains(QStringLiteral("[日志]"))) continue;
     if (!needle.isEmpty() && !row.contains(needle, Qt::CaseInsensitive)) continue;
     auto* item = new QListWidgetItem(row);
     quint64 addr = 0;
@@ -14707,6 +14727,8 @@ void DebugModePage::applyBreakpointFilter() {
     } else if (row.contains(QStringLiteral("[条件]")) || row.contains(QStringLiteral("  ·  "))) {
       item->setForeground(QBrush(QColor(0xE6, 0x51, 0x00)));
       item->setToolTip(QStringLiteral("R-681：有条件断点（琥珀）· 双击就地编辑"));
+    } else if (row.contains(QStringLiteral("[日志]"))) {
+      item->setToolTip(QStringLiteral("日志断点：命中写底栏，不闸停"));
     } else if (row.contains(QStringLiteral(" hits="))) {
       item->setToolTip(QStringLiteral("命中计数 hits=N（R-049）"));
     }
@@ -14718,6 +14740,28 @@ void DebugModePage::applyBreakpointFilter() {
         QStringLiteral("（过滤后无匹配 · 源 %1 行）").arg(allBreakpointRows_.size()));
   }
   bpRowsUpdating_ = false;
+  refreshLogBpHitSummary();
+}
+
+void DebugModePage::refreshLogBpHitSummary() {
+  if (!bpHitSummary_) return;
+  const auto* item = breakpoints_ ? breakpoints_->currentItem() : nullptr;
+  if (!item || !item->text().contains(QStringLiteral("[日志]"))) {
+    bpHitSummary_->setText(QStringLiteral("选中带 [日志] 的行后，这里显示命中次数"));
+    return;
+  }
+  quint64 addr = 0;
+  parseAddrFromBpRow(item->text(), &addr);
+  int hits = 0;
+  const int idx = item->text().indexOf(QStringLiteral("hits="));
+  if (idx >= 0) {
+    bool ok = false;
+    hits = item->text().mid(idx + 5).section(QLatin1Char(' '), 0, 0).toInt(&ok);
+    if (!ok) hits = 0;
+  }
+  bpHitSummary_->setText(QStringLiteral("[日志] 0x%1 · 命中 %2 次 · 命中不闸停，写入底栏")
+                             .arg(addr, 0, 16)
+                             .arg(hits));
 }
 
 void DebugModePage::setBreakpointUiEnabled(bool on) {
@@ -14934,6 +14978,8 @@ void DebugModePage::setupObjectContextMenus() {
       QMenu menu(this);
       auto* soft = menu.addAction(QStringLiteral("下 Soft 断点"));
       soft->setEnabled(bpUiEnabled_);
+      auto* logBp = menu.addAction(QStringLiteral("下日志断点"));
+      logBp->setEnabled(bpUiEnabled_);
       auto* hw = menu.addAction(QStringLiteral("下 HW 执行断"));
       hw->setEnabled(bpUiEnabled_);
       menu.addSeparator();
@@ -14950,6 +14996,8 @@ void DebugModePage::setupObjectContextMenus() {
       const bool haveAddr = currentDisasmAddr(&addr) && addr != 0;
       if (chosen == soft && haveAddr) {
         emit breakpointAddressRequested(addr);
+      } else if (chosen == logBp && haveAddr) {
+        emit logBreakpointAddressRequested(addr);
       } else if (chosen == hw && haveAddr && hwBpBtn_) {
         hwBpBtn_->click();
       } else if (chosen == asmAct) {

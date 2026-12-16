@@ -147,14 +147,13 @@
 | R-1496 | TR | 复制跟可见不回归 |
 | R-1497 | TR | 本刀不做全量采集 |
 | R-1498 | TR | 加厚 [fb-trace-view.md](fb-trace-view.md) |
+| G-TR-CF | TR | 【NovusDbg】Trace「仅含 call/jmp」与子串、仅当前模块 AND；导出/复制跟可见。编通待统一手测。仍欠全量采集、分支热图。加厚 [fb-trace-view.md](fb-trace-view.md) |
 
 - 2026-12-15 **编通待手测**：工具 Trace 导出同键 R-1491～1498。
 
 ## 待办
 
-| ID | 域 | 要点 |
-|----|----|------|
-| G-TR-CF | TR | 【NovusDbg】Trace 控制流过滤一整块：「仅含 call/jmp」与子串、仅当前模块 AND；导出/复制跟可见；关勾恢复。仍欠：全量采集、分支热图。加厚 [fb-trace-view.md](fb-trace-view.md) |
+（本模块待办空。）
 
 ## 说明
 

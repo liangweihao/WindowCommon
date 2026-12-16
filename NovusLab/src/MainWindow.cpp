@@ -672,6 +672,11 @@ void MainWindow::buildUi() {
           [this](const QVector<quint64>& bases, const QVector<qint64>& offsets, quint64 targetValue) {
             addressTable_->addPointerChainDeep(bases, offsets, targetValue, /*ptrSize=*/8);
           });
+  connect(debugPage_, &DebugModePage::bottomNoticeRequested, this,
+          [this](const QString& problem, const QString& logLine) {
+            bottom_->setProblem(problem);
+            if (!logLine.isEmpty()) bottom_->appendLog(logLine);
+          });
   connect(debugPage_, &DebugModePage::setRegisterRequested, this,
           [this](const QString& name, quint64 value) {
             QString err;

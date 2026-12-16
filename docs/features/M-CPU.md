@@ -286,15 +286,14 @@ FB-CPU、指令旁注、CIP/跳转、栈槽跟跳入口
 | R-1506 | PATCH | 迷你写回不回归 |
 | R-1507 | PATCH | 本刀不做多文件补丁库 |
 | R-1508 | PATCH | 加厚 [fb-patch-log.md](fb-patch-log.md) |
+| G-CPU-NAV | CPU | 【NovusDbg】跟跳历史复制全部 + 导出记路径。编通待统一手测。仍欠完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-CPU-REG | CPU | 【NovusDbg】闸停写 RAX～R15 十六进制，非法拒，写后黄底。编通待统一手测。仍欠完整段描述符。加厚 [fb-regs-change-highlight.md](fb-regs-change-highlight.md) |
 
 - 2026-12-15 **编通待手测**：工具补丁日志导出同键 R-1501～1508。
 
 ## 待办
 
-| ID | 域 | 要点 |
-|----|----|------|
-| G-CPU-NAV | CPU | 【NovusDbg】跟跳历史可带走：复制全部 + 导出记路径，同一次交。手测：空历史拒、与 ←→/清空/复制选中反汇分家、未调试灰。仍欠：完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
-| G-CPU-REG | CPU | 【NovusDbg】闸停可写通用寄存器（RAX～R15，十六进制，非法拒，写后黄底）。手测：未闸停拒、与改 FLAGS/改段不打架、复制导出含新值。仍欠：完整段描述符。加厚 [fb-regs-change-highlight.md](fb-regs-change-highlight.md) |
+（本模块待办空。挂起项不进队首。）
 
 ### 挂起（2026-12-16 改口）
 

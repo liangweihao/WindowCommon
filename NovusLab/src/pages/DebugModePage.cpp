@@ -37,6 +37,11 @@
 #include <QToolButton>
 #include <QVariant>
 #include <QSettings>
+#include <QFile>
+#include <QFileDialog>
+#include <QTextStream>
+#include <QApplication>
+#include <QClipboard>
 #include <QVBoxLayout>
 #include <QHash>
 #include <QVector>
@@ -12193,6 +12198,53 @@ auto* helpBtn = new QPushButton(QStringLiteral("条件语法帮助"), this);
     if (!ok) return;
     emit setRegisterRequested(name.trimmed(), v);
   });
+  setGprBtn_ = new QPushButton(QStringLiteral("改 RAX～R15…"), this);
+  setGprBtn_->setEnabled(false);
+  setGprBtn_->setToolTip(QStringLiteral("G-CPU-REG：闸停时写通用寄存器，只收十六进制"));
+  connect(setGprBtn_, &QPushButton::clicked, this, [this]() {
+    bool ok = false;
+    const QString name = QInputDialog::getText(
+        this, QStringLiteral("改通用寄存器"),
+        QStringLiteral("RAX RBX RCX RDX RSI RDI RBP RSP R8～R15"),
+        QLineEdit::Normal, QStringLiteral("rax"), &ok);
+    if (!ok) return;
+    const QString n = name.trimmed().toLower();
+    const QStringList allow = {QStringLiteral("rax"), QStringLiteral("rbx"), QStringLiteral("rcx"),
+                               QStringLiteral("rdx"), QStringLiteral("rsi"), QStringLiteral("rdi"),
+                               QStringLiteral("rbp"), QStringLiteral("rsp"), QStringLiteral("r8"),
+                               QStringLiteral("r9"),  QStringLiteral("r10"), QStringLiteral("r11"),
+                               QStringLiteral("r12"), QStringLiteral("r13"), QStringLiteral("r14"),
+                               QStringLiteral("r15")};
+    if (!allow.contains(n)) {
+      emit bottomNoticeRequested(QStringLiteral("只接受 RAX～R15"), QString());
+      return;
+    }
+    const QString valText = QInputDialog::getText(
+        this, QStringLiteral("改通用寄存器"), QStringLiteral("十六进制（可带 0x）"),
+        QLineEdit::Normal, QStringLiteral("0"), &ok);
+    if (!ok) return;
+    QString t = valText.trimmed();
+    if (t.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) t = t.mid(2);
+    if (t.isEmpty()) {
+      emit bottomNoticeRequested(QStringLiteral("非法十六进制"), QString());
+      return;
+    }
+    for (const QChar c : t) {
+      const bool hex = (c >= QLatin1Char('0') && c <= QLatin1Char('9')) ||
+                       (c >= QLatin1Char('a') && c <= QLatin1Char('f')) ||
+                       (c >= QLatin1Char('A') && c <= QLatin1Char('F'));
+      if (!hex) {
+        emit bottomNoticeRequested(QStringLiteral("非法十六进制"), QString());
+        return;
+      }
+    }
+    const quint64 v = t.toULongLong(&ok, 16);
+    if (!ok) {
+      emit bottomNoticeRequested(QStringLiteral("非法十六进制"), QString());
+      return;
+    }
+    emit setRegisterRequested(n, v);
+  });
   // FB-Chrome：改寄存器进顶栏「调试」菜单
   auto* flagBtn = new QPushButton(QStringLiteral("改 FLAGS"), this);
   flagBtn->setToolTip(QStringLiteral("R-651：闸上切换 CF/PF/AF/ZF/SF/DF/OF"));
@@ -12276,6 +12328,54 @@ auto* helpBtn = new QPushButton(QStringLiteral("条件语法帮助"), this);
     updateDisasmNavButtons();
   });
   disasmNavRow->addWidget(clearNavBtn);
+  auto navHistoryText = [this]() -> QString {
+    if (disasmNavHistory_.isEmpty()) return {};
+    QStringList lines;
+    for (int i = 0; i < disasmNavHistory_.size(); ++i) {
+      lines << QStringLiteral("%1  0x%2").arg(i + 1).arg(disasmNavHistory_.at(i), 0, 16);
+    }
+    return lines.join(QLatin1Char('\n'));
+  };
+  disasmNavCopyBtn_ = new QPushButton(QStringLiteral("复制全部"), this);
+  disasmNavCopyBtn_->setEnabled(false);
+  disasmNavCopyBtn_->setToolTip(QStringLiteral("G-CPU-NAV：复制跟跳历史；空历史拒绝"));
+  connect(disasmNavCopyBtn_, &QPushButton::clicked, this, [this, navHistoryText]() {
+    const QString text = navHistoryText();
+    if (text.isEmpty()) {
+      emit bottomNoticeRequested(QStringLiteral("跟跳历史为空"), QString());
+      return;
+    }
+    QApplication::clipboard()->setText(text);
+    emit bottomNoticeRequested(QString(),
+                               QStringLiteral("已复制跟跳历史 %1 条").arg(disasmNavHistory_.size()));
+  });
+  disasmNavExportBtn_ = new QPushButton(QStringLiteral("导出历史"), this);
+  disasmNavExportBtn_->setEnabled(false);
+  disasmNavExportBtn_->setToolTip(QStringLiteral("G-CPU-NAV：导出跟跳历史并记住路径"));
+  connect(disasmNavExportBtn_, &QPushButton::clicked, this, [this, navHistoryText]() {
+    const QString text = navHistoryText();
+    if (text.isEmpty()) {
+      emit bottomNoticeRequested(QStringLiteral("跟跳历史为空"), QString());
+      return;
+    }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("disasmNavHistoryExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-disasm-nav.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出跟跳历史"), start, QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      emit bottomNoticeRequested(QStringLiteral("无法写文件"), QString());
+      return;
+    }
+    QTextStream out(&f);
+    out << text;
+    s.setValue(QStringLiteral("disasmNavHistoryExport/lastPath"), path);
+    emit bottomNoticeRequested(QString(), QStringLiteral("跟跳历史已导出 %1").arg(path));
+  });
+  disasmNavRow->addWidget(disasmNavCopyBtn_);
+  disasmNavRow->addWidget(disasmNavExportBtn_);
   disasmNavRow->addWidget(disasmFollowBtn_);
   disasmNavRow->addWidget(flagBtn);
   disasmNavRow->addWidget(segBtn);
@@ -12807,11 +12907,26 @@ void DebugModePage::applyRegsTextWithChangeHighlight(const QString& regsText) {
   regs_->setPlainText(regsText);
   QList<QTextEdit::ExtraSelection> extras;
   if (!lastRegsText_.isEmpty()) {
+    auto splitReg = [](const QString& line, QString* key, QString* val) -> bool {
+      const int eq = line.indexOf(QLatin1Char('='));
+      if (eq > 0) {
+        *key = line.left(eq).trimmed();
+        *val = line.mid(eq + 1).trimmed();
+        return !key->isEmpty();
+      }
+      const QString trimmed = line.trimmed();
+      const int sp = trimmed.indexOf(QLatin1Char(' '));
+      if (sp <= 0) return false;
+      *key = trimmed.left(sp);
+      *val = trimmed.mid(sp).trimmed();
+      return !key->isEmpty();
+    };
     QHash<QString, QString> oldMap;
     for (const QString& line : lastRegsText_.split(QLatin1Char('\n'))) {
-      const int eq = line.indexOf(QLatin1Char('='));
-      if (eq <= 0) continue;
-      oldMap.insert(line.left(eq).trimmed(), line.mid(eq + 1).trimmed());
+      QString key;
+      QString val;
+      if (!splitReg(line, &key, &val)) continue;
+      oldMap.insert(key, val);
     }
     QTextCharFormat fmt;
     fmt.setBackground(QColor(255, 220, 120));
@@ -12819,10 +12934,9 @@ void DebugModePage::applyRegsTextWithChangeHighlight(const QString& regsText) {
     const QStringList newLines = regsText.split(QLatin1Char('\n'));
     for (int i = 0; i < newLines.size(); ++i) {
       const QString& line = newLines.at(i);
-      const int eq = line.indexOf(QLatin1Char('='));
-      if (eq <= 0) continue;
-      const QString key = line.left(eq).trimmed();
-      const QString val = line.mid(eq + 1).trimmed();
+      QString key;
+      QString val;
+      if (!splitReg(line, &key, &val)) continue;
       if (!oldMap.contains(key) || oldMap.value(key) == val) continue;
       const QTextBlock block = doc->findBlockByNumber(i);
       if (!block.isValid()) continue;
@@ -13206,6 +13320,12 @@ void DebugModePage::setupTracePanel(QVBoxLayout* left) {
     row->addWidget(traceColRawBox_);
     row->addWidget(traceFollowBox_);
     row->addWidget(traceOnlyModuleBox_);
+    traceCallJmpBox_ = new QCheckBox(QStringLiteral("仅含 call/jmp"), this);
+    traceCallJmpBox_->setChecked(false);
+    traceCallJmpBox_->setToolTip(
+        QStringLiteral("G-TR-CF：只留 call/jmp；与子串、仅当前模块一起生效；默认关"));
+    connect(traceCallJmpBox_, &QCheckBox::toggled, this, [this](bool) { applyTraceFilter(); });
+    row->addWidget(traceCallJmpBox_);
     row->addStretch(1);
     left->addLayout(row);
   }
@@ -13262,10 +13382,23 @@ void DebugModePage::setTraceCurrentModuleName(const QString& mod) {
   applyTraceFilter();
 }
 
+namespace {
+bool traceRowIsCallOrJmp(const QString& row) {
+  const int hx = row.indexOf(QStringLiteral("0x"), 0, Qt::CaseInsensitive);
+  QString instr = hx >= 0 ? row.mid(hx) : row;
+  const int sp = instr.indexOf(QLatin1Char(' '));
+  if (sp >= 0) instr = instr.mid(sp).trimmed();
+  const QString tok = instr.section(QLatin1Char(' '), 0, 0).toLower();
+  return tok == QLatin1String("call") || tok == QLatin1String("callq") ||
+         tok == QLatin1String("jmp") || tok == QLatin1String("jmpq");
+}
+}  // namespace
+
 void DebugModePage::applyTraceFilter() {
   if (!traceList_) return;
   const QString needle = traceFilterEdit_ ? traceFilterEdit_->text().trimmed() : QString();
   const bool onlyMod = traceOnlyModuleBox_ && traceOnlyModuleBox_->isChecked();
+  const bool callJmp = traceCallJmpBox_ && traceCallJmpBox_->isChecked();
   const QString modNeedle = traceCurrentModuleName_;
   traceList_->clear();
   if (allTraceRows_.isEmpty()) {
@@ -13284,6 +13417,7 @@ void DebugModePage::applyTraceFilter() {
   int shown = 0;
   for (const QString& row : allTraceRows_) {
     if (onlyMod && !row.contains(modNeedle, Qt::CaseInsensitive)) continue;
+    if (callJmp && !traceRowIsCallOrJmp(row)) continue;
     if (!needle.isEmpty() && !row.contains(needle, Qt::CaseInsensitive)) continue;
     auto* item = new QListWidgetItem(row);
     const auto m = hx.match(row);
@@ -14770,6 +14904,9 @@ void DebugModePage::setBreakpointUiEnabled(bool on) {
     const auto btns = bpSuiteBar_->findChildren<QPushButton*>();
     for (QPushButton* b : btns) b->setEnabled(on);
   }
+  if (setGprBtn_) setGprBtn_->setEnabled(on);
+  if (disasmNavCopyBtn_) disasmNavCopyBtn_->setEnabled(on);
+  if (disasmNavExportBtn_) disasmNavExportBtn_->setEnabled(on);
   if (deleteBpBtn_) deleteBpBtn_->setEnabled(on);
   if (clearAllBpBtn_) clearAllBpBtn_->setEnabled(on);
   if (condBpBtn_) condBpBtn_->setEnabled(on);
@@ -14869,6 +15006,7 @@ void DebugModePage::hidePageCommandChrome() {
   park(memCmdRow_);
   park(cipCmdRow_);
   park(setRegBtn_);
+  park(setGprBtn_);
 }
 
 void DebugModePage::addMenuActionForButton(QMenu* menu, QPushButton* btn) {
@@ -14898,6 +15036,7 @@ void DebugModePage::populateTopMenus(QMenu* debugMenu, QMenu* breakpointMenu, QM
   if (debugMenu) {
     debugMenu->addSeparator();
     addMenuActionForButton(debugMenu, setRegBtn_);
+    addMenuActionForButton(debugMenu, setGprBtn_);
     if (disasmNavBackBtn_) addMenuActionForButton(debugMenu, disasmNavBackBtn_);
     if (disasmNavFwdBtn_) addMenuActionForButton(debugMenu, disasmNavFwdBtn_);
     if (cipCmdRow_) {

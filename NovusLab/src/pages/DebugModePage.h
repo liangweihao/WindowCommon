@@ -703,6 +703,8 @@ signals:
   void annotationsJsonImportRequested();
   /** D101 ★A：闸上改寄存器。 */
   void setRegisterRequested(const QString& name, quint64 value);
+  /** 页内拒绝或完成时写底栏。problem 空=清问题。 */
+  void bottomNoticeRequested(const QString& problem, const QString& logLine);
   /** D109 ★A：复制反汇当前行址到剪贴板。 */
   void copyCipRequested(quint64 addr);
   /** D110 ★A：导出调用栈草图为 txt。 */
@@ -890,6 +892,9 @@ private:
   QWidget* viewCmdRow_ = nullptr;
   QWidget* bpArchiveRow_ = nullptr;
   QPushButton* setRegBtn_ = nullptr;
+  QPushButton* setGprBtn_ = nullptr;          // G-CPU-REG
+  QPushButton* disasmNavCopyBtn_ = nullptr;   // G-CPU-NAV
+  QPushButton* disasmNavExportBtn_ = nullptr; // G-CPU-NAV
   QPushButton* deleteBpBtn_ = nullptr;
   QPushButton* clearAllBpBtn_ = nullptr;
   QPushButton* condBpBtn_ = nullptr;
@@ -908,7 +913,8 @@ private:
   QCheckBox* traceColModuleBox_ = nullptr;
   QCheckBox* traceColRawBox_ = nullptr;
   QCheckBox* traceFollowBox_ = nullptr;
-  QCheckBox* traceOnlyModuleBox_ = nullptr;  // R-821
+  QCheckBox* traceOnlyModuleBox_ = nullptr;
+  QCheckBox* traceCallJmpBox_ = nullptr;      // G-TR-CF  // R-821
   QLineEdit* traceFilterEdit_ = nullptr;
   QLabel* traceCapacityLabel_ = nullptr;
   QListWidget* traceList_ = nullptr;

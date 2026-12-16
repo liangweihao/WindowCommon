@@ -958,6 +958,18 @@ bool DebugBackendClient::setRegisterValue(const QString& name, quint64 value, QS
     reg = UE_R8;
   else if (n == QLatin1String("r9"))
     reg = UE_R9;
+  else if (n == QLatin1String("r10"))
+    reg = UE_R10;
+  else if (n == QLatin1String("r11"))
+    reg = UE_R11;
+  else if (n == QLatin1String("r12"))
+    reg = UE_R12;
+  else if (n == QLatin1String("r13"))
+    reg = UE_R13;
+  else if (n == QLatin1String("r14"))
+    reg = UE_R14;
+  else if (n == QLatin1String("r15"))
+    reg = UE_R15;
   else if (n == QLatin1String("rflags") || n == QLatin1String("eflags") || n == QLatin1String("flags"))
     reg = UE_RFLAGS;
   else if (n == QLatin1String("cs"))
@@ -2964,6 +2976,12 @@ QString DebugBackendClient::buildRegs(quintptr hThread) const {
   const auto rbp = GetContextDataEx(th, UE_RBP);
   const auto r8 = GetContextDataEx(th, UE_R8);
   const auto r9 = GetContextDataEx(th, UE_R9);
+  const auto r10 = GetContextDataEx(th, UE_R10);
+  const auto r11 = GetContextDataEx(th, UE_R11);
+  const auto r12 = GetContextDataEx(th, UE_R12);
+  const auto r13 = GetContextDataEx(th, UE_R13);
+  const auto r14 = GetContextDataEx(th, UE_R14);
+  const auto r15 = GetContextDataEx(th, UE_R15);
   const auto flags = GetContextDataEx(th, UE_RFLAGS);
   const auto cs = GetContextDataEx(th, UE_SEG_CS);
   const auto ds = GetContextDataEx(th, UE_SEG_DS);
@@ -2973,8 +2991,9 @@ QString DebugBackendClient::buildRegs(quintptr hThread) const {
   const auto ss = GetContextDataEx(th, UE_SEG_SS);
   return QStringLiteral(
              "RIP %1\nRSP %2\nRAX %3\nRBX %4\nRCX %5\nRDX %6\nRSI %7\nRDI %8\nRBP %9\n"
-             "R8  %10\nR9  %11\nRFLAGS %12\n%13\n"
-             "CS %14  DS %15  ES %16\nFS %17  GS %18  SS %19")
+             "R8 %10\nR9 %11\nR10 %12\nR11 %13\nR12 %14\nR13 %15\nR14 %16\nR15 %17\n"
+             "RFLAGS %18\n%19\n"
+             "CS %20  DS %21  ES %22\nFS %23  GS %24  SS %25")
       .arg(cip, 0, 16)
       .arg(csp, 0, 16)
       .arg(rax, 0, 16)
@@ -2986,6 +3005,12 @@ QString DebugBackendClient::buildRegs(quintptr hThread) const {
       .arg(rbp, 0, 16)
       .arg(r8, 0, 16)
       .arg(r9, 0, 16)
+      .arg(r10, 0, 16)
+      .arg(r11, 0, 16)
+      .arg(r12, 0, 16)
+      .arg(r13, 0, 16)
+      .arg(r14, 0, 16)
+      .arg(r15, 0, 16)
       .arg(flags, 0, 16)
       .arg(formatFlagsBitsLine(flags))
       .arg(cs, 0, 16)
@@ -5943,8 +5968,9 @@ QString formatRegsFromContext(const CONTEXT& ctx) {
 #ifdef _WIN64
   return QStringLiteral(
              "RIP %1\nRSP %2\nRAX %3\nRBX %4\nRCX %5\nRDX %6\nRSI %7\nRDI %8\nRBP %9\n"
-             "R8  %10\nR9  %11\nRFLAGS %12\n%13\n"
-             "CS %14  DS %15  ES %16\nFS %17  GS %18  SS %19\n"
+             "R8 %10\nR9 %11\nR10 %12\nR11 %13\nR12 %14\nR13 %15\nR14 %16\nR15 %17\n"
+             "RFLAGS %18\n%19\n"
+             "CS %20  DS %21  ES %22\nFS %23  GS %24  SS %25\n"
              "（D72 视图线程 · GetThreadContext）")
       .arg(ctx.Rip, 0, 16)
       .arg(ctx.Rsp, 0, 16)
@@ -5957,6 +5983,12 @@ QString formatRegsFromContext(const CONTEXT& ctx) {
       .arg(ctx.Rbp, 0, 16)
       .arg(ctx.R8, 0, 16)
       .arg(ctx.R9, 0, 16)
+      .arg(ctx.R10, 0, 16)
+      .arg(ctx.R11, 0, 16)
+      .arg(ctx.R12, 0, 16)
+      .arg(ctx.R13, 0, 16)
+      .arg(ctx.R14, 0, 16)
+      .arg(ctx.R15, 0, 16)
       .arg(ctx.EFlags, 0, 16)
       .arg(formatFlagsBitsLineLocal(ctx.EFlags))
       .arg(ctx.SegCs, 0, 16)

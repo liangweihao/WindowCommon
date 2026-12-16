@@ -84,6 +84,11 @@ flowchart LR
 `frozenDescribedRows3Export` · `pointerGroupedRowsExport` · `pointerDescribedAddrsExport` · `frozenRowsNl589Export` · `groupedRowsNl591Export` · `describedRowsNl593Export` · `pointerRowsNl595Export` · `frozenGroupedRowsNl597Export`；更多 *Only 变体 / 分组树 GUI 仍后。  
 **写入本面，禁新微文。**
 
+## 加厚 · 剩余 101 处 novuslab-* 导出一次性记路径（R-2721～R-3728 · 编通待手测）
+
+用户点名一次性执行。按默认文件名生成 `table*Export/lastPath`（如 `tableD599AddrsExport` · `tableNonpointerExport` · `tablePtrDescAddrsExport` …）；MainWindow 内裸 `novuslab-*` Save 对话框已清零；分组树 GUI / `defName` 辅助通道仍后。  
+**写入本面，禁新微文。**
+
 ## 校准
 
 | 日 | 内容 |
@@ -99,3 +104,4 @@ flowchart LR
 | 2026-12-15 | 冻无备注+无指针组合+无备注有指针 R-2091～R-2168 · 编通待手测 |
 | 2026-12-16 | 冻备注/组/指针行·址变体 R-2561～R-2638 · 编通待手测 |
 | 2026-12-16 | 冻备注行3/指针组合+单维行导出 R-2641～R-2718 · 编通待手测 |
+| 2026-12-16 | 剩余 101 处 novuslab-* 导出一次性记路径 R-2721～R-3728 · 编通待手测 |

@@ -2582,6 +2582,7 @@ void MainWindow::buildUi() {
       }
     }
     showMapDumpWorkspace(addr);
+    s.setValue(QStringLiteral("memMapExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("Map/Dump 工作台 → 0x%1").arg(addr, 0, 16));
   });
   connect(debugPage_, &DebugModePage::privilegePanelRefreshRequested, this, [this]() {
@@ -3794,6 +3795,7 @@ QStringList disasm;
                 bottom_->setProblem(err);
                 return;
               }
+              s.setValue(QStringLiteral("annoJson/lastPath"), path);
               bottom_->appendLog(QStringLiteral("%1 → 0x%2").arg(mode).arg(out, 0, 16));
               QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(out, 0, 16));
             } else if (id == QStringLiteral("add-table")) {
@@ -3960,6 +3962,7 @@ QStringList disasm;
                   ++n;
                 }
               }
+              s.setValue(QStringLiteral("saveMem/lastPath"), path);
               bottom_->appendLog(QStringLiteral("监视→书签：新增 %1").arg(n));
             } else if (id == QStringLiteral("clear-anno")) {
               if (QMessageBox::question(this, QStringLiteral("清空注解"),
@@ -4366,6 +4369,7 @@ QStringList disasm;
               }
               debugBackend_->setUserBreakpointCondition(a, clip);
               debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+              s.setValue(QStringLiteral("patchExport/lastPath"), path);
               bottom_->appendLog(QStringLiteral("剪贴板→条件 @ 0x%1").arg(a, 0, 16));
             } else if (id == QStringLiteral("bp-cond-help")) {
               showText(QStringLiteral("条件语法"),
@@ -14178,10 +14182,17 @@ QStringList disasm;
       if (r.description.trimmed().isEmpty()) continue;
       if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16));
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D599）"), QStringLiteral("novuslab-d599-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD599AddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d599-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D599）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : lines) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD599AddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 冻且有备注址 %1 → %2（D599 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD600BRequested, this, [this]() {
@@ -14201,10 +14212,17 @@ QStringList disasm;
       if (!r.pointerBase) continue;
       if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16));
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D601）"), QStringLiteral("novuslab-d601-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD601AddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d601-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D601）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : lines) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD601AddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 有指针有组址 %1 → %2（D601 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD602BRequested, this, [this]() {
@@ -14277,10 +14295,17 @@ QStringList disasm;
       if (!rows[idx].frozen) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D671）"), QStringLiteral("novuslab-d671.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD671Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d671.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D671）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD671Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D671 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD672BRequested, this, [this]() {
@@ -14304,10 +14329,17 @@ QStringList disasm;
       if (rows[idx].group.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D673）"), QStringLiteral("novuslab-d673.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD673Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d673.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D673）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD673Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D673 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD674BRequested, this, [this]() {
@@ -14331,10 +14363,17 @@ QStringList disasm;
       if (rows[idx].description.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D675）"), QStringLiteral("novuslab-d675.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD675Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d675.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D675）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD675Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D675 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD676BRequested, this, [this]() {
@@ -14358,10 +14397,17 @@ QStringList disasm;
       if (!rows[idx].pointerBase) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D677）"), QStringLiteral("novuslab-d677.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD677Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d677.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D677）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD677Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D677 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD678BRequested, this, [this]() {
@@ -14386,10 +14432,17 @@ QStringList disasm;
       if (rows[idx].group.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D679）"), QStringLiteral("novuslab-d679.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD679Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d679.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D679）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD679Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D679 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD680BRequested, this, [this]() {
@@ -14412,10 +14465,17 @@ QStringList disasm;
       if (r.description.trimmed().isEmpty()) continue;
       if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16));
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D681）"), QStringLiteral("novuslab-d681-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD681AddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d681-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D681）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : lines) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD681AddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 冻且有备注址 %1 → %2（D681 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD682BRequested, this, [this]() {
@@ -14435,10 +14495,17 @@ QStringList disasm;
       if (!r.pointerBase) continue;
       if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16));
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D683）"), QStringLiteral("novuslab-d683-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD683AddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d683-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D683）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : lines) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD683AddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 有指针有组址 %1 → %2（D683 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD684BRequested, this, [this]() {
@@ -14461,10 +14528,17 @@ QStringList disasm;
       if (!rows[idx].pointerBase) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D685）"), QStringLiteral("novuslab-d685.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD685Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d685.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D685）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD685Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D685 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD686BRequested, this, [this]() {
@@ -14540,10 +14614,17 @@ QStringList disasm;
       if (!rows[idx].frozen) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D751）"), QStringLiteral("novuslab-d751.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD751Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d751.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D751）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD751Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D751 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD752BRequested, this, [this]() {
@@ -14567,10 +14648,17 @@ QStringList disasm;
       if (rows[idx].group.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D753）"), QStringLiteral("novuslab-d753.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD753Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d753.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D753）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD753Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D753 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD754BRequested, this, [this]() {
@@ -14594,10 +14682,17 @@ QStringList disasm;
       if (rows[idx].description.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D755）"), QStringLiteral("novuslab-d755.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD755Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d755.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D755）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD755Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D755 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD756BRequested, this, [this]() {
@@ -14621,10 +14716,17 @@ QStringList disasm;
       if (!rows[idx].pointerBase) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D757）"), QStringLiteral("novuslab-d757.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD757Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d757.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D757）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD757Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D757 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD758BRequested, this, [this]() {
@@ -14649,10 +14751,17 @@ QStringList disasm;
       if (rows[idx].group.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D759）"), QStringLiteral("novuslab-d759.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD759Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d759.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D759）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD759Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D759 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD760BRequested, this, [this]() {
@@ -14675,10 +14784,17 @@ QStringList disasm;
       if (r.description.trimmed().isEmpty()) continue;
       if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16));
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D761）"), QStringLiteral("novuslab-d761-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD761AddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d761-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D761）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : lines) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD761AddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 冻且有备注址 %1 → %2（D761 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD762BRequested, this, [this]() {
@@ -14698,10 +14814,17 @@ QStringList disasm;
       if (!r.pointerBase) continue;
       if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16));
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D763）"), QStringLiteral("novuslab-d763-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD763AddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d763-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D763）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : lines) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD763AddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 有指针有组址 %1 → %2（D763 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD764BRequested, this, [this]() {
@@ -14724,10 +14847,17 @@ QStringList disasm;
       if (!rows[idx].pointerBase) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D765）"), QStringLiteral("novuslab-d765.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD765Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d765.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D765）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD765Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D765 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD766BRequested, this, [this]() {
@@ -14803,10 +14933,17 @@ QStringList disasm;
       if (!rows[idx].frozen) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D831）"), QStringLiteral("novuslab-d831.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD831Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d831.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D831）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD831Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D831 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD832BRequested, this, [this]() {
@@ -14830,10 +14967,17 @@ QStringList disasm;
       if (rows[idx].group.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D833）"), QStringLiteral("novuslab-d833.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD833Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d833.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D833）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD833Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D833 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD834BRequested, this, [this]() {
@@ -14857,10 +15001,17 @@ QStringList disasm;
       if (rows[idx].description.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D835）"), QStringLiteral("novuslab-d835.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD835Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d835.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D835）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD835Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D835 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD836BRequested, this, [this]() {
@@ -14884,10 +15035,17 @@ QStringList disasm;
       if (!rows[idx].pointerBase) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D837）"), QStringLiteral("novuslab-d837.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD837Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d837.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D837）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD837Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D837 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD838BRequested, this, [this]() {
@@ -14912,10 +15070,17 @@ QStringList disasm;
       if (rows[idx].group.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D839）"), QStringLiteral("novuslab-d839.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD839Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d839.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D839）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD839Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D839 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD840BRequested, this, [this]() {
@@ -14938,10 +15103,17 @@ QStringList disasm;
       if (r.description.trimmed().isEmpty()) continue;
       if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16));
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D841）"), QStringLiteral("novuslab-d841-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD841AddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d841-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D841）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : lines) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD841AddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 冻且有备注址 %1 → %2（D841 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD842BRequested, this, [this]() {
@@ -14961,10 +15133,17 @@ QStringList disasm;
       if (!r.pointerBase) continue;
       if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16));
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D843）"), QStringLiteral("novuslab-d843-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD843AddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d843-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D843）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : lines) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD843AddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 有指针有组址 %1 → %2（D843 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD844BRequested, this, [this]() {
@@ -14987,10 +15166,17 @@ QStringList disasm;
       if (!rows[idx].pointerBase) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D845）"), QStringLiteral("novuslab-d845.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD845Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d845.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D845）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD845Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D845 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD846BRequested, this, [this]() {
@@ -15066,10 +15252,17 @@ QStringList disasm;
       if (!rows[idx].frozen) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D911）"), QStringLiteral("novuslab-d911.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD911Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d911.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D911）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD911Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D911 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD912BRequested, this, [this]() {
@@ -15093,10 +15286,17 @@ QStringList disasm;
       if (rows[idx].group.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D913）"), QStringLiteral("novuslab-d913.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD913Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d913.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D913）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD913Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D913 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD914BRequested, this, [this]() {
@@ -15120,10 +15320,17 @@ QStringList disasm;
       if (rows[idx].description.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D915）"), QStringLiteral("novuslab-d915.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD915Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d915.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D915）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD915Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D915 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD916BRequested, this, [this]() {
@@ -15147,10 +15354,17 @@ QStringList disasm;
       if (!rows[idx].pointerBase) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D917）"), QStringLiteral("novuslab-d917.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD917Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d917.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D917）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD917Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D917 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD918BRequested, this, [this]() {
@@ -15175,10 +15389,17 @@ QStringList disasm;
       if (rows[idx].group.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D919）"), QStringLiteral("novuslab-d919.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD919Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d919.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D919）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD919Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D919 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD920BRequested, this, [this]() {
@@ -15201,10 +15422,17 @@ QStringList disasm;
       if (r.description.trimmed().isEmpty()) continue;
       if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16));
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D921）"), QStringLiteral("novuslab-d921-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD921AddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d921-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D921）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : lines) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD921AddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 冻且有备注址 %1 → %2（D921 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD922BRequested, this, [this]() {
@@ -15224,10 +15452,17 @@ QStringList disasm;
       if (!r.pointerBase) continue;
       if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16));
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D923）"), QStringLiteral("novuslab-d923-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD923AddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d923-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D923）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : lines) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD923AddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 有指针有组址 %1 → %2（D923 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD924BRequested, this, [this]() {
@@ -15250,10 +15485,17 @@ QStringList disasm;
       if (!rows[idx].pointerBase) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D925）"), QStringLiteral("novuslab-d925.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD925Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d925.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D925）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD925Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D925 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD926BRequested, this, [this]() {
@@ -15329,10 +15571,17 @@ QStringList disasm;
       if (!rows[idx].frozen) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1011）"), QStringLiteral("novuslab-d1011.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1011Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1011.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1011）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1011Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D1011 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1012BRequested, this, [this]() {
@@ -15356,10 +15605,17 @@ QStringList disasm;
       if (rows[idx].group.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1013）"), QStringLiteral("novuslab-d1013.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1013Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1013.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1013）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1013Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D1013 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1014BRequested, this, [this]() {
@@ -15383,10 +15639,17 @@ QStringList disasm;
       if (rows[idx].description.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1015）"), QStringLiteral("novuslab-d1015.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1015Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1015.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1015）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1015Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D1015 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1016BRequested, this, [this]() {
@@ -15410,10 +15673,17 @@ QStringList disasm;
       if (!rows[idx].pointerBase) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1017）"), QStringLiteral("novuslab-d1017.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1017Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1017.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1017）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1017Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D1017 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1018BRequested, this, [this]() {
@@ -15438,10 +15708,17 @@ QStringList disasm;
       if (rows[idx].group.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1019）"), QStringLiteral("novuslab-d1019.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1019Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1019.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1019）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1019Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D1019 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1020BRequested, this, [this]() {
@@ -15464,10 +15741,17 @@ QStringList disasm;
       if (r.description.trimmed().isEmpty()) continue;
       if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16));
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1021）"), QStringLiteral("novuslab-d1021-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1021AddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1021-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1021）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : lines) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1021AddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 冻且有备注址 %1 → %2（D1021 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1022BRequested, this, [this]() {
@@ -15487,10 +15771,17 @@ QStringList disasm;
       if (!r.pointerBase) continue;
       if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16));
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1023）"), QStringLiteral("novuslab-d1023-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1023AddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1023-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1023）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : lines) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1023AddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 有指针有组址 %1 → %2（D1023 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1024BRequested, this, [this]() {
@@ -15513,10 +15804,17 @@ QStringList disasm;
       if (!rows[idx].pointerBase) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1025）"), QStringLiteral("novuslab-d1025.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1025Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1025.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1025）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1025Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D1025 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1026BRequested, this, [this]() {
@@ -15592,10 +15890,17 @@ QStringList disasm;
       if (!rows[idx].frozen) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1211）"), QStringLiteral("novuslab-d1211.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1211Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1211.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1211）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1211Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D1211 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1212BRequested, this, [this]() {
@@ -15619,10 +15924,17 @@ QStringList disasm;
       if (rows[idx].group.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1213）"), QStringLiteral("novuslab-d1213.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1213Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1213.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1213）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1213Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D1213 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1214BRequested, this, [this]() {
@@ -15646,10 +15958,17 @@ QStringList disasm;
       if (rows[idx].description.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1215）"), QStringLiteral("novuslab-d1215.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1215Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1215.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1215）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1215Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D1215 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1216BRequested, this, [this]() {
@@ -15673,10 +15992,17 @@ QStringList disasm;
       if (!rows[idx].pointerBase) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1217）"), QStringLiteral("novuslab-d1217.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1217Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1217.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1217）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1217Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D1217 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1218BRequested, this, [this]() {
@@ -15701,10 +16027,17 @@ QStringList disasm;
       if (rows[idx].group.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1219）"), QStringLiteral("novuslab-d1219.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1219Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1219.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1219）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1219Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D1219 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1220BRequested, this, [this]() {
@@ -15727,10 +16060,17 @@ QStringList disasm;
       if (r.description.trimmed().isEmpty()) continue;
       if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16));
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1221）"), QStringLiteral("novuslab-d1221-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1221AddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1221-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1221）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : lines) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1221AddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 冻且有备注址 %1 → %2（D1221 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1222BRequested, this, [this]() {
@@ -15750,10 +16090,17 @@ QStringList disasm;
       if (!r.pointerBase) continue;
       if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16));
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1223）"), QStringLiteral("novuslab-d1223-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1223AddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1223-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1223）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : lines) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1223AddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 有指针有组址 %1 → %2（D1223 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1224BRequested, this, [this]() {
@@ -15776,10 +16123,17 @@ QStringList disasm;
       if (!rows[idx].pointerBase) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1225）"), QStringLiteral("novuslab-d1225.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1225Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1225.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1225）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1225Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D1225 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1226BRequested, this, [this]() {
@@ -15855,10 +16209,17 @@ QStringList disasm;
       if (!rows[idx].frozen) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1411）"), QStringLiteral("novuslab-d1411.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1411Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1411.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1411）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1411Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D1411 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1412BRequested, this, [this]() {
@@ -15882,10 +16243,17 @@ QStringList disasm;
       if (rows[idx].group.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1413）"), QStringLiteral("novuslab-d1413.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1413Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1413.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1413）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1413Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D1413 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1414BRequested, this, [this]() {
@@ -15909,10 +16277,17 @@ QStringList disasm;
       if (rows[idx].description.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1415）"), QStringLiteral("novuslab-d1415.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1415Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1415.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1415）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1415Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D1415 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1416BRequested, this, [this]() {
@@ -15936,10 +16311,17 @@ QStringList disasm;
       if (!rows[idx].pointerBase) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1417）"), QStringLiteral("novuslab-d1417.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1417Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1417.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1417）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1417Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D1417 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1418BRequested, this, [this]() {
@@ -15964,10 +16346,17 @@ QStringList disasm;
       if (rows[idx].group.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1419）"), QStringLiteral("novuslab-d1419.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1419Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1419.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1419）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1419Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D1419 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1420BRequested, this, [this]() {
@@ -15990,10 +16379,17 @@ QStringList disasm;
       if (r.description.trimmed().isEmpty()) continue;
       if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16));
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1421）"), QStringLiteral("novuslab-d1421-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1421AddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1421-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1421）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : lines) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1421AddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 冻且有备注址 %1 → %2（D1421 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1422BRequested, this, [this]() {
@@ -16013,10 +16409,17 @@ QStringList disasm;
       if (!r.pointerBase) continue;
       if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16));
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1423）"), QStringLiteral("novuslab-d1423-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1423AddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1423-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1423）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : lines) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1423AddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 有指针有组址 %1 → %2（D1423 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1424BRequested, this, [this]() {
@@ -16039,10 +16442,17 @@ QStringList disasm;
       if (!rows[idx].pointerBase) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1425）"), QStringLiteral("novuslab-d1425.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1425Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1425.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1425）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1425Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D1425 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1426BRequested, this, [this]() {
@@ -16118,10 +16528,17 @@ QStringList disasm;
       if (!rows[idx].frozen) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1711）"), QStringLiteral("novuslab-d1711.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1711Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1711.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1711）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1711Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D1711 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1712BRequested, this, [this]() {
@@ -16145,10 +16562,17 @@ QStringList disasm;
       if (rows[idx].group.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1713）"), QStringLiteral("novuslab-d1713.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1713Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1713.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1713）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1713Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D1713 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1714BRequested, this, [this]() {
@@ -16172,10 +16596,17 @@ QStringList disasm;
       if (rows[idx].description.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1715）"), QStringLiteral("novuslab-d1715.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1715Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1715.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1715）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1715Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D1715 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1716BRequested, this, [this]() {
@@ -16199,10 +16630,17 @@ QStringList disasm;
       if (!rows[idx].pointerBase) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1717）"), QStringLiteral("novuslab-d1717.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1717Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1717.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1717）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1717Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D1717 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1718BRequested, this, [this]() {
@@ -16227,10 +16665,17 @@ QStringList disasm;
       if (rows[idx].group.trimmed().isEmpty()) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1719）"), QStringLiteral("novuslab-d1719.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1719Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1719.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1719）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1719Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D1719 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1720BRequested, this, [this]() {
@@ -16253,10 +16698,17 @@ QStringList disasm;
       if (r.description.trimmed().isEmpty()) continue;
       if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16));
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1721）"), QStringLiteral("novuslab-d1721-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1721AddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1721-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1721）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : lines) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1721AddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 冻且有备注址 %1 → %2（D1721 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1722BRequested, this, [this]() {
@@ -16276,10 +16728,17 @@ QStringList disasm;
       if (!r.pointerBase) continue;
       if (r.address == 0) continue; lines.append(QStringLiteral("0x%1").arg(r.address, 0, 16));
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1723）"), QStringLiteral("novuslab-d1723-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1723AddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1723-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1723）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : lines) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1723AddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 有指针有组址 %1 → %2（D1723 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1724BRequested, this, [this]() {
@@ -16302,10 +16761,17 @@ QStringList disasm;
       if (!rows[idx].pointerBase) continue;
       hit.append(texts[i]);
     }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出（D1725）"), QStringLiteral("novuslab-d1725.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableD1725Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-d1725.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出（D1725）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入")); return; }
     QTextStream ts(&f); for (const QString& line : hit) ts << line << '\n';
+    s.setValue(QStringLiteral("tableD1725Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出 %1 → %2（D1725 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::nlD1726BRequested, this, [this]() {
@@ -16881,9 +17347,13 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       bottom_->setProblem(QStringLiteral("无无指针行可导出"));
       return;
     }
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableNonpointerExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-nonpointer.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出无指针行（D248 · F-07 子集）"),
-        QStringLiteral("novuslab-nonpointer.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出无指针行（D248 · F-07 子集）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -16892,6 +17362,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     QTextStream out(&f);
     for (const QString& row : outRows) out << row << '\n';
+    s.setValue(QStringLiteral("tableNonpointerExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出无指针行 %1 → %2（D248 ★B）")
                            .arg(outRows.size())
                            .arg(path));
@@ -16913,9 +17384,13 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       bottom_->setProblem(QStringLiteral("无有指针行可导出"));
       return;
     }
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tablePointerExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-pointer.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出有指针行（D249 · F-07 子集）"),
-        QStringLiteral("novuslab-pointer.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出有指针行（D249 · F-07 子集）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -16924,6 +17399,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     QTextStream out(&f);
     for (const QString& row : outRows) out << row << '\n';
+    s.setValue(QStringLiteral("tablePointerExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出有指针行 %1 → %2（D249 ★B）")
                            .arg(outRows.size())
                            .arg(path));
@@ -16942,9 +17418,13 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       bottom_->setProblem(QStringLiteral("无有指针址可导出"));
       return;
     }
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tablePointerAddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-pointer-addrs.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出有指针址（D250 · F-07 子集）"),
-        QStringLiteral("novuslab-pointer-addrs.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出有指针址（D250 · F-07 子集）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -16953,6 +17433,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     QTextStream out(&f);
     for (const QString& line : lines) out << line << '\n';
+    s.setValue(QStringLiteral("tablePointerAddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出有指针址 %1 → %2（D250 ★B）")
                            .arg(lines.size())
                            .arg(path));
@@ -16988,9 +17469,13 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       bottom_->setProblem(QStringLiteral("无无指针址可导出"));
       return;
     }
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableNonpointerAddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-nonpointer-addrs.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出无指针址（D252 · F-07 子集）"),
-        QStringLiteral("novuslab-nonpointer-addrs.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出无指针址（D252 · F-07 子集）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -16999,6 +17484,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     QTextStream out(&f);
     for (const QString& line : lines) out << line << '\n';
+    s.setValue(QStringLiteral("tableNonpointerAddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出无指针址 %1 → %2（D252 ★B）")
                            .arg(lines.size())
                            .arg(path));
@@ -17083,9 +17569,13 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       bottom_->setProblem(QStringLiteral("无有效址可导出"));
       return;
     }
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableAllAddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-all-addrs.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出全部有效址（D261 · F-07 子集）"),
-        QStringLiteral("novuslab-all-addrs.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出全部有效址（D261 · F-07 子集）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -17094,6 +17584,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     QTextStream out(&f);
     for (const QString& line : lines) out << line << '\n';
+    s.setValue(QStringLiteral("tableAllAddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出全部有效址 %1 → %2（D261 ★B）")
                            .arg(lines.size())
                            .arg(path));
@@ -17232,9 +17723,13 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       bottom_->setProblem(QStringLiteral("无有指针有备注址可导出"));
       return;
     }
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tablePtrDescAddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-ptr-desc-addrs.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出有指针有备注址（D285）"),
-        QStringLiteral("novuslab-ptr-desc-addrs.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出有指针有备注址（D285）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -17243,6 +17738,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     QTextStream out(&f);
     for (const QString& line : lines) out << line << '\n';
+    s.setValue(QStringLiteral("tablePtrDescAddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出有指针有备注址 %1 → %2（D285 ★B）")
                            .arg(lines.size()).arg(path));
     bottom_->setProblem(QString());
@@ -17261,9 +17757,13 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       bottom_->setProblem(QStringLiteral("无无指针无备注址可导出"));
       return;
     }
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableNoptrNodescAddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-noptr-nodesc-addrs.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出无指针无备注址（D286）"),
-        QStringLiteral("novuslab-noptr-nodesc-addrs.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出无指针无备注址（D286）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -17272,6 +17772,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     QTextStream out(&f);
     for (const QString& line : lines) out << line << '\n';
+    s.setValue(QStringLiteral("tableNoptrNodescAddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出无指针无备注址 %1 → %2（D286 ★B）")
                            .arg(lines.size()).arg(path));
     bottom_->setProblem(QString());
@@ -17291,9 +17792,13 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       bottom_->setProblem(QStringLiteral("无有指针无备注址可导出"));
       return;
     }
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tablePtrNodescAddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-ptr-nodesc-addrs.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出有指针无备注址（D287）"),
-        QStringLiteral("novuslab-ptr-nodesc-addrs.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出有指针无备注址（D287）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -17302,6 +17807,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     QTextStream out(&f);
     for (const QString& line : lines) out << line << '\n';
+    s.setValue(QStringLiteral("tablePtrNodescAddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出有指针无备注址 %1 → %2（D287 ★B）")
                            .arg(lines.size()).arg(path));
     bottom_->setProblem(QString());
@@ -17321,9 +17827,13 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       bottom_->setProblem(QStringLiteral("无无指针有备注址可导出"));
       return;
     }
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableNoptrDescAddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-noptr-desc-addrs.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出无指针有备注址（D288）"),
-        QStringLiteral("novuslab-noptr-desc-addrs.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出无指针有备注址（D288）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -17332,6 +17842,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     QTextStream out(&f);
     for (const QString& line : lines) out << line << '\n';
+    s.setValue(QStringLiteral("tableNoptrDescAddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出无指针有备注址 %1 → %2（D288 ★B）")
                            .arg(lines.size()).arg(path));
     bottom_->setProblem(QString());
@@ -17351,9 +17862,13 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       bottom_->setProblem(QStringLiteral("无有指针有组址可导出"));
       return;
     }
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tablePtrGroupAddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-ptr-group-addrs.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出有指针有组址（D289）"),
-        QStringLiteral("novuslab-ptr-group-addrs.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出有指针有组址（D289）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -17362,6 +17877,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     QTextStream out(&f);
     for (const QString& line : lines) out << line << '\n';
+    s.setValue(QStringLiteral("tablePtrGroupAddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出有指针有组址 %1 → %2（D289 ★B）")
                            .arg(lines.size()).arg(path));
     bottom_->setProblem(QString());
@@ -17381,9 +17897,13 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       bottom_->setProblem(QStringLiteral("无有指针无组址可导出"));
       return;
     }
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tablePtrUngroupAddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-ptr-ungroup-addrs.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出有指针无组址（D290）"),
-        QStringLiteral("novuslab-ptr-ungroup-addrs.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出有指针无组址（D290）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -17392,6 +17912,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     QTextStream out(&f);
     for (const QString& line : lines) out << line << '\n';
+    s.setValue(QStringLiteral("tablePtrUngroupAddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出有指针无组址 %1 → %2（D290 ★B）")
                            .arg(lines.size()).arg(path));
     bottom_->setProblem(QString());
@@ -17411,9 +17932,13 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       bottom_->setProblem(QStringLiteral("无无指针有组址可导出"));
       return;
     }
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableNoptrGroupAddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-noptr-group-addrs.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出无指针有组址（D291）"),
-        QStringLiteral("novuslab-noptr-group-addrs.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出无指针有组址（D291）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -17422,6 +17947,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     QTextStream out(&f);
     for (const QString& line : lines) out << line << '\n';
+    s.setValue(QStringLiteral("tableNoptrGroupAddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出无指针有组址 %1 → %2（D291 ★B）")
                            .arg(lines.size()).arg(path));
     bottom_->setProblem(QString());
@@ -17441,9 +17967,13 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       bottom_->setProblem(QStringLiteral("无无指针无组址可导出"));
       return;
     }
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableNoptrUngroupAddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-noptr-ungroup-addrs.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出无指针无组址（D292）"),
-        QStringLiteral("novuslab-noptr-ungroup-addrs.txt"), QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出无指针无组址（D292）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -17452,6 +17982,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     QTextStream out(&f);
     for (const QString& line : lines) out << line << '\n';
+    s.setValue(QStringLiteral("tableNoptrUngroupAddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出无指针无组址 %1 → %2（D292 ★B）")
                            .arg(lines.size()).arg(path));
     bottom_->setProblem(QString());
@@ -17654,10 +18185,17 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
     }
     if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无有组有备注址可导出")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出有组有备注址（D315）"), QStringLiteral("novuslab-group-desc-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableGroupDescAddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-group-desc-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出有组有备注址（D315）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    s.setValue(QStringLiteral("tableGroupDescAddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出有组有备注址 %1 → %2（D315 ★B）").arg(lines.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -17671,10 +18209,17 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
     }
     if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无无组无备注址可导出")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出无组无备注址（D316）"), QStringLiteral("novuslab-ungroup-nodesc-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableUngroupNodescAddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-ungroup-nodesc-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出无组无备注址（D316）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    s.setValue(QStringLiteral("tableUngroupNodescAddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出无组无备注址 %1 → %2（D316 ★B）").arg(lines.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -17756,10 +18301,17 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
     }
     if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且有组址可导出")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出冻且有组址（D327）"), QStringLiteral("novuslab-frozen-group-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableFrozenGroupAddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-frozen-group-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出冻且有组址（D327）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    s.setValue(QStringLiteral("tableFrozenGroupAddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出冻且有组址 %1 → %2（D327 ★B）").arg(lines.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -17773,10 +18325,17 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
     }
     if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且无备注址可导出")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出冻且无备注址（D328）"), QStringLiteral("novuslab-frozen-nodesc-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableFrozenNodescAddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-frozen-nodesc-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出冻且无备注址（D328）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    s.setValue(QStringLiteral("tableFrozenNodescAddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出冻且无备注址 %1 → %2（D328 ★B）").arg(lines.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -17790,10 +18349,17 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
     }
     if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻有备注址可导出")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出未冻有备注址（D329）"), QStringLiteral("novuslab-unfrozen-desc-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableUnfrozenDescAddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-unfrozen-desc-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出未冻有备注址（D329）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    s.setValue(QStringLiteral("tableUnfrozenDescAddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出未冻有备注址 %1 → %2（D329 ★B）").arg(lines.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -17849,10 +18415,17 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
     }
     if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻无组址可导出")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出未冻无组址（D333）"), QStringLiteral("novuslab-unfrozen-ungroup-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableUnfrozenUngroupAddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-unfrozen-ungroup-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出未冻无组址（D333）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    s.setValue(QStringLiteral("tableUnfrozenUngroupAddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出未冻无组址 %1 → %2（D333 ★B）").arg(lines.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -17866,10 +18439,17 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
     }
     if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且无组址可导出")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出冻且无组址（D334）"), QStringLiteral("novuslab-frozen-ungroup-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableFrozenUngroupAddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-frozen-ungroup-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出冻且无组址（D334）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    s.setValue(QStringLiteral("tableFrozenUngroupAddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出冻且无组址 %1 → %2（D334 ★B）").arg(lines.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -17943,10 +18523,17 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       hit.append(texts[k]);
     }
     if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻无组行可导出")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出未冻无组行（D339）"), QStringLiteral("novuslab-unfrozen-ungroup-rows.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableUnfrozenUngroupRowsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-unfrozen-ungroup-rows.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出未冻无组行（D339）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& line : hit) out << line << '\n';
+    s.setValue(QStringLiteral("tableUnfrozenUngroupRowsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出未冻无组行 %1 → %2（D339 ★B）").arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -17960,10 +18547,17 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
     }
     if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且有指针址可导出")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出冻且有指针址（D342）"), QStringLiteral("novuslab-frozen-ptr-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableFrozenPtrAddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-frozen-ptr-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出冻且有指针址（D342）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    s.setValue(QStringLiteral("tableFrozenPtrAddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出冻且有指针址 %1 → %2（D342 ★B）").arg(lines.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -17977,10 +18571,17 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
     }
     if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻有指针址可导出")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出未冻有指针址（D343）"), QStringLiteral("novuslab-unfrozen-ptr-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableUnfrozenPtrAddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-unfrozen-ptr-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出未冻有指针址（D343）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    s.setValue(QStringLiteral("tableUnfrozenPtrAddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出未冻有指针址 %1 → %2（D343 ★B）").arg(lines.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -18053,10 +18654,17 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       hit.append(texts[k]);
     }
     if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且有指针行可导出")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出冻且有指针行（D352）"), QStringLiteral("novuslab-frozen-ptr-rows.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableFrozenPtrRowsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-frozen-ptr-rows.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出冻且有指针行（D352）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& line : hit) out << line << '\n';
+    s.setValue(QStringLiteral("tableFrozenPtrRowsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出冻且有指针行 %1 → %2（D352 ★B）").arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -18071,10 +18679,17 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       hit.append(texts[k]);
     }
     if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻有指针行可导出")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出未冻有指针行（D353）"), QStringLiteral("novuslab-unfrozen-ptr-rows.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableUnfrozenPtrRowsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-unfrozen-ptr-rows.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出未冻有指针行（D353）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& line : hit) out << line << '\n';
+    s.setValue(QStringLiteral("tableUnfrozenPtrRowsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出未冻有指针行 %1 → %2（D353 ★B）").arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -18119,10 +18734,17 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       hit.append(texts[k]);
     }
     if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且无指针行可导出")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出冻且无指针行（D356）"), QStringLiteral("novuslab-frozen-noptr-rows.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableFrozenNoptrRowsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-frozen-noptr-rows.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出冻且无指针行（D356）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& line : hit) out << line << '\n';
+    s.setValue(QStringLiteral("tableFrozenNoptrRowsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出冻且无指针行 %1 → %2（D356 ★B）").arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -18137,10 +18759,17 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       hit.append(texts[k]);
     }
     if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻无指针行可导出")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出未冻无指针行（D357）"), QStringLiteral("novuslab-unfrozen-noptr-rows.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableUnfrozenNoptrRowsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-unfrozen-noptr-rows.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出未冻无指针行（D357）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& line : hit) out << line << '\n';
+    s.setValue(QStringLiteral("tableUnfrozenNoptrRowsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出未冻无指针行 %1 → %2（D357 ★B）").arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -18180,10 +18809,17 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       hit.append(texts[k]);
     }
     if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无有组有备注行可导出")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出有组有备注行（D363）"), QStringLiteral("novuslab-group-desc-rows.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableGroupDescRowsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-group-desc-rows.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出有组有备注行（D363）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& line : hit) out << line << '\n';
+    s.setValue(QStringLiteral("tableGroupDescRowsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出有组有备注行 %1 → %2（D363 ★B）").arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -18198,10 +18834,17 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       hit.append(texts[k]);
     }
     if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无无组无备注行可导出")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出无组无备注行（D364）"), QStringLiteral("novuslab-ungroup-nodesc-rows.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableUngroupNodescRowsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-ungroup-nodesc-rows.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出无组无备注行（D364）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path); if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& line : hit) out << line << '\n';
+    s.setValue(QStringLiteral("tableUngroupNodescRowsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出无组无备注行 %1 → %2（D364 ★B）").arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -18245,9 +18888,16 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
     }
     if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且有备注址可导出")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出冻且有备注址（D372）"), QStringLiteral("novuslab-frozen-desc-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableFrozenDescAddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-frozen-desc-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出冻且有备注址（D372）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return; QFile f(path); if (!f.open(QIODevice::WriteOnly|QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    s.setValue(QStringLiteral("tableFrozenDescAddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出冻且有备注址 %1 → %2（D372 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
 
@@ -18260,9 +18910,16 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
     }
     if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻无备注址可导出")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出未冻无备注址（D373）"), QStringLiteral("novuslab-unfrozen-nodesc-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableUnfrozenNodescAddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-unfrozen-nodesc-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出未冻无备注址（D373）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return; QFile f(path); if (!f.open(QIODevice::WriteOnly|QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    s.setValue(QStringLiteral("tableUnfrozenNodescAddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出未冻无备注址 %1 → %2（D373 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
 
@@ -18304,9 +18961,16 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       if (rows[i].group.trimmed().isEmpty()) continue;
       hit.append(texts[k]); }
     if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且有组行可导出")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出冻且有组行（D378）"), QStringLiteral("novuslab-frozen-group-rows.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableFrozenGroupRowsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-frozen-group-rows.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出冻且有组行（D378）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return; QFile f(path); if (!f.open(QIODevice::WriteOnly|QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& line : hit) out << line << '\n';
+    s.setValue(QStringLiteral("tableFrozenGroupRowsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出冻且有组行 %1 → %2（D378 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
 
@@ -18318,9 +18982,16 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       if (rows[i].group.trimmed().isEmpty()) continue;
       hit.append(texts[k]); }
     if (hit.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻有组行可导出")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出未冻有组行（D379）"), QStringLiteral("novuslab-unfrozen-group-rows.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableUnfrozenGroupRowsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-unfrozen-group-rows.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出未冻有组行（D379）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return; QFile f(path); if (!f.open(QIODevice::WriteOnly|QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& line : hit) out << line << '\n';
+    s.setValue(QStringLiteral("tableUnfrozenGroupRowsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出未冻有组行 %1 → %2（D379 ★B）").arg(hit.size()).arg(path)); bottom_->setProblem(QString());
   });
 
@@ -18373,9 +19044,16 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
     }
     if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无冻且有指针址可导出")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出冻且有指针址（D390）"), QStringLiteral("novuslab-frozen-ptr-addrs2.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableFrozenPtrAddrs2Export/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-frozen-ptr-addrs2.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出冻且有指针址（D390）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return; QFile f(path); if (!f.open(QIODevice::WriteOnly|QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    s.setValue(QStringLiteral("tableFrozenPtrAddrs2Export/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出冻且有指针址 %1 → %2（D390 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
 
@@ -18388,9 +19066,16 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       lines.append(QStringLiteral("0x%1").arg(addr, 0, 16));
     }
     if (lines.isEmpty()) { bottom_->setProblem(QStringLiteral("无未冻无指针址可导出")); return; }
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出未冻无指针址（D391）"), QStringLiteral("novuslab-unfrozen-noptr-addrs.txt"), QStringLiteral("Text (*.txt)"));
+    QSettings s;
+    const QString last =
+        s.value(QStringLiteral("tableUnfrozenNoptrAddrsExport/lastPath")).toString();
+    const QString start =
+        last.isEmpty() ? QStringLiteral("novuslab-unfrozen-noptr-addrs.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出未冻无指针址（D391）"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return; QFile f(path); if (!f.open(QIODevice::WriteOnly|QIODevice::Text)) { bottom_->setProblem(QStringLiteral("无法写入文件")); return; }
     QTextStream out(&f); for (const QString& line : lines) out << line << '\n';
+    s.setValue(QStringLiteral("tableUnfrozenNoptrAddrsExport/lastPath"), path);
     bottom_->appendLog(QStringLiteral("已导出未冻无指针址 %1 → %2（D391 ★B）").arg(lines.size()).arg(path)); bottom_->setProblem(QString());
   });
 
@@ -22404,6 +23089,7 @@ bool MainWindow::tryToolActionBatch415(const QString& id) {
       if (clip.isEmpty()) { bottom_->setProblem(QStringLiteral("剪贴板空")); return true; }
       debugBackend_->setUserBreakpointCondition(a, clip);
       debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+    s.setValue(QStringLiteral("bpsCondExport/lastPath"), path);
       bottom_->appendLog(QStringLiteral("剪贴板→条件"));
       return true;
     }

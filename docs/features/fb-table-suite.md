@@ -79,6 +79,11 @@ flowchart LR
 `frozenDescribedRows2Export` · `frozenGroupedAddrs2Export` · `frozenUngroupedRows2Export` · `frozenUndescribedAddrs2Export` · `frozenPointerRows2Export` · `frozenGroupedRows2Export` · `frozenDescribedAddrs2Export` · `frozenGroupedAddrs3Export`；更多 *Only 变体 / 分组树 GUI 仍后。  
 **写入本面，禁新微文。**
 
+## 加厚 · 冻备注行3/指针组合 + 冻·组·备注·指针·冻组行导出记路径（R-2641～R-2718 · 编通待手测）
+
+`frozenDescribedRows3Export` · `pointerGroupedRowsExport` · `pointerDescribedAddrsExport` · `frozenRowsNl589Export` · `groupedRowsNl591Export` · `describedRowsNl593Export` · `pointerRowsNl595Export` · `frozenGroupedRowsNl597Export`；更多 *Only 变体 / 分组树 GUI 仍后。  
+**写入本面，禁新微文。**
+
 ## 校准
 
 | 日 | 内容 |
@@ -93,3 +98,4 @@ flowchart LR
 | 2026-12-15 | 未冻指针+冻/未冻组合导出 R-2011～R-2088 · 编通待手测 |
 | 2026-12-15 | 冻无备注+无指针组合+无备注有指针 R-2091～R-2168 · 编通待手测 |
 | 2026-12-16 | 冻备注/组/指针行·址变体 R-2561～R-2638 · 编通待手测 |
+| 2026-12-16 | 冻备注行3/指针组合+单维行导出 R-2641～R-2718 · 编通待手测 |

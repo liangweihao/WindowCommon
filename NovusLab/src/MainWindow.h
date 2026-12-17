@@ -1,6 +1,10 @@
 #pragma once
 
 #include <QMainWindow>
+#include <QPointer>
+#include <functional>
+
+class QDialog;
 
 class SessionState;
 class BottomStatusPanel;
@@ -61,6 +65,8 @@ private:
    * @param initialDumpAddr 0=优先 CIP（调试中）否则 Map 首区
    */
   void showMapDumpWorkspace(quint64 initialDumpAddr = 0);
+  /** G-T2-DUMP：工作台开着时跟到当前指令。 */
+  void followOpenDumpToCip();
   /** 视图工具批125/185：独立方法避免 MSVC C1061 块嵌套过深。 */
   bool tryToolActionBatch125(const QString& id);
   bool tryToolActionBatch185(const QString& id);
@@ -100,4 +106,7 @@ private:
   QAction* actToggleBottom_ = nullptr;
 
   int lastModeIndex_ = 0;
+
+  QPointer<QDialog> mapDumpDlg_;
+  std::function<void(quint64)> mapDumpFill_;
 };

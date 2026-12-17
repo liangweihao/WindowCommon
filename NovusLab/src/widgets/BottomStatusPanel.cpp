@@ -6,6 +6,7 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QTextBlock>
 #include <QVBoxLayout>
 
 BottomStatusPanel::BottomStatusPanel(QWidget* parent) : QWidget(parent) {

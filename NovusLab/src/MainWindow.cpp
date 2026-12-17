@@ -148,7 +148,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
             tryLoadPeFromSession();
           });
   connect(debugBackend_, &DebugBackendClient::debugStopped, this,
-          [this](const QStringList& disasm, const QString& regs) {
+          [this](const QStringList& disasm, const QString& regs, const QString& reason) {
             session_->markDebugPaused();
             debugPage_->setStoppedSnapshot(disasm, regs);
             debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
@@ -158,6 +158,30 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
             if (const QString landed = debugBackend_->takeRunToLandingLine(); !landed.isEmpty()) {
               bottom_->setProblem(QString());
               bottom_->appendLog(QStringLiteral("结论：%1").arg(landed));
+            } else {
+              quint64 t0cip = 0;
+              if (!DebugModePage::parseCipFromRegsText(regs, &t0cip) || t0cip == 0)
+                t0cip = debugBackend_->currentCip();
+              if (t0cip == 0) {
+                bottom_->setProblem(QStringLiteral("没有当前指令"));
+              } else if (reason.contains(QStringLiteral("断"))) {
+                quint64 cip = 0;
+                const int hit = DebugModePage::parseCipFromRegsText(regs, &cip)
+                                    ? debugPage_->focusStoppedBreakpoint(cip)
+                                    : 0;
+                if (hit == 1) {
+                  bottom_->setProblem(QString());
+                  bottom_->appendLog(QStringLiteral("结论：命中这一条断点"));
+                } else if (hit == 2) {
+                  bottom_->setProblem(QStringLiteral("这一条被过滤挡住了"));
+                } else {
+                  bottom_->setProblem(QString());
+                  bottom_->appendLog(QStringLiteral("结论：已停在当前指令"));
+                }
+              } else {
+                bottom_->setProblem(QString());
+                bottom_->appendLog(QStringLiteral("结论：已停在当前指令"));
+              }
             }
             // 对齐刷新：模块↔符号、线程↔TEB、LDR↔模块、Trace、栈/调用栈/内存/特权/源
             debugPage_->setModuleRows(debugBackend_->buildModuleRows());
@@ -280,8 +304,29 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
                     err.isEmpty() ? QStringLiteral("Source失败") : err);
             }
             modes_->setCurrentWidget(debugPage_);
-            bottom_->appendLog(QStringLiteral("结论：已停住 · 左栏面板已对齐刷新"));
-            bottom_->setProblem(QString());
+            followOpenDumpToCip();
+            if (debugPage_->focusCurrentCallStackFrame() == 1) {
+              bottom_->appendLog(QStringLiteral("结论：这一停在这一帧"));
+            }
+            {
+              quint64 cip = 0;
+              if (!DebugModePage::parseCipFromRegsText(regs, &cip) || cip == 0)
+                cip = debugBackend_->currentCip();
+              const int hit = debugPage_->focusStoppedModule(cip);
+              if (hit == 1) {
+                bottom_->appendLog(QStringLiteral("结论：这一停在这个模块"));
+              } else if (hit == 2) {
+                bottom_->setProblem(QStringLiteral("这一条被过滤挡住了"));
+              }
+            }
+            {
+              const int hit = debugPage_->focusStoppedThread(debugBackend_->viewThreadId());
+              if (hit == 1) {
+                bottom_->appendLog(QStringLiteral("结论：这一停在这条线程"));
+              } else if (hit == 2) {
+                bottom_->setProblem(QStringLiteral("这一条被过滤挡住了"));
+              }
+            }
           });
   connect(debugBackend_, &DebugBackendClient::debugContinued, this, [this]() {
     session_->markDebugRunning();
@@ -2059,7 +2104,8 @@ void MainWindow::buildUi() {
       return;
     }
     debugBackend_->setUserBreakpoint(cip);
-    bottom_->appendLog(QStringLiteral("断点：CIP SoftBP 0x%1（D119 ★A）").arg(cip, 0, 16));
+    if (!debugBackend_->hasUserBreakpoint(cip)) return;
+    bottom_->appendLog(QStringLiteral("结论：已下这一条断点"));
     bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::copyFrozenAddressesRequested, this, [this]() {
@@ -5534,6 +5580,28 @@ QStringList disasm;
     QApplication::clipboard()->setText(hexText.trimmed());
     bottom_->setProblem(QString());
     bottom_->appendLog(QStringLiteral("结论：已复制这个寄存器值"));
+  });
+  connect(debugPage_, &DebugModePage::scanRegisterValueRequested, this,
+          [this](const QString& hexText, int widthIndex) {
+    if (!isAttached()) {
+      bottom_->setProblem(QStringLiteral("请先附加进程"));
+      return;
+    }
+    if (session_->phase() != SessionPhase::Paused) {
+      bottom_->setProblem(QStringLiteral("须闸停后才可扫"));
+      return;
+    }
+    if (hexText.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("这一行没有寄存器值"));
+      return;
+    }
+    int w = widthIndex;
+    if (w != 2 && w != 3) w = 3;
+    modes_->setCurrentWidget(scanPage_);
+    bottom_->setProblem(QString());
+    bottom_->appendLog(w == 2 ? QStringLiteral("结论：按 4 字节精确扫这个值")
+                              : QStringLiteral("结论：按 8 字节精确扫这个值"));
+    scanPage_->beginExactHexScan(hexText.trimmed(), w);
   });
   connect(scanPage_, &ScanModePage::copyAllTableAddressesRequested, this, [this]() {
     QStringList lines;
@@ -21180,9 +21248,29 @@ bool MainWindow::isAttached() const { return session_->isAnchoredOrDebugging(); 
 
 bool MainWindow::isDebugging() const { return session_->isDebugging(); }
 
+void MainWindow::followOpenDumpToCip() {
+  if (!mapDumpDlg_ || !mapDumpFill_ || !mapDumpDlg_->isVisible()) return;
+  if (!isDebugging()) return;
+  const quint64 cip = debugBackend_->currentCip();
+  if (cip == 0) {
+    bottom_->setProblem(QStringLiteral("没有 CIP"));
+    return;
+  }
+  mapDumpFill_(cip);
+}
+
 void MainWindow::showMapDumpWorkspace(quint64 initialDumpAddr) {
   if (!isDebugging() && !isAttached()) {
     bottom_->setProblem(QStringLiteral("请先附加/调试"));
+    return;
+  }
+  if (mapDumpDlg_ && mapDumpFill_) {
+    mapDumpDlg_->show();
+    mapDumpDlg_->raise();
+    mapDumpDlg_->activateWindow();
+    quint64 addr = initialDumpAddr;
+    if (addr == 0 && isDebugging()) addr = debugBackend_->currentCip();
+    if (addr != 0) mapDumpFill_(addr);
     return;
   }
 
@@ -21200,7 +21288,11 @@ void MainWindow::showMapDumpWorkspace(quint64 initialDumpAddr) {
     return true;
   };
 
-  QDialog dlg(this);
+  auto* dumpDlg = new QDialog(this);
+  dumpDlg->setAttribute(Qt::WA_DeleteOnClose);
+  dumpDlg->setWindowModality(Qt::NonModal);
+  QDialog& dlg = *dumpDlg;
+  mapDumpDlg_ = dumpDlg;
   dlg.setWindowTitle(QStringLiteral("Memory Map + Dump（FB-MapDump · N-08/N-16）"));
   dlg.resize(1100, 640);
   auto* root = new QVBoxLayout(&dlg);
@@ -21846,7 +21938,14 @@ void MainWindow::showMapDumpWorkspace(quint64 initialDumpAddr) {
     QApplication::clipboard()->setText(dumpText->toPlainText());
   });
   connect(writeBtn, &QPushButton::clicked, this, [this, dumpText, dumpBase, fillDump]() {
-    if (!isDebugging() || *dumpBase == 0) return;
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    if (*dumpBase == 0) {
+      bottom_->setProblem(QStringLiteral("这一块还没有地址"));
+      return;
+    }
     bool ok = false;
     const QString hexText = QInputDialog::getText(
         this, QStringLiteral("Dump 写字节"),
@@ -21873,12 +21972,25 @@ void MainWindow::showMapDumpWorkspace(quint64 initialDumpAddr) {
       data.append(static_cast<char>(v & 0xFF));
     }
     QString err;
-    if (!debugBackend_->writeMemoryBytes(*dumpBase, data, &err)) {
-      bottom_->setProblem(err);
+    if (!debugBackend_->writePatchedBytes(*dumpBase, data, QStringLiteral("写字节"), &err)) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("写入失败") : err);
       return;
     }
+    const QStringList patchRows = debugBackend_->sessionPatchLogRows();
+    debugPage_->setPatchPanelRows(patchRows);
     bottom_->setProblem(QString());
+    const bool canRoll = !patchRows.isEmpty() && patchRows.last().contains(QStringLiteral("was:"));
+    bottom_->appendLog(canRoll ? QStringLiteral("结论：已写入，可以回滚")
+                                : QStringLiteral("结论：已写入"));
     fillDump(*dumpBase);
+    {
+      const quint64 cip = debugBackend_->currentCip();
+      QStringList disasm;
+      QString regs;
+      QString viewErr;
+      if (cip != 0 && debugBackend_->viewDisasmAt(cip, &disasm, &regs, &viewErr))
+        debugPage_->applyDisasmView(disasm, regs);
+    }
     Q_UNUSED(dumpText);
   });
 
@@ -21890,9 +22002,13 @@ void MainWindow::showMapDumpWorkspace(quint64 initialDumpAddr) {
     if (parseRowBase(mapList->item(0)->text(), &first)) start = first;
   }
   if (start != 0) fillDump(start);
-
-  dlg.exec();
-  delete dumpBase;
+  mapDumpFill_ = fillDump;
+  connect(dumpDlg, &QObject::destroyed, this, [this, dumpBase]() {
+    delete dumpBase;
+    mapDumpFill_ = {};
+    mapDumpDlg_.clear();
+  });
+  dlg.show();
 }
 
 void MainWindow::tryLoadPeFromSession() {
@@ -22005,7 +22121,10 @@ void MainWindow::onPause() {
     bottom_->setProblem(QStringLiteral("当前不在调试会话"));
     return;
   }
-  debugBackend_->pauseDebug();
+  if (!debugBackend_->pauseDebug()) {
+    bottom_->setProblem(QStringLiteral("暂停失败"));
+    return;
+  }
 }
 
 void MainWindow::onStepOver() {
@@ -22013,6 +22132,11 @@ void MainWindow::onStepOver() {
     bottom_->setProblem(QStringLiteral("仅在调试暂停时可步过"));
     return;
   }
+  if (debugBackend_->isSoftPaused()) {
+    bottom_->setProblem(QStringLiteral("暂停后要先继续，才能单步"));
+    return;
+  }
+  bottom_->setProblem(QString());
   debugBackend_->stepOver();
 }
 
@@ -22021,6 +22145,11 @@ void MainWindow::onStepInto() {
     bottom_->setProblem(QStringLiteral("仅在调试暂停时可步入"));
     return;
   }
+  if (debugBackend_->isSoftPaused()) {
+    bottom_->setProblem(QStringLiteral("暂停后要先继续，才能单步"));
+    return;
+  }
+  bottom_->setProblem(QString());
   debugBackend_->stepInto();
 }
 
@@ -22174,6 +22303,9 @@ void MainWindow::onBreakpointAddressRequested(quint64 addr) {
     return;
   }
   debugBackend_->setUserBreakpoint(addr);
+  if (!debugBackend_->hasUserBreakpoint(addr)) return;
+  bottom_->appendLog(QStringLiteral("结论：已下这一条断点"));
+  bottom_->setProblem(QString());
 }
 
 void MainWindow::onHardwareBreakpointAddressRequested(quint64 addr) {
@@ -22204,7 +22336,21 @@ void MainWindow::onMemoryBreakpointRequested(quint64 base, quint64 sizeBytes, in
 }
 
 void MainWindow::onDeleteBreakpointRequested(quint64 addr) {
+  if (!isDebugging()) {
+    bottom_->setProblem(QStringLiteral("请先进入调试"));
+    return;
+  }
+  if (addr == 0) {
+    bottom_->setProblem(QStringLiteral("这一行没有地址"));
+    return;
+  }
+  const bool had = debugBackend_->hasUserBreakpoint(addr)
+      || debugBackend_->hasUserHardwareBreakpoint(addr)
+      || debugBackend_->hasUserMemoryBreakpoint(addr);
   debugBackend_->deleteUserBreakpoint(addr);
+  if (!had) return;
+  bottom_->appendLog(QStringLiteral("结论：已删这一条断点"));
+  bottom_->setProblem(QString());
 }
 
 void MainWindow::onBreakpointConditionRequested(quint64 addr, const QString& expression) {

@@ -18,6 +18,8 @@ public:
   explicit ScanModePage(QWidget* parent = nullptr);
 
   void setAttached(bool attached);
+  /** G-T3-SCAN / G-T3-WIDTH：填精确值并开始一次十六进制首扫。widthIndex：2=Dword 4 字节，3=Qword 8 字节。 */
+  void beginExactHexScan(const QString& hexText, int widthIndex);
 
   /**
    * FB-Chrome：扫描/地址表命令进顶栏；页内命令墙与过滤复选已隐藏。

@@ -12507,6 +12507,15 @@ bool ScanModePage::parseResultLine(const QString& line, quint64* address, quint6
   return true;
 }
 
+void ScanModePage::beginExactHexScan(const QString& hexText, int widthIndex) {
+  int w = widthIndex;
+  if (w < 0 || w > 3) w = 3;
+  if (valueEdit_) valueEdit_->setText(hexText);
+  if (firstModeBox_) firstModeBox_->setCurrentIndex(0);
+  if (widthBox_) widthBox_->setCurrentIndex(w);
+  emit startScanRequested(hexText, w, 0);
+}
+
 void ScanModePage::setAttached(bool attached) {
   banner_->setVisible(!attached);
   scanBtn_->setEnabled(attached);

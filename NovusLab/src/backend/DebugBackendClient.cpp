@@ -999,7 +999,7 @@ void DebugBackendClient::emitStoppedSnapshotFromProcess() {
   const QString regs = buildRegs(ht);
   emit log(QStringLiteral("DebugBackend：暂停 CIP=0x%1").arg(cip, 0, 16));
   consumeRunToLanding(cip);
-  emit debugStopped(disasm, regs);
+  emit debugStopped(disasm, regs, QString());
 }
 
 void DebugBackendClient::discardRunTo() {
@@ -1336,27 +1336,25 @@ void DebugBackendClient::stepInto() {
   requestGate(GateAction::StepInto);
 }
 
-void DebugBackendClient::pauseDebug() {
+bool DebugBackendClient::pauseDebug() {
   if (!debugging_.load()) {
     emit log(QStringLiteral("DebugBackend：pause 失败 · 未在调试"));
-    return;
+    return false;
   }
-  if (atGate_.load()) {
-    emit log(QStringLiteral("DebugBackend：pause · 已在闸上停住（Paused）"));
-    return;
-  }
-  if (softPaused_.load()) {
-    emit log(QStringLiteral("DebugBackend：pause · 已软暂停"));
-    return;
+  if (atGate_.load() || softPaused_.load()) {
+    emit log(QStringLiteral("DebugBackend：pause · 已停住，刷新当前指令"));
+    emitStoppedSnapshotFromProcess();
+    return true;
   }
 
   emit log(QStringLiteral("DebugBackend：pause · ThreaderPauseProcess"));
   if (!ThreaderPauseProcess()) {
     emit log(QStringLiteral("DebugBackend：pause 失败 · ThreaderPauseProcess 返回 false"));
-    return;
+    return false;
   }
   softPaused_.store(true);
   emitStoppedSnapshotFromProcess();
+  return true;
 }
 
 void DebugBackendClient::setPathAutoSteps(int n) {
@@ -1447,7 +1445,7 @@ void DebugBackendClient::enterStopGate(const QString& reasonTag) {
       this,
       [this, disasm, regs, cip, reasonTag]() {
         emit log(QStringLiteral("DebugBackend：%1 CIP=0x%2").arg(reasonTag).arg(cip, 0, 16));
-        emit debugStopped(disasm, regs);
+        emit debugStopped(disasm, regs, reasonTag);
       },
       Qt::QueuedConnection);
 

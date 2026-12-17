@@ -41,6 +41,8 @@ public:
   void appendDisasmLines(const QStringList& disasmLines);
   void prependDisasmLines(const QStringList& disasmLines);
   void setBreakpointRows(const QStringList& rows);
+  /** G-T1-HIT：0 没有可停的断点，1 已选中，2 在表里但被过滤挡住。 */
+  int focusStoppedBreakpoint(quint64 cip);
   void setBreakpointUiEnabled(bool on);
   /** M-META：闸停才可写/刷；未停住灰显交互钮（R-326/R-327）。 */
   void setPausedShellEnabled(bool on);
@@ -48,6 +50,10 @@ public:
   void setDisasmDumpLineEnabled(bool on);
   /** D67 ★A/★B：闸停刷新模块/线程。 */
   void setModuleRows(const QStringList& rows);
+  /** G-T4-MOD：0 没有覆盖当前指令的模块，1 已选中，2 在表里但被过滤挡住。 */
+  int focusStoppedModule(quint64 cip);
+  /** 从寄存器栏解析 CIP；失败返回 false。 */
+  static bool parseCipFromRegsText(const QString& regsText, quint64* out);
   void setSymbolTreeFlat(const QStringList& flatRows);
   void setLdrModuleRows(const QStringList& rows);
   void setTracePanelRows(const QStringList& rows);
@@ -87,6 +93,8 @@ public:
   QString memoryMapPanelText() const;
   QString ldrPanelText() const;
   void setCallStackPanelRows(const QStringList& rows, quint32 viewTid = 0);
+  /** G-T4-FRAME：0 没有当前帧，1 已选中最上头有地址的帧。 */
+  int focusCurrentCallStackFrame();
   /** G-THR-PAIR：下面另开一列旁观栈，不改上面的视图栈。 */
   void setPeekCallStackRows(const QStringList& rows, quint32 tid);
   /** G-THR-TWO：再钉一条，不盖住上面的旁观。 */
@@ -103,6 +111,8 @@ public:
   /** R-821：刷新 Trace 过滤用的当前 CIP 模块短名。 */
   void setTraceCurrentModuleName(const QString& mod);
   void setThreadRows(const QStringList& rows);
+  /** G-T4-THR：0 没有这个 TID，1 已选中，2 在表里但被过滤挡住。 */
+  int focusStoppedThread(quint32 tid);
 
   /**
    * FB-Chrome（A′.4+P2）：把命令装进顶栏菜单。
@@ -874,6 +884,8 @@ signals:
   void copyRegistersRequested();
   /** G-REG-VAL：只复制光标所在通用寄存器行的值。 */
   void copyRegisterValueRequested(const QString& hexText);
+  /** G-T3-SCAN / G-T3-WIDTH：用光标所在通用寄存器值做一次精确扫；widthIndex 2=Dword 3=Qword。 */
+  void scanRegisterValueRequested(const QString& hexText, int widthIndex);
   /** D127 ★A：复制 Memory map 到剪贴板。 */
   void copyMemoryMapRequested();
   /** D128 ★A：复制模块列表到剪贴板。 */
@@ -960,7 +972,6 @@ private:
   /** R-484：就地滚到 CIP 高亮行；找不到则 emit scrollToCipHighlightRequested。 */
   void scrollToCipHighlight();
   int currentPatchPanelIndex() const;
-  static bool parseCipFromRegsText(const QString& regsText, quint64* out);
   void onDisasmScroll(int value);
   /** FB-CPU 加厚：跟跳栈后退/前进（侧栏箭头）。 */
   void updateDisasmNavButtons();
@@ -1018,6 +1029,7 @@ private:
   QPushButton* segBaseDumpBtn_ = nullptr;     // G-CPU-BASE：跟这段
   QPushButton* regValDumpBtn_ = nullptr;      // G-MEM-VAL：跟这个值
   QPushButton* regValCopyBtn_ = nullptr;      // G-REG-VAL：复制这个值
+  QPushButton* regValScanBtn_ = nullptr;      // G-T3-SCAN：扫这个值
   QPushButton* disasmNavCopyBtn_ = nullptr;   // G-CPU-NAV
   QPushButton* disasmNavExportBtn_ = nullptr; // G-CPU-NAV
   QPushButton* deleteBpBtn_ = nullptr;

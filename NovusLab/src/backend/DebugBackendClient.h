@@ -66,8 +66,8 @@ public slots:
   /** 当前调试目标 pid（Attach/Init 成功后有效）。 */
   quint32 debugPid() const { return debugPid_; }
   bool isInitSession() const { return initSession_.load(); }
-  /** I2.1：调试中暂停（工人/Titan 路径；非 UI 空槽）。 */
-  void pauseDebug();
+  /** I2.1：调试中暂停。已闸停或已软暂停则刷新当前指令画面。失败返回 false。 */
+  bool pauseDebug();
   /**
    * D53：闸上 Titan StepOver；软暂停 / 非闸 → 仅日志拒绝（壳侧再打问题态）。
    */
@@ -306,6 +306,8 @@ public slots:
                               QString* moduleLabelOut, QString* errorOut = nullptr,
                               int* xrefEdgesOut = nullptr);
   int sessionFunctionCount() const;
+  bool sessionFunctionGet(quint64 addr, quint64* start, quint64* end) const;
+  void sessionFunctionAdd(quint64 start, quint64 end) const;
   int sessionXrefEdgeCount() const;
   /** FB-Graph：CFG 文本（导出/复制用；失败回退 CIP 草图）。 */
   QString buildFunctionCfgText(quint64 addrHint = 0) const;
@@ -455,7 +457,7 @@ signals:
   void debugStarted();
   /** D55：InitDebugW 已成功，进程已创建（DebugLoop 前）。 */
   void debugProcessReady(quint32 pid, const QString& path);
-  void debugStopped(const QStringList& disasmLines, const QString& regsText);
+  void debugStopped(const QStringList& disasmLines, const QString& regsText, const QString& reason);
   void debugContinued();
   void debugEnded(bool targetAlive);
   void debugFailed(const QString& reason);
@@ -586,8 +588,6 @@ private:
   };
   mutable QVector<SessionPatchRec> sessionPatches_;
   void clearSessionFunctions();
-  bool sessionFunctionGet(quint64 addr, quint64* start, quint64* end) const;
-  void sessionFunctionAdd(quint64 start, quint64 end) const;
   bool resolveFunctionBoundsRemote(quintptr hProcess, quint64 addr, quint64* start, quint64* end,
                                    QString* howOut) const;
   int fillSessionCodeXrefs(quintptr hProcess, quint64 moduleBase, quint64 moduleSize);

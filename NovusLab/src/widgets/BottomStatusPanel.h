@@ -29,6 +29,8 @@ signals:
   void exportLogRequested();
   /** D134 ★B：复制底栏可见日志。 */
   void copyLogRequested();
+  /** G-LOG-GO：光标所在日志行，交给主窗跟最后一处地址。 */
+  void followLogLineRequested(const QString& line);
 
 private:
   void applyLogFilter();

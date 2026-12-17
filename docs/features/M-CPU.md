@@ -293,15 +293,65 @@ FB-CPU、指令旁注、CIP/跳转、栈槽跟跳入口
 | G-CPU-FROM | CPU | 【NovusDbg】跟跳记下离开的那一条。选中该历史点「跟来处」回到那一条；没有来处则底栏拒绝。← → 与双击仍按窗。未闸停灰。编通待手测。仍欠完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
 | G-CPU-RUN | CPU | 【NovusDbg】跑到选中行：闸停时选中不是当前 CIP 的反汇，点「跑到这里」，下次停在那一条。没有地址或已在这一行就拒绝。已有断点沿用、不删。临时断点下次停住卸掉，不进列表。未闸停灰。编通待手测。仍欠完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
 | G-CPU-OUT | CPU | 【NovusDbg】步出：闸停时点「步出」，停在当前帧返回后的那一条。走不出返回地址就拒绝。已有断点沿用、不删。临时断点不进列表，下次停住卸掉。未闸停灰。编通待手测。仍欠完整跟跳栈 GUI、完整调用栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-CPU-DBL | CPU | 【NovusDbg】双击反汇行：行上有直接目标就跟过去，并记下离开的那一条。没有直接目标就拒绝，不跳。跟跳目标按钮、历史双击、跑到这里不改。编通待手测。仍欠完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-CPU-TO | CPU | 【NovusDbg】跟历史目标：历史行记下这一窗首条的直接目标。选中后点「跟历史目标」跟过去，并用来处记下这一窗。没有直接目标就拒绝。双击仍到这一窗。编通待手测。仍欠完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-CPU-BASE | CPU | 【NovusDbg】跟这段：光标放在带 base 的段行，点「跟这段」，同一个 Dump 工作台打开该基址。空选择子、不可读、或光标不在段行，底栏「这一段没有基址」。基址为 0 时工作台仍拒，文案仍是「Dump 基址无效」。改段寄存器、反汇、跟跳不改。编通待手测。仍欠 GDT 浏览器、改访问权。加厚 [fb-seg-regs-annotate.md](fb-seg-regs-annotate.md) |
+| G-GRAPH-EDGE | CPU | 【NovusDbg】跟这条边：Graph 里选中一块，点「跟这条边」，反汇跟到这一块边上的地址。没有可跟的边、或没选中块，就拒绝。双击仍跟块入口。不画布。待你编译。仍欠：全模块巨图、可拖动画布。加厚 [fb-graph.md](fb-graph.md) |
+| G-GRAPH-HERE | CPU | 【NovusDbg】选当前块：Graph 有基本块时，点「选当前块」，选中并滚到包住 tip 的那一块。tip 不在任何块里就拒绝，窗口不关。双击、跟这条边不改。待你编译。仍欠：全模块巨图、可拖动画布。加厚 [fb-graph.md](fb-graph.md) |
+| G-CPU-FN | CPU | 【NovusDbg】记成函数：反汇里选中连续多行，点「记成函数」，这段进会话函数表。只选一行、中间断了、或窗底看不清结尾，就拒绝。已整段在函数里也拒绝。起点已在函数里则并进去。分析当前模块、Graph、找引用不改。待你编译。仍欠：无预算全进程、落盘分析库。加厚 [fb-xref.md](fb-xref.md) |
+| G-CPU-FNMARK | CPU | 【NovusDbg】函数起点标「函」：会话函数表的起点落在当前反汇窗时，行首写「函」。CIP、跟跳箭头还在。不是起点不加。记成函数和分析当前模块后，当前窗马上更新。跟跳历史的指令文本不带「函」。待你编译。仍欠：完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-CPU-FNGO | CPU | 【NovusDbg】跟到起点：光标在会话函数里的一行，点「跟到起点」，反汇跟到该函数起点，来处记下这一行。没有函数、已经在起点、或这一行没有地址，就拒绝。记成函数、行首「函」、双击跟跳不改。待你编译。仍欠：完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-CPU-FNEND | CPU | 【NovusDbg】跟到结尾：光标在会话函数里的一行，点「跟到结尾」，反汇跟到这段的开区间结尾，来处记下这一行。没有函数或这一行没有地址就拒绝。跟到起点、行首「函」、记成函数不改。待你编译。仍欠：完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-CPU-DROP | CPU | 【NovusDbg】去掉这条：选中一条跟跳历史，点「去掉这条」，只删这一条，反汇不动。历史是空的写「跟跳历史为空」。没选中写「请先选中历史」。清空历史仍清空全部。待你编译。仍欠：完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-XREF-ONE | XREF | 【NovusDbg】复制这条：选中一条入边，点「复制这条」，剪贴板只有这一行。没选中或是提示行，写「请先选中入边」。复制入边、导出入边仍是整表。双击仍跟到源址。待你编译。仍欠：无预算全进程、落盘分析库。加厚 [fb-xref.md](fb-xref.md) |
+| G-REG-VAL | REG | 【NovusDbg】复制这个值：光标放在 RIP/RSP/RAX～R15 行，点「复制这个值」，剪贴板只有这个十六进制值。不是这种行写「这一行没有寄存器值」。值为 0 也复制。复制寄存器仍是整份。跟这个值仍去 Dump。待你编译。仍欠：完整段描述符。加厚 [fb-regs-change-highlight.md](fb-regs-change-highlight.md) |
+| G-RECENT-DROP | CPU | 【NovusDbg】去掉最近：选中一条最近跟跳，点「去掉最近」，只删这一条，反汇不动。没选中写「请先选中最近跟跳」。已经不在列表里写「这条不在最近跟跳里」。双击仍跟跳。待你编译。仍欠：完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-BM-DROP | BM | 【NovusDbg】去掉书签：选中一条书签，点「去掉书签」，只删这一条，反汇不动。没选中写「请先选中书签」。已经不在列表里写「这条不在书签里」。切换当前仍按反汇行切换。双击仍跟跳。待你编译。仍欠：持久化用户库。加厚 [fb-bookmarks-labels.md](fb-bookmarks-labels.md) |
+| G-CPU-BYTES | CPU | 【NovusDbg】复制字节：选中一条反汇行，点「复制字节」，剪贴板只有这条指令的字节，空格分开。这一行没有地址写「这一行没有地址」。读不到写「这一行读不到」。解不出写「这一行解不出字节」。未调试写「请先进入调试」。复制选中仍是整行文字。待你编译。仍欠：完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-GRAPH-ENTRY | GRAPH | 【NovusDbg】跟到入口：Graph 里选中一块，点「跟到入口」，反汇跟到这块的入口，窗口关掉。没选中写「请先选中一块」。没有入口写「这一块没有入口」。失败时窗口不关。双击仍跟入口。跟这条边仍跟边。待你编译。仍欠：全模块巨图、可拖动画布。加厚 [fb-graph.md](fb-graph.md) |
+| G-PATCH-ROLL | PATCH | 【NovusDbg】回滚选中：闸停后选中一条补丁，点「回滚选中」，写回原来的字节，行上标已回滚。没选中或是提示行，写「请先选中补丁」。过滤之后仍回滚原来那一条，不按屏幕上的第几行。未闸停写「须闸停后才可回滚」。没有原字节写「无原字节可回滚（或已回滚）」。双击仍跟地址。待你编译。仍欠：跨会话、批量回滚、补丁文件。加厚 [fb-patch-rollback.md](fb-patch-rollback.md) |
+| G-LBL-NAME | LBL | 【NovusDbg】复制名字：选中一条标签，点「复制名字」，剪贴板只有名字，不含地址。没选中写「请先选中标签」。没有名字写「这条标签没有名字」。复制仍是整表。双击仍跟地址。待你编译。仍欠：持久化用户库。加厚 [fb-bookmarks-labels.md](fb-bookmarks-labels.md) |
+| G-CPU-ONE | CPU | 【NovusDbg】复制这条指令：选中一条跟跳历史，点「复制这条指令」，剪贴板只有那句指令，不带序号和地址。历史是空的写「跟跳历史为空」。没选中写「请先选中历史」。这一条没有指令写「这一条没有指令」。复制全部仍复制整份历史。去掉这条仍只删这一条。反汇不动。待你编译。仍欠：完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-XREF-OUT | XREF | 【NovusDbg】跟出边：选中一条出边，点「跟出边」，反汇跟到这一行要去的地址；没有箭头就跟行首地址。没选中或是提示行，写「请先选中出边」。没有地址写「这一行没有地址」。未调试写「请先进入调试」。双击仍跟同一地址。复制出边仍是整表。待你编译。仍欠：无预算全进程、落盘分析库。加厚 [fb-xref.md](fb-xref.md) |
+| G-BM-ADDR | BM | 【NovusDbg】复制这一址：选中一条书签，点「复制这一址」，剪贴板只有地址，标签和笔记不带上。没选中写「请先选中书签」。复制仍是整表。去掉书签仍只删这一条。双击仍跟跳。待你编译。仍欠：持久化用户库。加厚 [fb-bookmarks-labels.md](fb-bookmarks-labels.md) |
+| G-PATCH-WAS | PATCH | 【NovusDbg】复制原字节：选中一条带 was: 的补丁，点「复制原字节」，剪贴板只有原来的字节。没选中或是提示行，写「请先选中补丁」。没有原字节写「这一行没有原字节」。回滚选中仍写回内存。复制仍是整份日志。待你编译。仍欠：跨会话、批量回滚、补丁文件。加厚 [fb-patch-rollback.md](fb-patch-rollback.md) |
+| G-CPU-FROMCOPY | CPU | 【NovusDbg】复制来处：选中一条带「来自」的跟跳历史，点「复制来处」，剪贴板只有离开前的地址。历史是空的写「跟跳历史为空」。没选中写「请先选中历史」。没有来处写「这一条没有来处」。复制这条指令仍是那句指令。跟来处仍回到那一条。反汇不动。待你编译。仍欠：完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-BM-NOTE | BM | 【NovusDbg】复制笔记：选中一条书签，行上 // 后面有字时，点「复制笔记」，剪贴板只有这段笔记。没选中写「请先选中书签」。没有 // 或后面是空的，写「这本书签没有笔记」。复制这一址仍只复制地址。复制仍是整表。笔记列表的复制正文不改。待你编译。仍欠：持久化用户库。加厚 [fb-bookmarks-labels.md](fb-bookmarks-labels.md) |
 
 - 2026-12-15 **编通待手测**：工具补丁日志导出同键 R-1501～1508。
 - 2026-12-16 **编通待手测**：G-CPU-FROM。
 - 2026-12-16 **编通待手测**：G-CPU-RUN。
 - 2026-12-16 **编通待手测**：G-CPU-OUT。
+- 2026-12-16 **编通待手测**：G-CPU-DBL。
+- 2026-12-16 **编通待手测**：G-CPU-TO。
+- 2026-12-16 **编通待手测**：G-CPU-BASE。
+- 2026-12-17 **待你编译**：G-GRAPH-EDGE。
+- 2026-12-17 **待你编译**：G-GRAPH-HERE。
+- 2026-12-17 **待你编译**：G-CPU-FN。
+- 2026-12-17 **待你编译**：G-CPU-FNMARK。
+- 2026-12-17 **待你编译**：G-CPU-FNGO。
+- 2026-12-17 **待你编译**：G-CPU-FNEND。
+- 2026-12-17 **待你编译**：G-CPU-DROP。
+- 2026-12-17 **待你编译**：G-XREF-ONE。
+- 2026-12-17 **待你编译**：G-REG-VAL。
+- 2026-12-17 **待你编译**：G-RECENT-DROP。
+- 2026-12-17 **待你编译**：G-BM-DROP。
+- 2026-12-17 **待你编译**：G-CPU-BYTES。
+- 2026-12-17 **待你编译**：G-GRAPH-ENTRY。
+- 2026-12-17 **待你编译**：G-PATCH-ROLL。
+- 2026-12-17 **待你编译**：G-LBL-NAME。
+- 2026-12-17 **待你编译**：G-CPU-ONE。
+- 2026-12-17 **待你编译**：G-XREF-OUT。
+- 2026-12-17 **待你编译**：G-BM-ADDR。
+- 2026-12-17 **待你编译**：G-PATCH-WAS。
+- 2026-12-17 **待你编译**：G-CPU-FROMCOPY。
+- 2026-12-17 **待你编译**：G-BM-NOTE。
 
 ## 待办
 
-（本模块待办空。挂起项不进队首。）
+| ID | 层 | 要点 |
+|----|----|------|
+| G-T0-PAUSE | T0 | 【NovusDbg】运行中点「暂停」后，反汇能停在当前指令。再点「步过」或「步入」：要么停在下一条，要么底栏写「暂停后要先继续，才能单步」。现在步过/步入只在日志里拒绝，底栏没话。闸上本来就能步的路径不改。待开搞。仍欠：不重做步进全集。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
 
 ### 挂起（2026-12-16 改口）
 

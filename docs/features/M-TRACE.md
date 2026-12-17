@@ -149,9 +149,19 @@
 | R-1498 | TR | 加厚 [fb-trace-view.md](fb-trace-view.md) |
 | G-TR-CF | TR | 【NovusDbg】Trace「仅含 call/jmp」与子串、仅当前模块 AND；导出/复制跟可见。编通待统一手测。仍欠全量采集、分支热图。加厚 [fb-trace-view.md](fb-trace-view.md) |
 | G-TR-TGT | TR | 【NovusDbg】Trace「跟目标」：选中 call/jmp 且指令是直接地址的行，反汇跳到那个地址。没有直接目标则底栏「这一行没有直接目标」。双击仍跟 CIP。未调试灰。编通待手测。仍欠全量采集、分支热图。加厚 [fb-trace-view.md](fb-trace-view.md) |
+| G-TR-NEXT | TR | 【NovusDbg】条件跳的下一笔：选中直接地址的条件跳，看下一条已记下的停点在不在目标。不是条件跳或后面没记录就拒绝。跟目标、双击不改。编通待手测。仍欠全量采集、分支热图。加厚 [fb-trace-view.md](fb-trace-view.md) |
+| G-TR-NXTGO | TR | 【NovusDbg】跟下一笔：选中 Trace 行，点「跟下一笔」，反汇跟到全缓冲里下一条已记下的停点。没选中或后面没有记录就拒绝。按全缓冲，不按过滤后的下一行。跟目标、双击、下一笔在目标吗不改。待你编译。仍欠全量采集、分支热图。加厚 [fb-trace-view.md](fb-trace-view.md) |
+| G-TR-PREV | TR | 【NovusDbg】跟上一笔：选中 Trace 行，点「跟上一笔」，反汇跟到全缓冲里上一条已记下的停点。没选中或前面没有记录就拒绝。按全缓冲，不按过滤后的上一行。跟下一笔、跟目标、双击不改。待你编译。仍欠全量采集、分支热图。加厚 [fb-trace-view.md](fb-trace-view.md) |
+| G-TR-LINE | TR | 【NovusDbg】复制这一笔：选中一条 Trace 行，点「复制这一笔」，剪贴板只有这一行。没选中或是提示行，写「请先选中 Trace 行」。复制仍是可见整表。跟上一笔、双击不改。待你编译。仍欠全量采集、分支热图。加厚 [fb-trace-view.md](fb-trace-view.md) |
+| G-TR-CIP | TR | 【NovusDbg】复制停点：选中一条 Trace 行，点「复制停点」，剪贴板只有这一笔停住的地址。没选中或是提示行，写「请先选中 Trace 行」。没有地址写「这一笔没有停点」。复制这一笔仍是整行。跟目标仍跟跳转目标。双击仍跟停点。待你编译。仍欠全量采集、分支热图。加厚 [fb-trace-view.md](fb-trace-view.md) |
 
 - 2026-12-15 **编通待手测**：工具 Trace 导出同键 R-1491～1498。
 - 2026-12-16 **编通待手测**：G-TR-TGT。
+- 2026-12-16 **编通待手测**：G-TR-NEXT。
+- 2026-12-17 **待你编译**：G-TR-NXTGO。
+- 2026-12-17 **待你编译**：G-TR-PREV。
+- 2026-12-17 **待你编译**：G-TR-LINE。
+- 2026-12-17 **待你编译**：G-TR-CIP。
 
 ## 待办
 

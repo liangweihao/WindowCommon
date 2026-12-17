@@ -160,7 +160,8 @@ public slots:
   QString buildCallStackSketch() const;
   /** FB-CallStack L1：帧行 + PC 对齐（双击跟跳）。 */
   bool buildCallStackFrames(QStringList* frameLines, QVector<quint64>* pcs,
-                            QString* errorOut = nullptr, quint64* firstReturn = nullptr) const;
+                            QString* errorOut = nullptr, quint64* firstReturn = nullptr,
+                            quint32 walkTid = 0) const;
   /** D68 ★A：【NovusDbg】N-08 Memory map 子集（VirtualQueryEx）。 */
   QStringList buildMemoryMapRows() const;
   /**
@@ -175,6 +176,8 @@ public slots:
    */
   QString buildMemoryDump(quint64 addr = 0, quint32 byteCount = 256,
                           bool withAsciiRuns = true, bool withUtf16Runs = false) const;
+  /** G-MEM-PTR：调试中 32 位进程为 4，其余为 8。未调试按 8。 */
+  int pointerBytes() const;
   /** R-851：清选中 Soft/HW/Mem 的 hitCount；返回清了几条。 */
   int clearHitCountsForAddresses(const QVector<quint64>& addrs);
   /**
@@ -306,18 +309,22 @@ public slots:
   int sessionXrefEdgeCount() const;
   /** FB-Graph：CFG 文本（导出/复制用；失败回退 CIP 草图）。 */
   QString buildFunctionCfgText(quint64 addrHint = 0) const;
-  /** FB-Stack L1：CSP 起指针槽（行+址）。 */
+  /** FB-Stack L1：CSP 起指针槽（行+址）。base 非 0 时从该栈址起读，不改当前 CSP。 */
   bool buildStackSlotRows(QStringList* rows, QVector<quint64>* addrs,
-                          QString* errorOut = nullptr) const;
+                          QString* errorOut = nullptr, quint64 base = 0) const;
   /** 会话笔记 / 书签 / 标签 / 最近跟跳（不落盘）。 */
   void sessionNoteSet(quint64 addr, const QString& text);
   QStringList sessionNoteRows() const;
   void sessionBookmarkToggle(quint64 addr);
+  /** G-BM-DROP：从书签表去掉这一址。没有这条就返回 false。 */
+  bool sessionBookmarkDrop(quint64 addr);
   QStringList sessionBookmarkRows() const;
   bool sessionBookmarkHas(quint64 addr) const;
   void sessionLabelSet(quint64 addr, const QString& label);
   QStringList sessionLabelRows() const;
   void recentGotoPush(quint64 addr);
+  /** G-RECENT-DROP：从最近跟跳里去掉这一址。没有这条就返回 false。 */
+  bool recentGotoDrop(quint64 addr);
   QStringList recentGotoRows() const;
   void clearSessionAnnotations();
   /** 会话监视址。 */
@@ -336,6 +343,8 @@ public slots:
                         QString* errorOut = nullptr) const;
   bool buildEntryAddr(quint64 tip, quint64* entryOut, QString* labelOut,
                       QString* errorOut = nullptr) const;
+  /** G-MOD-ENTRY：选中模块基址 → PE64 AddressOfEntryPoint 的 VA。RVA 为 0 或读不到则失败。 */
+  bool moduleEntryVa(quint64 moduleBase, quint64* entryOut, QString* errorOut = nullptr) const;
   bool buildImportRows(quint64 tip, QStringList* rows, QVector<quint64>* addrs,
                        QString* errorOut = nullptr) const;
   bool buildStringRows(quint64 tip, QStringList* rows, QVector<quint64>* addrs,

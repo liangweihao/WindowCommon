@@ -2322,6 +2322,15 @@ void DebugBackendClient::sessionBookmarkToggle(quint64 addr) {
     sessionBookmarks_.append(addr);
 }
 
+bool DebugBackendClient::sessionBookmarkDrop(quint64 addr) {
+  if (addr == 0) return false;
+  std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+  const int idx = sessionBookmarks_.indexOf(addr);
+  if (idx < 0) return false;
+  sessionBookmarks_.removeAt(idx);
+  return true;
+}
+
 bool DebugBackendClient::sessionBookmarkHas(quint64 addr) const {
   std::lock_guard<std::mutex> lock(sessionAnnoMu_);
   return sessionBookmarks_.contains(addr);
@@ -2364,6 +2373,12 @@ void DebugBackendClient::recentGotoPush(quint64 addr) {
   recentGotos_.removeAll(addr);
   recentGotos_.prepend(addr);
   while (recentGotos_.size() > 32) recentGotos_.removeLast();
+}
+
+bool DebugBackendClient::recentGotoDrop(quint64 addr) {
+  if (addr == 0) return false;
+  std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+  return recentGotos_.removeAll(addr) > 0;
 }
 
 QStringList DebugBackendClient::recentGotoRows() const {
@@ -3791,6 +3806,36 @@ bool DebugBackendClient::buildEntryAddr(quint64 tip, quint64* entryOut, QString*
   return entry != 0;
 }
 
+bool DebugBackendClient::moduleEntryVa(quint64 moduleBase, quint64* entryOut,
+                                       QString* errorOut) const {
+  if (entryOut) *entryOut = 0;
+  if (!debugging_.load()) {
+    if (errorOut) *errorOut = QStringLiteral("请先进入调试");
+    return false;
+  }
+  if (moduleBase == 0) {
+    if (errorOut) *errorOut = QStringLiteral("请先选中模块");
+    return false;
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) {
+    if (errorOut) *errorOut = QStringLiteral("读不到入口");
+    return false;
+  }
+  IMAGE_NT_HEADERS64 nt{};
+  if (!nlReadNt64(pi->hProcess, moduleBase, &nt) || nt.OptionalHeader.AddressOfEntryPoint == 0) {
+    if (errorOut) *errorOut = QStringLiteral("这一模块没有入口");
+    return false;
+  }
+  const quint64 entry = moduleBase + nt.OptionalHeader.AddressOfEntryPoint;
+  if (entry == 0 || entry == moduleBase) {
+    if (errorOut) *errorOut = QStringLiteral("这一模块没有入口");
+    return false;
+  }
+  if (entryOut) *entryOut = entry;
+  return true;
+}
+
 bool DebugBackendClient::buildImportRows(quint64 tip, QStringList* rows, QVector<quint64>* addrs,
                                          QString* errorOut) const {
   if (rows) rows->clear();
@@ -4296,6 +4341,10 @@ bool DebugBackendClient::assembleMini(const QString& text, QByteArray* out,
 
 QString DebugBackendClient::mnemonicHelpForDisasmLine(const QString& disasmLine) {
   QString line = disasmLine.trimmed();
+  while (line.startsWith(QStringLiteral("函")) || line.startsWith(QStringLiteral("▶")) ||
+         line.startsWith(QStringLiteral("→"))) {
+    line = line.mid(1).trimmed();
+  }
   if (line.startsWith(QLatin1Char(';'))) return QStringLiteral("注释行");
   const QRegularExpression lead(QStringLiteral("^(?:0x)?[0-9A-Fa-f]{4,}\\s+"));
   line.remove(lead);
@@ -5588,7 +5637,7 @@ QStringList DebugBackendClient::symbolTreeText(int exportsPerMod) const {
 }
 
 bool DebugBackendClient::buildStackSlotRows(QStringList* rows, QVector<quint64>* addrs,
-                                            QString* errorOut) const {
+                                            QString* errorOut, quint64 base) const {
   if (rows) rows->clear();
   if (addrs) addrs->clear();
   if (errorOut) errorOut->clear();
@@ -5605,7 +5654,7 @@ bool DebugBackendClient::buildStackSlotRows(QStringList* rows, QVector<quint64>*
     if (errorOut) *errorOut = QStringLiteral("无进程");
     return false;
   }
-  const quint64 csp = currentCsp();
+  const quint64 csp = base != 0 ? base : currentCsp();
   if (csp == 0) {
     if (errorOut) *errorOut = QStringLiteral("CSP=0");
     return false;
@@ -5620,7 +5669,7 @@ bool DebugBackendClient::buildStackSlotRows(QStringList* rows, QVector<quint64>*
   SIZE_T got = 0;
   if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(csp), buf, kSlots * kPtr, &got) ||
       got < static_cast<SIZE_T>(kPtr)) {
-    if (errorOut) *errorOut = QStringLiteral("读栈失败 @ CSP=0x%1").arg(csp, 0, 16);
+    if (errorOut) *errorOut = QStringLiteral("读栈失败 @ 0x%1").arg(csp, 0, 16);
     return false;
   }
   const int n = static_cast<int>(got / kPtr);
@@ -6118,7 +6167,8 @@ bool DebugBackendClient::setThreadPriorityById(quint32 tid, int priority, QStrin
 }
 
 bool DebugBackendClient::buildCallStackFrames(QStringList* frameLines, QVector<quint64>* pcs,
-                                              QString* errorOut, quint64* firstReturn) const {
+                                              QString* errorOut, quint64* firstReturn,
+                                              quint32 walkTid) const {
   if (frameLines) frameLines->clear();
   if (pcs) pcs->clear();
   if (errorOut) errorOut->clear();
@@ -6140,7 +6190,8 @@ bool DebugBackendClient::buildCallStackFrames(QStringList* frameLines, QVector<q
   HANDLE walkTh = nullptr;
   CONTEXT ctx{};
   bool closeWalkTh = false;
-  const quint32 viewTid = viewThreadId_.load();
+  const bool peekOther = walkTid != 0;
+  const quint32 viewTid = peekOther ? walkTid : viewThreadId_.load();
   if (viewTid != 0) {
     walkTh = OpenThread(THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION | THREAD_SUSPEND_RESUME,
                         FALSE, viewTid);
@@ -6159,6 +6210,10 @@ bool DebugBackendClient::buildCallStackFrames(QStringList* frameLines, QVector<q
     }
   }
   if (!walkTh) {
+    if (peekOther) {
+      if (errorOut) *errorOut = QStringLiteral("这条线程的栈读不到");
+      return false;
+    }
     if (!pi->hThread) {
       if (errorOut) *errorOut = QStringLiteral("无线程");
       return false;
@@ -6219,15 +6274,23 @@ bool DebugBackendClient::buildCallStackFrames(QStringList* frameLines, QVector<q
     }
 
     const quint64 pc = static_cast<quint64>(frame.AddrPC.Offset);
+    const quint64 ret = static_cast<quint64>(frame.AddrReturn.Offset);
     // R-811：优先 Enum 映像短名（Sym 基址当 HMODULE 常失败）
     QString modName = moduleShortNameFromAddress(pc);
     if (modName.isEmpty()) modName = moduleShortLabel(pc);
     if (modName.isEmpty()) modName = QStringLiteral("?");
-    frameLines->append(QStringLiteral("#%1  0x%2  %3!%4")
+    const QString retText = ret == 0 ? QStringLiteral("返回 —")
+                                     : QStringLiteral("返回 0x%1").arg(ret, 0, 16);
+    const quint64 sp = static_cast<quint64>(frame.AddrStack.Offset);
+    const QString spText = sp == 0 ? QStringLiteral("栈 —")
+                                   : QStringLiteral("栈 0x%1").arg(sp, 0, 16);
+    frameLines->append(QStringLiteral("#%1  0x%2  %3!%4  %5  %6")
                            .arg(i, 2, 10, QLatin1Char(' '))
                            .arg(pc, 0, 16)
                            .arg(modName)
-                           .arg(symName));
+                           .arg(symName)
+                           .arg(retText)
+                           .arg(spText));
     pcs->append(pc);
   }
 
@@ -7032,6 +7095,15 @@ void appendUtf16RunNotes(QString* out, const unsigned char* data, size_t n, quin
   }
 }
 }  // namespace
+
+int DebugBackendClient::pointerBytes() const {
+  if (!debugging_.load()) return 8;
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) return 8;
+  BOOL wow = FALSE;
+  if (IsWow64Process(pi->hProcess, &wow) && wow) return 4;
+  return 8;
+}
 
 QString DebugBackendClient::buildMemoryDump(quint64 addr, quint32 byteCount,
                                             bool withAsciiRuns, bool withUtf16Runs) const {

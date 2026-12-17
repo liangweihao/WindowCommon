@@ -23,10 +23,17 @@ BottomStatusPanel::BottomStatusPanel(QWidget* parent) : QWidget(parent) {
   copyLogBtn_ = new QPushButton(QStringLiteral("复制日志"), this);
   copyLogBtn_->setToolTip(QStringLiteral("D134 ★B：【NovusDbg】N-06 子集 · 可见日志 → 剪贴板"));
   connect(copyLogBtn_, &QPushButton::clicked, this, &BottomStatusPanel::copyLogRequested);
+  auto* followLogBtn = new QPushButton(QStringLiteral("跟这一行"), this);
+  followLogBtn->setToolTip(QStringLiteral("G-LOG-GO：反汇跟到光标所在日志行里最后一处 0x 地址"));
+  connect(followLogBtn, &QPushButton::clicked, this, [this]() {
+    const QString line = log_ ? log_->textCursor().block().text().trimmed() : QString();
+    emit followLogLineRequested(line);
+  });
   head->addWidget(task_, 1);
   head->addWidget(clearBtn_);
   head->addWidget(exportBtn_);
   head->addWidget(copyLogBtn_);
+  head->addWidget(followLogBtn);
 
   problem_ = new QLabel(QStringLiteral("问题：—"), this);
   problem_->setStyleSheet(QStringLiteral("color: #a33;"));

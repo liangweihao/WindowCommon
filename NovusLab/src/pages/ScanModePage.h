@@ -59,8 +59,16 @@ signals:
   void tableRefreshRequested();
   /** D100 ★B：选中表行下标 → Dump（壳侧取 effectiveAddress）。 */
   void tableDumpRequested(int index);
+  /** G-TBL-GO：选中地址表行跟到反汇。index 小于 0 表示没选中。 */
+  void tableDisasmRequested(int index);
   /** D103 ★B：复制址到剪贴板（结果或表）。 */
   void copyAddressRequested(quint64 address);
+  /** G-SCAN-GO：选中扫表结果跟到反汇。selected 为假表示没选中。 */
+  void scanResultDisasmRequested(quint64 addr, bool selected);
+  /** G-SCAN-VAL：复制选中结果等号后面的值。kind：0 没选中，1 没有值，2 有值。 */
+  void copyScanValueRequested(const QString& token, int kind);
+  /** G-TBL-DESC：复制选中地址表行「」里的描述。kind：0 没选中，1 没有描述，2 有描述。 */
+  void copyTableDescriptionRequested(const QString& text, int kind);
   /** D108 ★B：批量复制过滤后结果址（多行 0x）。 */
   void copyAllResultAddressesRequested(const QStringList& hexLines);
   /** D107 ★B：导出地址表显示行为纯文本。 */

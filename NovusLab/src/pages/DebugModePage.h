@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+
 #include <QVector>
 #include <QWidget>
 
@@ -27,6 +29,9 @@ public:
   void setStoppedSnapshot(const QStringList& disasmLines, const QString& regsText);
   /** FB-CPU：换反汇窗（不复位跟跳栈；跳转/←→ 用）。 */
   void applyDisasmView(const QStringList& disasmLines, const QString& regsText);
+  /** G-CPU-FNMARK：地址是否为会话函数起点。反汇刷新时用来标「函」。 */
+  void setSessionFunctionStartQuery(std::function<bool(quint64)> query);
+  void refreshSessionFunctionMarks();
   void setXrefBusy(const QString& status);
   void setXrefResults(const QString& scopeLabel, const QStringList& incoming,
                      const QStringList& outgoing, const QString& error);
@@ -81,7 +86,16 @@ public:
   QString xrefOutgoingPanelText() const;
   QString memoryMapPanelText() const;
   QString ldrPanelText() const;
-  void setCallStackPanelRows(const QStringList& rows);
+  void setCallStackPanelRows(const QStringList& rows, quint32 viewTid = 0);
+  /** G-THR-PAIR：下面另开一列旁观栈，不改上面的视图栈。 */
+  void setPeekCallStackRows(const QStringList& rows, quint32 tid);
+  /** G-THR-TWO：再钉一条，不盖住上面的旁观。 */
+  void setPeek2CallStackRows(const QStringList& rows, quint32 tid);
+  quint32 peekThreadId() const { return callStackPeekTid_; }
+  quint32 peek2ThreadId() const { return callStackPeek2Tid_; }
+  void clearPeekCallStack();
+  /** G-THR-COPY：旁观列和再钉列的正文；没有旁观时为空。 */
+  QString peekCallStackText() const;
   void setMemoryMapPanelRows(const QStringList& rows);
   void setPrivilegePanelRows(const QStringList& rows);
   bool traceColModule() const;
@@ -596,10 +610,16 @@ signals:
   void mnemonicHelpRequested();
   void registerHelpRequested();
   void moduleGotoBaseRequested(quint64 moduleBase);
+  /** G-MOD-ENTRY：反汇跟到选中模块的 PE64 入口。 */
+  void moduleGotoEntryRequested(quint64 moduleBase);
   /** R-871/874：模块/LDR 行 → MapDump 工作台跟基址。 */
   void moduleDumpBaseRequested(quint64 moduleBase);
   /** R-851：清选中断点 hits。 */
   void clearBreakpointHitsRequested(const QVector<quint64>& addrs);
+  /** G-BP-GOTO：反汇跟到选中断点地址。 */
+  void followBreakpointRequested(quint64 addr);
+  /** G-BP-HITS：只复制选中断点行的命中次数。 */
+  void copyBreakpointHitsRequested(int hits);
   /** R-821：勾选变化时请刷新当前模块名。 */
   void traceCurrentModuleFilterToggled();
   void stackSlotsRequested();
@@ -608,6 +628,10 @@ signals:
   /** Trace 列开关变化 → 壳重刷 Trace 面板。 */
   void traceColumnsChanged();
   void tracePanelCopyRequested();
+  /** G-TR-LINE：只复制选中的那一笔 Trace。 */
+  void copyTraceLineRequested(const QString& line);
+  /** G-TR-CIP：只复制选中 Trace 行的停点。 */
+  void copyTraceCipRequested(quint64 cip);
   void tracePanelExportRequested();
   /** 常驻 Trace 面板清空。 */
   void tracePanelClearRequested();
@@ -617,27 +641,45 @@ signals:
   void tebRefreshRequested();
   void tebPanelCopyRequested();
   void tebPanelExportRequested();
+  /** G-TEB-DUMP：Dump 跟到选中 TEB 行上的地址。 */
+  void tebLineDumpRequested(quint64 addr);
   void handleTypesRefreshRequested();
   void handleTypesPanelCopyRequested();
   void handleTypesPanelExportRequested();
   /** R-801：句柄类型汇总行双击 → 短说明。 */
   void handleTypeExplainRequested(const QString& typeLabel);
   void privilegePanelCopyRequested();
+  /** G-PRIV-NAME：只复制选中特权的名字，不带 ON/off。 */
+  void copyPrivilegeNameRequested(const QString& name);
   void privilegePanelExportRequested();
   void tcpPanelRefreshRequested();
   void tcpPanelCopyRequested();
+  /** G-TCP-PEER：只复制选中 TCP 行箭头后的对端。 */
+  void copyTcpPeerRequested(const QString& peer);
+  /** G-TCP-LOCAL：只复制选中连接的本端地址和端口。 */
+  void copyTcpLocalRequested(const QString& local);
   void tcpPanelExportRequested();
   void sehPanelRefreshRequested();
   void sehPanelCopyRequested();
   void sehPanelExportRequested();
   void sehBeginGotoRequested(quint64 addr);
+  /** G-SEH-END：选中 .pdata 行的结束地址。 */
+  void sehEndGotoRequested(quint64 addr);
+  /** G-SEH-BEG：只复制选中行的开始地址。 */
+  void copySehBeginRequested(quint64 addr);
+  /** G-SEH-ENDCOPY：只复制选中行的结束地址。 */
+  void copySehEndRequested(quint64 addr);
   void patchPanelRefreshRequested();
   void patchPanelCopyRequested();
   void patchPanelExportRequested();
   void patchPanelRollbackRequested(int index);
+  /** G-PATCH-WAS：只复制选中补丁 was: 后面的原字节，不写内存。 */
+  void copyPatchOriginalRequested(const QString& bytes);
   void patchLogGotoRequested(quint64 addr);
   void notesPanelRefreshRequested();
   void notesPanelCopyRequested();
+  /** G-NOTE-TXT：只复制选中笔记的正文，不带地址。 */
+  void copyNoteTextRequested(const QString& text);
   void notesPanelExportRequested();
   void notesPanelAddEditRequested();
   void notesPanelDeleteRequested(quint64 addr);
@@ -647,8 +689,16 @@ signals:
   void bookmarksPanelExportRequested();
   void bookmarksPanelToggleRequested();
   void bookmarksGotoRequested(quint64 addr);
+  /** G-BM-DROP：去掉选中书签，不移动反汇。 */
+  void bookmarksDropRequested(quint64 addr);
+  /** G-BM-ADDR：只复制选中书签的地址，不带标签和笔记。 */
+  void copyBookmarkAddressRequested(quint64 addr);
+  /** G-BM-NOTE：只复制选中书签 // 后面的笔记。 */
+  void copyBookmarkNoteRequested(const QString& note);
   void labelsPanelRefreshRequested();
   void labelsPanelCopyRequested();
+  /** G-LBL-NAME：只复制选中标签的名字。 */
+  void copyLabelNameRequested(const QString& name);
   void labelsPanelExportRequested();
   void labelsPanelSetRequested();
   void labelsPanelDeleteRequested(quint64 addr);
@@ -665,12 +715,24 @@ signals:
   void recentPanelCopyRequested();
   void recentPanelExportRequested();
   void recentGotoRequested(quint64 addr);
+  /** G-RECENT-DROP：去掉选中的最近跟跳，不移动反汇。 */
+  void recentGotoDropRequested(quint64 addr);
   void xrefIncomingCopyRequested();
+  /** G-XREF-ONE：只复制选中的一条入边。 */
+  void copyXrefIncomingLineRequested(const QString& line);
   void xrefIncomingExportRequested();
   void xrefOutgoingCopyRequested();
   void xrefOutgoingExportRequested();
+  /** G-XREF-OUT：反汇跟到选中出边。 */
+  void xrefOutgoingGotoRequested(quint64 addr);
   void sourcePanelRefreshRequested();
   void sourcePanelCopyRequested();
+  /** G-SRC-PATH：只复制提示里「文件：」后面的路径。 */
+  void copySourcePathRequested(const QString& path);
+  /** G-SRC-LINE：只复制 Source 提示里的行号。 */
+  void copySourceLineRequested(const QString& lineNo);
+  /** G-SRC-CIP：反汇跟到 Source 提示里的 CIP。 */
+  void sourceHintGotoRequested(quint64 addr);
   void sourcePanelExportRequested();
   void symbolTreeCopyRequested();
   void stackSlotsPanelRefreshRequested();
@@ -678,15 +740,37 @@ signals:
   void stackSlotsPanelExportRequested();
   void pdbSearchPathEdited(const QString& path);
   void stackSlotGotoRequested(quint64 addr);
+  /** G-STK-VAL：反汇跟到选中栈槽 = 后面的值，不跟 @ 地址。 */
+  void stackSlotValueGotoRequested(quint64 addr);
+  /** G-STK-AT：Dump 跟到选中栈槽的 @ 地址，不跟槽值。 */
+  void stackSlotAddrDumpRequested(quint64 addr);
   void callStackPanelRefreshRequested();
   void callStackPanelCopyRequested();
+  /** G-THR-FRAME：只复制选中的那一帧。 */
+  void copyCallStackFrameRequested(const QString& line);
+  /** G-THR-RETCOPY：只复制选中帧的返回地址。 */
+  void copyCallStackReturnRequested(quint64 ret);
+  /** G-THR-SPCOPY：只复制选中帧的栈地址。 */
+  void copyCallStackSpRequested(quint64 sp);
+  /** G-THR-SYM：只复制选中帧的模块!符号。 */
+  void copyCallStackSymbolRequested(const QString& symbol);
   void callStackPanelExportRequested();
   void memoryMapPanelRefreshRequested();
   void memoryMapPanelCopyRequested();
   void memoryMapPanelExportRequested();
   void memoryMapDumpAtRequested(quint64 addr);
+  /** G-MEM-END：Dump 跟到选中区划的开区间结尾。 */
+  void memoryMapRegionEndRequested(quint64 addr);
+  /** G-MEM-BASE：只复制选中区划的基址。 */
+  void copyMemoryMapBaseRequested(quint64 base);
+  /** G-MEM-PROT：只复制选中区划的保护标记。 */
+  void copyMemoryMapProtectRequested(const QString& protect);
+  /** G-MEM-SIZE：只复制选中区划的大小。 */
+  void copyMemoryMapSizeRequested(quint64 size);
   void privilegePanelRefreshRequested();
   void callStackFrameGotoRequested(quint64 addr);
+  void callStackFrameSlotsRequested(quint64 sp);
+  void callStackPeekThreadRequested(quint32 tid);
   /** D74 ★A：挂起/恢复选中线程。 */
   void threadSuspendRequested(quint32 tid);
   void threadResumeRequested(quint32 tid);
@@ -695,6 +779,10 @@ signals:
   void threadResumeSelectedRequested(const QVector<quint32>& tids);
   void threadSuspendSelectionEmpty();
   void threadResumeSelectionEmpty();
+  /** G-THR-CIP：反汇跟到选中线程行上的 CIP，不切视图线程。 */
+  void threadCipGotoRequested(quint64 cip);
+  /** G-THR-TIDCOPY：只复制选中线程的 TID。 */
+  void copyThreadIdRequested(quint32 tid);
   /** R-641：改选中线程优先级（THREAD_PRIORITY_*）。 */
   void threadSetPriorityRequested(const QVector<quint32>& tids, int priority);
   void threadSetPrioritySelectionEmpty();
@@ -710,6 +798,12 @@ signals:
   void followDisasmTargetRequested(quint64 target);
   /** G-CPU-RUN：跑到选中反汇行。 */
   void runToDisasmLineRequested(quint64 addr);
+  /** G-CPU-FN：把反汇里连续选中的一段记进会话函数表。end 为开区间。 */
+  void markSessionFunctionRequested(quint64 start, quint64 end);
+  /** G-CPU-FNGO：当前行所在会话函数的起点。页侧已写好来处。 */
+  void followSessionFunctionStartRequested(quint64 fromAddr);
+  /** G-CPU-FNEND：当前行所在会话函数的结尾（开区间）。页侧已写好来处。 */
+  void followSessionFunctionEndRequested(quint64 fromAddr);
   /** R-581/R-582：会话注解 JSON 导出/导入。 */
   void annotationsJsonExportRequested();
   void annotationsJsonImportRequested();
@@ -743,6 +837,10 @@ signals:
   void exportThreadsRequested();
   /** D115 ★A：反汇视图跳转（不改 CIP）。 */
   void gotoDisasmRequested(quint64 addr);
+  /** G-TR-NXTGO：跟到下一条已记下的停点 CIP。 */
+  void traceFollowNextStopRequested(quint64 cip);
+  /** G-TR-PREV：跟到上一条已记下的停点 CIP。 */
+  void traceFollowPrevStopRequested(quint64 cip);
   /** FB-Xref：找入边；scopeKind 0模块/1可执行段/2自选。 */
   void xrefFindRequested(quint64 target, int scopeKind, quint64 customStart, quint64 customSize,
                         int matchMode);
@@ -768,12 +866,20 @@ signals:
   void copyGraphRequested();
   /** D125 ★A：复制调用栈草图到剪贴板。 */
   void copyCallStackRequested();
+  /** G-THR-COPY：复制旁观列（含再钉），不带视图栈。 */
+  void copyPeekCallStackRequested();
+  /** G-THR-XOUT：导出旁观列（含再钉），不带视图栈。 */
+  void exportPeekCallStackRequested();
   /** D126 ★A：复制寄存器快照到剪贴板。 */
   void copyRegistersRequested();
+  /** G-REG-VAL：只复制光标所在通用寄存器行的值。 */
+  void copyRegisterValueRequested(const QString& hexText);
   /** D127 ★A：复制 Memory map 到剪贴板。 */
   void copyMemoryMapRequested();
   /** D128 ★A：复制模块列表到剪贴板。 */
   void copyModulesRequested();
+  /** G-MOD-PATH：只复制选中模块的文件路径。 */
+  void copyModulePathRequested(const QString& path);
   /** D129 ★A：复制线程列表到剪贴板。 */
   void copyThreadsRequested();
   /** D130 ★A：复制 CIP Dump 到剪贴板。 */
@@ -784,6 +890,8 @@ signals:
   void copySourceRequested();
   /** D133 ★A：复制反汇面板文本到剪贴板。 */
   void copyDisasmRequested(const QString& text);
+  /** G-CPU-BYTES：复制当前反汇行的指令字节。 */
+  void copyInsnBytesRequested(quint64 addr);
   /** FB-CPU：列表近底 → 续解 known 行之后；近顶 → 向前补。 */
   void disasmExtendForwardRequested(quint64 lastInstrAddr);
   void disasmExtendBackwardRequested(quint64 firstInstrAddr);
@@ -907,6 +1015,9 @@ private:
   QWidget* bpArchiveRow_ = nullptr;
   QPushButton* setRegBtn_ = nullptr;
   QPushButton* setGprBtn_ = nullptr;          // G-CPU-REG
+  QPushButton* segBaseDumpBtn_ = nullptr;     // G-CPU-BASE：跟这段
+  QPushButton* regValDumpBtn_ = nullptr;      // G-MEM-VAL：跟这个值
+  QPushButton* regValCopyBtn_ = nullptr;      // G-REG-VAL：复制这个值
   QPushButton* disasmNavCopyBtn_ = nullptr;   // G-CPU-NAV
   QPushButton* disasmNavExportBtn_ = nullptr; // G-CPU-NAV
   QPushButton* deleteBpBtn_ = nullptr;
@@ -930,6 +1041,9 @@ private:
   QCheckBox* traceOnlyModuleBox_ = nullptr;
   QCheckBox* traceCallJmpBox_ = nullptr;      // G-TR-CF  // R-821
   QPushButton* traceFollowTargetBtn_ = nullptr;  // G-TR-TGT
+  QPushButton* traceBranchNextBtn_ = nullptr;   // G-TR-NEXT：下一笔在目标吗
+  QPushButton* traceFollowNextBtn_ = nullptr;   // G-TR-NXTGO：跟下一笔
+  QPushButton* traceFollowPrevBtn_ = nullptr;   // G-TR-PREV：跟上一笔
   QLineEdit* traceFilterEdit_ = nullptr;
   QLabel* traceCapacityLabel_ = nullptr;
   QListWidget* traceList_ = nullptr;
@@ -941,8 +1055,25 @@ private:
   QStringList allHandleTypeRows_;
   QLineEdit* pdbPathEdit_ = nullptr;
   QPlainTextEdit* sourcePanel_ = nullptr;
+  QStringList sourceBack_;                 // G-SRC-BACK：上一份提示
+  bool sourceApplyingBack_ = false;
   QListWidget* stackSlotList_ = nullptr;
   QListWidget* callStackList_ = nullptr;
+  QListWidget* callStackPeekList_ = nullptr;       // G-THR-PAIR：旁观列
+  QListWidget* callStackPeek2List_ = nullptr;      // G-THR-TWO：再钉一条
+  QListWidget* callStackActionList_ = nullptr;     // 跟返回/跟栈/看槽用最近点过的那一列
+  QLabel* callStackCaption_ = nullptr;             // G-THR-TID：这叠帧属于哪条线程
+  QLabel* callStackPeekCaption_ = nullptr;         // G-THR-PAIR
+  QLabel* callStackPeek2Caption_ = nullptr;        // G-THR-TWO
+  quint32 callStackPeekTid_ = 0;
+  quint32 callStackPeek2Tid_ = 0;
+  QPushButton* callStackFollowRetBtn_ = nullptr;  // G-THR-RET：跟返回
+  QPushButton* callStackFollowSpBtn_ = nullptr;   // G-THR-SP：跟栈
+  QPushButton* callStackFrameSlotsBtn_ = nullptr; // G-THR-SLOT：看这一帧的槽
+  QPushButton* callStackPeekBtn_ = nullptr;       // G-THR-PEEK：看这条线程的栈
+  QPushButton* callStackPeekClearBtn_ = nullptr;  // G-THR-PAIR：收回旁观
+  QPushButton* callStackPeekCopyBtn_ = nullptr;   // G-THR-COPY：复制旁观
+  QPushButton* callStackPeekExportBtn_ = nullptr; // G-THR-XOUT：导出旁观
   QLineEdit* memoryMapFilterEdit_ = nullptr;
   QCheckBox* mapProtExecBox_ = nullptr;   // R-541
   QCheckBox* mapProtWriteBox_ = nullptr;  // R-542
@@ -1002,12 +1133,16 @@ private:
   bool bpRowsUpdating_ = false;
   QStringList allBreakpointRows_;  // D104：过滤源
   QListWidget* disasm_ = nullptr;  // FB-CPU：虚拟续解列表（非固定文本窗）
+  std::function<bool(quint64)> sessionFnStartQuery_;  // G-CPU-FNMARK
   QPushButton* disasmNavBackBtn_ = nullptr;  // FB-CPU 加厚：←
   QPushButton* disasmNavFwdBtn_ = nullptr;   // FB-CPU 加厚：→
   QPushButton* disasmFollowBtn_ = nullptr;   // R-672：跟跳目标
   QPushButton* disasmNavFromBtn_ = nullptr;  // G-CPU-FROM：跟来处
   QPushButton* disasmRunToBtn_ = nullptr;    // G-CPU-RUN：跑到这里
   QPushButton* disasmDumpLineBtn_ = nullptr; // G-MEM-LINE：Dump 这一行
+  QPushButton* disasmMarkFnBtn_ = nullptr;   // G-CPU-FN：记成函数
+  QPushButton* disasmFnStartBtn_ = nullptr;  // G-CPU-FNGO：跟到起点
+  QPushButton* disasmFnEndBtn_ = nullptr;    // G-CPU-FNEND：跟到结尾
   QListWidget* disasmNavHistoryList_ = nullptr;  // R-731：跟跳历史迷你列表
   QLineEdit* disasmGotoEdit_ = nullptr;          // R-861：转到地址
   QLabel* insnHelpLabel_ = nullptr;          // R-443：当前行助记符帮助
@@ -1016,6 +1151,8 @@ private:
   QVector<quint64> disasmNavHistory_;
   QVector<QString> disasmNavInsn_;
   QVector<quint64> disasmNavFrom_;  // G-CPU-FROM：0 = 这一跳没有来处
+  QVector<quint64> disasmNavTo_;    // G-CPU-TO：0 = 这一窗首条没有直接目标
+  QPushButton* disasmNavToBtn_ = nullptr;
   quint64 disasmNavPendingFrom_ = 0;
   int disasmNavIndex_ = -1;
   bool disasmNavApplying_ = false;

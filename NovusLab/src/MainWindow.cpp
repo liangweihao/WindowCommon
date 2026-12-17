@@ -36,8 +36,13 @@
 #include <QMenuBar>
 #include <QVector>
 #include <QMessageBox>
+#include <QEvent>
+#include <QMouseEvent>
 #include <QPlainTextEdit>
+#include <QTextBlock>
 #include <QPushButton>
+
+#include <functional>
 #include <QRegularExpression>
 #include <QMenu>
 #include <QSet>
@@ -248,7 +253,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
               QVector<quint64> pcs;
               QString err;
               if (debugBackend_->buildCallStackFrames(&frames, &pcs, &err))
-                debugPage_->setCallStackPanelRows(frames);
+                debugPage_->setCallStackPanelRows(frames, debugBackend_->viewThreadId());
               else
                 debugPage_->setCallStackPanelRows(
                     QStringList{err.isEmpty() ? QStringLiteral("调用栈失败") : err});
@@ -761,8 +766,19 @@ void MainWindow::buildUi() {
     scanPage_->setResultsStub({});
     bottom_->appendLog(QStringLiteral("扫描：已清空结果（D112 ★B）"));
   });
-  connect(scanPage_, &ScanModePage::tableRemoveRequested, this,
-          [this](int index) { addressTable_->removeAt(index); });
+  connect(scanPage_, &ScanModePage::tableRemoveRequested, this, [this](int index) {
+    if (index < 0) {
+      bottom_->setProblem(QStringLiteral("请先选中表行"));
+      return;
+    }
+    if (index >= addressTable_->rows().size()) {
+      bottom_->setProblem(QStringLiteral("这一行已经不在"));
+      return;
+    }
+    addressTable_->removeAt(index);
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已删除这行"));
+  });
   connect(scanPage_, &ScanModePage::tableRefreshRequested, this, [this]() {
     int okN = 0;
     int failN = 0;
@@ -791,6 +807,62 @@ void MainWindow::buildUi() {
     bottom_->appendLog(QStringLiteral("已复制址 %1").arg(s));
     bottom_->setProblem(QString());
   });
+  connect(scanPage_, &ScanModePage::copyScanValueRequested, this,
+          [this](const QString& token, int kind) {
+            if (kind == 0) {
+              bottom_->setProblem(QStringLiteral("请先选中结果"));
+              return;
+            }
+            if (kind != 2 || token.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("这一行没有值"));
+              return;
+            }
+            QApplication::clipboard()->setText(token);
+            bottom_->setProblem(QString());
+            bottom_->appendLog(QStringLiteral("结论：已复制这个值"));
+          });
+  connect(scanPage_, &ScanModePage::copyTableDescriptionRequested, this,
+          [this](const QString& text, int kind) {
+            if (kind == 0) {
+              bottom_->setProblem(QStringLiteral("请先选中表行"));
+              return;
+            }
+            if (kind != 2 || text.isEmpty()) {
+              bottom_->setProblem(QStringLiteral("这一行没有描述"));
+              return;
+            }
+            QApplication::clipboard()->setText(text);
+            bottom_->setProblem(QString());
+            bottom_->appendLog(QStringLiteral("结论：已复制表行描述"));
+          });
+  connect(scanPage_, &ScanModePage::scanResultDisasmRequested, this,
+          [this](quint64 addr, bool selected) {
+            if (!selected) {
+              bottom_->setProblem(QStringLiteral("请先选中结果"));
+              return;
+            }
+            if (!isDebugging()) {
+              bottom_->setProblem(QStringLiteral("请先进入调试"));
+              return;
+            }
+            if (addr == 0) {
+              bottom_->setProblem(QStringLiteral("这一行没有地址"));
+              return;
+            }
+            QStringList disasm;
+            QString regs;
+            QString err;
+            if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &err)) {
+              bottom_->setProblem(err.isEmpty() ? QStringLiteral("反汇跳转失败") : err);
+              return;
+            }
+            debugBackend_->recentGotoPush(addr);
+            debugPage_->setRecentPanelRows(debugBackend_->recentGotoRows());
+            debugPage_->applyDisasmView(disasm, regs);
+            if (modes_) modes_->setCurrentWidget(debugPage_);
+            bottom_->setProblem(QString());
+            bottom_->appendLog(QStringLiteral("结论：扫表跟到反汇 0x%1").arg(addr, 0, 16));
+          });
   connect(scanPage_, &ScanModePage::copyAllResultAddressesRequested, this,
           [this](const QStringList& hexLines) {
             if (hexLines.isEmpty()) {
@@ -849,6 +921,34 @@ void MainWindow::buildUi() {
     lay->addWidget(buttons);
     dlg.exec();
   });
+  connect(scanPage_, &ScanModePage::tableDisasmRequested, this, [this](int index) {
+    if (index < 0) {
+      bottom_->setProblem(QStringLiteral("请先选中表行"));
+      return;
+    }
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const quint64 addr = addressTable_->effectiveAddress(index);
+    if (addr == 0) {
+      bottom_->setProblem(QStringLiteral("这一行没有地址"));
+      return;
+    }
+    QStringList disasm;
+    QString regs;
+    QString err;
+    if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &err)) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("反汇跳转失败") : err);
+      return;
+    }
+    debugBackend_->recentGotoPush(addr);
+    debugPage_->setRecentPanelRows(debugBackend_->recentGotoRows());
+    debugPage_->applyDisasmView(disasm, regs);
+    if (modes_) modes_->setCurrentWidget(debugPage_);
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：地址表跟到反汇 0x%1").arg(addr, 0, 16));
+  });
   connect(debugPage_, &DebugModePage::moduleExportsRequested, this, [this](quint64 moduleBase) {
     if (!isDebugging()) {
       bottom_->setProblem(QStringLiteral("请先进入调试并停住"));
@@ -858,7 +958,7 @@ void MainWindow::buildUi() {
     dlg.setWindowTitle(QStringLiteral("模块导出表（D100/D102 · N-09 子集）"));
     dlg.resize(640, 480);
     auto* lay = new QVBoxLayout(&dlg);
-    lay->addWidget(new QLabel(QStringLiteral("双击导出行 → SoftBP（D102 ★A）"), &dlg));
+    lay->addWidget(new QLabel(QStringLiteral("双击下 Soft 断点。选中后再点「跟到导出」。"), &dlg));
     auto* list = new QListWidget(&dlg);
     list->addItems(debugBackend_->buildModuleExportRows(moduleBase));
     connect(list, &QListWidget::itemDoubleClicked, this, [this, &dlg](QListWidgetItem* item) {
@@ -873,6 +973,37 @@ void MainWindow::buildUi() {
       dlg.accept();
     });
     lay->addWidget(list);
+    auto* goBtn = new QPushButton(QStringLiteral("跟到导出"), &dlg);
+    goBtn->setToolTip(QStringLiteral("G-EXP-GO：反汇跟到选中导出的地址，不下断点"));
+    connect(goBtn, &QPushButton::clicked, this, [this, &dlg, list]() {
+      const auto* item = list->currentItem();
+      if (!item) {
+        bottom_->setProblem(QStringLiteral("请先选中导出"));
+        return;
+      }
+      QString t = item->text().trimmed().section(QLatin1Char(' '), 0, 0);
+      if (t.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) t = t.mid(2);
+      bool ok = false;
+      const quint64 addr = t.toULongLong(&ok, 16);
+      if (!ok || addr == 0) {
+        bottom_->setProblem(QStringLiteral("这一行没有地址"));
+        return;
+      }
+      QStringList disasm;
+      QString regs;
+      QString err;
+      if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &err)) {
+        bottom_->setProblem(err.isEmpty() ? QStringLiteral("反汇跳转失败") : err);
+        return;
+      }
+      debugBackend_->recentGotoPush(addr);
+      debugPage_->setRecentPanelRows(debugBackend_->recentGotoRows());
+      debugPage_->applyDisasmView(disasm, regs);
+      bottom_->setProblem(QString());
+      bottom_->appendLog(QStringLiteral("结论：跟到导出 0x%1").arg(addr, 0, 16));
+      dlg.accept();
+    });
+    lay->addWidget(goBtn);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dlg);
     connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
     lay->addWidget(buttons);
@@ -968,6 +1099,41 @@ void MainWindow::buildUi() {
             if (n == 0) bottom_->setProblem(QStringLiteral("选中项无 hits 可清"));
             else bottom_->setProblem(QString());
           });
+  connect(debugPage_, &DebugModePage::followBreakpointRequested, this, [this](quint64 addr) {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    if (!debugPage_->breakpointUiEnabled()) {
+      bottom_->setProblem(QStringLiteral("须闸停后才能跟到断点"));
+      return;
+    }
+    if (addr == 0) {
+      bottom_->setProblem(QStringLiteral("这一行没有地址"));
+      return;
+    }
+    QStringList disasm;
+    QString regs;
+    QString err;
+    if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &err)) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("反汇跳转失败") : err);
+      return;
+    }
+    debugBackend_->recentGotoPush(addr);
+    debugPage_->setRecentPanelRows(debugBackend_->recentGotoRows());
+    debugPage_->applyDisasmView(disasm, regs);
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：跟到断点 0x%1").arg(addr, 0, 16));
+  });
+  connect(debugPage_, &DebugModePage::copyBreakpointHitsRequested, this, [this](int hits) {
+    if (hits < 0) {
+      bottom_->setProblem(QStringLiteral("这一行还没有命中"));
+      return;
+    }
+    QApplication::clipboard()->setText(QString::number(hits));
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制命中次数"));
+  });
   connect(debugPage_, &DebugModePage::clearAllBreakpointsRequested, this, [this]() {
     if (QMessageBox::question(this, QStringLiteral("清空全部断点"),
                               QStringLiteral("删除全部 Soft / HW / Mem 用户断点？"),
@@ -1095,9 +1261,19 @@ void MainWindow::buildUi() {
       auto* list = new QListWidget(&dlg);
       list->setUniformItemSizes(true);
       list->setToolTip(QStringLiteral("双击块 → 反汇跟跳到块入口"));
+      const QRegularExpression rangeRx(
+          QStringLiteral("0x([0-9A-Fa-f]+)\\s+\\.\\.\\s+0x([0-9A-Fa-f]+)"));
       for (int i = 0; i < blocks.size(); ++i) {
         auto* item = new QListWidgetItem(blocks.at(i), list);
         if (i < entries.size()) item->setData(Qt::UserRole, QVariant::fromValue(entries.at(i)));
+        const int bar = blocks.at(i).indexOf(QChar(0x2502));
+        const QString head = bar >= 0 ? blocks.at(i).left(bar) : blocks.at(i);
+        const auto rm = rangeRx.match(head);
+        if (rm.hasMatch()) {
+          bool endOk = false;
+          const quint64 end = rm.captured(2).toULongLong(&endOk, 16);
+          if (endOk && end != 0) item->setData(Qt::UserRole + 1, QVariant::fromValue(end));
+        }
       }
       lay->addWidget(list, 1);
       connect(list, &QListWidget::itemDoubleClicked, this, [this, &dlg](QListWidgetItem* item) {
@@ -1117,7 +1293,98 @@ void MainWindow::buildUi() {
             QStringLiteral("Graph：跟跳块入口 0x%1").arg(addr, 0, 16));
         bottom_->setProblem(QString());
       });
-      lay->addWidget(new QLabel(QStringLiteral("双击块跟跳反汇；导出/复制仍为 CIP 草图"), &dlg));
+      auto* edgeRow = new QHBoxLayout();
+      auto* edgeBtn = new QPushButton(QStringLiteral("跟这条边"), &dlg);
+      edgeBtn->setToolTip(QStringLiteral("G-GRAPH-EDGE：跟到选中块边上的地址，不跟块入口"));
+      connect(edgeBtn, &QPushButton::clicked, this, [this, &dlg, list]() {
+        const auto* item = list->currentItem();
+        if (!item) {
+          bottom_->setProblem(QStringLiteral("请先选中一块"));
+          return;
+        }
+        const QString line = item->text();
+        const int bar = line.indexOf(QChar(0x2502));  // │
+        const QString edge = bar >= 0 ? line.left(bar) : line;
+        const QRegularExpression rx(QStringLiteral("(?:→BB@|→外|↘)0x([0-9A-Fa-f]+)"));
+        const auto m = rx.match(edge);
+        if (!m.hasMatch()) {
+          bottom_->setProblem(QStringLiteral("这一块没有可跟的边"));
+          return;
+        }
+        bool parsed = false;
+        const quint64 addr = m.captured(1).toULongLong(&parsed, 16);
+        if (!parsed || addr == 0) {
+          bottom_->setProblem(QStringLiteral("这一块没有可跟的边"));
+          return;
+        }
+        dlg.accept();
+        QStringList disasm;
+        QString regs;
+        QString jumpErr;
+        if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &jumpErr)) {
+          bottom_->setProblem(jumpErr.isEmpty() ? QStringLiteral("反汇跳转失败") : jumpErr);
+          return;
+        }
+        debugPage_->applyDisasmView(disasm, regs);
+        bottom_->setProblem(QString());
+        bottom_->appendLog(QStringLiteral("结论：Graph 跟到边 0x%1").arg(addr, 0, 16));
+      });
+      edgeRow->addWidget(edgeBtn);
+      auto* hereBtn = new QPushButton(QStringLiteral("选当前块"), &dlg);
+      hereBtn->setToolTip(QStringLiteral("G-GRAPH-HERE：选中并滚到包住 tip 的那一块，不跟跳"));
+      connect(hereBtn, &QPushButton::clicked, &dlg, [this, list, header]() {
+        const QRegularExpression tipRx(QStringLiteral("tip=0x([0-9A-Fa-f]+)"));
+        const auto tm = tipRx.match(header);
+        bool ok = false;
+        const quint64 tip = tm.hasMatch() ? tm.captured(1).toULongLong(&ok, 16) : 0;
+        if (!ok || tip == 0) {
+          bottom_->setProblem(QStringLiteral("当前地址不在这些块里"));
+          return;
+        }
+        for (int i = 0; i < list->count(); ++i) {
+          auto* it = list->item(i);
+          if (!it) continue;
+          const quint64 start = it->data(Qt::UserRole).toULongLong();
+          const quint64 end = it->data(Qt::UserRole + 1).toULongLong();
+          if (start == 0 || end <= start || tip < start || tip >= end) continue;
+          list->setCurrentItem(it);
+          list->scrollToItem(it);
+          bottom_->setProblem(QString());
+          bottom_->appendLog(QStringLiteral("结论：已选中当前块 0x%1").arg(start, 0, 16));
+          return;
+        }
+        bottom_->setProblem(QStringLiteral("当前地址不在这些块里"));
+      });
+      edgeRow->addWidget(hereBtn);
+      auto* entryBtn = new QPushButton(QStringLiteral("跟到入口"), &dlg);
+      entryBtn->setToolTip(QStringLiteral("G-GRAPH-ENTRY：反汇跟到选中块的入口，不跟边"));
+      connect(entryBtn, &QPushButton::clicked, this, [this, &dlg, list]() {
+        const auto* item = list->currentItem();
+        if (!item) {
+          bottom_->setProblem(QStringLiteral("请先选中一块"));
+          return;
+        }
+        const quint64 addr = item->data(Qt::UserRole).toULongLong();
+        if (addr == 0) {
+          bottom_->setProblem(QStringLiteral("这一块没有入口"));
+          return;
+        }
+        QStringList disasm;
+        QString regs;
+        QString jumpErr;
+        if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &jumpErr)) {
+          bottom_->setProblem(jumpErr.isEmpty() ? QStringLiteral("反汇跳转失败") : jumpErr);
+          return;
+        }
+        dlg.accept();
+        debugPage_->applyDisasmView(disasm, regs);
+        bottom_->setProblem(QString());
+        bottom_->appendLog(QStringLiteral("结论：跟到块入口 0x%1").arg(addr, 0, 16));
+      });
+      edgeRow->addWidget(entryBtn);
+      edgeRow->addWidget(new QLabel(
+          QStringLiteral("双击跟到块入口。选中一块再点「跟这条边」。"), &dlg), 1);
+      lay->addLayout(edgeRow);
     } else {
       auto* text = new QPlainTextEdit(&dlg);
       text->setReadOnly(true);
@@ -1510,6 +1777,7 @@ void MainWindow::buildUi() {
             .arg(xrefEdges);
     debugPage_->setXrefResults(status, {}, {}, {});
     bottom_->appendLog(QStringLiteral("分析库(L1+X1)：%1").arg(status));
+    debugPage_->refreshSessionFunctionMarks();
   });
   connect(debugPage_, &DebugModePage::xrefFindRequested, this,
           [this](quint64 target, int scopeKind, quint64 customStart, quint64 customSize,
@@ -1567,6 +1835,75 @@ void MainWindow::buildUi() {
     debugPage_->applyDisasmView(disasm, regs);
     bottom_->appendLog(QStringLiteral("反汇：视图跳转 0x%1（D115 ★A · 未改 CIP）").arg(addr, 0, 16));
     bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::xrefOutgoingGotoRequested, this, [this](quint64 addr) {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      debugPage_->abortDisasmNavApply();
+      return;
+    }
+    if (addr == 0) {
+      bottom_->setProblem(QStringLiteral("这一行没有地址"));
+      debugPage_->abortDisasmNavApply();
+      return;
+    }
+    QStringList disasm;
+    QString regs;
+    QString err;
+    if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &err)) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("反汇跳转失败") : err);
+      debugPage_->abortDisasmNavApply();
+      return;
+    }
+    debugBackend_->recentGotoPush(addr);
+    debugPage_->setRecentPanelRows(debugBackend_->recentGotoRows());
+    debugPage_->applyDisasmView(disasm, regs);
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：跟到出边"));
+  });
+  connect(debugPage_, &DebugModePage::traceFollowNextStopRequested, this, [this](quint64 addr) {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    if (addr == 0) {
+      bottom_->setProblem(QStringLiteral("后面没有记录"));
+      return;
+    }
+    QStringList disasm;
+    QString regs;
+    QString err;
+    if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &err)) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("反汇跳转失败") : err);
+      return;
+    }
+    debugBackend_->recentGotoPush(addr);
+    debugPage_->setRecentPanelRows(debugBackend_->recentGotoRows());
+    debugPage_->applyDisasmView(disasm, regs);
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：跟到下一笔 0x%1").arg(addr, 0, 16));
+  });
+  connect(debugPage_, &DebugModePage::traceFollowPrevStopRequested, this, [this](quint64 addr) {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    if (addr == 0) {
+      bottom_->setProblem(QStringLiteral("前面没有记录"));
+      return;
+    }
+    QStringList disasm;
+    QString regs;
+    QString err;
+    if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &err)) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("反汇跳转失败") : err);
+      return;
+    }
+    debugBackend_->recentGotoPush(addr);
+    debugPage_->setRecentPanelRows(debugBackend_->recentGotoRows());
+    debugPage_->applyDisasmView(disasm, regs);
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：跟到上一笔 0x%1").arg(addr, 0, 16));
   });
   connect(debugPage_, &DebugModePage::disasmExtendForwardRequested, this, [this](quint64 lastAddr) {
     QStringList lines;
@@ -1950,6 +2287,20 @@ void MainWindow::buildUi() {
     }
     jumpViewAt(base, QStringLiteral("模块基址"));
   });
+  connect(debugPage_, &DebugModePage::moduleGotoEntryRequested, this, [this, jumpViewAt](quint64 base) {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    quint64 entry = 0;
+    QString err;
+    if (!debugBackend_->moduleEntryVa(base, &entry, &err) || entry == 0) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("这一模块没有入口") : err);
+      return;
+    }
+    if (!jumpViewAt(entry, QStringLiteral("模块入口"))) return;
+    bottom_->appendLog(QStringLiteral("结论：跟到模块入口 0x%1").arg(entry, 0, 16));
+  });
   connect(debugPage_, &DebugModePage::moduleDumpBaseRequested, this, [this](quint64 base) {
     if (!isDebugging()) {
       bottom_->setProblem(QStringLiteral("请先进入调试"));
@@ -2320,6 +2671,24 @@ void MainWindow::buildUi() {
     bottom_->appendLog(QStringLiteral("面板Trace已复制（可见行）"));
     bottom_->setProblem(QString());
   });
+  connect(debugPage_, &DebugModePage::copyTraceLineRequested, this, [this](const QString& line) {
+    if (line.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("请先选中 Trace 行"));
+      return;
+    }
+    QApplication::clipboard()->setText(line);
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制这一笔 Trace"));
+  });
+  connect(debugPage_, &DebugModePage::copyTraceCipRequested, this, [this](quint64 cip) {
+    if (cip == 0) {
+      bottom_->setProblem(QStringLiteral("这一笔没有停点"));
+      return;
+    }
+    QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(cip, 0, 16));
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制停点"));
+  });
   connect(debugPage_, &DebugModePage::tracePanelExportRequested, this, [this]() {
     const QString text = debugPage_->tracePanelText();
     if (text.trimmed().isEmpty() || text.contains(QStringLiteral("（无 Trace")) ||
@@ -2410,6 +2779,26 @@ void MainWindow::buildUi() {
     bottom_->appendLog(QStringLiteral("TEB 已复制"));
     bottom_->setProblem(QString());
   });
+  connect(debugPage_, &DebugModePage::tebLineDumpRequested, this, [this](quint64 addr) {
+    if (!isDebugging() && !isAttached()) {
+      bottom_->setProblem(QStringLiteral("请先附加/调试"));
+      return;
+    }
+    if (addr == 0) {
+      bottom_->setProblem(QStringLiteral("这一行没有地址"));
+      return;
+    }
+    if (isDebugging()) {
+      const QString probe = debugBackend_->buildMemoryDump(addr, 64);
+      if (probe.contains(QStringLiteral("0 字节")) || probe.contains(QStringLiteral("不可读"))) {
+        bottom_->setProblem(QStringLiteral("该址不可读 · 仍打开工作台对照"));
+      } else {
+        bottom_->setProblem(QString());
+      }
+    }
+    showMapDumpWorkspace(addr);
+    bottom_->appendLog(QStringLiteral("结论：Dump 跟到 TEB 行 0x%1").arg(addr, 0, 16));
+  });
   connect(debugPage_, &DebugModePage::tebPanelExportRequested, this, [this]() {
     const QString text = debugPage_->tebPanelText();
     if (text.trimmed().isEmpty()) {
@@ -2477,6 +2866,46 @@ void MainWindow::buildUi() {
     bottom_->appendLog(QStringLiteral("调用栈已复制"));
     bottom_->setProblem(QString());
   });
+  connect(debugPage_, &DebugModePage::copyCallStackFrameRequested, this, [this](const QString& line) {
+    if (!line.trimmed().startsWith(QLatin1Char('#'))) {
+      bottom_->setProblem(QStringLiteral("请先选中一帧"));
+      return;
+    }
+    QApplication::clipboard()->setText(line.trimmed());
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制这一帧"));
+  });
+  connect(debugPage_, &DebugModePage::copyCallStackReturnRequested, this, [this](quint64 ret) {
+    if (ret == 0) {
+      bottom_->setProblem(QStringLiteral("这一帧没有返回地址"));
+      return;
+    }
+    QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(ret, 0, 16));
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制返回地址"));
+  });
+  connect(debugPage_, &DebugModePage::copyCallStackSpRequested, this, [this](quint64 sp) {
+    if (sp == 0) {
+      bottom_->setProblem(QStringLiteral("这一帧没有栈地址"));
+      return;
+    }
+    QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(sp, 0, 16));
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制栈地址"));
+  });
+  connect(debugPage_, &DebugModePage::copyCallStackSymbolRequested, this,
+          [this](const QString& symbol) {
+            const int bang = symbol.indexOf(QLatin1Char('!'));
+            const QString bare =
+                bang < 0 ? QString() : symbol.mid(bang + 1).section(QLatin1Char('+'), 0, 0);
+            if (symbol.trimmed().isEmpty() || bare.isEmpty() || bare == QStringLiteral("?")) {
+              bottom_->setProblem(QStringLiteral("这一帧没有符号"));
+              return;
+            }
+            QApplication::clipboard()->setText(symbol.trimmed());
+            bottom_->setProblem(QString());
+            bottom_->appendLog(QStringLiteral("结论：已复制这一帧的符号"));
+          });
   connect(debugPage_, &DebugModePage::callStackPanelExportRequested, this, [this]() {
     const QString text = debugPage_->callStackPanelText();
     if (text.trimmed().isEmpty()) {
@@ -2531,6 +2960,47 @@ void MainWindow::buildUi() {
     bottom_->appendLog(QStringLiteral("Source 已复制"));
     bottom_->setProblem(QString());
   });
+  connect(debugPage_, &DebugModePage::copySourcePathRequested, this, [this](const QString& path) {
+    if (path.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("这份提示没有路径"));
+      return;
+    }
+    QApplication::clipboard()->setText(path.trimmed());
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制源路径"));
+  });
+  connect(debugPage_, &DebugModePage::copySourceLineRequested, this, [this](const QString& lineNo) {
+    bool ok = false;
+    if (lineNo.trimmed().toUInt(&ok) == 0 || !ok) {
+      bottom_->setProblem(QStringLiteral("这份提示没有行号"));
+      return;
+    }
+    QApplication::clipboard()->setText(lineNo.trimmed());
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制行号"));
+  });
+  connect(debugPage_, &DebugModePage::sourceHintGotoRequested, this, [this](quint64 addr) {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    if (addr == 0) {
+      bottom_->setProblem(QStringLiteral("这份提示没有地址"));
+      return;
+    }
+    QStringList disasm;
+    QString regs;
+    QString err;
+    if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &err)) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("反汇跳转失败") : err);
+      return;
+    }
+    debugBackend_->recentGotoPush(addr);
+    debugPage_->setRecentPanelRows(debugBackend_->recentGotoRows());
+    debugPage_->applyDisasmView(disasm, regs);
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：跟到这份提示 0x%1").arg(addr, 0, 16));
+  });
   connect(debugPage_, &DebugModePage::sourcePanelExportRequested, this, [this]() {
     const QString text = debugPage_->sourcePanelText();
     if (text.trimmed().isEmpty()) {
@@ -2559,13 +3029,14 @@ void MainWindow::buildUi() {
   connect(debugPage_, &DebugModePage::callStackPanelRefreshRequested, this, [this]() {
     if (!isDebugging()) {
       debugPage_->setCallStackPanelRows(QStringList{QStringLiteral("未调试")});
+      debugPage_->clearPeekCallStack();
       return;
     }
     QStringList frames; QVector<quint64> pcs; QString err;
     if (!debugBackend_->buildCallStackFrames(&frames, &pcs, &err))
       debugPage_->setCallStackPanelRows(QStringList{err.isEmpty() ? QStringLiteral("调用栈失败") : err});
     else
-      debugPage_->setCallStackPanelRows(frames);
+      debugPage_->setCallStackPanelRows(frames, debugBackend_->viewThreadId());
   });
   connect(debugPage_, &DebugModePage::memoryMapPanelRefreshRequested, this, [this]() {
     if (!isDebugging()) {
@@ -2583,6 +3054,40 @@ void MainWindow::buildUi() {
     QApplication::clipboard()->setText(text);
     bottom_->appendLog(QStringLiteral("内存图已复制"));
     bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyMemoryMapBaseRequested, this, [this](quint64 base) {
+    if (base == 0) {
+      bottom_->setProblem(QStringLiteral("请先选中区划"));
+      return;
+    }
+    QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(base, 0, 16));
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制区划基址"));
+  });
+  connect(debugPage_, &DebugModePage::copyMemoryMapProtectRequested, this,
+          [this](const QString& protect) {
+            const bool known =
+                protect == QStringLiteral("---") || protect == QStringLiteral("R--") ||
+                protect == QStringLiteral("RW-") || protect == QStringLiteral("RWC") ||
+                protect == QStringLiteral("--X") || protect == QStringLiteral("R-X") ||
+                protect == QStringLiteral("RWX") || protect == QStringLiteral("RWX(C)") ||
+                QRegularExpression(QStringLiteral("^0x[0-9A-Fa-f]{1,2}$")).match(protect).hasMatch();
+            if (!known) {
+              bottom_->setProblem(QStringLiteral("这一区没有保护"));
+              return;
+            }
+            QApplication::clipboard()->setText(protect);
+            bottom_->setProblem(QString());
+            bottom_->appendLog(QStringLiteral("结论：已复制区划保护"));
+          });
+  connect(debugPage_, &DebugModePage::copyMemoryMapSizeRequested, this, [this](quint64 size) {
+    if (size == 0) {
+      bottom_->setProblem(QStringLiteral("这一区没有大小"));
+      return;
+    }
+    QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(size, 0, 16));
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制区划大小"));
   });
   connect(debugPage_, &DebugModePage::memoryMapPanelExportRequested, this, [this]() {
     const QString text = debugPage_->memoryMapPanelText();
@@ -2629,6 +3134,26 @@ void MainWindow::buildUi() {
     showMapDumpWorkspace(addr);
     bottom_->appendLog(QStringLiteral("Map/Dump 工作台 → 0x%1").arg(addr, 0, 16));
   });
+  connect(debugPage_, &DebugModePage::memoryMapRegionEndRequested, this, [this](quint64 addr) {
+    if (!isDebugging() && !isAttached()) {
+      bottom_->setProblem(QStringLiteral("请先附加/调试"));
+      return;
+    }
+    if (addr == 0) {
+      bottom_->setProblem(QStringLiteral("这一区没有结尾"));
+      return;
+    }
+    if (isDebugging()) {
+      const QString probe = debugBackend_->buildMemoryDump(addr, 64);
+      if (probe.contains(QStringLiteral("0 字节")) || probe.contains(QStringLiteral("不可读"))) {
+        bottom_->setProblem(QStringLiteral("该址不可读 · 仍打开工作台对照"));
+      } else {
+        bottom_->setProblem(QString());
+      }
+    }
+    showMapDumpWorkspace(addr);
+    bottom_->appendLog(QStringLiteral("结论：Dump 跟到区尾 0x%1").arg(addr, 0, 16));
+  });
   connect(debugPage_, &DebugModePage::privilegePanelRefreshRequested, this, [this]() {
     if (!isDebugging()) {
       debugPage_->setPrivilegePanelRows(QStringList{QStringLiteral("未调试")});
@@ -2654,6 +3179,53 @@ void MainWindow::buildUi() {
     bottom_->appendLog(QStringLiteral("反汇：视图跳转 0x%1（D115 ★A · 未改 CIP）").arg(addr, 0, 16));
     bottom_->setProblem(QString());
   
+  });
+  connect(debugPage_, &DebugModePage::callStackFrameSlotsRequested, this, [this](quint64 sp) {
+    if (!isDebugging() || !debugPage_->breakpointUiEnabled()) {
+      bottom_->setProblem(QStringLiteral("须闸停后才可看这一帧的槽"));
+      return;
+    }
+    QStringList rows;
+    QVector<quint64> addrs;
+    QString err;
+    if (!debugBackend_->buildStackSlotRows(&rows, &addrs, &err, sp)) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("读栈失败") : err);
+      return;
+    }
+    debugPage_->setStackSlotRows(rows);
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已看这一帧的槽"));
+  });
+  connect(debugPage_, &DebugModePage::callStackPeekThreadRequested, this, [this](quint32 tid) {
+    if (!isDebugging() || !debugPage_->breakpointUiEnabled()) {
+      bottom_->setProblem(QStringLiteral("须闸停后才可看这条线程的栈"));
+      return;
+    }
+    if (tid == 0) {
+      bottom_->setProblem(QStringLiteral("请先选中线程行"));
+      return;
+    }
+    if (tid == debugBackend_->viewThreadId()) {
+      bottom_->setProblem(QStringLiteral("这就是视图线程"));
+      return;
+    }
+    QStringList frames;
+    QVector<quint64> pcs;
+    QString err;
+    if (!debugBackend_->buildCallStackFrames(&frames, &pcs, &err, nullptr, tid)) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("这条线程的栈读不到") : err);
+      return;
+    }
+    const quint32 slot1 = debugPage_->peekThreadId();
+    if (slot1 != 0 && tid != slot1) {
+      debugPage_->setPeek2CallStackRows(frames, tid);
+      bottom_->setProblem(QString());
+      bottom_->appendLog(QStringLiteral("结论：再钉 TID %1 的栈，上面两列还在").arg(tid));
+      return;
+    }
+    debugPage_->setPeekCallStackRows(frames, tid);
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：旁观 TID %1 的栈，视图栈还在").arg(tid));
   });
 connect(debugPage_, &DebugModePage::sourcePanelRefreshRequested, this, [this]() {
     if (!isDebugging()) {
@@ -2686,7 +3258,7 @@ connect(debugPage_, &DebugModePage::sourcePanelRefreshRequested, this, [this]() 
             {
               QStringList frames; QVector<quint64> pcs; QString err;
               if (debugBackend_->buildCallStackFrames(&frames, &pcs, &err))
-                debugPage_->setCallStackPanelRows(frames);
+                debugPage_->setCallStackPanelRows(frames, debugBackend_->viewThreadId());
               debugPage_->setMemoryMapPanelRows(debugBackend_->buildMemoryMapRows());
               QStringList priv; QString perr;
               if (debugBackend_->buildPrivilegeRows(&priv, &perr))
@@ -2707,6 +3279,48 @@ QStringList disasm;
     debugPage_->applyDisasmView(disasm, regs);
     bottom_->appendLog(QStringLiteral("反汇：视图跳转 0x%1（D115 ★A · 未改 CIP）").arg(addr, 0, 16));
     bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::stackSlotValueGotoRequested, this, [this](quint64 addr) {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    if (addr == 0) {
+      bottom_->setProblem(QStringLiteral("这一槽没有值"));
+      return;
+    }
+    QStringList disasm;
+    QString regs;
+    QString err;
+    if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &err)) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("反汇跳转失败") : err);
+      debugPage_->abortDisasmNavApply();
+      return;
+    }
+    debugBackend_->recentGotoPush(addr);
+    debugPage_->applyDisasmView(disasm, regs);
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：跟到槽值"));
+  });
+  connect(debugPage_, &DebugModePage::stackSlotAddrDumpRequested, this, [this](quint64 addr) {
+    if (!isDebugging() && !isAttached()) {
+      bottom_->setProblem(QStringLiteral("请先附加/调试"));
+      return;
+    }
+    if (addr == 0) {
+      bottom_->setProblem(QStringLiteral("这一槽没有地址"));
+      return;
+    }
+    if (isDebugging()) {
+      const QString probe = debugBackend_->buildMemoryDump(addr, 64);
+      if (probe.contains(QStringLiteral("0 字节")) || probe.contains(QStringLiteral("不可读"))) {
+        bottom_->setProblem(QStringLiteral("该址不可读 · 仍打开工作台对照"));
+      } else {
+        bottom_->setProblem(QString());
+      }
+    }
+    showMapDumpWorkspace(addr);
+    bottom_->appendLog(QStringLiteral("结论：Dump 跟到槽址 0x%1").arg(addr, 0, 16));
   });
   connect(debugPage_, &DebugModePage::handleTypeExplainRequested, this,
           [this](const QString& typeLabel) {
@@ -2770,6 +3384,15 @@ QStringList disasm;
     bottom_->appendLog(QStringLiteral("特权已复制"));
     bottom_->setProblem(QString());
   });
+  connect(debugPage_, &DebugModePage::copyPrivilegeNameRequested, this, [this](const QString& name) {
+    if (!name.contains(QStringLiteral("Privilege"))) {
+      bottom_->setProblem(QStringLiteral("这一行没有特权名"));
+      return;
+    }
+    QApplication::clipboard()->setText(name);
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制特权名"));
+  });
   connect(debugPage_, &DebugModePage::privilegePanelExportRequested, this, [this]() {
     const QString text = debugPage_->privilegePanelText();
     if (text.trimmed().isEmpty()) {
@@ -2820,6 +3443,24 @@ QStringList disasm;
     QApplication::clipboard()->setText(text);
     bottom_->appendLog(QStringLiteral("TCP 已复制"));
     bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyTcpPeerRequested, this, [this](const QString& peer) {
+    if (peer.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("这一行没有对端"));
+      return;
+    }
+    QApplication::clipboard()->setText(peer.trimmed());
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制对端"));
+  });
+  connect(debugPage_, &DebugModePage::copyTcpLocalRequested, this, [this](const QString& local) {
+    if (local.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("这一行没有本端"));
+      return;
+    }
+    QApplication::clipboard()->setText(local.trimmed());
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制本端"));
   });
   connect(debugPage_, &DebugModePage::tcpPanelExportRequested, this, [this]() {
     const QString text = debugPage_->tcpPanelText();
@@ -2903,6 +3544,31 @@ QStringList disasm;
     if (addr == 0) return;
     jumpViewAt(addr, QStringLiteral("SEH Begin"));
   });
+  connect(debugPage_, &DebugModePage::sehEndGotoRequested, this, [this, jumpViewAt](quint64 addr) {
+    if (addr == 0) {
+      bottom_->setProblem(QStringLiteral("这一行没有结束地址"));
+      return;
+    }
+    jumpViewAt(addr, QStringLiteral("SEH End"));
+  });
+  connect(debugPage_, &DebugModePage::copySehBeginRequested, this, [this](quint64 addr) {
+    if (addr == 0) {
+      bottom_->setProblem(QStringLiteral("这一行没有开始地址"));
+      return;
+    }
+    QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(addr, 0, 16));
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制开始地址"));
+  });
+  connect(debugPage_, &DebugModePage::copySehEndRequested, this, [this](quint64 addr) {
+    if (addr == 0) {
+      bottom_->setProblem(QStringLiteral("这一行没有结束地址"));
+      return;
+    }
+    QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(addr, 0, 16));
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制结束地址"));
+  });
   connect(debugPage_, &DebugModePage::patchPanelRefreshRequested, this, [this]() {
     const QStringList rows = debugBackend_->sessionPatchLogRows();
     if (rows.isEmpty())
@@ -2919,6 +3585,10 @@ QStringList disasm;
     }
     if (!debugPage_->breakpointUiEnabled()) {
       bottom_->setProblem(QStringLiteral("须闸停后才可回滚"));
+      return;
+    }
+    if (index < 0) {
+      bottom_->setProblem(QStringLiteral("请先选中补丁"));
       return;
     }
     if (!debugBackend_->sessionPatchCanRollbackAt(index)) {
@@ -2950,6 +3620,15 @@ QStringList disasm;
     QApplication::clipboard()->setText(text);
     bottom_->appendLog(QStringLiteral("结论：补丁日志已复制"));
     bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyPatchOriginalRequested, this, [this](const QString& bytes) {
+    if (bytes.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("这一行没有原字节"));
+      return;
+    }
+    QApplication::clipboard()->setText(bytes.trimmed());
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制原字节"));
   });
   connect(debugPage_, &DebugModePage::patchPanelExportRequested, this, [this]() {
     const QString text = debugPage_->patchPanelText();
@@ -3006,7 +3685,7 @@ QStringList disasm;
   });
   connect(debugPage_, &DebugModePage::notesPanelDeleteRequested, this, [this](quint64 addr) {
     if (addr == 0) {
-      bottom_->setProblem(QStringLiteral("请选中笔记行"));
+      bottom_->setProblem(QStringLiteral("请先选中笔记"));
       return;
     }
     debugBackend_->sessionNoteSet(addr, QString());
@@ -3023,6 +3702,15 @@ QStringList disasm;
     QApplication::clipboard()->setText(text);
     bottom_->appendLog(QStringLiteral("结论：笔记已复制"));
     bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyNoteTextRequested, this, [this](const QString& text) {
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("这条笔记没有正文"));
+      return;
+    }
+    QApplication::clipboard()->setText(text.trimmed());
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制这条笔记"));
   });
   connect(debugPage_, &DebugModePage::notesPanelExportRequested, this, [this]() {
     const QString text = debugPage_->notesPanelText();
@@ -3068,6 +3756,37 @@ QStringList disasm;
     debugPage_->setBookmarksPanelRows(debugBackend_->sessionBookmarkRows());
     bottom_->appendLog(QStringLiteral("结论：书签已切换 @ 0x%1").arg(addr, 0, 16));
     bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::bookmarksDropRequested, this, [this](quint64 addr) {
+    if (addr == 0) {
+      bottom_->setProblem(QStringLiteral("请先选中书签"));
+      return;
+    }
+    if (!debugBackend_->sessionBookmarkDrop(addr)) {
+      bottom_->setProblem(QStringLiteral("这条不在书签里"));
+      return;
+    }
+    debugPage_->setBookmarksPanelRows(debugBackend_->sessionBookmarkRows());
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已去掉这条书签"));
+  });
+  connect(debugPage_, &DebugModePage::copyBookmarkAddressRequested, this, [this](quint64 addr) {
+    if (addr == 0) {
+      bottom_->setProblem(QStringLiteral("请先选中书签"));
+      return;
+    }
+    QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(addr, 0, 16));
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制这本书签"));
+  });
+  connect(debugPage_, &DebugModePage::copyBookmarkNoteRequested, this, [this](const QString& note) {
+    if (note.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("这本书签没有笔记"));
+      return;
+    }
+    QApplication::clipboard()->setText(note.trimmed());
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制书签笔记"));
   });
   connect(debugPage_, &DebugModePage::bookmarksPanelCopyRequested, this, [this]() {
     const QString text = debugPage_->bookmarksPanelText();
@@ -3148,6 +3867,15 @@ QStringList disasm;
     QApplication::clipboard()->setText(text);
     bottom_->appendLog(QStringLiteral("结论：标签已复制"));
     bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyLabelNameRequested, this, [this](const QString& name) {
+    if (name.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("这条标签没有名字"));
+      return;
+    }
+    QApplication::clipboard()->setText(name.trimmed());
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制标签名"));
   });
   connect(debugPage_, &DebugModePage::labelsPanelExportRequested, this, [this]() {
     const QString text = debugPage_->labelsPanelText();
@@ -3337,6 +4065,19 @@ QStringList disasm;
     if (addr == 0) return;
     jumpViewAt(addr, QStringLiteral("Recent"));
   });
+  connect(debugPage_, &DebugModePage::recentGotoDropRequested, this, [this](quint64 addr) {
+    if (addr == 0) {
+      bottom_->setProblem(QStringLiteral("请先选中最近跟跳"));
+      return;
+    }
+    if (!debugBackend_->recentGotoDrop(addr)) {
+      bottom_->setProblem(QStringLiteral("这条不在最近跟跳里"));
+      return;
+    }
+    debugPage_->setRecentPanelRows(debugBackend_->recentGotoRows());
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已去掉这条最近跟跳"));
+  });
   connect(debugPage_, &DebugModePage::xrefIncomingCopyRequested, this, [this]() {
     const QString text = debugPage_->xrefIncomingPanelText();
     if (text.trimmed().isEmpty()) {
@@ -3346,6 +4087,15 @@ QStringList disasm;
     QApplication::clipboard()->setText(text);
     bottom_->appendLog(QStringLiteral("结论：xref 入边已复制"));
     bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyXrefIncomingLineRequested, this, [this](const QString& line) {
+    if (line.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("请先选中入边"));
+      return;
+    }
+    QApplication::clipboard()->setText(line.trimmed());
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制这条入边"));
   });
   connect(debugPage_, &DebugModePage::xrefIncomingExportRequested, this, [this]() {
     const QString text = debugPage_->xrefIncomingPanelText();
@@ -4699,6 +5449,48 @@ QStringList disasm;
     bottom_->appendLog(QStringLiteral("调用栈：已复制到剪贴板（D125 ★A）"));
     bottom_->setProblem(QString());
   });
+  connect(debugPage_, &DebugModePage::copyPeekCallStackRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const QString text = debugPage_->peekCallStackText();
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("没有旁观栈"));
+      return;
+    }
+    QApplication::clipboard()->setText(text);
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制旁观栈"));
+  });
+  connect(debugPage_, &DebugModePage::exportPeekCallStackRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const QString text = debugPage_->peekCallStackText();
+    if (text.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("没有旁观栈"));
+      return;
+    }
+    QSettings s;
+    const QString last = s.value(QStringLiteral("peekCallStackExport/lastPath")).toString();
+    const QString start = last.isEmpty() ? QStringLiteral("novuslab-peek-callstack.txt") : last;
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出旁观栈"), start, QStringLiteral("Text (*.txt)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      bottom_->setProblem(QStringLiteral("无法写入旁观栈文件"));
+      return;
+    }
+    QTextStream out(&f);
+    out << text;
+    if (!text.endsWith(QLatin1Char('\n'))) out << QLatin1Char('\n');
+    s.setValue(QStringLiteral("peekCallStackExport/lastPath"), path);
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已导出旁观栈 → %1").arg(path));
+  });
   connect(scanPage_, &ScanModePage::copyUnfrozenAddressesRequested, this, [this]() {
     QStringList lines;
     const auto rows = addressTable_->rows();
@@ -4729,6 +5521,19 @@ QStringList disasm;
     QApplication::clipboard()->setText(text);
     bottom_->appendLog(QStringLiteral("寄存器：已复制到剪贴板（D126 ★A）"));
     bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyRegisterValueRequested, this, [this](const QString& hexText) {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    if (hexText.trimmed().isEmpty()) {
+      bottom_->setProblem(QStringLiteral("这一行没有寄存器值"));
+      return;
+    }
+    QApplication::clipboard()->setText(hexText.trimmed());
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制这个寄存器值"));
   });
   connect(scanPage_, &ScanModePage::copyAllTableAddressesRequested, this, [this]() {
     QStringList lines;
@@ -4787,6 +5592,15 @@ QStringList disasm;
     QApplication::clipboard()->setText(rows.join(QLatin1Char('\n')));
     bottom_->appendLog(QStringLiteral("模块：已复制 %1 行（D128 ★A）").arg(rows.size()));
     bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::copyModulePathRequested, this, [this](const QString& path) {
+    if (!path.contains(QLatin1Char('\\')) && !path.contains(QLatin1Char('/'))) {
+      bottom_->setProblem(QStringLiteral("这一模块没有路径"));
+      return;
+    }
+    QApplication::clipboard()->setText(path);
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制模块路径"));
   });
   connect(scanPage_, &ScanModePage::exportDescribedRowsRequested, this, [this]() {
     QStringList texts;
@@ -4997,6 +5811,30 @@ QStringList disasm;
     bottom_->appendLog(QStringLiteral("反汇：已复制到剪贴板"));
     bottom_->setProblem(QString());
   });
+  connect(debugPage_, &DebugModePage::copyInsnBytesRequested, this, [this](quint64 addr) {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    if (addr == 0) {
+      bottom_->setProblem(QStringLiteral("这一行没有地址"));
+      return;
+    }
+    QString hex;
+    QString err;
+    if (!debugBackend_->readInsnBytesHex(addr, &hex, &err)) {
+      if (err == QStringLiteral("读失败"))
+        bottom_->setProblem(QStringLiteral("这一行读不到"));
+      else if (err == QStringLiteral("反汇失败"))
+        bottom_->setProblem(QStringLiteral("这一行解不出字节"));
+      else
+        bottom_->setProblem(QStringLiteral("这一行没有地址"));
+      return;
+    }
+    QApplication::clipboard()->setText(hex);
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制指令字节"));
+  });
   connect(scanPage_, &ScanModePage::copyGroupedAddressesRequested, this, [this]() {
     QStringList lines;
     const auto rows = addressTable_->rows();
@@ -5034,6 +5872,35 @@ QStringList disasm;
     QApplication::clipboard()->setText(text);
     bottom_->appendLog(QStringLiteral("日志：已复制到剪贴板（D134 ★B）"));
     bottom_->setProblem(QString());
+  });
+  connect(bottom_, &BottomStatusPanel::followLogLineRequested, this, [this](const QString& line) {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const QRegularExpression rx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+    auto it = rx.globalMatch(line);
+    QString last;
+    while (it.hasNext()) last = it.next().captured(1);
+    bool ok = false;
+    const quint64 addr = last.isEmpty() ? 0 : last.toULongLong(&ok, 16);
+    if (!ok || addr == 0) {
+      bottom_->setProblem(QStringLiteral("这一行没有地址"));
+      return;
+    }
+    QStringList disasm;
+    QString regs;
+    QString err;
+    if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &err)) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("反汇跳转失败") : err);
+      return;
+    }
+    debugBackend_->recentGotoPush(addr);
+    debugPage_->setRecentPanelRows(debugBackend_->recentGotoRows());
+    debugPage_->applyDisasmView(disasm, regs);
+    if (modes_) modes_->setCurrentWidget(debugPage_);
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：日志跟到这一行 0x%1").arg(addr, 0, 16));
   });
   connect(debugPage_, &DebugModePage::copyBreakpointListRequested, this, [this]() {
     const QStringList rows = debugBackend_->userBreakpointRows();
@@ -19833,6 +20700,37 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     }
     showMapDumpWorkspace(debugBackend_->currentCsp());
   });
+  connect(debugPage_, &DebugModePage::threadCipGotoRequested, this, [this](quint64 cip) {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    if (cip == 0) {
+      bottom_->setProblem(QStringLiteral("这条线程的指令读不到"));
+      return;
+    }
+    QStringList disasm;
+    QString regs;
+    QString err;
+    if (!debugBackend_->viewDisasmAt(cip, &disasm, &regs, &err)) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("反汇跳转失败") : err);
+      return;
+    }
+    debugBackend_->recentGotoPush(cip);
+    debugPage_->setRecentPanelRows(debugBackend_->recentGotoRows());
+    debugPage_->applyDisasmView(disasm, regs);
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：跟到这条线程的指令 0x%1").arg(cip, 0, 16));
+  });
+  connect(debugPage_, &DebugModePage::copyThreadIdRequested, this, [this](quint32 tid) {
+    if (tid == 0) {
+      bottom_->setProblem(QStringLiteral("请先选中线程"));
+      return;
+    }
+    QApplication::clipboard()->setText(QString::number(tid));
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已复制线程号"));
+  });
   connect(debugPage_, &DebugModePage::threadSelected, this, [this](quint32 tid) {
     QStringList disasm;
     QString regs;
@@ -19862,11 +20760,12 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       QVector<quint64> pcs;
       QString cerr;
       if (debugBackend_->buildCallStackFrames(&frames, &pcs, &cerr))
-        debugPage_->setCallStackPanelRows(frames);
+        debugPage_->setCallStackPanelRows(frames, debugBackend_->viewThreadId());
       else
         debugPage_->setCallStackPanelRows(
             QStringList{cerr.isEmpty() ? QStringLiteral("调用栈失败") : cerr});
     }
+    debugPage_->clearPeekCallStack();
     bottom_->appendLog(QStringLiteral("已切换视图线程 TID=%1（TEB/栈/调用栈已刷新）").arg(tid));
     bottom_->setProblem(QString());
   });
@@ -20098,6 +20997,98 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     bottom_->setProblem(QString());
     debugBackend_->continueDebug();
   });
+  debugPage_->setSessionFunctionStartQuery([this](quint64 addr) {
+    quint64 start = 0;
+    quint64 end = 0;
+    return debugBackend_->sessionFunctionGet(addr, &start, &end) && start == addr && end > start;
+  });
+  connect(debugPage_, &DebugModePage::markSessionFunctionRequested, this,
+          [this](quint64 start, quint64 end) {
+            if (!isDebugging()) {
+              bottom_->setProblem(QStringLiteral("请先进入调试"));
+              return;
+            }
+            if (start == 0 || end <= start) {
+              bottom_->setProblem(QStringLiteral("这一段不成函数"));
+              return;
+            }
+            quint64 oldStart = 0;
+            quint64 oldEnd = 0;
+            const bool had = debugBackend_->sessionFunctionGet(start, &oldStart, &oldEnd);
+            if (had && start >= oldStart && end <= oldEnd) {
+              bottom_->setProblem(QStringLiteral("这一段已经在函数里"));
+              return;
+            }
+            debugBackend_->sessionFunctionAdd(start, end);
+            debugPage_->refreshSessionFunctionMarks();
+            bottom_->setProblem(QString());
+            bottom_->appendLog(had ? QStringLiteral("结论：已并进函数 0x%1..0x%2")
+                                          .arg(start, 0, 16)
+                                          .arg(end, 0, 16)
+                                    : QStringLiteral("结论：已记成函数 0x%1..0x%2")
+                                          .arg(start, 0, 16)
+                                          .arg(end, 0, 16));
+          });
+  connect(debugPage_, &DebugModePage::followSessionFunctionStartRequested, this,
+          [this](quint64 fromAddr) {
+            if (!isDebugging()) {
+              bottom_->setProblem(QStringLiteral("请先进入调试"));
+              return;
+            }
+            quint64 start = 0;
+            quint64 end = 0;
+            if (!debugBackend_->sessionFunctionGet(fromAddr, &start, &end) || start == 0 ||
+                end <= start) {
+              bottom_->setProblem(QStringLiteral("这里还没有函数起点"));
+              return;
+            }
+            if (start == fromAddr) {
+              bottom_->setProblem(QStringLiteral("已经在函数起点"));
+              return;
+            }
+            QString err;
+            QStringList disasm;
+            QString regs;
+            if (!debugBackend_->viewDisasmAt(start, &disasm, &regs, &err)) {
+              bottom_->setProblem(err.isEmpty() ? QStringLiteral("跟跳失败") : err);
+              return;
+            }
+            debugBackend_->recentGotoPush(start);
+            debugPage_->setRecentPanelRows(debugBackend_->recentGotoRows());
+            debugPage_->applyDisasmView(disasm, regs);
+            bottom_->setProblem(QString());
+            bottom_->appendLog(QStringLiteral("结论：跟到函数起点 0x%1").arg(start, 0, 16));
+          });
+  connect(debugPage_, &DebugModePage::followSessionFunctionEndRequested, this,
+          [this](quint64 fromAddr) {
+            if (!isDebugging()) {
+              bottom_->setProblem(QStringLiteral("请先进入调试"));
+              return;
+            }
+            quint64 start = 0;
+            quint64 end = 0;
+            if (!debugBackend_->sessionFunctionGet(fromAddr, &start, &end) || start == 0 ||
+                end <= start) {
+              bottom_->setProblem(QStringLiteral("这里还没有函数"));
+              return;
+            }
+            if (fromAddr >= end) {
+              bottom_->setProblem(QStringLiteral("已经在函数结尾"));
+              return;
+            }
+            QString err;
+            QStringList disasm;
+            QString regs;
+            if (!debugBackend_->viewDisasmAt(end, &disasm, &regs, &err)) {
+              bottom_->setProblem(err.isEmpty() ? QStringLiteral("跟跳失败") : err);
+              return;
+            }
+            debugBackend_->recentGotoPush(end);
+            debugPage_->setRecentPanelRows(debugBackend_->recentGotoRows());
+            debugPage_->applyDisasmView(disasm, regs);
+            bottom_->setProblem(QString());
+            bottom_->appendLog(QStringLiteral("结论：跟到函数结尾 0x%1").arg(end, 0, 16));
+          });
   connect(debugPage_, &DebugModePage::annotationsJsonExportRequested, this, [this]() {
     QSettings s;
     const QString last = s.value(QStringLiteral("annoJson/lastPath")).toString();
@@ -20316,17 +21307,40 @@ void MainWindow::showMapDumpWorkspace(quint64 initialDumpAddr) {
   auto* utf16RunsBox = new QCheckBox(QStringLiteral("UTF-16 串旁注"), right);
   utf16RunsBox->setChecked(false);
   utf16RunsBox->setToolTip(QStringLiteral("R-841：≥4 可打印 → ; u16: \"…\"；可与 ASCII 叠"));
+  auto* insnBox = new QCheckBox(QStringLiteral("按指令看"), right);
+  insnBox->setChecked(false);
+  insnBox->setToolTip(
+      QStringLiteral("G-MEM-INSN：同一工作台把这块改成反汇；关掉回到字节。未调试不能按指令看"));
   rightLay->addWidget(asciiRunsBox);
   rightLay->addWidget(utf16RunsBox);
+  rightLay->addWidget(insnBox);
   auto* dumpBtns = new QHBoxLayout();
   auto* refreshBtn = new QPushButton(QStringLiteral("刷新"), right);
   auto* writeBtn = new QPushButton(QStringLiteral("写字节…"), right);
   writeBtn->setEnabled(isDebugging());
   writeBtn->setToolTip(QStringLiteral("D96：仅调试中可写 · MemoryWriteSafe"));
   auto* copyDumpBtn = new QPushButton(QStringLiteral("复制 Dump"), right);
+  auto* followLineBtn = new QPushButton(QStringLiteral("跟这一行"), right);
+  followLineBtn->setToolTip(
+      QStringLiteral("G-MEM-ROW：光标所在行若是地址，同一块跟到该址；没有地址就拒绝"));
   dumpBtns->addWidget(refreshBtn);
   dumpBtns->addWidget(writeBtn);
   dumpBtns->addWidget(copyDumpBtn);
+  dumpBtns->addWidget(followLineBtn);
+  auto* followArrowBtn = new QPushButton(QStringLiteral("跟箭头"), right);
+  followArrowBtn->setToolTip(
+      QStringLiteral("G-MEM-ARROW：光标所在行若有 → 0x，同一块跟到那个目标；没有就拒绝"));
+  dumpBtns->addWidget(followArrowBtn);
+  auto* followPtrBtn = new QPushButton(QStringLiteral("跟指针"), right);
+  followPtrBtn->setToolTip(QStringLiteral(
+      "G-MEM-PTR：把这一行开头的指针（小端）在同一块打开；按指令看时拒绝"));
+  dumpBtns->addWidget(followPtrBtn);
+  auto* pagePrevBtn = new QPushButton(QStringLiteral("上一页"), right);
+  pagePrevBtn->setToolTip(QStringLiteral("G-MEM-PAGE：同一块往回 256 字节；基址不够就拒绝"));
+  auto* pageNextBtn = new QPushButton(QStringLiteral("下一页"), right);
+  pageNextBtn->setToolTip(QStringLiteral("G-MEM-PAGE：同一块往下 256 字节；按指令看时也按字节翻"));
+  dumpBtns->addWidget(pagePrevBtn);
+  dumpBtns->addWidget(pageNextBtn);
   dumpBtns->addStretch(1);
   rightLay->addLayout(dumpBtns);
 
@@ -20358,13 +21372,28 @@ void MainWindow::showMapDumpWorkspace(quint64 initialDumpAddr) {
 
   // dumpBase 用堆上共享，便于写字节刷新
   auto* dumpBase = new quint64(0);
-  auto fillDump = [this, dumpText, addrEdit, dumpBase, asciiRunsBox, utf16RunsBox](quint64 addr) {
+  auto fillDump = [this, dumpText, addrEdit, dumpBase, asciiRunsBox, utf16RunsBox, insnBox](quint64 addr) {
     if (addr == 0) {
       dumpText->setPlainText(QStringLiteral("（无有效地址）"));
       return;
     }
     *dumpBase = addr;
     addrEdit->setText(QStringLiteral("0x%1").arg(addr, 0, 16));
+    if (insnBox && insnBox->isChecked()) {
+      if (!isDebugging()) {
+        dumpText->setPlainText(QStringLiteral("未在调试，不能按指令看"));
+        return;
+      }
+      QStringList lines;
+      QString regs;
+      QString err;
+      if (!debugBackend_->viewDisasmAt(addr, &lines, &regs, &err)) {
+        dumpText->setPlainText(err.isEmpty() ? QStringLiteral("这里解不出指令") : err);
+        return;
+      }
+      dumpText->setPlainText(lines.join(QLatin1Char('\n')));
+      return;
+    }
     const bool runs = asciiRunsBox && asciiRunsBox->isChecked();
     const bool u16 = utf16RunsBox && utf16RunsBox->isChecked();
     if (isDebugging())
@@ -20372,12 +21401,181 @@ void MainWindow::showMapDumpWorkspace(quint64 initialDumpAddr) {
     else
       dumpText->setPlainText(addressTable_->buildAttachedHexDump(addr, 256, runs, u16));
   };
+  connect(pagePrevBtn, &QPushButton::clicked, &dlg, [this, dumpBase, fillDump]() {
+    if (!dumpBase || *dumpBase == 0) {
+      bottom_->setProblem(QStringLiteral("这一块还没有地址"));
+      return;
+    }
+    if (*dumpBase < 256) {
+      bottom_->setProblem(QStringLiteral("前面没有这一页"));
+      return;
+    }
+    fillDump(*dumpBase - 256);
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：Dump 上一页"));
+  });
+  connect(pageNextBtn, &QPushButton::clicked, &dlg, [this, dumpBase, fillDump]() {
+    if (!dumpBase || *dumpBase == 0) {
+      bottom_->setProblem(QStringLiteral("这一块还没有地址"));
+      return;
+    }
+    if (*dumpBase > ~quint64{0} - 256) {
+      bottom_->setProblem(QStringLiteral("后面没有这一页"));
+      return;
+    }
+    fillDump(*dumpBase + 256);
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：Dump 下一页"));
+  });
   connect(asciiRunsBox, &QCheckBox::toggled, &dlg, [fillDump, dumpBase](bool) {
     if (dumpBase && *dumpBase != 0) fillDump(*dumpBase);
   });
   connect(utf16RunsBox, &QCheckBox::toggled, &dlg, [fillDump, dumpBase](bool) {
     if (dumpBase && *dumpBase != 0) fillDump(*dumpBase);
   });
+  connect(insnBox, &QCheckBox::toggled, &dlg, [fillDump, dumpBase](bool) {
+    if (dumpBase && *dumpBase != 0) fillDump(*dumpBase);
+  });
+  connect(followLineBtn, &QPushButton::clicked, &dlg, [this, dumpText, fillDump]() {
+    const QString line = dumpText->textCursor().block().text().trimmed();
+    QString hex = line.section(QLatin1Char(' '), 0, 0, QString::SectionSkipEmpty);
+    if (hex.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) hex = hex.mid(2);
+    bool allHex = !hex.isEmpty();
+    for (const QChar c : hex) {
+      const QChar lo = c.toLower();
+      if (!c.isDigit() && (lo < QLatin1Char('a') || lo > QLatin1Char('f'))) {
+        allHex = false;
+        break;
+      }
+    }
+    bool ok = false;
+    const quint64 addr = allHex ? hex.toULongLong(&ok, 16) : 0;
+    if (line.isEmpty() || line.startsWith(QLatin1Char(';')) || !ok || addr == 0) {
+      bottom_->setProblem(QStringLiteral("这一行没有地址"));
+      return;
+    }
+    bottom_->setProblem(QString());
+    fillDump(addr);
+    bottom_->appendLog(QStringLiteral("结论：Dump 跟到 0x%1").arg(addr, 0, 16));
+  });
+  connect(followArrowBtn, &QPushButton::clicked, &dlg, [this, dumpText, fillDump]() {
+    const QString line = dumpText->textCursor().block().text();
+    const QRegularExpression edge(QStringLiteral("→\\s*0x([0-9A-Fa-f]+)"));
+    auto it = edge.globalMatch(line);
+    QString last;
+    while (it.hasNext()) last = it.next().captured(1);
+    bool ok = false;
+    const quint64 addr = last.isEmpty() ? 0 : last.toULongLong(&ok, 16);
+    if (!ok || addr == 0) {
+      bottom_->setProblem(QStringLiteral("这一行没有直接目标"));
+      return;
+    }
+    bottom_->setProblem(QString());
+    fillDump(addr);
+    bottom_->appendLog(QStringLiteral("结论：Dump 跟到箭头 0x%1").arg(addr, 0, 16));
+  });
+  connect(followPtrBtn, &QPushButton::clicked, &dlg, [this, dumpText, insnBox, fillDump]() {
+    if (insnBox && insnBox->isChecked()) {
+      bottom_->setProblem(QStringLiteral("请先关掉按指令看"));
+      return;
+    }
+    const QString line = dumpText->textCursor().block().text().trimmed();
+    if (line.isEmpty() || line.startsWith(QLatin1Char(';'))) {
+      bottom_->setProblem(QStringLiteral("这一行没有指针"));
+      return;
+    }
+    const QStringList parts =
+        line.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    if (parts.size() < 2) {
+      bottom_->setProblem(QStringLiteral("这一行没有指针"));
+      return;
+    }
+    const int width = debugBackend_->pointerBytes();
+    if (parts.size() < 1 + width) {
+      bottom_->setProblem(QStringLiteral("这一行没有指针"));
+      return;
+    }
+    quint64 value = 0;
+    for (int i = 0; i < width; ++i) {
+      const QString tok = parts.at(1 + i);
+      if (tok.size() != 2) {
+        bottom_->setProblem(QStringLiteral("这一行没有指针"));
+        return;
+      }
+      bool ok = false;
+      const quint64 b = tok.toULongLong(&ok, 16);
+      if (!ok || b > 0xFF) {
+        bottom_->setProblem(QStringLiteral("这一行没有指针"));
+        return;
+      }
+      value |= b << (8 * i);
+    }
+    if (value == 0) {
+      bottom_->setProblem(QStringLiteral("这一行的指针是 0"));
+      return;
+    }
+    bottom_->setProblem(QString());
+    fillDump(value);
+    bottom_->appendLog(QStringLiteral("结论：Dump 跟到指针 0x%1").arg(value, 0, 16));
+  });
+  auto followDumpDoubleClick = [this, fillDump](const QString& raw) {
+    const QRegularExpression edge(QStringLiteral("→\\s*0x([0-9A-Fa-f]+)"));
+    auto it = edge.globalMatch(raw);
+    QString last;
+    while (it.hasNext()) last = it.next().captured(1);
+    bool okArrow = false;
+    const quint64 arrow = last.isEmpty() ? 0 : last.toULongLong(&okArrow, 16);
+    if (okArrow && arrow != 0) {
+      bottom_->setProblem(QString());
+      fillDump(arrow);
+      bottom_->appendLog(QStringLiteral("结论：Dump 跟到箭头 0x%1").arg(arrow, 0, 16));
+      return;
+    }
+    const QString line = raw.trimmed();
+    QString hex = line.section(QLatin1Char(' '), 0, 0, QString::SectionSkipEmpty);
+    if (hex.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) hex = hex.mid(2);
+    bool allHex = !hex.isEmpty();
+    for (const QChar c : hex) {
+      const QChar lo = c.toLower();
+      if (!c.isDigit() && (lo < QLatin1Char('a') || lo > QLatin1Char('f'))) {
+        allHex = false;
+        break;
+      }
+    }
+    bool ok = false;
+    const quint64 addr = allHex ? hex.toULongLong(&ok, 16) : 0;
+    if (line.isEmpty() || line.startsWith(QLatin1Char(';')) || !ok || addr == 0) {
+      bottom_->setProblem(QStringLiteral("这一行没有地址"));
+      return;
+    }
+    bottom_->setProblem(QString());
+    fillDump(addr);
+    bottom_->appendLog(QStringLiteral("结论：Dump 跟到 0x%1").arg(addr, 0, 16));
+  };
+  struct DumpTextDbl : QObject {
+    std::function<void(const QString&)> follow;
+    explicit DumpTextDbl(QObject* parent) : QObject(parent) {}
+    bool eventFilter(QObject* watched, QEvent* event) override {
+      if (event->type() != QEvent::MouseButtonDblClick || !follow) {
+        return QObject::eventFilter(watched, event);
+      }
+      auto* view = qobject_cast<QWidget*>(watched);
+      auto* edit = view ? qobject_cast<QPlainTextEdit*>(view->parentWidget()) : nullptr;
+      if (!edit) return false;
+      const auto* me = static_cast<const QMouseEvent*>(event);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+      const QPoint pt = me->position().toPoint();
+#else
+      const QPoint pt = me->pos();
+#endif
+      const QString line = edit->cursorForPosition(pt).block().text();
+      follow(line);
+      return false;
+    }
+  };
+  auto* dumpDbl = new DumpTextDbl(dumpText);
+  dumpDbl->follow = followDumpDoubleClick;
+  dumpText->viewport()->installEventFilter(dumpDbl);
 
   auto dumpFromItem = [parseRowBase, fillDump](QListWidgetItem* item) {
     if (!item) return;

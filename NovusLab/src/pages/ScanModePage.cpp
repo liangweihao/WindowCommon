@@ -208,6 +208,38 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
     if (!parseResultLine(item->text(), &addr, &val) || addr == 0) return;
     emit copyAddressRequested(addr);
   });
+  auto* valBtn = new QPushButton(QStringLiteral("复制这个值"), this);
+  valBtn->setToolTip(QStringLiteral("G-SCAN-VAL：只复制等号后面的值，不复制地址"));
+  connect(valBtn, &QPushButton::clicked, this, [this]() {
+    const auto* item = results_ ? results_->currentItem() : nullptr;
+    if (!item || item->text().trimmed().startsWith(QStringLiteral("（"))) {
+      emit copyScanValueRequested(QString(), 0);
+      return;
+    }
+    const QString text = item->text();
+    quint64 base = 0;
+    qint64 off = 0;
+    quint64 target = 0;
+    if (parsePointerChainLine(text, &base, &off, &target)) {
+      emit copyScanValueRequested(QString(), 1);
+      return;
+    }
+    quint64 addr = 0;
+    quint64 val = 0;
+    if (!parseResultLine(text, &addr, &val)) {
+      emit copyScanValueRequested(QString(), 1);
+      return;
+    }
+    const int eq = text.indexOf(QLatin1Char('='));
+    const QString token =
+        eq < 0 ? QString()
+               : text.mid(eq + 1).trimmed().section(QLatin1Char(' '), 0, 0, QString::SectionSkipEmpty);
+    if (token.isEmpty()) {
+      emit copyScanValueRequested(QString(), 1);
+      return;
+    }
+    emit copyScanValueRequested(token, 2);
+  });
   auto* copyAllResBtn = new QPushButton(QStringLiteral("复制全部址"), this);
   copyAllResBtn->setToolTip(QStringLiteral("D108 ★B：【ForgeLab】F-04 子集 · 过滤后可见行全部址"));
   connect(copyAllResBtn, &QPushButton::clicked, this, [this]() {
@@ -235,7 +267,36 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
     emit copyAllResultAddressesRequested(lines);
   });
   copyResRow->addWidget(copyResBtn);
+  copyResRow->addWidget(valBtn);
   copyResRow->addWidget(copyAllResBtn);
+  auto* goDisasmBtn = new QPushButton(QStringLiteral("跟到反汇"), this);
+  goDisasmBtn->setToolTip(QStringLiteral("G-SCAN-GO：反汇跟到选中结果的地址，不加入地址表"));
+  connect(goDisasmBtn, &QPushButton::clicked, this, [this]() {
+    const auto* item = results_ ? results_->currentItem() : nullptr;
+    if (!item) {
+      emit scanResultDisasmRequested(0, false);
+      return;
+    }
+    const QString text = item->text();
+    quint64 follow = 0;
+    QVector<quint64> bases;
+    QVector<qint64> offs;
+    quint64 target = 0;
+    if (parsePointerChainDeep(text, &bases, &offs, &target) && !bases.isEmpty()) {
+      follow = target != 0 ? target : bases.last();
+    } else {
+      quint64 base = 0;
+      qint64 off = 0;
+      if (parsePointerChainLine(text, &base, &off, &target)) {
+        follow = target != 0 ? target : base;
+      } else {
+        quint64 val = 0;
+        parseResultLine(text, &follow, &val);
+      }
+    }
+    emit scanResultDisasmRequested(follow, true);
+  });
+  copyResRow->addWidget(goDisasmBtn);
   mid->addLayout(copyResRow);
   auto* addSelectedBtn = new QPushButton(QStringLiteral("选中入表"), this);
   addSelectedBtn->setToolTip(QStringLiteral("R-552：将结果列表选中行加入地址表"));
@@ -362,6 +423,36 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
 
   auto* right = new QVBoxLayout();
   right->addWidget(new QLabel(QStringLiteral("地址表（D69/D77/D80/D81/D102 · 折叠·拖组·过滤）"), this));
+  {
+    auto* goRow = new QHBoxLayout();
+    auto* goBtn = new QPushButton(QStringLiteral("跟表行"), this);
+    goBtn->setToolTip(QStringLiteral("G-TBL-GO：反汇跟到选中地址表行的有效地址，不打开 Dump"));
+    connect(goBtn, &QPushButton::clicked, this, [this]() {
+      emit tableDisasmRequested(currentTableIndex());
+    });
+    goRow->addWidget(goBtn);
+    auto* descBtn = new QPushButton(QStringLiteral("复制描述"), this);
+    descBtn->setToolTip(QStringLiteral("G-TBL-DESC：只复制选中表行「」里的描述"));
+    connect(descBtn, &QPushButton::clicked, this, [this]() {
+      const int idx = currentTableIndex();
+      const auto* item = addressTable_ ? addressTable_->currentItem() : nullptr;
+      if (idx < 0 || !item) {
+        emit copyTableDescriptionRequested(QString(), 0);
+        return;
+      }
+      const QString text = item->text();
+      const int open = text.indexOf(QStringLiteral("「"));
+      const int close = open < 0 ? -1 : text.indexOf(QStringLiteral("」"), open + 1);
+      if (open < 0 || close <= open + 1) {
+        emit copyTableDescriptionRequested(QString(), 1);
+        return;
+      }
+      emit copyTableDescriptionRequested(text.mid(open + 1, close - open - 1), 2);
+    });
+    goRow->addWidget(descBtn);
+    goRow->addStretch(1);
+    right->addLayout(goRow);
+  }
   tableFilterEdit_ = new QLineEdit(this);
   tableFilterEdit_->setPlaceholderText(QStringLiteral("过滤地址表（D102 · F-05 子集 · 子串）"));
   tableFilterEdit_->setClearButtonEnabled(true);
@@ -12291,9 +12382,7 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
     emit tableFreezeRequested(idx, !currentlyFrozen);
   });
   connect(tableRemoveBtn_, &QPushButton::clicked, this, [this]() {
-    const int idx = currentTableIndex();
-    if (idx < 0) return;
-    emit tableRemoveRequested(idx);
+    emit tableRemoveRequested(currentTableIndex());
   });
 
   hidePageCommandChrome();

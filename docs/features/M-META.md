@@ -311,6 +311,7 @@
 - 2026-12-18 **待你编译**：G-UX-PANEL-SRC。
 - 2026-12-18 **待你编译**：G-UX-SESSION-WORD。
 - 2026-12-18 **待你编译**：G-UX-RUN-LOG。
+- 2026-12-18 **待你编译**：G-UX-EXPORT-PATH。
 - 2026-12-17 **待你编译**：G-NOTE-DEL。
 - 2026-12-17 **待你编译**：G-NOTE-TXT。
 
@@ -338,6 +339,7 @@
 | G-UX-PANEL-SRC | 【自有】面板/草图正文去账本：Source、导出表头、内存图区数、Dump/调用栈/Graph 头、线程列表头、寄存器脚注、视图线程旁注；下 Soft/HW/Mem、步过/步进、Trace 开录、清空表/结果/复制表行人话。归档墙仍后。待你编译。加厚 [fb-log-conclusion-filter.md](fb-log-conclusion-filter.md) · [fb-source.md](fb-source.md) · [fb-map-dump.md](fb-map-dump.md) · [fb-callstack.md](fb-callstack.md) |
 | G-UX-SESSION-WORD | 【自有】会话用语去「锚定」/Titan/Init/D39：附加成功、请先附加、调试结束·进程还在；脱离/停止/打开文件/附加进调试底栏人话；启动参数「保留映像基址」；反汇视图跳转旁注人话。归档墙仍后。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
 | G-UX-RUN-LOG | 【自有】运行条/断点动作底栏去 DebugBackend 前缀：继续·步过·步进·暂停·首停；下/删 Soft·HW·Mem·日志断；条件写清；API 命中策略；字符串扫「匹配方式」；附加 Map/Dump 头与扫串截断人话。归档墙仍后。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
+| G-UX-EXPORT-PATH | 【自有】常用导出成功底栏去「扫描：/AddressTable：/断点：」：扫描结果、表文本、冻/未冻/备注/分组、断点列表、.CT。复合 D★ 导出墙仍后。待你编译。加厚 [fb-log-conclusion-filter.md](fb-log-conclusion-filter.md) · [fb-table-suite.md](fb-table-suite.md) · [fb-bp-suite.md](fb-bp-suite.md) |
 
 ### 挂起（2026-12-16）
 

@@ -740,7 +740,7 @@ void MainWindow::buildUi() {
     QTextStream out(&f);
     for (const QString& row : texts) out << row << '\n';
     s.setValue(QStringLiteral("tableTextExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("AddressTable：已导出文本 %1 行 → %2").arg(texts.size()).arg(path));
+    bottom_->appendLog(QStringLiteral("已导出表文本 %1 行 → %2").arg(texts.size()).arg(path));
   });
   connect(scanPage_, &ScanModePage::tableDumpRequested, this, [this](int index) {
     if (!isAttached()) {
@@ -1057,7 +1057,7 @@ void MainWindow::buildUi() {
     QTextStream out(&f);
     for (const QString& row : rows) out << row << '\n';
     s.setValue(QStringLiteral("bpsExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：已导出 %1 行 → %2").arg(rows.size()).arg(path));
+    bottom_->appendLog(QStringLiteral("已导出断点列表 %1 行 → %2").arg(rows.size()).arg(path));
   });
   connect(debugPage_, &DebugModePage::breakpointConditionRequested, this,
           &MainWindow::onBreakpointConditionRequested);
@@ -1504,7 +1504,7 @@ void MainWindow::buildUi() {
     QTextStream out(&f);
     for (const QString& row : rows) out << row << '\n';
     s.setValue(QStringLiteral("scanResultsExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("扫描：已导出结果 %1 行 → %2").arg(rows.size()).arg(path));
+    bottom_->appendLog(QStringLiteral("已导出扫描结果 %1 行 → %2").arg(rows.size()).arg(path));
   });
   connect(scanPage_, &ScanModePage::copyTableRowRequested, this, [this](const QString& line) {
     if (line.trimmed().isEmpty()) {
@@ -1888,7 +1888,7 @@ void MainWindow::buildUi() {
     QTextStream out(&f);
     for (const QString& row : frozen) out << row << '\n';
     s.setValue(QStringLiteral("frozenExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("AddressTable：已导出冻行 %1 → %2").arg(frozen.size()).arg(path));
+    bottom_->appendLog(QStringLiteral("已导出冻行 %1 → %2").arg(frozen.size()).arg(path));
   });
   connect(scanPage_, &ScanModePage::pasteDescriptionRequested, this, [this](int index) {
     const QString clip = QApplication::clipboard()->text();
@@ -5295,7 +5295,7 @@ QStringList disasm;
     for (const QString& row : unfrozen) out << row << '\n';
     s.setValue(QStringLiteral("unfrozenExport/lastPath"), path);
     bottom_->appendLog(
-        QStringLiteral("AddressTable：已导出未冻行 %1 → %2").arg(unfrozen.size()).arg(path));
+        QStringLiteral("已导出未冻行 %1 → %2").arg(unfrozen.size()).arg(path));
   });
   connect(debugPage_, &DebugModePage::copyCallStackRequested, this, [this]() {
     if (!isDebugging()) {
@@ -5518,7 +5518,7 @@ QStringList disasm;
     for (const QString& row : described) out << row << '\n';
     s.setValue(QStringLiteral("describedExport/lastPath"), path);
     bottom_->appendLog(
-        QStringLiteral("AddressTable：已导出有备注行 %1 → %2").arg(described.size()).arg(path));
+        QStringLiteral("已导出有备注行 %1 → %2").arg(described.size()).arg(path));
   });
   connect(debugPage_, &DebugModePage::copyThreadsRequested, this, [this]() {
     if (!isDebugging()) {
@@ -5566,7 +5566,7 @@ QStringList disasm;
     for (const QString& row : grouped) out << row << '\n';
     s.setValue(QStringLiteral("groupedExport/lastPath"), path);
     bottom_->appendLog(
-        QStringLiteral("AddressTable：已导出有分组行 %1 → %2").arg(grouped.size()).arg(path));
+        QStringLiteral("已导出有分组行 %1 → %2").arg(grouped.size()).arg(path));
   });
   connect(debugPage_, &DebugModePage::copyDumpRequested, this, [this]() {
     if (!isDebugging()) {
@@ -5653,7 +5653,7 @@ QStringList disasm;
     for (const QString& row : ungrouped) out << row << '\n';
     s.setValue(QStringLiteral("ungroupedExport/lastPath"), path);
     bottom_->appendLog(
-        QStringLiteral("AddressTable：已导出无分组行 %1 → %2").arg(ungrouped.size()).arg(path));
+        QStringLiteral("已导出无分组行 %1 → %2").arg(ungrouped.size()).arg(path));
   });
   connect(debugPage_, &DebugModePage::copySourceRequested, this, [this]() {
     if (!isDebugging()) {

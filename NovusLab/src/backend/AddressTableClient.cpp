@@ -1628,7 +1628,7 @@ bool AddressTableClient::saveToCtFile(const QString& path) {
   xml.writeEndElement();  // CheatTable
   xml.writeEndDocument();
   f.close();
-  emit log(QStringLiteral("AddressTable：已导出 .CT %1 行 → %2").arg(rows_.size()).arg(path));
+  emit log(QStringLiteral("已导出 .CT %1 行 → %2").arg(rows_.size()).arg(path));
   return true;
 }
 

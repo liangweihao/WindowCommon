@@ -26,7 +26,7 @@
 | [M-HND](M-HND.md) | 句柄与特权 | 126 | 0 |
 | [M-MEM](M-MEM.md) | 内存 · 图 · Dump | 235 | 1 |
 | [M-SCAN](M-SCAN.md) | 扫描与地址表（辅） | 1248 | 9 |
-| [M-META](M-META.md) | 任务元层 / 壳态 | 224 | 20 |
+| [M-META](M-META.md) | 任务元层 / 壳态 | 224 | 21 |
 
 ## 硬闸
 

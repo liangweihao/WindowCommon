@@ -214,3 +214,4 @@ flowchart LR
 | 2026-12-16 | 剩余 101 处 novuslab-* 导出一次性记路径 R-2721～R-3728 · 编通待手测 |
 | 2026-12-18 | G-UX-TABLE-LOG：常用批处理底栏人话 |
 | 2026-12-18 | G-UX-TABLE-PATH：首路径底栏去 AddressTable： |
+| 2026-12-18 | G-UX-EXPORT-PATH：常用表导出成功句去 AddressTable： |

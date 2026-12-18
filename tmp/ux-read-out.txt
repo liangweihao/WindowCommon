@@ -1,0 +1,46 @@
+﻿NovusLab/src/MainWindow.cpp:22445:
+NovusLab/src/MainWindow.cpp:22446:void MainWindow::onExportLog() {
+NovusLab/src/MainWindow.cpp:22447:  QSettings s;
+NovusLab/src/MainWindow.cpp:22448:  const QString last = s.value(QStringLiteral("logExport/lastPath")).toString();
+NovusLab/src/MainWindow.cpp:22449:  const QString start = last.isEmpty() ? QStringLiteral("novuslab-log.txt") : last;
+NovusLab/src/MainWindow.cpp:22450:  const QString path = QFileDialog::getSaveFileName(
+NovusLab/src/MainWindow.cpp:22451:      this, QStringLiteral("������־��D95 �� N-06 �Ӽ���"), start, QStringLiteral("Text (*.txt)"));
+NovusLab/src/MainWindow.cpp:22452:  if (path.isEmpty()) return;
+NovusLab/src/MainWindow.cpp:22453:  QFile f(path);
+NovusLab/src/pages/ScanModePage.cpp:470:  right->addWidget(tableUndescribedOnlyBox_);
+NovusLab/src/pages/ScanModePage.cpp:471:  tableGroupedOnlyBox_ = new QCheckBox(QStringLiteral("���з���"), this);
+NovusLab/src/pages/ScanModePage.cpp:472:  tableGroupedOnlyBox_->setToolTip(QStringLiteral("ֻ��ʾ�з������"));
+NovusLab/src/pages/ScanModePage.cpp:473:  connect(tableGroupedOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
+NovusLab/src/pages/ScanModePage.cpp:474:  right->addWidget(tableGroupedOnlyBox_);
+NovusLab/src/pages/ScanModePage.cpp:475:  tablePtrOnlyBox_ = new QCheckBox(QStringLiteral("��ָ���"), this);
+NovusLab/src/pages/ScanModePage.cpp:476:  tablePtrOnlyBox_->setToolTip(QStringLiteral("ֻ��ʾָ���ַ��"));
+NovusLab/src/pages/ScanModePage.cpp:477:  connect(tablePtrOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
+NovusLab/src/pages/ScanModePage.cpp:478:  right->addWidget(tablePtrOnlyBox_);
+NovusLab/src/pages/ScanModePage.cpp:479:  tableNonPointerOnlyBox_ = new QCheckBox(QStringLiteral("����ָ��"), this);
+NovusLab/src/pages/ScanModePage.cpp:480:  tableNonPointerOnlyBox_->setToolTip(QStringLiteral("ֻ��ʾ����ָ�������"));
+NovusLab/src/pages/ScanModePage.cpp:481:  connect(tableNonPointerOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
+NovusLab/src/pages/ScanModePage.cpp:482:  right->addWidget(tableNonPointerOnlyBox_);
+NovusLab/src/pages/ScanModePage.cpp:483:  tableFrozenGroupedOnlyBox_ = new QCheckBox(QStringLiteral("����������"), this);
+NovusLab/src/pages/ScanModePage.cpp:484:  tableFrozenGroupedOnlyBox_->setToolTip(
+NovusLab/src/pages/ScanModePage.cpp:485:      QStringLiteral("D160 ��B����ForgeLab��F-06��F-05 �� ֻ��ʾͬʱ�� [��] �� [g:] ��"));
+NovusLab/src/pages/ScanModePage.cpp:486:  connect(tableFrozenGroupedOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
+NovusLab/src/pages/ScanModePage.cpp:487:  right->addWidget(tableFrozenGroupedOnlyBox_);
+NovusLab/src/pages/ScanModePage.cpp:488:  tableFrozenDescribedOnlyBox_ = new QCheckBox(QStringLiteral("�������б�ע"), this);
+NovusLab/src/pages/ScanModePage.cpp:489:  tableFrozenDescribedOnlyBox_->setToolTip(
+NovusLab/src/pages/ScanModePage.cpp:490:      QStringLiteral("D162 ��B����ForgeLab��F-06��F-05 �� ֻ��ʾͬʱ�� [��] �롸������"));
+NovusLab/src/pages/ScanModePage.cpp:491:  connect(tableFrozenDescribedOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
+NovusLab/src/pages/ScanModePage.cpp:492:  right->addWidget(tableFrozenDescribedOnlyBox_);
+NovusLab/src/pages/ScanModePage.cpp:493:  tableFrozenUndescribedOnlyBox_ = new QCheckBox(QStringLiteral("�������ޱ�ע"), this);
+NovusLab/src/pages/ScanModePage.cpp:494:  tableFrozenUndescribedOnlyBox_->setToolTip(
+python : Traceback (most recent call last):
+所在位置 C:\Users\Administrator\AppData\Local\Temp\ps-script-abc8ef1c-8581-4e4c-8d9c-29f4c884abbc.ps1:97 字符: 1
++ python tmp/ux-read-lines.py 2>&1 | Out-File -Encoding utf8 tmp/ux-rea ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Traceback (most recent call last)::String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  File "D:\code\WindowCommon\tmp\ux-read-lines.py", line 10, in <module>
+    show(r"NovusLab/src/pages/ScanModePage.cpp", list(range(470, 560)))
+  File "D:\code\WindowCommon\tmp\ux-read-lines.py", line 7, in show
+    print(f"{path}:{n}:{lines[n-1]}")
+UnicodeEncodeError: 'gbk' codec can't encode character '\xac' in position 98: illegal multibyte sequence

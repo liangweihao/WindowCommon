@@ -150,3 +150,9 @@ flowchart LR
 「调试 → 模块/线程」里模块项悬停不写 D111/N-09。
 
 **写入本面，禁新微文。**
+
+## 开搞 · 2026-12-18（G-UX-EXTRA-HINT · LDR/串 · 待你编译）
+
+其余 → 字符串：LDR / ASCII / UTF-16 悬停人话；空列表「停住后列出」。总括见 [fb-meta-shell.md](fb-meta-shell.md)。
+
+**写入本面，禁新微文。**

@@ -59,7 +59,7 @@ QString SessionState::summaryLine() const {
 void SessionState::beginAnchoring() {
   phase_ = SessionPhase::Attaching;
   emit taskStatus(QStringLiteral("附加中…"));
-  emit logLine(QStringLiteral("进程锚定：选择目标…"));
+  emit logLine(QStringLiteral("附加进程：选择目标…"));
   emit changed();
 }
 
@@ -116,7 +116,7 @@ void SessionState::resetToEmpty() {
 void SessionState::markDebugRunning() {
   phase_ = SessionPhase::DebugRunning;
   emit taskStatus(QStringLiteral("调试进行中"));
-  emit logLine(QStringLiteral("进入 Titan 调试会话（DebugRunning）"));
+  emit logLine(QStringLiteral("进入调试"));
   emit problem(QStringLiteral("—"));
   emit changed();
 }
@@ -124,14 +124,14 @@ void SessionState::markDebugRunning() {
 void SessionState::markDebugPaused() {
   phase_ = SessionPhase::Paused;
   emit taskStatus(QStringLiteral("调试暂停"));
-  emit logLine(QStringLiteral("调试停住（Paused）"));
+  emit logLine(QStringLiteral("调试已停住"));
   emit changed();
 }
 
 void SessionState::markDebugEndedKeepAnchor() {
   phase_ = SessionPhase::Running;
   emit taskStatus(QStringLiteral("无后台任务"));
-  emit logLine(QStringLiteral("已脱离调试（目标留活 · 仍锚定）"));
+  emit logLine(QStringLiteral("已脱离调试（目标留活 · 仍附加）"));
   emit problem(QStringLiteral("—"));
   emit changed();
 }

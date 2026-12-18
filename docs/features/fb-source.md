@@ -134,6 +134,10 @@ flowchart LR
 源提示导出 `sourceHintExport/lastPath`（与 Source 面板 `sourceExport` 分家）；完整浏览仍后。  
 **写入本面，禁新微文。**
 
+## 加厚 · 2026-12-18（G-UX-PANEL-SRC）
+
+Source 提示正文去掉「D64 ★F」；有行号时标题只写 Source。
+
 ## 开搞 · 2026-12-18（G-UX-SRC-HINT · 待你编译）
 
 磨合确认 A（符号 / Source 提示）：「其余 → 符号」过滤、树、复制树、Source 旁钮悬停不写 W2/R-/G-SRC/D。空树「停住后列出」；Source 空文说明无 PDB 也会说。视图 Source 与导出窗标题不写 FB/D123。

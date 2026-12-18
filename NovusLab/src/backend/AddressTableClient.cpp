@@ -154,7 +154,7 @@ void AddressTableClient::clear() {
     freeze_->clear();
   }
   emit rowsChanged();
-  emit log(QStringLiteral("AddressTable：已清空"));
+  emit log(QStringLiteral("已清空"));
 }
 
 void AddressTableClient::addRow(quint64 address, quint64 value, quint8 sizeBytes) {
@@ -165,7 +165,7 @@ void AddressTableClient::addRow(quint64 address, quint64 value, quint8 sizeBytes
   const quint8 sz = normalizeSize(sizeBytes);
   for (const auto& r : rows_) {
     if (r.address == address) {
-      emit log(QStringLiteral("AddressTable：地址已在表中 0x%1")
+      emit log(QStringLiteral("地址已在表中 0x%1")
                    .arg(address, 16, 16, QLatin1Char('0')));
       return;
     }
@@ -177,7 +177,7 @@ void AddressTableClient::addRow(quint64 address, quint64 value, quint8 sizeBytes
   row.frozen = false;
   rows_.push_back(row);
   emit rowsChanged();
-  emit log(QStringLiteral("AddressTable：加入 %1").arg(formatRow(row)));
+  emit log(QStringLiteral("加入 %1").arg(formatRow(row)));
 }
 
 namespace {
@@ -234,8 +234,8 @@ void AddressTableClient::setPointerBaseAt(int index, bool on) {
   }
   rows_[index].pointerBase = on;
   emit rowsChanged();
-  emit log(on ? QStringLiteral("AddressTable：指针基 ON %1").arg(formatRow(index))
-              : QStringLiteral("AddressTable：指针基 OFF 0x%1")
+  emit log(on ? QStringLiteral("指针基 ON %1").arg(formatRow(index))
+              : QStringLiteral("指针基 OFF 0x%1")
                     .arg(rows_[index].address, 0, 16));
 }
 
@@ -256,7 +256,7 @@ int AddressTableClient::addPointerChain(quint64 base, qint64 offset, quint64 tar
   setPointerBaseAt(parent, true);
   const int child = addChildRow(parent, offset, targetValue, /*sizeBytes=*/4);
   if (child < 0) return parent;
-  emit log(QStringLiteral("AddressTable：指针扫入表 base=0x%1 +0x%2 → 目标值=%3")
+  emit log(QStringLiteral("指针扫入表 base=0x%1 +0x%2 → 目标值=%3")
                .arg(base, 0, 16)
                .arg(offset, 0, 16)
                .arg(targetValue));
@@ -287,7 +287,7 @@ int AddressTableClient::addPointerChainDeep(const QVector<quint64>& bases,
     const bool last = (i + 1 == bases.size());
     addChildRow(parent, offsets[i], last ? targetValue : 0, /*sizeBytes=*/4);
   }
-  emit log(QStringLiteral("AddressTable：多级指针入表 %1 层 → 目标值=%2")
+  emit log(QStringLiteral("多级指针入表 %1 层 → 目标值=%2")
                .arg(bases.size())
                .arg(targetValue));
   return first;
@@ -326,7 +326,7 @@ bool AddressTableClient::refreshPointerFollow(int parentIndex) {
   }
   syncFreeze();
   emit rowsChanged();
-  emit log(QStringLiteral("AddressTable：指针跟随 *0x%1 → 0x%2 · 更新 %3 子项")
+  emit log(QStringLiteral("指针跟随 *0x%1 → 0x%2 · 更新 %3 子项")
                .arg(rows_[parentIndex].address, 0, 16)
                .arg(ptr, 0, 16)
                .arg(n));
@@ -368,7 +368,7 @@ int AddressTableClient::addChildRow(int parentIndex, qint64 offset, quint64 valu
   rows_.push_back(row);
   const int idx = rows_.size() - 1;
   emit rowsChanged();
-  emit log(QStringLiteral("AddressTable：挂子项 %1").arg(formatRow(idx)));
+  emit log(QStringLiteral("挂子项 %1").arg(formatRow(idx)));
   return idx;
 }
 
@@ -412,7 +412,7 @@ void AddressTableClient::setValueAt(int index, quint64 value) {
   if (rows_[index].parentIndex < 0) refreshChildAddressesFrom(index);
   syncFreeze();
   emit rowsChanged();
-  emit log(QStringLiteral("AddressTable：已写入 %1").arg(formatRow(index)));
+  emit log(QStringLiteral("已写入 %1").arg(formatRow(index)));
 }
 
 QStringList AddressTableClient::buildMemoryMapRows() const {
@@ -544,7 +544,7 @@ QStringList AddressTableClient::buildMemoryMapRows() const {
   }
   CloseHandle(h);
   if (count == 0) rows << QStringLiteral("（0 区划）");
-  rows.prepend(QStringLiteral("（D103/R-621 ★A · 附加 Map · %1 区）").arg(count));
+  rows.prepend(QStringLiteral("（%1 个区划）").arg(count));
   return rows;
 }
 
@@ -557,7 +557,7 @@ QString AddressTableClient::buildAttachedHexDump(quint64 addr, quint32 byteCount
     return QStringLiteral("Dump 失败：%1").arg(QString::fromStdString(rd.error));
   }
   QString out;
-  out += QStringLiteral("; Dump（D100 ★B · 【ForgeLab】F-08 / 【NovusDbg】N-16 子集 · 附加可读）\n");
+  out += QStringLiteral("; Dump（hex · 附加进程可读）\n");
   out += QStringLiteral("; 址=0x%1  读到=%2\n\n")
              .arg(addr, 0, 16)
              .arg(static_cast<qulonglong>(rd.data.size()));
@@ -598,7 +598,7 @@ QString AddressTableClient::buildAttachedHexDump(quint64 addr, quint32 byteCount
     if (runs == 0) out += QStringLiteral("; （无 ≥4 可打印串）\n");
   }
   if (withUtf16Runs) {
-    out += QStringLiteral("\n; --- UTF-16LE 串旁注（≥4 可打印 · 上限 24 · R-841）---\n");
+    out += QStringLiteral("\n; --- UTF-16LE 串旁注（≥4 可打印 · 上限 24）---\n");
     int runs = 0;
     size_t i = 0;
     auto isPrintU16 = [](quint16 c) -> bool { return c >= 32 && c < 127; };
@@ -641,7 +641,7 @@ void AddressTableClient::refreshValuesFromProcess(const QVector<int>& onlyIndice
     return;
   }
   if (rows_.isEmpty()) {
-    emit log(QStringLiteral("AddressTable：无行可刷新"));
+    emit log(QStringLiteral("无行可刷新"));
     return;
   }
   QVector<int> targets;
@@ -654,7 +654,7 @@ void AddressTableClient::refreshValuesFromProcess(const QVector<int>& onlyIndice
     }
   }
   if (targets.isEmpty()) {
-    emit log(QStringLiteral("AddressTable：可见行无可刷"));
+    emit log(QStringLiteral("可见行无可刷"));
     return;
   }
   for (int i = 0; i < rows_.size(); ++i) rows_[i].valueChanged = false;
@@ -669,7 +669,7 @@ void AddressTableClient::refreshValuesFromProcess(const QVector<int>& onlyIndice
     const auto rd = novus_scan::readValue(pid_, addr, sz);
     if (!rd.ok) {
       ++failN;
-      emit log(QStringLiteral("AddressTable：刷新失败 0x%1 · %2")
+      emit log(QStringLiteral("刷新失败 0x%1 · %2")
                    .arg(addr, 0, 16)
                    .arg(QString::fromStdString(rd.error)));
       continue;
@@ -685,7 +685,7 @@ void AddressTableClient::refreshValuesFromProcess(const QVector<int>& onlyIndice
   if (failOut) *failOut = failN;
   if (changedOut) *changedOut = changedN;
   emit rowsChanged();
-  emit log(QStringLiteral("AddressTable：已刷新值 成功 %1 / 失败 %2 / 变化 %3")
+  emit log(QStringLiteral("已刷新值 成功 %1 / 失败 %2 / 变化 %3")
                .arg(okN)
                .arg(failN)
                .arg(changedN));
@@ -714,8 +714,8 @@ void AddressTableClient::setFrozenAt(int index, bool frozen) {
   }
   syncFreeze();
   emit rowsChanged();
-  emit log(frozen ? QStringLiteral("AddressTable：冻结 %1").arg(formatRow(index))
-                  : QStringLiteral("AddressTable：解冻 0x%1")
+  emit log(frozen ? QStringLiteral("冻结 %1").arg(formatRow(index))
+                  : QStringLiteral("解冻 0x%1")
                         .arg(effectiveAddress(index), 16, 16, QLatin1Char('0')));
 }
 
@@ -727,9 +727,9 @@ int AddressTableClient::removeAllFrozen() {
     ++removed;
   }
   if (removed > 0) {
-    emit log(QStringLiteral("AddressTable：已删冻结行 %1（D111 ★B）").arg(removed));
+    emit log(QStringLiteral("已删冻结行 %1").arg(removed));
   } else {
-    emit log(QStringLiteral("AddressTable：无冻结行可删"));
+    emit log(QStringLiteral("无冻结行可删"));
   }
   return removed;
 }
@@ -742,9 +742,9 @@ int AddressTableClient::removeAllUnfrozen() {
     ++removed;
   }
   if (removed > 0) {
-    emit log(QStringLiteral("AddressTable：已删未冻行 %1（D116 ★B）").arg(removed));
+    emit log(QStringLiteral("已删未冻行 %1").arg(removed));
   } else {
-    emit log(QStringLiteral("AddressTable：无未冻行可删"));
+    emit log(QStringLiteral("无未冻行可删"));
   }
   return removed;
 }
@@ -770,7 +770,7 @@ int AddressTableClient::duplicateAt(int index) {
   rows_.push_back(row);
   const int idx = rows_.size() - 1;
   emit rowsChanged();
-  emit log(QStringLiteral("AddressTable：再加入 %1（D115 ★B）").arg(formatRow(idx)));
+  emit log(QStringLiteral("再加入 %1").arg(formatRow(idx)));
   return idx;
 }
 
@@ -780,7 +780,7 @@ void AddressTableClient::setAllFrozen(bool frozen) {
     return;
   }
   if (rows_.isEmpty()) {
-    emit log(QStringLiteral("AddressTable：无行可全冻/全解"));
+    emit log(QStringLiteral("无行可全冻/全解"));
     return;
   }
   int okN = 0;
@@ -795,7 +795,7 @@ void AddressTableClient::setAllFrozen(bool frozen) {
       if (!wr.ok) {
         rows_[i].frozen = false;
         ++failN;
-        emit log(QStringLiteral("AddressTable：全冻失败 0x%1 · %2")
+        emit log(QStringLiteral("全冻失败 0x%1 · %2")
                      .arg(addr, 0, 16)
                      .arg(QString::fromStdString(wr.error)));
         continue;
@@ -805,8 +805,8 @@ void AddressTableClient::setAllFrozen(bool frozen) {
   }
   syncFreeze();
   emit rowsChanged();
-  emit log(frozen ? QStringLiteral("AddressTable：全冻 成功 %1 / 失败 %2").arg(okN).arg(failN)
-                  : QStringLiteral("AddressTable：全解 %1 行").arg(okN));
+  emit log(frozen ? QStringLiteral("全冻 成功 %1 / 失败 %2").arg(okN).arg(failN)
+                  : QStringLiteral("全解 %1 行").arg(okN));
 }
 
 int AddressTableClient::invertAllFrozen() {
@@ -815,7 +815,7 @@ int AddressTableClient::invertAllFrozen() {
     return 0;
   }
   if (rows_.isEmpty()) {
-    emit log(QStringLiteral("AddressTable：无行可反转冻结"));
+    emit log(QStringLiteral("无行可反转冻结"));
     return 0;
   }
   int flipped = 0;
@@ -831,7 +831,7 @@ int AddressTableClient::invertAllFrozen() {
       if (!wr.ok) {
         rows_[i].frozen = false;
         ++failN;
-        emit log(QStringLiteral("AddressTable：反转冻失败 0x%1 · %2")
+        emit log(QStringLiteral("反转冻失败 0x%1 · %2")
                      .arg(addr, 0, 16)
                      .arg(QString::fromStdString(wr.error)));
         continue;
@@ -841,7 +841,7 @@ int AddressTableClient::invertAllFrozen() {
   }
   syncFreeze();
   emit rowsChanged();
-  emit log(QStringLiteral("AddressTable：反转冻结 成功 %1 / 失败 %2（D138 ★B）")
+  emit log(QStringLiteral("反转冻结 成功 %1 / 失败 %2")
                .arg(flipped)
                .arg(failN));
   return flipped;
@@ -903,9 +903,9 @@ void AddressTableClient::setGroupAt(int index, const QString& group) {
   rows_[index].group = group.trimmed();
   emit rowsChanged();
   emit log(rows_[index].group.isEmpty()
-               ? QStringLiteral("AddressTable：已清分组 0x%1")
+               ? QStringLiteral("已清分组 0x%1")
                      .arg(rows_[index].address, 0, 16)
-               : QStringLiteral("AddressTable：分组 %1").arg(formatRow(rows_[index])));
+               : QStringLiteral("分组 %1").arg(formatRow(rows_[index])));
 }
 
 void AddressTableClient::setDescriptionAt(int index, const QString& description) {
@@ -913,21 +913,21 @@ void AddressTableClient::setDescriptionAt(int index, const QString& description)
   rows_[index].description = description.trimmed();
   emit rowsChanged();
   emit log(rows_[index].description.isEmpty()
-               ? QStringLiteral("AddressTable：已清备注 0x%1")
+               ? QStringLiteral("已清备注 0x%1")
                      .arg(effectiveAddress(index), 0, 16)
-               : QStringLiteral("AddressTable：备注 %1").arg(formatRow(index)));
+               : QStringLiteral("备注 %1").arg(formatRow(index)));
 }
 
 void AddressTableClient::toggleGroupCollapsed(const QString& group) {
   const QString key = group;  // 空=未分组
   if (collapsedGroups_.contains(key)) {
     collapsedGroups_.remove(key);
-    emit log(key.isEmpty() ? QStringLiteral("AddressTable：展开（未分组）")
-                           : QStringLiteral("AddressTable：展开「%1」").arg(key));
+    emit log(key.isEmpty() ? QStringLiteral("展开（未分组）")
+                           : QStringLiteral("展开「%1」").arg(key));
   } else {
     collapsedGroups_.insert(key);
-    emit log(key.isEmpty() ? QStringLiteral("AddressTable：折叠（未分组）")
-                           : QStringLiteral("AddressTable：折叠「%1」").arg(key));
+    emit log(key.isEmpty() ? QStringLiteral("折叠（未分组）")
+                           : QStringLiteral("折叠「%1」").arg(key));
   }
   emit rowsChanged();
 }
@@ -941,10 +941,10 @@ void AddressTableClient::setAllGroupsCollapsed(bool collapsed) {
   }
   if (collapsed) {
     collapsedGroups_ = keys;
-    emit log(QStringLiteral("AddressTable：全折 %1 组（D120 ★B）").arg(keys.size()));
+    emit log(QStringLiteral("全折 %1 组").arg(keys.size()));
   } else {
     collapsedGroups_.clear();
-    emit log(QStringLiteral("AddressTable：全展（D120 ★B）"));
+    emit log(QStringLiteral("全展"));
   }
   emit rowsChanged();
 }
@@ -959,9 +959,9 @@ int AddressTableClient::clearAllGroups() {
   collapsedGroups_.clear();
   if (n > 0) {
     emit rowsChanged();
-    emit log(QStringLiteral("AddressTable：已清分组 %1 行（D121 ★B）").arg(n));
+    emit log(QStringLiteral("已清分组 %1 行").arg(n));
   } else {
-    emit log(QStringLiteral("AddressTable：无分组可清"));
+    emit log(QStringLiteral("无分组可清"));
   }
   return n;
 }
@@ -997,9 +997,9 @@ int AddressTableClient::clearAllDescriptions() {
   }
   if (n > 0) {
     emit rowsChanged();
-    emit log(QStringLiteral("AddressTable：已清备注 %1 行（D123 ★B）").arg(n));
+    emit log(QStringLiteral("已清备注 %1 行").arg(n));
   } else {
-    emit log(QStringLiteral("AddressTable：无备注可清"));
+    emit log(QStringLiteral("无备注可清"));
   }
   return n;
 }
@@ -1012,9 +1012,9 @@ int AddressTableClient::removeAllUndescribed() {
     ++removed;
   }
   if (removed > 0) {
-    emit log(QStringLiteral("AddressTable：已删无备注行 %1（D135 ★B）").arg(removed));
+    emit log(QStringLiteral("已删无备注行 %1").arg(removed));
   } else {
-    emit log(QStringLiteral("AddressTable：无无备注行可删"));
+    emit log(QStringLiteral("无无备注行可删"));
   }
   return removed;
 }
@@ -1027,9 +1027,9 @@ int AddressTableClient::removeAllUngrouped() {
     ++removed;
   }
   if (removed > 0) {
-    emit log(QStringLiteral("AddressTable：已删无分组行 %1（D139 ★B）").arg(removed));
+    emit log(QStringLiteral("已删无分组行 %1").arg(removed));
   } else {
-    emit log(QStringLiteral("AddressTable：无无分组行可删"));
+    emit log(QStringLiteral("无无分组行可删"));
   }
   return removed;
 }
@@ -1044,7 +1044,7 @@ int AddressTableClient::removeAllPointer() {
   if (removed > 0) {
     emit log(QStringLiteral("AddressTable：已删有指针行 %1（D255 ★B）").arg(removed));
   } else {
-    emit log(QStringLiteral("AddressTable：无有指针行可删"));
+    emit log(QStringLiteral("无有指针行可删"));
   }
   return removed;
 }
@@ -1059,7 +1059,7 @@ int AddressTableClient::removeAllNonPointer() {
   if (removed > 0) {
     emit log(QStringLiteral("AddressTable：已删无指针行 %1（D256 ★B）").arg(removed));
   } else {
-    emit log(QStringLiteral("AddressTable：无无指针行可删"));
+    emit log(QStringLiteral("无无指针行可删"));
   }
   return removed;
 }
@@ -1081,8 +1081,8 @@ int AddressTableClient::setAllPointerBases(bool on) {
     emit log(on ? QStringLiteral("AddressTable：已标指针 %1 根行（D258 ★B）").arg(n)
                 : QStringLiteral("AddressTable：已取消指针 %1 根行（D257/D259 ★B）").arg(n));
   } else {
-    emit log(on ? QStringLiteral("AddressTable：无根行可标指针")
-                : QStringLiteral("AddressTable：无指针标记可清"));
+    emit log(on ? QStringLiteral("无根行可标指针")
+                : QStringLiteral("无指针标记可清"));
   }
   return n;
 }
@@ -1098,7 +1098,7 @@ int AddressTableClient::invertAllPointerBases() {
     emit rowsChanged();
     emit log(QStringLiteral("AddressTable：指针标记取反 %1 根行（D266 ★B）").arg(n));
   } else {
-    emit log(QStringLiteral("AddressTable：无根行可取反指针"));
+    emit log(QStringLiteral("无根行可取反指针"));
   }
   return n;
 }
@@ -1129,7 +1129,7 @@ int AddressTableClient::setFrozenByPointer(bool wantPointer, bool frozen) {
                  .arg(wantPointer ? QStringLiteral("有指针") : QStringLiteral("无指针"))
                  .arg(n));
   } else {
-    emit log(QStringLiteral("AddressTable：无匹配行可改冻态"));
+    emit log(QStringLiteral("无匹配行可改冻态"));
   }
   return n;
 }
@@ -1147,7 +1147,7 @@ int AddressTableClient::clearDescriptionsByPointer(bool wantPointer) {
                  .arg(wantPointer ? QStringLiteral("有指针") : QStringLiteral("无指针"))
                  .arg(n));
   } else {
-    emit log(QStringLiteral("AddressTable：无匹配备注可清"));
+    emit log(QStringLiteral("无匹配备注可清"));
   }
   return n;
 }
@@ -1166,7 +1166,7 @@ int AddressTableClient::clearGroupsByPointer(bool wantPointer) {
                  .arg(wantPointer ? QStringLiteral("有指针") : QStringLiteral("无指针"))
                  .arg(n));
   } else {
-    emit log(QStringLiteral("AddressTable：无匹配分组可清"));
+    emit log(QStringLiteral("无匹配分组可清"));
   }
   return n;
 }
@@ -1216,7 +1216,7 @@ int AddressTableClient::setFrozenByPointerDescribed(bool wantPointer, bool wantD
                  .arg(wantDescribed ? QStringLiteral("有备注") : QStringLiteral("无备注"))
                  .arg(n));
   } else {
-    emit log(QStringLiteral("AddressTable：无匹配行可改冻态"));
+    emit log(QStringLiteral("无匹配行可改冻态"));
   }
   return n;
 }
@@ -1240,7 +1240,7 @@ int AddressTableClient::setFrozenByPointerGrouped(bool wantPointer, bool wantGro
                  .arg(wantGrouped ? QStringLiteral("有组") : QStringLiteral("无组"))
                  .arg(n));
   } else {
-    emit log(QStringLiteral("AddressTable：无匹配行可改冻态"));
+    emit log(QStringLiteral("无匹配行可改冻态"));
   }
   return n;
 }
@@ -1258,11 +1258,11 @@ int AddressTableClient::setFrozenByGroupedDescribed(bool wantGrouped, bool wantD
   if (n > 0) {
     syncFreeze();
     emit rowsChanged();
-    emit log(QStringLiteral("AddressTable：已%1有组×备注筛选 %2（D319+ ★B）")
+    emit log(QStringLiteral("已%1有组×备注筛选 %2")
                  .arg(frozen ? QStringLiteral("冻结") : QStringLiteral("解冻"))
                  .arg(n));
   } else {
-    emit log(QStringLiteral("AddressTable：无匹配行可改冻结"));
+    emit log(QStringLiteral("无匹配行可改冻结"));
   }
   return n;
 }
@@ -1278,7 +1278,7 @@ int AddressTableClient::setFrozenByGrouped(bool wantGrouped, bool frozen) {
   if (n > 0) {
     syncFreeze();
     emit rowsChanged();
-    emit log(QStringLiteral("AddressTable：已%1%2 %3（D346+ ★B）")
+    emit log(QStringLiteral("已%1%2 %3")
                  .arg(frozen ? QStringLiteral("冻结") : QStringLiteral("解冻"))
                  .arg(wantGrouped ? QStringLiteral("有组") : QStringLiteral("无组"))
                  .arg(n));
@@ -1298,7 +1298,7 @@ int AddressTableClient::setFrozenByDescribed(bool wantDescribed, bool frozen) {
   if (n > 0) {
     syncFreeze();
     emit rowsChanged();
-    emit log(QStringLiteral("AddressTable：已%1%2 %3（D348+ ★B）")
+    emit log(QStringLiteral("已%1%2 %3")
                  .arg(frozen ? QStringLiteral("冻结") : QStringLiteral("解冻"))
                  .arg(wantDescribed ? QStringLiteral("有备注") : QStringLiteral("无备注"))
                  .arg(n));
@@ -1344,7 +1344,7 @@ int AddressTableClient::removeByFrozenPointer(bool wantFrozen, bool wantPointer)
   if (n > 0) {
     syncFreeze();
     emit rowsChanged();
-    emit log(QStringLiteral("AddressTable：已删冻×指针筛选 %1（D382+ ★B）").arg(n));
+    emit log(QStringLiteral("已删冻×指针筛选 %1").arg(n));
   }
   return n;
 }
@@ -1362,7 +1362,7 @@ int AddressTableClient::removeByGroupedDescribed(bool wantGrouped, bool wantDesc
   if (n > 0) {
     syncFreeze();
     emit rowsChanged();
-    emit log(QStringLiteral("AddressTable：已删组×备注筛选 %1（D384+ ★B）").arg(n));
+    emit log(QStringLiteral("已删组×备注筛选 %1").arg(n));
   }
   return n;
 }
@@ -1378,7 +1378,7 @@ int AddressTableClient::setDescriptionByGrouped(bool wantGrouped, const QString&
   }
   if (n > 0) {
     emit rowsChanged();
-    emit log(QStringLiteral("AddressTable：已设%1备注 %2（D386+ ★B）")
+    emit log(QStringLiteral("已设%1备注 %2")
                  .arg(wantGrouped ? QStringLiteral("有组") : QStringLiteral("无组"))
                  .arg(n));
   }
@@ -1396,7 +1396,7 @@ int AddressTableClient::setGroupByDescribed(bool wantDescribed, const QString& g
   }
   if (n > 0) {
     emit rowsChanged();
-    emit log(QStringLiteral("AddressTable：已设%1分组 %2（D388+ ★B）")
+    emit log(QStringLiteral("已设%1分组 %2")
                  .arg(wantDescribed ? QStringLiteral("有备注") : QStringLiteral("无备注"))
                  .arg(n));
   }
@@ -1420,7 +1420,7 @@ int AddressTableClient::setDescriptionByPointer(bool wantPointer, const QString&
                  .arg(wantPointer ? QStringLiteral("有指针") : QStringLiteral("无指针"))
                  .arg(n));
   } else {
-    emit log(QStringLiteral("AddressTable：无匹配行可设备注"));
+    emit log(QStringLiteral("无匹配行可设备注"));
   }
   return n;
 }
@@ -1438,7 +1438,7 @@ int AddressTableClient::setGroupByPointer(bool wantPointer, const QString& group
                  .arg(wantPointer ? QStringLiteral("有指针") : QStringLiteral("无指针"))
                  .arg(n));
   } else {
-    emit log(QStringLiteral("AddressTable：无匹配行可设分组"));
+    emit log(QStringLiteral("无匹配行可设分组"));
   }
   return n;
 }
@@ -1501,7 +1501,7 @@ bool AddressTableClient::saveToFile(const QString& path) {
   }
   f.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
   f.close();
-  emit log(QStringLiteral("AddressTable：已保存 %1 行 → %2").arg(rows_.size()).arg(path));
+  emit log(QStringLiteral("已保存 %1 行 → %2").arg(rows_.size()).arg(path));
   return true;
 }
 
@@ -1565,7 +1565,7 @@ bool AddressTableClient::loadFromFile(const QString& path) {
   // 加载后先不解冻写盘（需已附加）；冻状态保留，sync 若有 pid
   syncFreeze();
   emit rowsChanged();
-  emit log(QStringLiteral("AddressTable：已加载 %1 行 ← %2").arg(rows_.size()).arg(path));
+  emit log(QStringLiteral("已加载 %1 行 ← %2").arg(rows_.size()).arg(path));
   return true;
 }
 
@@ -1728,7 +1728,7 @@ bool AddressTableClient::loadFromCtFile(const QString& path) {
   rows_ = loaded;
   syncFreeze();
   emit rowsChanged();
-  emit log(QStringLiteral("AddressTable：已导入 .CT %1 行 ← %2").arg(rows_.size()).arg(path));
+  emit log(QStringLiteral("已导入 .CT %1 行 ← %2").arg(rows_.size()).arg(path));
   return true;
 }
 
@@ -1744,7 +1744,7 @@ int AddressTableClient::removeByFrozenDescribed(bool wantFrozen, bool wantDescri
   if (n > 0) {
     syncFreeze();
     emit rowsChanged();
-    emit log(QStringLiteral("AddressTable：已删冻×备注筛选 %1（D402+ ★B）").arg(n));
+    emit log(QStringLiteral("已删冻×备注筛选 %1").arg(n));
   }
   return n;
 }
@@ -1761,7 +1761,7 @@ int AddressTableClient::removeByFrozenGrouped(bool wantFrozen, bool wantGrouped)
   if (n > 0) {
     syncFreeze();
     emit rowsChanged();
-    emit log(QStringLiteral("AddressTable：已删冻×组筛选 %1（D404+ ★B）").arg(n));
+    emit log(QStringLiteral("已删冻×组筛选 %1").arg(n));
   }
   return n;
 }
@@ -1778,7 +1778,7 @@ int AddressTableClient::removeByPointerDescribed(bool wantPointer, bool wantDesc
   if (n > 0) {
     syncFreeze();
     emit rowsChanged();
-    emit log(QStringLiteral("AddressTable：已删指针×备注筛选 %1（D406+ ★B）").arg(n));
+    emit log(QStringLiteral("已删指针×备注筛选 %1").arg(n));
   }
   return n;
 }
@@ -1795,7 +1795,7 @@ int AddressTableClient::removeByPointerGrouped(bool wantPointer, bool wantGroupe
   if (n > 0) {
     syncFreeze();
     emit rowsChanged();
-    emit log(QStringLiteral("AddressTable：已删指针×组筛选 %1（D414+ ★B）").arg(n));
+    emit log(QStringLiteral("已删指针×组筛选 %1").arg(n));
   }
   return n;
 }
@@ -1810,7 +1810,7 @@ int AddressTableClient::setDescriptionByFrozen(bool wantFrozen, const QString& d
   }
   if (n > 0) {
     emit rowsChanged();
-    emit log(QStringLiteral("AddressTable：已设%1备注 %2（D408+ ★B）")
+    emit log(QStringLiteral("已设%1备注 %2")
                  .arg(wantFrozen ? QStringLiteral("冻行") : QStringLiteral("未冻"))
                  .arg(n));
   }
@@ -1827,7 +1827,7 @@ int AddressTableClient::setGroupByFrozen(bool wantFrozen, const QString& group) 
   }
   if (n > 0) {
     emit rowsChanged();
-    emit log(QStringLiteral("AddressTable：已设%1分组 %2（D410+ ★B）")
+    emit log(QStringLiteral("已设%1分组 %2")
                  .arg(wantFrozen ? QStringLiteral("冻行") : QStringLiteral("未冻"))
                  .arg(n));
   }
@@ -1847,7 +1847,7 @@ int AddressTableClient::setDescriptionByFrozenGrouped(bool wantFrozen, bool want
   }
   if (n > 0) {
     emit rowsChanged();
-    emit log(QStringLiteral("AddressTable：已设冻×组备注 %1（D432+ ★B）").arg(n));
+    emit log(QStringLiteral("已设冻×组备注 %1").arg(n));
   }
   return n;
 }
@@ -1864,7 +1864,7 @@ int AddressTableClient::setGroupByFrozenDescribed(bool wantFrozen, bool wantDesc
   }
   if (n > 0) {
     emit rowsChanged();
-    emit log(QStringLiteral("AddressTable：已设冻×备注分组 %1（D434+ ★B）").arg(n));
+    emit log(QStringLiteral("已设冻×备注分组 %1").arg(n));
   }
   return n;
 }
@@ -1881,7 +1881,7 @@ int AddressTableClient::setDescriptionByPointerGrouped(bool wantPointer, bool wa
   }
   if (n > 0) {
     emit rowsChanged();
-    emit log(QStringLiteral("AddressTable：已设指针×组备注 %1（D440+ ★B）").arg(n));
+    emit log(QStringLiteral("已设指针×组备注 %1").arg(n));
   }
   return n;
 }
@@ -1898,7 +1898,7 @@ int AddressTableClient::setGroupByPointerDescribed(bool wantPointer, bool wantDe
   }
   if (n > 0) {
     emit rowsChanged();
-    emit log(QStringLiteral("AddressTable：已设指针×备注分组 %1（D442+ ★B）").arg(n));
+    emit log(QStringLiteral("已设指针×备注分组 %1").arg(n));
   }
   return n;
 }

@@ -9355,7 +9355,7 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
   connect(d2161ABtn, &QPushButton::clicked, this, [this]() { emit countMemExecuteUnconditionalBreakpointPairsByMultiRequested(); });
   addBpBtn(d2161ABtn);
 auto* helpBtn = new QPushButton(QStringLiteral("条件语法帮助"), this);
-  helpBtn->setToolTip(QStringLiteral("D64 ★C：P-cond-help 薄窗"));
+  helpBtn->setToolTip(QStringLiteral("看断点条件怎么写（寄存器、内存、比较）"));
   connect(helpBtn, &QPushButton::clicked, this, [this]() { emit conditionHelpRequested(); });
   addBpBtn(helpBtn);
   bpArchiveRow_ = new QWidget(this);
@@ -9477,32 +9477,32 @@ auto* helpBtn = new QPushButton(QStringLiteral("条件语法帮助"), this);
   viewMenu->addSeparator();
   {
     QAction* act = viewMenu->addAction(QStringLiteral("Notes"));
-    act->setToolTip(QStringLiteral("FB-Notes：会话按址笔记"));
+    act->setToolTip(QStringLiteral("看本会话按地址记下的笔记"));
     QObject::connect(act, &QAction::triggered, this, [this]() { emit notesRequested(); });
   }
   {
     QAction* act = viewMenu->addAction(QStringLiteral("Bookmarks"));
-    act->setToolTip(QStringLiteral("FB-Bookmarks：会话书签"));
+    act->setToolTip(QStringLiteral("看本会话书签"));
     QObject::connect(act, &QAction::triggered, this, [this]() { emit bookmarksRequested(); });
   }
   {
     QAction* act = viewMenu->addAction(QStringLiteral("Labels"));
-    act->setToolTip(QStringLiteral("FB-Labels：会话标签"));
+    act->setToolTip(QStringLiteral("看本会话标签"));
     QObject::connect(act, &QAction::triggered, this, [this]() { emit labelsRequested(); });
   }
   {
     QAction* act = viewMenu->addAction(QStringLiteral("最近跟跳"));
-    act->setToolTip(QStringLiteral("FB-Recent：最近反汇跟跳"));
+    act->setToolTip(QStringLiteral("最近跟过的地址，可再跟一次"));
     QObject::connect(act, &QAction::triggered, this, [this]() { emit recentGotosRequested(); });
   }
   {
     QAction* act = viewMenu->addAction(QStringLiteral("写字节…"));
-    act->setToolTip(QStringLiteral("FB-Patch：按址写 hex"));
+    act->setToolTip(QStringLiteral("往某个地址写十六进制字节"));
     QObject::connect(act, &QAction::triggered, this, [this]() { emit patchHexRequested(); });
   }
   {
     QAction* act = viewMenu->addAction(QStringLiteral("NOP 当前行"));
-    act->setToolTip(QStringLiteral("FB-Patch：当前反汇行写 0x90"));
+    act->setToolTip(QStringLiteral("把当前反汇行改成 NOP"));
     QObject::connect(act, &QAction::triggered, this, [this]() { emit patchNopRequested(); });
   }
   {
@@ -12245,32 +12245,32 @@ auto* helpBtn = new QPushButton(QStringLiteral("条件语法帮助"), this);
 
   auto* memRow = new QHBoxLayout();
   auto* mapBtn = new QPushButton(QStringLiteral("Memory Map"), this);
-  mapBtn->setToolTip(QStringLiteral("D68 ★A：【NovusDbg】N-08 VirtualQueryEx 子集"));
+  mapBtn->setToolTip(QStringLiteral("看进程内存区划图"));
   connect(mapBtn, &QPushButton::clicked, this, [this]() { emit memoryMapRequested(); });
   memRow->addWidget(mapBtn);
   auto* exportMapBtn = new QPushButton(QStringLiteral("导出 Map"), this);
-  exportMapBtn->setToolTip(QStringLiteral("D112 ★A：【NovusDbg】N-08 子集 · VirtualQuery → txt"));
+  exportMapBtn->setToolTip(QStringLiteral("把内存图存成文本"));
   connect(exportMapBtn, &QPushButton::clicked, this, [this]() { emit exportMemoryMapRequested(); });
   memRow->addWidget(exportMapBtn);
   auto* copyMapBtn = new QPushButton(QStringLiteral("复制 Map"), this);
-  copyMapBtn->setToolTip(QStringLiteral("D127 ★A：【NovusDbg】N-08 子集 · VirtualQuery → 剪贴板"));
+  copyMapBtn->setToolTip(QStringLiteral("复制内存图到剪贴板"));
   connect(copyMapBtn, &QPushButton::clicked, this, [this]() { emit copyMemoryMapRequested(); });
   memRow->addWidget(copyMapBtn);
   auto* dumpBtn = new QPushButton(QStringLiteral("Dump"), this);
-  dumpBtn->setToolTip(QStringLiteral("D68/D89：【NovusDbg】N-16 hex+dword/float 叠子集"));
+  dumpBtn->setToolTip(QStringLiteral("打开 Dump 工作台"));
   connect(dumpBtn, &QPushButton::clicked, this, [this]() { emit memoryDumpRequested(); });
   memRow->addWidget(dumpBtn);
   auto* stackBtn2 = new QPushButton(QStringLiteral("Stack"), this);
-  stackBtn2->setToolTip(QStringLiteral("FB-Stack L1：CSP 指针槽表 · 双击跟跳"));
+  stackBtn2->setToolTip(QStringLiteral("看栈上的指针槽；双击跟过去"));
   connect(stackBtn2, &QPushButton::clicked, this, [this]() { emit stackSlotsRequested(); });
   memRow->addWidget(stackBtn2);
   auto* exportStackDumpBtn = new QPushButton(QStringLiteral("导出栈"), this);
-  exportStackDumpBtn->setToolTip(QStringLiteral("D120 ★A：【NovusDbg】N-17 子集 · CSP Dump → txt"));
+  exportStackDumpBtn->setToolTip(QStringLiteral("把栈 Dump 存成文本"));
   connect(exportStackDumpBtn, &QPushButton::clicked, this,
           [this]() { emit exportStackDumpRequested(); });
   memRow->addWidget(exportStackDumpBtn);
   auto* copyStackDumpBtn = new QPushButton(QStringLiteral("复制栈"), this);
-  copyStackDumpBtn->setToolTip(QStringLiteral("D131 ★A：【NovusDbg】N-17 子集 · CSP Dump → 剪贴板"));
+  copyStackDumpBtn->setToolTip(QStringLiteral("复制栈 Dump 到剪贴板"));
   connect(copyStackDumpBtn, &QPushButton::clicked, this, [this]() { emit copyStackDumpRequested(); });
   memRow->addWidget(copyStackDumpBtn);
   memCmdRow_ = new QWidget(this);
@@ -12281,7 +12281,7 @@ auto* helpBtn = new QPushButton(QStringLiteral("条件语法帮助"), this);
   disasm_->setAutoScroll(false);
   disasm_->setSelectionMode(QAbstractItemView::ExtendedSelection);
   disasm_->setItemDelegate(new DisasmItemDelegate(disasm_));
-  disasm_->addItem(QStringLiteral("进入调试后显示指令"));
+  disasm_->addItem(QStringLiteral("停住后列出"));
   disasm_->viewport()->installEventFilter(this);
   disasm_->setToolTip(QStringLiteral("双击这一行可以下断点"));
   connect(disasm_->verticalScrollBar(), &QScrollBar::valueChanged, this,
@@ -12461,7 +12461,7 @@ auto* helpBtn = new QPushButton(QStringLiteral("条件语法帮助"), this);
     auto* copyBtn = new QPushButton(QStringLiteral("复制出边"), this);
     connect(copyBtn, &QPushButton::clicked, this, [this]() { emit xrefOutgoingCopyRequested(); });
     auto* goBtn = new QPushButton(QStringLiteral("跟出边"), this);
-    goBtn->setToolTip(QStringLiteral("G-XREF-OUT：反汇跟到选中出边；提示行会拒绝"));
+    goBtn->setToolTip(QStringLiteral("反汇跟到选中出边；空行会拒绝"));
     connect(goBtn, &QPushButton::clicked, this, [this]() {
       const auto* item = xrefOutgoing_ ? xrefOutgoing_->currentItem() : nullptr;
       if (!item || item->text().startsWith(QStringLiteral("（"))) {
@@ -14259,9 +14259,9 @@ void DebugModePage::setupLdrPanel(QVBoxLayout* left) {
           [this](const QString&) { applyLdrFilter(); });
   left->addWidget(ldrFilterEdit_);
   ldrModules_ = new QListWidget(this);
-  ldrModules_->addItem(QStringLiteral("（进入调试后刷新）"));
+  ldrModules_->addItem(QStringLiteral("停住后列出"));
   ldrModules_->setToolTip(
-      QStringLiteral("R-161～R-170：真读 PEB→Ldr；双击基址跳转；⚠ 行为对照/缺失告警"));
+      QStringLiteral("双击基址跟到反汇；⚠ 表示对照有缺"));
   connect(ldrModules_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
     if (!item) return;
     quint64 base = item->data(Qt::UserRole).toULongLong();
@@ -14276,7 +14276,7 @@ void DebugModePage::setupLdrPanel(QVBoxLayout* left) {
     auto* refreshBtn = new QPushButton(QStringLiteral("刷新LDR"), this);
     connect(refreshBtn, &QPushButton::clicked, this, [this]() { emit ldrRefreshRequested(); });
     auto* dumpLdrBtn = new QPushButton(QStringLiteral("Dump基址"), this);
-    dumpLdrBtn->setToolTip(QStringLiteral("R-874：MapDump 跟 LDR 行基址"));
+    dumpLdrBtn->setToolTip(QStringLiteral("Dump 跟到这一行的基址"));
     connect(dumpLdrBtn, &QPushButton::clicked, this, [this]() {
       const auto* item = ldrModules_ ? ldrModules_->currentItem() : nullptr;
       if (!item) {
@@ -14289,10 +14289,10 @@ void DebugModePage::setupLdrPanel(QVBoxLayout* left) {
       emit moduleDumpBaseRequested(base);
     });
     auto* copyBtn = new QPushButton(QStringLiteral("复制"), this);
-    copyBtn->setToolTip(QStringLiteral("R-168：复制 LDR 面板"));
+    copyBtn->setToolTip(QStringLiteral("复制当前可见的 LDR 列表"));
     connect(copyBtn, &QPushButton::clicked, this, [this]() { emit ldrPanelCopyRequested(); });
     auto* expBtn = new QPushButton(QStringLiteral("导出"), this);
-    expBtn->setToolTip(QStringLiteral("R-167：导出 LDR 面板"));
+    expBtn->setToolTip(QStringLiteral("把当前可见的 LDR 列表存成文本"));
     connect(expBtn, &QPushButton::clicked, this, [this]() { emit ldrPanelExportRequested(); });
     row->addWidget(refreshBtn);
     row->addWidget(dumpLdrBtn);
@@ -14306,13 +14306,13 @@ void DebugModePage::setupLdrPanel(QVBoxLayout* left) {
   stringsFilterEdit_ = new QLineEdit(this);
   stringsFilterEdit_->setPlaceholderText(QStringLiteral("过滤字符串"));
   stringsFilterEdit_->setClearButtonEnabled(true);
-  stringsFilterEdit_->setToolTip(QStringLiteral("R-395：子串过滤"));
+  stringsFilterEdit_->setToolTip(QStringLiteral("按子串过滤 ASCII 串"));
   connect(stringsFilterEdit_, &QLineEdit::textChanged, this,
           [this](const QString&) { applyStringsFilter(); });
   left->addWidget(stringsFilterEdit_);
   stringsList_ = new QListWidget(this);
-  stringsList_->addItem(QStringLiteral("（进入调试后刷新）"));
-  stringsList_->setToolTip(QStringLiteral("R-391～R-398：tip 模块 ASCII；双击跟串址"));
+  stringsList_->addItem(QStringLiteral("停住后列出"));
+  stringsList_->setToolTip(QStringLiteral("当前模块里的 ASCII；双击跟到串址"));
   connect(stringsList_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
     if (!item) return;
     quint64 addr = item->data(Qt::UserRole).toULongLong();
@@ -14347,13 +14347,13 @@ void DebugModePage::setupLdrPanel(QVBoxLayout* left) {
   utf16FilterEdit_ = new QLineEdit(this);
   utf16FilterEdit_->setPlaceholderText(QStringLiteral("过滤 UTF-16"));
   utf16FilterEdit_->setClearButtonEnabled(true);
-  utf16FilterEdit_->setToolTip(QStringLiteral("R-415：子串过滤"));
+  utf16FilterEdit_->setToolTip(QStringLiteral("按子串过滤 UTF-16 串"));
   connect(utf16FilterEdit_, &QLineEdit::textChanged, this,
           [this](const QString&) { applyUtf16Filter(); });
   left->addWidget(utf16FilterEdit_);
   utf16List_ = new QListWidget(this);
-  utf16List_->addItem(QStringLiteral("（进入调试后刷新）"));
-  utf16List_->setToolTip(QStringLiteral("R-411～R-418：tip 模块 UTF-16LE；双击跟串址"));
+  utf16List_->addItem(QStringLiteral("停住后列出"));
+  utf16List_->setToolTip(QStringLiteral("当前模块里的 UTF-16；双击跟到串址"));
   connect(utf16List_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
     if (!item) return;
     quint64 addr = item->data(Qt::UserRole).toULongLong();
@@ -14391,7 +14391,7 @@ void DebugModePage::applyLdrFilter() {
   const QString needle =
       ldrFilterEdit_ ? ldrFilterEdit_->text().trimmed().toLower() : QString();
   if (allLdrRows_.isEmpty()) {
-    ldrModules_->addItem(QStringLiteral("（无 LDR 行 · 进入调试后刷新）"));
+    ldrModules_->addItem(QStringLiteral("停住后列出"));
     return;
   }
   const QRegularExpression hx(QStringLiteral("^\\s*0x([0-9A-Fa-f]+)"));
@@ -14525,17 +14525,17 @@ void DebugModePage::setupTracePanel(QVBoxLayout* left) {
     auto* row = new QHBoxLayout();
     traceColModuleBox_ = new QCheckBox(QStringLiteral("模块"), this);
     traceColModuleBox_->setChecked(true);
-    traceColModuleBox_->setToolTip(QStringLiteral("R-094：显示模块列"));
+    traceColModuleBox_->setToolTip(QStringLiteral("行里带上模块名"));
     traceColRawBox_ = new QCheckBox(QStringLiteral("原始"), this);
     traceColRawBox_->setChecked(false);
-    traceColRawBox_->setToolTip(QStringLiteral("R-095：附加原始行"));
+    traceColRawBox_->setToolTip(QStringLiteral("行尾附上原始记录"));
     traceFollowBox_ = new QCheckBox(QStringLiteral("跟随"), this);
     traceFollowBox_->setChecked(true);
-    traceFollowBox_->setToolTip(QStringLiteral("R-099：刷新后滚到最新 CIP 行"));
+    traceFollowBox_->setToolTip(QStringLiteral("刷新后滚到最新一笔"));
     traceOnlyModuleBox_ = new QCheckBox(QStringLiteral("仅当前模块"), this);
     traceOnlyModuleBox_->setChecked(false);
     traceOnlyModuleBox_->setToolTip(
-        QStringLiteral("R-821：只显示 CIP 属当前模块的行；与子串 AND；默认关"));
+        QStringLiteral("只留当前模块的行；可和过滤一起用"));
     connect(traceColModuleBox_, &QCheckBox::toggled, this, [this](bool) { emit traceColumnsChanged(); });
     connect(traceColRawBox_, &QCheckBox::toggled, this, [this](bool) { emit traceColumnsChanged(); });
     connect(traceOnlyModuleBox_, &QCheckBox::toggled, this, [this](bool) {
@@ -14549,7 +14549,7 @@ void DebugModePage::setupTracePanel(QVBoxLayout* left) {
     traceCallJmpBox_ = new QCheckBox(QStringLiteral("仅含 call/jmp"), this);
     traceCallJmpBox_->setChecked(false);
     traceCallJmpBox_->setToolTip(
-        QStringLiteral("G-TR-CF：只留 call/jmp；与子串、仅当前模块一起生效；默认关"));
+        QStringLiteral("只留 call/jmp；可和过滤、仅当前模块一起用"));
     connect(traceCallJmpBox_, &QCheckBox::toggled, this, [this](bool) { applyTraceFilter(); });
     row->addWidget(traceCallJmpBox_);
     row->addStretch(1);
@@ -14558,11 +14558,11 @@ void DebugModePage::setupTracePanel(QVBoxLayout* left) {
   traceFilterEdit_ = new QLineEdit(this);
   traceFilterEdit_->setPlaceholderText(QStringLiteral("过滤 Trace（子串 / 0x 址）"));
   traceFilterEdit_->setClearButtonEnabled(true);
-  traceFilterEdit_->setToolTip(QStringLiteral("R-096：过滤常驻 Trace 列表"));
+  traceFilterEdit_->setToolTip(QStringLiteral("按子串或地址过滤 Trace"));
   connect(traceFilterEdit_, &QLineEdit::textChanged, this, [this](const QString&) { applyTraceFilter(); });
   left->addWidget(traceFilterEdit_);
   traceCapacityLabel_ = new QLabel(QStringLiteral("容量 0/2000"), this);
-  traceCapacityLabel_->setToolTip(QStringLiteral("R-100：薄 Trace 上限 kMaxTraceRows=2000"));
+  traceCapacityLabel_->setToolTip(QStringLiteral("最多留 2000 笔"));
   left->addWidget(traceCapacityLabel_);
   traceList_ = new QListWidget(this);
   traceList_->setToolTip(QStringLiteral("双击行 → 反汇跟跳该 CIP（地址列）"));
@@ -14580,20 +14580,20 @@ void DebugModePage::setupTracePanel(QVBoxLayout* left) {
     }
     if (addr != 0) emit gotoDisasmRequested(addr);
   });
-  traceList_->addItem(QStringLiteral("（开 Trace 录制后自动刷新）"));
+  traceList_->addItem(QStringLiteral("开录后自动列出"));
   left->addWidget(traceList_, 1);
   {
     auto* row = new QHBoxLayout();
     auto* recBtn = new QPushButton(QStringLiteral("录制开关"), this);
-    recBtn->setToolTip(QStringLiteral("R-091：开/停 Trace 录制（同顶栏 Trace）"));
+    recBtn->setToolTip(QStringLiteral("开或停 Trace 录制"));
     connect(recBtn, &QPushButton::clicked, this, [this]() { emit traceRequested(); });
     auto* clearBtn = new QPushButton(QStringLiteral("清空"), this);
-    clearBtn->setToolTip(QStringLiteral("R-092：清空 Trace 缓冲"));
+    clearBtn->setToolTip(QStringLiteral("清空已录下的 Trace"));
     connect(clearBtn, &QPushButton::clicked, this, [this]() { emit tracePanelClearRequested(); });
     auto* copyBtn = new QPushButton(QStringLiteral("复制"), this);
     connect(copyBtn, &QPushButton::clicked, this, [this]() { emit tracePanelCopyRequested(); });
     auto* oneBtn = new QPushButton(QStringLiteral("复制这一笔"), this);
-    oneBtn->setToolTip(QStringLiteral("G-TR-LINE：只复制选中的那一笔，不复制可见的整表"));
+    oneBtn->setToolTip(QStringLiteral("只复制选中的那一笔，不复制整表"));
     connect(oneBtn, &QPushButton::clicked, this, [this]() {
       const auto* item = traceList_ ? traceList_->currentItem() : nullptr;
       if (!item) {
@@ -14609,7 +14609,7 @@ void DebugModePage::setupTracePanel(QVBoxLayout* left) {
       emit copyTraceLineRequested(item->text());
     });
     auto* cipBtn = new QPushButton(QStringLiteral("复制停点"), this);
-    cipBtn->setToolTip(QStringLiteral("G-TR-CIP：只复制选中 Trace 行的停点，不复制整行"));
+    cipBtn->setToolTip(QStringLiteral("只复制选中行的停点，不复制整行"));
     connect(cipBtn, &QPushButton::clicked, this, [this]() {
       const auto* item = traceList_ ? traceList_->currentItem() : nullptr;
       if (!item || item->text().trimmed().startsWith(QStringLiteral("（"))) {
@@ -14635,7 +14635,7 @@ void DebugModePage::setupTracePanel(QVBoxLayout* left) {
     traceFollowTargetBtn_ = new QPushButton(QStringLiteral("跟目标"), this);
     traceFollowTargetBtn_->setEnabled(false);
     traceFollowTargetBtn_->setToolTip(
-        QStringLiteral("G-TR-TGT：选中 call/jmp 的直接地址时，反汇跟到目标；双击仍跟 CIP"));
+        QStringLiteral("选中 call/jmp 时跟到目标；双击仍跟停点"));
     connect(traceFollowTargetBtn_, &QPushButton::clicked, this, [this]() {
       const auto* item = traceList_ ? traceList_->currentItem() : nullptr;
       quint64 target = 0;
@@ -14655,7 +14655,7 @@ void DebugModePage::setupTracePanel(QVBoxLayout* left) {
     traceBranchNextBtn_ = new QPushButton(QStringLiteral("下一笔在目标吗"), this);
     traceBranchNextBtn_->setEnabled(false);
     traceBranchNextBtn_->setToolTip(
-        QStringLiteral("G-TR-NEXT：条件跳且是直接地址时，看下一条已记下的停点在不在目标；不是热图"));
+        QStringLiteral("条件跳时看下一条停点是否落在目标；不是热图"));
     connect(traceBranchNextBtn_, &QPushButton::clicked, this, [this]() {
       const auto* item = traceList_ ? traceList_->currentItem() : nullptr;
       quint64 target = 0;
@@ -14684,7 +14684,7 @@ void DebugModePage::setupTracePanel(QVBoxLayout* left) {
     traceFollowPrevBtn_ = new QPushButton(QStringLiteral("跟上一笔"), this);
     traceFollowPrevBtn_->setEnabled(false);
     traceFollowPrevBtn_->setToolTip(
-        QStringLiteral("G-TR-PREV：反汇跟到上一条已记下的停点，按全缓冲而不是过滤后的上一行"));
+        QStringLiteral("反汇跟到上一条已记下的停点（整份缓冲）"));
     connect(traceFollowPrevBtn_, &QPushButton::clicked, this, [this]() {
       const auto* item = traceList_ ? traceList_->currentItem() : nullptr;
       if (!item) {
@@ -14712,7 +14712,7 @@ void DebugModePage::setupTracePanel(QVBoxLayout* left) {
     traceFollowNextBtn_ = new QPushButton(QStringLiteral("跟下一笔"), this);
     traceFollowNextBtn_->setEnabled(false);
     traceFollowNextBtn_->setToolTip(
-        QStringLiteral("G-TR-NXTGO：反汇跟到下一条已记下的停点，按全缓冲而不是过滤后的下一行"));
+        QStringLiteral("反汇跟到下一条已记下的停点（整份缓冲）"));
     connect(traceFollowNextBtn_, &QPushButton::clicked, this, [this]() {
       const auto* item = traceList_ ? traceList_->currentItem() : nullptr;
       if (!item) {
@@ -15364,13 +15364,13 @@ void DebugModePage::setupThrPanels(QVBoxLayout* left, QVBoxLayout* sessionLay) {
   patchFilterEdit_ = new QLineEdit(this);
   patchFilterEdit_->setPlaceholderText(QStringLiteral("过滤补丁日志"));
   patchFilterEdit_->setClearButtonEnabled(true);
-  patchFilterEdit_->setToolTip(QStringLiteral("R-375：子串过滤"));
+  patchFilterEdit_->setToolTip(QStringLiteral("按子串过滤补丁日志"));
   connect(patchFilterEdit_, &QLineEdit::textChanged, this,
           [this](const QString&) { applyPatchFilter(); });
   left->addWidget(patchFilterEdit_);
   patchList_ = new QListWidget(this);
-  patchList_->addItem(QStringLiteral("（无补丁 · 写内存/汇编后刷新）"));
-  patchList_->setToolTip(QStringLiteral("R-371～R-378：sessionPatchLog；双击跟 0x 址"));
+  patchList_->addItem(QStringLiteral("写内存或汇编后列出"));
+  patchList_->setToolTip(QStringLiteral("写过的补丁；双击跟到地址"));
   connect(patchList_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
     if (!item) return;
     quint64 addr = item->data(Qt::UserRole).toULongLong();
@@ -15394,7 +15394,7 @@ void DebugModePage::setupThrPanels(QVBoxLayout* left, QVBoxLayout* sessionLay) {
     auto* expBtn = new QPushButton(QStringLiteral("导出"), this);
     connect(expBtn, &QPushButton::clicked, this, [this]() { emit patchPanelExportRequested(); });
     auto* rollbackBtn = new QPushButton(QStringLiteral("回滚选中"), this);
-    rollbackBtn->setToolTip(QStringLiteral("G-PATCH-ROLL：闸停后把选中补丁写回原来的字节；没选中就说明"));
+    rollbackBtn->setToolTip(QStringLiteral("闸停后把选中补丁写回原来的字节"));
     connect(rollbackBtn, &QPushButton::clicked, this, [this]() {
       const int idx = currentPatchPanelIndex();
       if (idx < 0) {
@@ -15404,7 +15404,7 @@ void DebugModePage::setupThrPanels(QVBoxLayout* left, QVBoxLayout* sessionLay) {
       emit patchPanelRollbackRequested(idx);
     });
     auto* wasBtn = new QPushButton(QStringLiteral("复制原字节"), this);
-    wasBtn->setToolTip(QStringLiteral("G-PATCH-WAS：只复制 was: 后面的原字节，不回滚"));
+    wasBtn->setToolTip(QStringLiteral("只复制原来的字节，不回滚"));
     connect(wasBtn, &QPushButton::clicked, this, [this]() {
       const int idx = currentPatchPanelIndex();
       const auto* item = patchList_ ? patchList_->currentItem() : nullptr;
@@ -15439,13 +15439,13 @@ void DebugModePage::setupThrPanels(QVBoxLayout* left, QVBoxLayout* sessionLay) {
   notesFilterEdit_ = new QLineEdit(this);
   notesFilterEdit_->setPlaceholderText(QStringLiteral("过滤笔记"));
   notesFilterEdit_->setClearButtonEnabled(true);
-  notesFilterEdit_->setToolTip(QStringLiteral("R-385：子串过滤"));
+  notesFilterEdit_->setToolTip(QStringLiteral("按子串过滤笔记"));
   connect(notesFilterEdit_, &QLineEdit::textChanged, this,
           [this](const QString&) { applyNotesFilter(); });
   left->addWidget(notesFilterEdit_);
   notesList_ = new QListWidget(this);
-  notesList_->addItem(QStringLiteral("（无笔记 · 加/改当前行）"));
-  notesList_->setToolTip(QStringLiteral("R-381～R-388：sessionNotes；双击跟跳"));
+  notesList_->addItem(QStringLiteral("还没有笔记"));
+  notesList_->setToolTip(QStringLiteral("双击跟到笔记地址"));
   connect(notesList_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
     if (!item) return;
     quint64 addr = item->data(Qt::UserRole).toULongLong();
@@ -15465,7 +15465,7 @@ void DebugModePage::setupThrPanels(QVBoxLayout* left, QVBoxLayout* sessionLay) {
     auto* refreshBtn = new QPushButton(QStringLiteral("刷新笔记"), this);
     connect(refreshBtn, &QPushButton::clicked, this, [this]() { emit notesPanelRefreshRequested(); });
     auto* addBtn = new QPushButton(QStringLiteral("加/改"), this);
-    addBtn->setToolTip(QStringLiteral("R-386：当前反汇行加/改笔记"));
+    addBtn->setToolTip(QStringLiteral("给当前反汇行加或改笔记"));
     connect(addBtn, &QPushButton::clicked, this, [this]() { emit notesPanelAddEditRequested(); });
     auto* delBtn = new QPushButton(QStringLiteral("删"), this);
     connect(delBtn, &QPushButton::clicked, this, [this]() {
@@ -15494,7 +15494,7 @@ void DebugModePage::setupThrPanels(QVBoxLayout* left, QVBoxLayout* sessionLay) {
     auto* copyBtn = new QPushButton(QStringLiteral("复制"), this);
     connect(copyBtn, &QPushButton::clicked, this, [this]() { emit notesPanelCopyRequested(); });
     auto* textBtn = new QPushButton(QStringLiteral("复制正文"), this);
-    textBtn->setToolTip(QStringLiteral("G-NOTE-TXT：只复制选中笔记的正文，不带地址"));
+    textBtn->setToolTip(QStringLiteral("只复制选中笔记的正文，不带地址"));
     connect(textBtn, &QPushButton::clicked, this, [this]() {
       const auto* item = notesList_ ? notesList_->currentItem() : nullptr;
       if (!item) {
@@ -15541,13 +15541,13 @@ void DebugModePage::setupThrPanels(QVBoxLayout* left, QVBoxLayout* sessionLay) {
   bookmarksFilterEdit_ = new QLineEdit(this);
   bookmarksFilterEdit_->setPlaceholderText(QStringLiteral("过滤书签"));
   bookmarksFilterEdit_->setClearButtonEnabled(true);
-  bookmarksFilterEdit_->setToolTip(QStringLiteral("R-407：子串过滤"));
+  bookmarksFilterEdit_->setToolTip(QStringLiteral("按子串过滤"));
   connect(bookmarksFilterEdit_, &QLineEdit::textChanged, this,
           [this](const QString&) { applyBookmarksFilter(); });
   left->addWidget(bookmarksFilterEdit_);
   bookmarksList_ = new QListWidget(this);
-  bookmarksList_->addItem(QStringLiteral("（无书签 · 切换当前行）"));
-  bookmarksList_->setToolTip(QStringLiteral("R-401～R-408：sessionBookmarks；双击跟跳"));
+  bookmarksList_->addItem(QStringLiteral("还没有书签"));
+  bookmarksList_->setToolTip(QStringLiteral("双击跟到书签地址"));
   connect(bookmarksList_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
     if (!item) return;
     quint64 addr = item->data(Qt::UserRole).toULongLong();
@@ -15568,7 +15568,7 @@ void DebugModePage::setupThrPanels(QVBoxLayout* left, QVBoxLayout* sessionLay) {
     connect(refreshBtn, &QPushButton::clicked, this,
             [this]() { emit bookmarksPanelRefreshRequested(); });
     auto* dropBmBtn = new QPushButton(QStringLiteral("去掉书签"), this);
-    dropBmBtn->setToolTip(QStringLiteral("G-BM-DROP：只去掉选中的书签，不移动反汇"));
+    dropBmBtn->setToolTip(QStringLiteral("只去掉选中的书签，不移动反汇"));
     connect(dropBmBtn, &QPushButton::clicked, this, [this]() {
       const auto* item = bookmarksList_ ? bookmarksList_->currentItem() : nullptr;
       const quint64 addr = item ? item->data(Qt::UserRole).toULongLong() : 0;
@@ -15579,7 +15579,7 @@ void DebugModePage::setupThrPanels(QVBoxLayout* left, QVBoxLayout* sessionLay) {
       emit bookmarksDropRequested(addr);
     });
     auto* addrBtn = new QPushButton(QStringLiteral("复制这一址"), this);
-    addrBtn->setToolTip(QStringLiteral("G-BM-ADDR：只复制选中书签的地址，不带标签和笔记"));
+    addrBtn->setToolTip(QStringLiteral("只复制选中书签的地址"));
     connect(addrBtn, &QPushButton::clicked, this, [this]() {
       const auto* item = bookmarksList_ ? bookmarksList_->currentItem() : nullptr;
       const quint64 addr = item ? item->data(Qt::UserRole).toULongLong() : 0;
@@ -15590,7 +15590,7 @@ void DebugModePage::setupThrPanels(QVBoxLayout* left, QVBoxLayout* sessionLay) {
       emit copyBookmarkAddressRequested(addr);
     });
     auto* noteBtn = new QPushButton(QStringLiteral("复制笔记"), this);
-    noteBtn->setToolTip(QStringLiteral("G-BM-NOTE：只复制选中书签 // 后面的笔记，不带地址"));
+    noteBtn->setToolTip(QStringLiteral("只复制书签后面的笔记，不带地址"));
     connect(noteBtn, &QPushButton::clicked, this, [this]() {
       const auto* item = bookmarksList_ ? bookmarksList_->currentItem() : nullptr;
       const quint64 addr = item ? item->data(Qt::UserRole).toULongLong() : 0;
@@ -15608,18 +15608,18 @@ void DebugModePage::setupThrPanels(QVBoxLayout* left, QVBoxLayout* sessionLay) {
       emit copyBookmarkNoteRequested(note);
     });
     auto* togBtn = new QPushButton(QStringLiteral("切换当前"), this);
-    togBtn->setToolTip(QStringLiteral("R-405：切换当前反汇行书签"));
+    togBtn->setToolTip(QStringLiteral("给当前反汇行开关书签"));
     connect(togBtn, &QPushButton::clicked, this, [this]() { emit bookmarksPanelToggleRequested(); });
     auto* copyBtn = new QPushButton(QStringLiteral("复制"), this);
     connect(copyBtn, &QPushButton::clicked, this, [this]() { emit bookmarksPanelCopyRequested(); });
     auto* expBtn = new QPushButton(QStringLiteral("导出"), this);
     connect(expBtn, &QPushButton::clicked, this, [this]() { emit bookmarksPanelExportRequested(); });
     auto* jsonExpBtn = new QPushButton(QStringLiteral("JSON导出"), this);
-    jsonExpBtn->setToolTip(QStringLiteral("R-581：会话书签/标签/笔记/监视 → JSON"));
+    jsonExpBtn->setToolTip(QStringLiteral("把会话书签、标签、笔记、监视存成 JSON"));
     connect(jsonExpBtn, &QPushButton::clicked, this,
             [this]() { emit annotationsJsonExportRequested(); });
     auto* jsonImpBtn = new QPushButton(QStringLiteral("JSON导入"), this);
-    jsonImpBtn->setToolTip(QStringLiteral("R-582：从 JSON 合并进会话库"));
+    jsonImpBtn->setToolTip(QStringLiteral("从 JSON 合并进本会话"));
     connect(jsonImpBtn, &QPushButton::clicked, this,
             [this]() { emit annotationsJsonImportRequested(); });
     row->addWidget(refreshBtn);
@@ -15639,13 +15639,13 @@ void DebugModePage::setupThrPanels(QVBoxLayout* left, QVBoxLayout* sessionLay) {
   labelsFilterEdit_ = new QLineEdit(this);
   labelsFilterEdit_->setPlaceholderText(QStringLiteral("过滤标签"));
   labelsFilterEdit_->setClearButtonEnabled(true);
-  labelsFilterEdit_->setToolTip(QStringLiteral("R-407：子串过滤"));
+  labelsFilterEdit_->setToolTip(QStringLiteral("按子串过滤"));
   connect(labelsFilterEdit_, &QLineEdit::textChanged, this,
           [this](const QString&) { applyLabelsFilter(); });
   left->addWidget(labelsFilterEdit_);
   labelsList_ = new QListWidget(this);
-  labelsList_->addItem(QStringLiteral("（无标签 · 标当前行）"));
-  labelsList_->setToolTip(QStringLiteral("R-401～R-408：sessionLabels；双击跟跳"));
+  labelsList_->addItem(QStringLiteral("还没有标签"));
+  labelsList_->setToolTip(QStringLiteral("双击跟到标签地址"));
   connect(labelsList_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
     if (!item) return;
     quint64 addr = item->data(Qt::UserRole).toULongLong();
@@ -15666,7 +15666,7 @@ void DebugModePage::setupThrPanels(QVBoxLayout* left, QVBoxLayout* sessionLay) {
     connect(refreshBtn, &QPushButton::clicked, this,
             [this]() { emit labelsPanelRefreshRequested(); });
     auto* setBtn = new QPushButton(QStringLiteral("标/改"), this);
-    setBtn->setToolTip(QStringLiteral("R-406：当前反汇行设标签"));
+    setBtn->setToolTip(QStringLiteral("给当前反汇行设标签"));
     connect(setBtn, &QPushButton::clicked, this, [this]() { emit labelsPanelSetRequested(); });
     auto* delBtn = new QPushButton(QStringLiteral("删"), this);
     connect(delBtn, &QPushButton::clicked, this, [this]() {
@@ -15719,13 +15719,13 @@ void DebugModePage::setupThrPanels(QVBoxLayout* left, QVBoxLayout* sessionLay) {
   recentFilterEdit_ = new QLineEdit(this);
   recentFilterEdit_->setPlaceholderText(QStringLiteral("过滤最近跟跳"));
   recentFilterEdit_->setClearButtonEnabled(true);
-  recentFilterEdit_->setToolTip(QStringLiteral("R-435：子串过滤"));
+  recentFilterEdit_->setToolTip(QStringLiteral("按子串过滤跟跳历史"));
   connect(recentFilterEdit_, &QLineEdit::textChanged, this,
           [this](const QString&) { applyRecentFilter(); });
   left->addWidget(recentFilterEdit_);
   recentList_ = new QListWidget(this);
   recentList_->addItem(QStringLiteral("（无最近跟跳）"));
-  recentList_->setToolTip(QStringLiteral("R-431～R-438：recentGotoRows；双击跟跳"));
+  recentList_->setToolTip(QStringLiteral("最近跟过的地址；双击再跟过去"));
   connect(recentList_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
     if (!item) return;
     quint64 addr = item->data(Qt::UserRole).toULongLong();
@@ -15806,14 +15806,14 @@ void DebugModePage::setupHndPanels(QVBoxLayout* left) {
   handleTypeFilterEdit_ = new QLineEdit(this);
   handleTypeFilterEdit_->setPlaceholderText(QStringLiteral("过滤句柄类型（子串）"));
   handleTypeFilterEdit_->setClearButtonEnabled(true);
-  handleTypeFilterEdit_->setToolTip(QStringLiteral("R-247：按类型名/索引过滤"));
+  handleTypeFilterEdit_->setToolTip(QStringLiteral("按类型名或编号过滤"));
   connect(handleTypeFilterEdit_, &QLineEdit::textChanged, this,
           [this](const QString&) { applyHandleTypeFilter(); });
   left->addWidget(handleTypeFilterEdit_);
   handleTypeList_ = new QListWidget(this);
-  handleTypeList_->addItem(QStringLiteral("（进入调试后刷新）"));
+  handleTypeList_->addItem(QStringLiteral("停住后列出"));
   handleTypeList_->setToolTip(
-      QStringLiteral("R-241～R-250：按 PID 汇总；count≥100 标高占用；双击类型说明 R-801"));
+      QStringLiteral("按类型汇总；很多时标高占用；双击看说明"));
   connect(handleTypeList_, &QListWidget::itemDoubleClicked, this,
           [this](QListWidgetItem* item) {
             if (!item) return;
@@ -15839,7 +15839,7 @@ void DebugModePage::setupHndPanels(QVBoxLayout* left) {
     connect(refreshBtn, &QPushButton::clicked, this,
             [this]() { emit handleTypesRefreshRequested(); });
     auto* seeBtn = new QPushButton(QStringLiteral("看这一类"), this);
-    seeBtn->setToolTip(QStringLiteral("G-HND-SEE：看选中类型的短说明；提示行会拒绝"));
+    seeBtn->setToolTip(QStringLiteral("看选中类型的短说明；空行会拒绝"));
     connect(seeBtn, &QPushButton::clicked, this, [this]() {
       const auto* item = handleTypeList_ ? handleTypeList_->currentItem() : nullptr;
       if (!item) {
@@ -15865,11 +15865,11 @@ void DebugModePage::setupHndPanels(QVBoxLayout* left) {
       emit handleTypeExplainRequested(label);
     });
     auto* copyBtn = new QPushButton(QStringLiteral("复制"), this);
-    copyBtn->setToolTip(QStringLiteral("R-246：复制句柄汇总"));
+    copyBtn->setToolTip(QStringLiteral("复制当前可见的句柄汇总"));
     connect(copyBtn, &QPushButton::clicked, this,
             [this]() { emit handleTypesPanelCopyRequested(); });
     auto* expBtn = new QPushButton(QStringLiteral("导出"), this);
-    expBtn->setToolTip(QStringLiteral("R-245：导出句柄汇总"));
+    expBtn->setToolTip(QStringLiteral("把句柄汇总存成文本"));
     connect(expBtn, &QPushButton::clicked, this,
             [this]() { emit handleTypesPanelExportRequested(); });
     row->addWidget(refreshBtn);
@@ -15882,7 +15882,7 @@ void DebugModePage::setupHndPanels(QVBoxLayout* left) {
 
   left->addWidget(new QLabel(QStringLiteral("特权"), this));
   privilegeList_ = new QListWidget(this);
-  privilegeList_->addItem(QStringLiteral("（进入调试后刷新）"));
+  privilegeList_->addItem(QStringLiteral("停住后列出"));
   privilegeList_->setToolTip(QStringLiteral("off 行灰色；ON 正常"));
   left->addWidget(privilegeList_, 1);
   {
@@ -15894,7 +15894,7 @@ void DebugModePage::setupHndPanels(QVBoxLayout* left) {
     connect(copyBtn, &QPushButton::clicked, this,
             [this]() { emit privilegePanelCopyRequested(); });
     auto* nameBtn = new QPushButton(QStringLiteral("复制特权名"), this);
-    nameBtn->setToolTip(QStringLiteral("G-PRIV-NAME：只复制选中特权的名字，不带开关"));
+    nameBtn->setToolTip(QStringLiteral("只复制选中特权的名字，不带开关"));
     connect(nameBtn, &QPushButton::clicked, this, [this]() {
       const auto* item = privilegeList_ ? privilegeList_->currentItem() : nullptr;
       if (!item || item->text().trimmed().startsWith(QStringLiteral("（"))) {
@@ -15923,24 +15923,24 @@ void DebugModePage::setupHndPanels(QVBoxLayout* left) {
   tcpFilterEdit_ = new QLineEdit(this);
   tcpFilterEdit_->setPlaceholderText(QStringLiteral("过滤 TCP/UDP（地址/状态/pid）"));
   tcpFilterEdit_->setClearButtonEnabled(true);
-  tcpFilterEdit_->setToolTip(QStringLiteral("R-255：子串过滤"));
+  tcpFilterEdit_->setToolTip(QStringLiteral("按地址、状态或 pid 过滤"));
   connect(tcpFilterEdit_, &QLineEdit::textChanged, this,
           [this](const QString&) { applyTcpFilter(); });
   left->addWidget(tcpFilterEdit_);
   tcpList_ = new QListWidget(this);
-  tcpList_->addItem(QStringLiteral("（进入调试后刷新）"));
+  tcpList_->addItem(QStringLiteral("停住后列出"));
   tcpList_->setToolTip(
-      QStringLiteral("R-251～·R-941：本进程 TCP [v4]/[v6] + UDP [udp-v4]/[udp-v6]"));
+      QStringLiteral("本进程的 TCP / UDP 连接"));
   left->addWidget(tcpList_, 1);
   {
     auto* row = new QHBoxLayout();
     auto* refreshBtn = new QPushButton(QStringLiteral("刷新TCP"), this);
     connect(refreshBtn, &QPushButton::clicked, this, [this]() { emit tcpPanelRefreshRequested(); });
     auto* copyBtn = new QPushButton(QStringLiteral("复制"), this);
-    copyBtn->setToolTip(QStringLiteral("R-256：复制 TCP 面板"));
+    copyBtn->setToolTip(QStringLiteral("复制当前可见的连接列表"));
     connect(copyBtn, &QPushButton::clicked, this, [this]() { emit tcpPanelCopyRequested(); });
     auto* localBtn = new QPushButton(QStringLiteral("复制本端"), this);
-    localBtn->setToolTip(QStringLiteral("G-TCP-LOCAL：只复制选中连接箭头前的本端；UDP 也是本端"));
+    localBtn->setToolTip(QStringLiteral("只复制选中连接的本端地址"));
     connect(localBtn, &QPushButton::clicked, this, [this]() {
       const auto* item = tcpList_ ? tcpList_->currentItem() : nullptr;
       if (!item || item->text().trimmed().startsWith(QStringLiteral("（"))) {
@@ -15957,7 +15957,7 @@ void DebugModePage::setupHndPanels(QVBoxLayout* left) {
       emit copyTcpLocalRequested(local);
     });
     auto* peerBtn = new QPushButton(QStringLiteral("复制对端"), this);
-    peerBtn->setToolTip(QStringLiteral("G-TCP-PEER：只复制选中 TCP 行箭头后的地址和端口"));
+    peerBtn->setToolTip(QStringLiteral("只复制选中 TCP 的对端地址"));
     connect(peerBtn, &QPushButton::clicked, this, [this]() {
       const auto* item = tcpList_ ? tcpList_->currentItem() : nullptr;
       if (!item) {
@@ -15974,7 +15974,7 @@ void DebugModePage::setupHndPanels(QVBoxLayout* left) {
       emit copyTcpPeerRequested(peer);
     });
     auto* expBtn = new QPushButton(QStringLiteral("导出"), this);
-    expBtn->setToolTip(QStringLiteral("R-257：导出 TCP 面板"));
+    expBtn->setToolTip(QStringLiteral("把连接列表存成文本"));
     connect(expBtn, &QPushButton::clicked, this, [this]() { emit tcpPanelExportRequested(); });
     row->addWidget(refreshBtn);
     row->addWidget(copyBtn);
@@ -15992,7 +15992,7 @@ void DebugModePage::applyHandleTypeFilter() {
   const QString needle =
       handleTypeFilterEdit_ ? handleTypeFilterEdit_->text().trimmed().toLower() : QString();
   if (allHandleTypeRows_.isEmpty()) {
-    handleTypeList_->addItem(QStringLiteral("（无句柄汇总 · 进入调试后刷新）"));
+    handleTypeList_->addItem(QStringLiteral("停住后列出"));
     return;
   }
   const QRegularExpression countRe(QStringLiteral("count=(\\d+)"));
@@ -16005,7 +16005,7 @@ void DebugModePage::applyHandleTypeFilter() {
       const int c = m.captured(1).toInt();
       if (c >= 100) {
         it->setForeground(QBrush(QColor(0xC0, 0x28, 0x28)));
-        it->setToolTip(QStringLiteral("R-248：高占用 count≥100"));
+        it->setToolTip(QStringLiteral("这一类句柄很多（≥100）"));
         it->setText(row + QStringLiteral("  ⚠高占用"));
       }
     }
@@ -16032,7 +16032,7 @@ void DebugModePage::applyTcpFilter() {
   const QString needle =
       tcpFilterEdit_ ? tcpFilterEdit_->text().trimmed().toLower() : QString();
   if (allTcpRows_.isEmpty()) {
-    tcpList_->addItem(QStringLiteral("（无 TCP/UDP · 进入调试后刷新）"));
+    tcpList_->addItem(QStringLiteral("停住后列出"));
     return;
   }
   int shown = 0;
@@ -16062,7 +16062,7 @@ void DebugModePage::applySehFilter() {
   const QString needle =
       sehFilterEdit_ ? sehFilterEdit_->text().trimmed().toLower() : QString();
   if (allSehRows_.isEmpty()) {
-    sehList_->addItem(QStringLiteral("（无 SEH · 进入调试后刷新）"));
+    sehList_->addItem(QStringLiteral("停住后列出"));
     return;
   }
   int shown = 0;
@@ -16094,7 +16094,7 @@ void DebugModePage::applyPatchFilter() {
   const QString needle =
       patchFilterEdit_ ? patchFilterEdit_->text().trimmed().toLower() : QString();
   if (allPatchRows_.isEmpty()) {
-    patchList_->addItem(QStringLiteral("（无补丁 · 写内存/汇编后刷新）"));
+    patchList_->addItem(QStringLiteral("写内存或汇编后列出"));
     return;
   }
   const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
@@ -16143,7 +16143,7 @@ void DebugModePage::applyNotesFilter() {
   const QString needle =
       notesFilterEdit_ ? notesFilterEdit_->text().trimmed().toLower() : QString();
   if (allNotesRows_.isEmpty()) {
-    notesList_->addItem(QStringLiteral("（无笔记 · 加/改当前行）"));
+    notesList_->addItem(QStringLiteral("还没有笔记"));
     return;
   }
   const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
@@ -16176,7 +16176,7 @@ void DebugModePage::applyBookmarksFilter() {
   const QString needle =
       bookmarksFilterEdit_ ? bookmarksFilterEdit_->text().trimmed().toLower() : QString();
   if (allBookmarksRows_.isEmpty()) {
-    bookmarksList_->addItem(QStringLiteral("（无书签 · 切换当前行）"));
+    bookmarksList_->addItem(QStringLiteral("还没有书签"));
     return;
   }
   const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
@@ -16209,7 +16209,7 @@ void DebugModePage::applyLabelsFilter() {
   const QString needle =
       labelsFilterEdit_ ? labelsFilterEdit_->text().trimmed().toLower() : QString();
   if (allLabelsRows_.isEmpty()) {
-    labelsList_->addItem(QStringLiteral("（无标签 · 标当前行）"));
+    labelsList_->addItem(QStringLiteral("还没有标签"));
     return;
   }
   const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
@@ -16242,7 +16242,7 @@ void DebugModePage::applyStringsFilter() {
   const QString needle =
       stringsFilterEdit_ ? stringsFilterEdit_->text().trimmed().toLower() : QString();
   if (allStringsRows_.isEmpty()) {
-    stringsList_->addItem(QStringLiteral("（无字符串 · 进入调试后刷新）"));
+    stringsList_->addItem(QStringLiteral("停住后列出"));
     return;
   }
   int shown = 0;
@@ -16274,7 +16274,7 @@ void DebugModePage::applyUtf16Filter() {
   const QString needle =
       utf16FilterEdit_ ? utf16FilterEdit_->text().trimmed().toLower() : QString();
   if (allUtf16Rows_.isEmpty()) {
-    utf16List_->addItem(QStringLiteral("（无 UTF-16 · 进入调试后刷新）"));
+    utf16List_->addItem(QStringLiteral("停住后列出"));
     return;
   }
   int shown = 0;
@@ -17013,7 +17013,7 @@ void DebugModePage::applyBreakpointFilter() {
   breakpoints_->clear();
   if (allBreakpointRows_.isEmpty()) {
     breakpoints_->addItem(bpUiEnabled_ ? QStringLiteral("还没有断点")
-                                       : QStringLiteral("进入调试后显示断点"));
+                                       : QStringLiteral("还没有断点"));
     bpRowsUpdating_ = false;
     refreshLogBpHitSummary();
     refreshLogBpHitBar();

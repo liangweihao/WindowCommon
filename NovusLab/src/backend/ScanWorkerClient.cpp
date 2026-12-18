@@ -137,7 +137,7 @@ void ScanWorkerClient::clearHits() {
   lastScanKind_ = QStringLiteral("clear");
   lastAobModule_.clear();
   emit hitsChanged(false);
-  emit log(QStringLiteral("ScanWorker：已清空 hits（脱离/换程）"));
+  emit log(QStringLiteral("已清空扫描结果（脱离/换程）"));
 }
 
 void ScanWorkerClient::finishOnUi(bool ok, const QString& error, const QStringList& rows,
@@ -147,7 +147,7 @@ void ScanWorkerClient::finishOnUi(bool ok, const QString& error, const QStringLi
   scanner_.reset();
   if (!ok) {
     if (error == QStringLiteral("cancelled")) {
-      emit log(QStringLiteral("ScanWorker：已取消（novus_scan）"));
+      emit log(QStringLiteral("已取消扫描"));
       emit scanFinished(rows);
       return;
     }
@@ -159,7 +159,7 @@ void ScanWorkerClient::finishOnUi(bool ok, const QString& error, const QStringLi
     lastValues_ = newValues;
     emit hitsChanged(!lastHits_.isEmpty());
   }
-  emit log(QStringLiteral("ScanWorker：扫描完成 hits=%1").arg(rows.size()));
+  emit log(QStringLiteral("扫描完成 %1 条").arg(rows.size()));
   emit scanFinished(rows);
 }
 
@@ -206,30 +206,18 @@ void ScanWorkerClient::startExactScan(quint32 pid, const QString& valueText, int
   lastScanKind_ = QStringLiteral("exact");
   const auto width = widthFromIndex(widthIndex);
   if (unknown) {
-    emit log(QStringLiteral("ScanWorker：未知初始首扫 pid=%1 width=%2（对齐步进·截断）")
-                 .arg(pid)
+    emit log(QStringLiteral("未知初始首扫 · 宽度 %1 字节")
                  .arg(static_cast<int>(novus_scan::scanWidthBytes(width))));
   } else if (between) {
-    emit log(QStringLiteral("ScanWorker：区间首扫 pid=%1 lo=%2 hi=%3 widthIdx=%4")
-                 .arg(pid)
+    emit log(QStringLiteral("区间首扫 %1～%2")
                  .arg(formatHitValue(value, widthIndex))
-                 .arg(formatHitValue(valueHi, widthIndex))
-                 .arg(widthIndex));
+                 .arg(formatHitValue(valueHi, widthIndex)));
   } else if (bigger) {
-    emit log(QStringLiteral("ScanWorker：大于首扫 pid=%1 value=%2 widthIdx=%3")
-                 .arg(pid)
-                 .arg(formatHitValue(value, widthIndex))
-                 .arg(widthIndex));
+    emit log(QStringLiteral("大于首扫 %1").arg(formatHitValue(value, widthIndex)));
   } else if (smaller) {
-    emit log(QStringLiteral("ScanWorker：小于首扫 pid=%1 value=%2 widthIdx=%3")
-                 .arg(pid)
-                 .arg(formatHitValue(value, widthIndex))
-                 .arg(widthIndex));
+    emit log(QStringLiteral("小于首扫 %1").arg(formatHitValue(value, widthIndex)));
   } else {
-    emit log(QStringLiteral("ScanWorker：精确值首扫 pid=%1 value=%2 widthIdx=%3")
-                 .arg(pid)
-                 .arg(formatHitValue(value, widthIndex))
-                 .arg(widthIndex));
+    emit log(QStringLiteral("精确值首扫 %1").arg(formatHitValue(value, widthIndex)));
   }
   emit scanStarted();
 
@@ -237,9 +225,8 @@ void ScanWorkerClient::startExactScan(quint32 pid, const QString& valueText, int
   const bool useRound = floatRounded && (widthIndex == 4 || widthIndex == 5);
   const int digits = (floatDigits >= 1 && floatDigits <= 12) ? floatDigits : 0;
   if (useRound) {
-    emit log(digits > 0
-                 ? QStringLiteral("ScanWorker：Float 位数窗 digits=%1（rel=1e-%1）").arg(digits)
-                 : QStringLiteral("ScanWorker：Float 舍入（相对≈1e-4）开启"));
+    emit log(digits > 0 ? QStringLiteral("Float 位数窗 %1 位").arg(digits)
+                        : QStringLiteral("Float 舍入已开"));
   }
   std::thread([this, pid, value, valueHi, width, unknown, between, bigger, smaller, scanner,
                widthIdxCopy, useRound, digits]() {
@@ -375,9 +362,8 @@ void ScanWorkerClient::startNextScan(quint32 pid, const QString& valueText, int 
   else if (mode == novus_scan::NextMode::IncreasedByPercent) modeName = "increasedBy%";
   else if (mode == novus_scan::NextMode::DecreasedByPercent) modeName = "decreasedBy%";
 
-  emit log(QStringLiteral("ScanWorker：再次扫描（%1）pid=%2 prevHits=%3")
+  emit log(QStringLiteral("再次扫描（%1）· 上次 %2 条")
                .arg(QString::fromUtf8(modeName))
-               .arg(pid)
                .arg(previousAddrs.size()));
   emit scanStarted();
 
@@ -385,9 +371,8 @@ void ScanWorkerClient::startNextScan(quint32 pid, const QString& valueText, int 
   const bool useRound = floatRounded && (widthIndex == 4 || widthIndex == 5);
   const int digits = (floatDigits >= 1 && floatDigits <= 12) ? floatDigits : 0;
   if (useRound) {
-    emit log(digits > 0
-                 ? QStringLiteral("ScanWorker：再次 · Float 位数窗 digits=%1").arg(digits)
-                 : QStringLiteral("ScanWorker：再次 · Float 舍入开启"));
+    emit log(digits > 0 ? QStringLiteral("再次 · Float 位数窗 %1 位").arg(digits)
+                        : QStringLiteral("再次 · Float 舍入已开"));
   }
   std::thread([this, pid, value, valueHi, width, mode, scanner, previousAddrs, previousVals,
                widthIdxCopy, useRound, digits]() {
@@ -441,12 +426,10 @@ void ScanWorkerClient::startPointerScan(quint32 pid, quint64 target, quint32 max
 
   busy_.store(true);
   lastScanKind_ = QStringLiteral("pointer");
-  emit log(QStringLiteral("ScanWorker：指针扫 depth=%1 pid=%2 target=0x%3 maxOff=0x%4 outer=0x%5")
+  emit log(QStringLiteral("指针扫 深度%1 · 目标 0x%2 · 最大偏移 0x%3")
                .arg(depth)
-               .arg(pid)
                .arg(target, 0, 16)
-               .arg(maxOffset, 0, 16)
-               .arg(maxOffsetOuter, 0, 16));
+               .arg(maxOffset, 0, 16));
   emit scanStarted();
 
   std::thread([this, pid, target, maxOffset, pointer64, depth, maxOffsetOuter]() {
@@ -541,10 +524,9 @@ void ScanWorkerClient::startAobScan(quint32 pid, const QString& pattern, const Q
   const QString mod = module.trimmed();
   lastScanKind_ = QStringLiteral("aob");
   lastAobModule_ = mod;
-  emit log(QStringLiteral("ScanWorker：AOB 扫 pid=%1 pattern=%2 module=%3")
-               .arg(pid)
+  emit log(QStringLiteral("AOB 扫 %1 · %2")
                .arg(pat)
-               .arg(mod.isEmpty() ? QStringLiteral("(全进程)") : mod));
+               .arg(mod.isEmpty() ? QStringLiteral("全进程") : mod));
   emit scanStarted();
 
   const std::string patStd = pat.toStdString();
@@ -597,11 +579,10 @@ void ScanWorkerClient::startStringScan(quint32 pid, const QString& text, bool ut
   busy_.store(true);
   lastWidthIndex_ = 0;
   lastScanKind_ = QStringLiteral("string");
-  emit log(QStringLiteral("ScanWorker：字符串扫 pid=%1 enc=%2 mode=%3 text=%4")
-               .arg(pid)
+  emit log(QStringLiteral("字符串扫 %1 · %2 · %3")
                .arg(utf16 ? QStringLiteral("UTF-16LE") : QStringLiteral("ASCII"))
-               .arg(regex ? (caseInsensitive ? QStringLiteral("regex/i") : QStringLiteral("regex"))
-                          : (caseInsensitive ? QStringLiteral("insensitive") : QStringLiteral("exact")))
+               .arg(regex ? (caseInsensitive ? QStringLiteral("正则/忽略大小写") : QStringLiteral("正则"))
+                          : (caseInsensitive ? QStringLiteral("忽略大小写") : QStringLiteral("精确")))
                .arg(t));
   emit scanStarted();
 
@@ -624,7 +605,7 @@ void ScanWorkerClient::startStringScan(quint32 pid, const QString& text, bool ut
     QVector<quint64> vals;
     rows.reserve(static_cast<int>(result.hits.size()) + (result.truncated ? 1 : 0));
     if (result.truncated) {
-      rows << QStringLiteral("（已截断 · D73 字符串子集）");
+      rows << QStringLiteral("（已截断 · 只显示前一段）");
     }
     for (const auto& h : result.hits) {
       hits.push_back(h.address);
@@ -660,7 +641,7 @@ void ScanWorkerClient::runThinAa(quint32 pid, const QString& script) {
 
   busy_.store(true);
   lastScanKind_ = QStringLiteral("aa");
-  emit log(QStringLiteral("ScanWorker：薄 AA 执行 pid=%1").arg(pid));
+  emit log(QStringLiteral("执行薄 AA"));
   emit scanStarted();
 
   const std::string scriptStd = script.toUtf8().toStdString();
@@ -698,5 +679,5 @@ void ScanWorkerClient::runThinAa(quint32 pid, const QString& script) {
 void ScanWorkerClient::cancel() {
   if (!busy_.load()) return;
   if (scanner_) scanner_->requestCancel();
-  emit log(QStringLiteral("ScanWorker：请求取消（novus_scan）"));
+  emit log(QStringLiteral("正在取消扫描"));
 }

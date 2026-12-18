@@ -105,8 +105,8 @@ bool InspectHostBridge::isApiProbeArmed(std::uint64_t addr) const {
 void InspectHostBridge::setApiHitStopEnabled(bool stopOnHit) {
   apiHitStop_ = stopOnHit;
   if (client_) {
-    emit client_->log(stopOnHit ? QStringLiteral("I3：命中策略=闸停（V2）")
-                                : QStringLiteral("I3：命中策略=只记日志不停闸（D65 ★B）"));
+    emit client_->log(stopOnHit ? QStringLiteral("API 命中：停住")
+                                : QStringLiteral("API 命中：只记日志，不停住"));
   }
 }
 

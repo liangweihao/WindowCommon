@@ -225,7 +225,7 @@ void DebugBackendClient::setUserBreakpoint(quint64 addr) {
 
   // 【NovusDbg】Titan SoftBP；回调进自有闸（非 I3 API 路径）
   if (!SetBPX(static_cast<ULONG_PTR>(addr), UE_BREAKPOINT, &DebugBackendClient::onUserBpCallback)) {
-    emit log(QStringLiteral("DebugBackend：SetBPX 失败 @ 0x%1").arg(addr, 0, 16));
+    emit log(QStringLiteral("下软件断点失败 @ 0x%1").arg(addr, 0, 16));
     emit breakpointFailed(QStringLiteral("SetBPX 失败 @ 0x%1").arg(addr, 0, 16));
     return;
   }
@@ -234,7 +234,7 @@ void DebugBackendClient::setUserBreakpoint(quint64 addr) {
     std::lock_guard<std::mutex> lock(userBpMu_);
     userBps_.push_back(UserBp{addr, QString(), 0, true});
   }
-  emit log(QStringLiteral("DebugBackend：用户 SoftBP OK @ 0x%1（【NovusDbg】SetBPX）")
+  emit log(QStringLiteral("已下软件断点 @ 0x%1")
                .arg(addr, 0, 16));
   emitBreakpointsChanged();
 }
@@ -257,7 +257,7 @@ void DebugBackendClient::setUserLogBreakpoint(quint64 addr) {
     return;
   }
   if (!SetBPX(static_cast<ULONG_PTR>(addr), UE_BREAKPOINT, &DebugBackendClient::onUserBpCallback)) {
-    emit log(QStringLiteral("DebugBackend：日志断点 SetBPX 失败 @ 0x%1").arg(addr, 0, 16));
+    emit log(QStringLiteral("下日志断点失败 @ 0x%1").arg(addr, 0, 16));
     emit breakpointFailed(QStringLiteral("SetBPX 失败 @ 0x%1").arg(addr, 0, 16));
     return;
   }
@@ -269,7 +269,7 @@ void DebugBackendClient::setUserLogBreakpoint(quint64 addr) {
     bp.logOnly = true;
     userBps_.push_back(bp);
   }
-  emit log(QStringLiteral("DebugBackend：日志断点 OK @ 0x%1（命中不闸停）").arg(addr, 0, 16));
+  emit log(QStringLiteral("已下日志断点 @ 0x%1（命中只记日志）").arg(addr, 0, 16));
   emitBreakpointsChanged();
 }
 
@@ -420,7 +420,7 @@ void DebugBackendClient::setUserBreakpointEnabled(quint64 addr, bool enabled) {
         }
       }
     }
-    emit log(QStringLiteral("断点：已禁用 %1 @ 0x%2（留表）")
+    emit log(QStringLiteral("已禁用 %1 @ 0x%2（留表）")
                  .arg(logOnly ? QStringLiteral("日志") : QStringLiteral("Soft"))
                  .arg(addr, 0, 16));
     emitBreakpointsChanged();
@@ -441,7 +441,7 @@ void DebugBackendClient::setUserBreakpointEnabled(quint64 addr, bool enabled) {
   }
   Q_UNUSED(wasEnabled);
   Q_UNUSED(cond);
-  emit log(QStringLiteral("断点：已启用 %1 @ 0x%2")
+  emit log(QStringLiteral("已启用 %1 @ 0x%2")
                .arg(logOnly ? QStringLiteral("日志") : QStringLiteral("Soft"))
                .arg(addr, 0, 16));
   emitBreakpointsChanged();
@@ -487,7 +487,7 @@ void DebugBackendClient::setUserHardwareBreakpointEnabled(quint64 addr, bool ena
         }
       }
     }
-    emit log(QStringLiteral("断点：已禁用 HW @ 0x%1（留表）").arg(addr, 0, 16));
+    emit log(QStringLiteral("已禁用 HW @ 0x%1（留表）").arg(addr, 0, 16));
     emitBreakpointsChanged();
     return;
   }
@@ -523,7 +523,7 @@ void DebugBackendClient::setUserHardwareBreakpointEnabled(quint64 addr, bool ena
       }
     }
   }
-  emit log(QStringLiteral("断点：已启用 HW %1 @ 0x%2")
+  emit log(QStringLiteral("已启用 HW %1 @ 0x%2")
                .arg(drLabel(drIndex))
                .arg(addr, 0, 16));
   emitBreakpointsChanged();
@@ -569,7 +569,7 @@ void DebugBackendClient::setUserMemoryBreakpointEnabled(quint64 base, bool enabl
         }
       }
     }
-    emit log(QStringLiteral("断点：已禁用 %1 @ 0x%2（留表）")
+    emit log(QStringLiteral("已禁用 %1 @ 0x%2（留表）")
                  .arg(memTag(snap.kind))
                  .arg(base, 0, 16));
     emitBreakpointsChanged();
@@ -590,7 +590,7 @@ void DebugBackendClient::setUserMemoryBreakpointEnabled(quint64 base, bool enabl
       }
     }
   }
-  emit log(QStringLiteral("断点：已启用 %1 @ 0x%2").arg(memTag(snap.kind)).arg(base, 0, 16));
+  emit log(QStringLiteral("已启用 %1 @ 0x%2").arg(memTag(snap.kind)).arg(base, 0, 16));
   emitBreakpointsChanged();
 }
 
@@ -637,7 +637,7 @@ void DebugBackendClient::setUserHardwareBreakpoint(quint64 addr) {
   // D58 ★A：执行型 · SIZE_1
   if (!SetHardwareBreakPoint(static_cast<ULONG_PTR>(addr), drIndex, UE_HARDWARE_EXECUTE,
                             UE_HARDWARE_SIZE_1, &DebugBackendClient::onUserHwBpCallback)) {
-    emit log(QStringLiteral("DebugBackend：SetHardwareBreakPoint 失败 @ 0x%1").arg(addr, 0, 16));
+    emit log(QStringLiteral("下硬件执行断失败 @ 0x%1").arg(addr, 0, 16));
     emit breakpointFailed(
         QStringLiteral("SetHardwareBreakPoint 失败 @ 0x%1").arg(addr, 0, 16));
     return;
@@ -647,7 +647,7 @@ void DebugBackendClient::setUserHardwareBreakpoint(quint64 addr) {
     std::lock_guard<std::mutex> lock(userBpMu_);
     userHwBps_.push_back(UserHwBp{addr, static_cast<quint32>(drIndex), HwKind::Execute, 1});
   }
-  emit log(QStringLiteral("DebugBackend：用户 HW OK %1 @ 0x%2（【NovusDbg】EXECUTE）")
+  emit log(QStringLiteral("已下硬件执行断 %1 @ 0x%2")
                .arg(drLabel(drIndex))
                .arg(addr, 0, 16));
   emitBreakpointsChanged();
@@ -685,7 +685,7 @@ void DebugBackendClient::setUserHardwareWriteBreakpoint(quint64 addr, quint32 si
   // D59/D63：写断 · size 1/2/4/8
   if (!SetHardwareBreakPoint(static_cast<ULONG_PTR>(addr), drIndex, UE_HARDWARE_WRITE, hwSize,
                             &DebugBackendClient::onUserHwBpCallback)) {
-    emit log(QStringLiteral("DebugBackend：SetHardwareBreakPoint(WRITE sz=%1) 失败 @ 0x%2")
+    emit log(QStringLiteral("下硬件写断失败 宽=%1 @ 0x%2")
                  .arg(sizeBytes)
                  .arg(addr, 0, 16));
     emit breakpointFailed(
@@ -699,7 +699,7 @@ void DebugBackendClient::setUserHardwareWriteBreakpoint(quint64 addr, quint32 si
     userHwBps_.push_back(
         UserHwBp{addr, static_cast<quint32>(drIndex), HwKind::Write, sizeBytes});
   }
-  emit log(QStringLiteral("DebugBackend：用户 HW-W OK %1 @ 0x%2 sz=%3（【NovusDbg】WRITE）")
+  emit log(QStringLiteral("已下硬件写断 %1 @ 0x%2 宽=%3")
                .arg(drLabel(drIndex))
                .arg(addr, 0, 16)
                .arg(sizeBytes));
@@ -737,7 +737,7 @@ void DebugBackendClient::setUserMemoryBreakpoint(quint64 base, quint64 sizeBytes
   const TitanMemoryBreakpointType ueType = memUeType(kind);
   if (!SetMemoryBPXEx(static_cast<ULONG_PTR>(base), static_cast<SIZE_T>(sizeBytes), ueType, true,
                       &DebugBackendClient::onUserMemBpCallback)) {
-    emit log(QStringLiteral("DebugBackend：SetMemoryBPXEx(%1) 失败 @ 0x%2 len=%3")
+    emit log(QStringLiteral("下内存断失败 %1 @ 0x%2 长=%3")
                  .arg(memTag(kind))
                  .arg(base, 0, 16)
                  .arg(sizeBytes));
@@ -750,7 +750,7 @@ void DebugBackendClient::setUserMemoryBreakpoint(quint64 base, quint64 sizeBytes
     std::lock_guard<std::mutex> lock(userBpMu_);
     userMemBps_.push_back(UserMemBp{base, sizeBytes, kind});
   }
-  emit log(QStringLiteral("DebugBackend：用户 %1 OK @ 0x%2 len=%3（【NovusDbg】）")
+  emit log(QStringLiteral("已下内存断 %1 @ 0x%2 长=%3")
                .arg(memTag(kind))
                .arg(base, 0, 16)
                .arg(sizeBytes));
@@ -801,9 +801,9 @@ void DebugBackendClient::setUserBreakpointCondition(quint64 addr, const QString&
     return;
   }
   if (expr.isEmpty()) {
-    emit log(QStringLiteral("DebugBackend：已清条件 %1 @ 0x%2（必停）").arg(kindTag).arg(addr, 0, 16));
+    emit log(QStringLiteral("已清条件 %1 @ 0x%2（每次都停）").arg(kindTag).arg(addr, 0, 16));
   } else {
-    emit log(QStringLiteral("DebugBackend：breakCondition %1 @ 0x%2 := %3")
+    emit log(QStringLiteral("条件 %1 @ 0x%2 := %3")
                  .arg(kindTag)
                  .arg(addr, 0, 16)
                  .arg(expr));
@@ -828,7 +828,7 @@ void DebugBackendClient::deleteUserBreakpoint(quint64 addr) {
     if (debugging_.load()) {
       DeleteBPX(static_cast<ULONG_PTR>(addr));
     }
-    emit log(QStringLiteral("DebugBackend：已删用户 SoftBP @ 0x%1").arg(addr, 0, 16));
+    emit log(QStringLiteral("已删软件断点 @ 0x%1").arg(addr, 0, 16));
     emitBreakpointsChanged();
     return;
   }
@@ -849,7 +849,7 @@ void DebugBackendClient::deleteUserBreakpoint(quint64 addr) {
     if (debugging_.load()) {
       DeleteHardwareBreakPoint(drIndex);
     }
-    emit log(QStringLiteral("DebugBackend：已删用户 HW %1 @ 0x%2")
+    emit log(QStringLiteral("已删硬件断 %1 @ 0x%2")
                  .arg(drLabel(drIndex))
                  .arg(addr, 0, 16));
     emitBreakpointsChanged();
@@ -877,7 +877,7 @@ void DebugBackendClient::deleteUserBreakpoint(quint64 addr) {
   if (debugging_.load()) {
     RemoveMemoryBPX(static_cast<ULONG_PTR>(addr), static_cast<SIZE_T>(memSize));
   }
-  emit log(QStringLiteral("DebugBackend：已删用户 %1 @ 0x%2 len=%3")
+  emit log(QStringLiteral("已删内存断 %1 @ 0x%2 长=%3")
                .arg(memTag(memKind))
                .arg(addr, 0, 16)
                .arg(memSize));
@@ -907,7 +907,7 @@ void DebugBackendClient::clearUserBreakpoints() {
     }
   }
   if (!softCopy.empty() || !hwCopy.empty() || !memCopy.empty()) {
-    emit log(QStringLiteral("DebugBackend：已清空用户断点 Soft×%1 HW×%2 Mem×%3")
+    emit log(QStringLiteral("已清空 Soft×%1 HW×%2 Mem×%3")
                  .arg(softCopy.size())
                  .arg(hwCopy.size())
                  .arg(memCopy.size()));
@@ -948,9 +948,7 @@ bool DebugBackendClient::shouldStopOnUserBp(quint64 addr) const {
 }
 
 void DebugBackendClient::anchorProcess(quint32 pid) {
-  emit log(QStringLiteral(
-      "DebugBackend：进程锚定（同进程 WinAPI；对照 Titan AttachDebugger，未调用）pid=%1")
-               .arg(pid));
+  emit log(QStringLiteral("附加进程 pid=%1").arg(pid));
   const auto r = ProcessAnchor::query(pid);
   if (!r.ok) {
     connected_ = false;
@@ -969,13 +967,13 @@ void DebugBackendClient::anchorProcess(quint32 pid) {
 
 void DebugBackendClient::clearAnchor() {
   if (debugging_.load()) {
-    emit log(QStringLiteral("DebugBackend：仍在调试，先脱离/停止"));
+    emit log(QStringLiteral("还在调试中，请先脱离或停止"));
     return;
   }
   connected_ = false;
   anchored_ = false;
   anchor_ = {};
-  emit log(QStringLiteral("DebugBackend：已清除锚定"));
+  emit log(QStringLiteral("已取消附加"));
   emit connectedChanged(false);
 }
 
@@ -1003,7 +1001,7 @@ void DebugBackendClient::emitStoppedSnapshotFromProcess() {
   const auto ht = static_cast<quintptr>(reinterpret_cast<uintptr_t>(hThread));
   const QStringList disasm = buildDisasm(hp, cip);
   const QString regs = buildRegs(ht);
-  emit log(QStringLiteral("DebugBackend：暂停 CIP=0x%1").arg(cip, 0, 16));
+  emit log(QStringLiteral("已停住 CIP=0x%1").arg(cip, 0, 16));
   consumeRunToLanding(cip);
   emit debugStopped(disasm, regs, QString());
 }
@@ -1296,65 +1294,63 @@ bool DebugBackendClient::changeMemoryProtect(quint64 base, quint64 size, quint32
 void DebugBackendClient::continueDebug() {
   if (!debugging_.load()) return;
   if (softPaused_.load()) {
-    emit log(QStringLiteral("DebugBackend：continue（软暂停 Resume）"));
+    emit log(QStringLiteral("继续"));
     clearSoftPauseIfNeeded();
     emit debugContinued();
     return;
   }
-  emit log(QStringLiteral("DebugBackend：continue"));
+  emit log(QStringLiteral("继续"));
   requestGate(GateAction::Continue);
 }
 
 void DebugBackendClient::stepOver() {
   if (!debugging_.load()) {
-    emit log(QStringLiteral("DebugBackend：stepOver 失败 · 未在调试"));
+    emit log(QStringLiteral("步过：请先进入调试"));
     return;
   }
   if (softPaused_.load()) {
-    emit log(QStringLiteral(
-        "DebugBackend：stepOver 拒绝 · 软暂停下无调试事件语境（D53）；请先继续或等首停/命中"));
+    emit log(QStringLiteral("步过：请先继续或等停住后再步过"));
     return;
   }
   if (!atGate_.load()) {
-    emit log(QStringLiteral("DebugBackend：stepOver 拒绝 · 仅闸上（Paused 事件停住）可步过"));
+    emit log(QStringLiteral("步过：须停住后才能步过"));
     return;
   }
-  emit log(QStringLiteral("DebugBackend：stepOver（【NovusDbg】Titan StepOver）"));
+  emit log(QStringLiteral("步过"));
   requestGate(GateAction::StepOver);
 }
 
 void DebugBackendClient::stepInto() {
   if (!debugging_.load()) {
-    emit log(QStringLiteral("DebugBackend：stepInto 失败 · 未在调试"));
+    emit log(QStringLiteral("步进：请先进入调试"));
     return;
   }
   if (softPaused_.load()) {
-    emit log(QStringLiteral(
-        "DebugBackend：stepInto 拒绝 · 软暂停下无调试事件语境（D56）；请先继续或等首停/命中"));
+    emit log(QStringLiteral("步进：请先继续或等停住后再步进"));
     return;
   }
   if (!atGate_.load()) {
-    emit log(QStringLiteral("DebugBackend：stepInto 拒绝 · 仅闸上（Paused 事件停住）可步入"));
+    emit log(QStringLiteral("步进：须停住后才能步进"));
     return;
   }
-  emit log(QStringLiteral("DebugBackend：stepInto（【NovusDbg】Titan StepInto）"));
+  emit log(QStringLiteral("步进"));
   requestGate(GateAction::StepInto);
 }
 
 bool DebugBackendClient::pauseDebug() {
   if (!debugging_.load()) {
-    emit log(QStringLiteral("DebugBackend：pause 失败 · 未在调试"));
+    emit log(QStringLiteral("暂停：请先进入调试"));
     return false;
   }
   if (atGate_.load() || softPaused_.load()) {
-    emit log(QStringLiteral("DebugBackend：pause · 已停住，刷新当前指令"));
+    emit log(QStringLiteral("暂停：已经停住，刷新当前指令"));
     emitStoppedSnapshotFromProcess();
     return true;
   }
 
-  emit log(QStringLiteral("DebugBackend：pause · ThreaderPauseProcess"));
+  emit log(QStringLiteral("正在暂停…"));
   if (!ThreaderPauseProcess()) {
-    emit log(QStringLiteral("DebugBackend：pause 失败 · ThreaderPauseProcess 返回 false"));
+    emit log(QStringLiteral("暂停失败"));
     return false;
   }
   softPaused_.store(true);
@@ -1370,7 +1366,7 @@ void DebugBackendClient::setPathAutoSteps(int n) {
 
 void DebugBackendClient::setTraceRecording(bool on) {
   traceOn_.store(on);
-  emit log(on ? QStringLiteral("Trace：开始记录闸停 CIP+regs（D66/D82 薄 Trace）")
+  emit log(on ? QStringLiteral("Trace：开始记录（闸停时记下 CIP 和寄存器）")
               : QStringLiteral("Trace：停止记录"));
 }
 
@@ -1449,7 +1445,7 @@ void DebugBackendClient::enterStopGate(const QString& reasonTag) {
   QMetaObject::invokeMethod(
       this,
       [this, disasm, regs, cip, reasonTag]() {
-        emit log(QStringLiteral("DebugBackend：%1 CIP=0x%2").arg(reasonTag).arg(cip, 0, 16));
+        emit log(QStringLiteral("%1 CIP=0x%2").arg(reasonTag).arg(cip, 0, 16));
         emit debugStopped(disasm, regs, reasonTag);
       },
       Qt::QueuedConnection);
@@ -1512,7 +1508,7 @@ void DebugBackendClient::blockAtHitUntilGate() {
 
 void DebugBackendClient::detachDebug() {
   if (!debugging_.load()) return;
-  emit log(QStringLiteral("DebugBackend：detach（目标留活 · D39）"));
+  emit log(QStringLiteral("脱离调试（目标留活）"));
   preferAliveOnEnd_.store(true);
   discardRunTo();
   clearSoftPauseIfNeeded();
@@ -1524,7 +1520,7 @@ void DebugBackendClient::detachDebug() {
 
 void DebugBackendClient::stopDebug() {
   if (!debugging_.load()) return;
-  emit log(QStringLiteral("DebugBackend：stop（可杀目标 · D39）"));
+  emit log(QStringLiteral("停止调试（可结束目标）"));
   preferAliveOnEnd_.store(false);
   discardRunTo();
   clearSoftPauseIfNeeded();
@@ -1709,12 +1705,12 @@ void DebugBackendClient::onUserMemBpCallback(const void* accessAddress) {
 }
 
 void DebugBackendClient::logConditionMiss(quint64 addr) {
-  emit log(QStringLiteral("DebugBackend：条件为假，穿过 @ 0x%1").arg(addr, 0, 16));
+  emit log(QStringLiteral("条件为假，穿过 @ 0x%1").arg(addr, 0, 16));
 }
 
 void DebugBackendClient::onSystemBreakpoint(const void* /*exceptionData*/) {
   if (g_dbgClient) {
-    g_dbgClient->enterStopGate(QStringLiteral("Init 首停"));
+    g_dbgClient->enterStopGate(QStringLiteral("首停"));
   }
 }
 
@@ -1745,7 +1741,7 @@ void DebugBackendClient::finishDebugWorker(bool ok, bool targetAliveHint) {
           emit debugEnded(true);
           return;
         }
-        emit log(QStringLiteral("DebugBackend：DebugLoop 结束（%1）")
+        emit log(QStringLiteral("调试循环结束（%1）")
                      .arg(wasInit ? QStringLiteral("Init") : QStringLiteral("Attach")));
         const bool alive = preferAliveOnEnd_.load() || targetAliveHint;
         emit debugEnded(/*targetAlive=*/alive);
@@ -3400,7 +3396,7 @@ QString DebugBackendClient::buildControlFlowSketch() const {
   }
 
   QString out;
-  out += QStringLiteral("; Graph 草图（D64 ★F）· 自 CIP 起线性+分支目标\n");
+  out += QStringLiteral("; Graph 草图 · 自当前指令起线性+分支目标\n");
   out += QStringLiteral("; CIP=0x%1\n\n").arg(cip, 0, 16);
 
   Zydis zy;
@@ -5728,7 +5724,7 @@ QString DebugBackendClient::buildSourceHint() const {
   DWORD disp = 0;
   QString result;
   if (SymGetLineFromAddr64(pi->hProcess, cip, &disp, &line) && line.FileName) {
-    result = QStringLiteral("Source（D64 ★F）\n文件：%1\n行号：%2\nCIP：0x%3\n位移：%4")
+    result = QStringLiteral("Source\n文件：%1\n行号：%2\nCIP：0x%3\n位移：%4")
                  .arg(QString::fromLocal8Bit(line.FileName))
                  .arg(line.LineNumber)
                  .arg(cip, 0, 16)
@@ -5892,11 +5888,11 @@ QStringList DebugBackendClient::buildModuleExportRows(quint64 moduleBase) const 
   if (rows.isEmpty()) {
     rows << QStringLiteral("（未能解析导出名）");
   } else if (expDir.NumberOfNames > kMaxShow) {
-    rows.prepend(QStringLiteral("（D100 ★A · 显示前 %1 / 共 %2 命名导出）")
+    rows.prepend(QStringLiteral("（显示前 %1 / 共 %2 命名导出）")
                      .arg(kMaxShow)
                      .arg(expDir.NumberOfNames));
   } else {
-    rows.prepend(QStringLiteral("（D100 ★A · 【NovusDbg】N-09 导出子集 · %1 项）").arg(shown));
+    rows.prepend(QStringLiteral("（导出 %1 项）").arg(shown));
   }
   return rows;
 }
@@ -6008,7 +6004,7 @@ QStringList DebugBackendClient::buildThreadRows() const {
     rows << QStringLiteral("（pid=%1 下无线程）").arg(pid);
   } else {
     rows.prepend(QStringLiteral(
-        "（* = 视图线程 · 双击切换 · pri 可改 · [挂起]/R-721 · D72/R-631/R-641）"));
+        "（* = 视图线程 · 双击切换 · pri 可改 · [挂起]=已挂起）"));
   }
   return rows;
 }
@@ -6320,8 +6316,8 @@ QString DebugBackendClient::buildCallStackSketch() const {
     return err.isEmpty() ? QStringLiteral("（调用栈失败）") : err;
   }
   QString out;
-  out += QStringLiteral("; Call Stack（FB-CallStack L1 · StackWalk64）\n");
-  out += QStringLiteral("; 对照【NovusDbg】N-13；双击帧可跟跳\n\n");
+  out += QStringLiteral("; 调用栈\n");
+  out += QStringLiteral("; 双击帧可跟跳\n\n");
   out += frames.join(QLatin1Char('\n'));
   out += QLatin1Char('\n');
   return out;
@@ -6357,7 +6353,7 @@ QString formatRegsFromContext(const CONTEXT& ctx, HANDLE th) {
              "R8 %10\nR9 %11\nR10 %12\nR11 %13\nR12 %14\nR13 %15\nR14 %16\nR15 %17\n"
              "RFLAGS %18\n%19\n"
              "%20\n"
-             "（D72 视图线程 · GetThreadContext）")
+             "（当前视图线程的寄存器）")
       .arg(ctx.Rip, 0, 16)
       .arg(ctx.Rsp, 0, 16)
       .arg(ctx.Rax, 0, 16)
@@ -6391,7 +6387,7 @@ QString formatRegsFromContext(const CONTEXT& ctx, HANDLE th) {
              "EIP %1\nESP %2\nEAX %3\nEBX %4\nECX %5\nEDX %6\nESI %7\nEDI %8\nEBP %9\n"
              "EFLAGS %10\n%11\n"
              "%12\n"
-             "（D72 视图线程 · GetThreadContext）")
+             "（当前视图线程的寄存器）")
       .arg(ctx.Eip, 0, 16)
       .arg(ctx.Esp, 0, 16)
       .arg(ctx.Eax, 0, 16)
@@ -6447,7 +6443,7 @@ bool DebugBackendClient::viewDisasmAt(quint64 addr, QStringList* disasmOut, QStr
   if (!pi || !pi->hProcess) return fail(QStringLiteral("无进程句柄"));
   const auto hp = static_cast<quintptr>(reinterpret_cast<uintptr_t>(pi->hProcess));
   QStringList lines = buildDisasm(hp, addr);
-  lines.prepend(QStringLiteral("; D115 视图跳转 @ 0x%1（未改 CIP）").arg(addr, 0, 16));
+  lines.prepend(QStringLiteral("; 视图跳转 @ 0x%1（未改正在执行的那一行）").arg(addr, 0, 16));
   if (disasmOut) *disasmOut = lines;
   if (regsOut) *regsOut = currentRegsText();
   if (errorOut) errorOut->clear();
@@ -6887,7 +6883,7 @@ bool DebugBackendClient::selectViewThread(quint32 tid, QStringList* disasmOut, Q
   if (disasmOut) {
     *disasmOut = buildDisasm(static_cast<quintptr>(reinterpret_cast<uintptr_t>(pi->hProcess)), cip);
     if (!disasmOut->isEmpty()) {
-      disasmOut->prepend(QStringLiteral("; D72 视图线程 TID=%1 CIP=0x%2").arg(tid).arg(cip, 0, 16));
+      disasmOut->prepend(QStringLiteral("; 视图线程 TID=%1 CIP=0x%2").arg(tid).arg(cip, 0, 16));
     }
   }
   if (regsOut) *regsOut = formatRegsFromContext(ctx, th);
@@ -7042,7 +7038,7 @@ QStringList DebugBackendClient::buildMemoryMapRows() const {
     addr = next;
   }
   if (count == 0) rows << QStringLiteral("（0 区划 / VirtualQueryEx 无结果）");
-  rows.prepend(QStringLiteral("（D68/R-621 ★A · 【NovusDbg】N-08 子集 · %1 区）").arg(count));
+  rows.prepend(QStringLiteral("（%1 个区划）").arg(count));
   return rows;
 }
 
@@ -7133,7 +7129,7 @@ QString DebugBackendClient::buildMemoryDump(quint64 addr, quint32 byteCount,
   const bool ok = MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base), buf.data(),
                                  byteCount, &got);
   QString out;
-  out += QStringLiteral("; Dump（D68/D89 · 【NovusDbg】N-16 子集 · hex+dword/float 叠）\n");
+  out += QStringLiteral("; Dump（hex + dword/float）\n");
   out += QStringLiteral("; 址=0x%1  请求=%2  读到=%3  %4\n\n")
              .arg(base, 0, 16)
              .arg(byteCount)
@@ -7191,7 +7187,7 @@ QString DebugBackendClient::buildMemoryDump(quint64 addr, quint32 byteCount,
       out += QStringLiteral("; （无 ≥4 可打印串）\n");
   }
   if (withUtf16Runs) {
-    out += QStringLiteral("\n; --- UTF-16LE 串旁注（≥4 可打印 · 上限 24 · R-841）---\n");
+    out += QStringLiteral("\n; --- UTF-16LE 串旁注（≥4 可打印 · 上限 24）---\n");
     const int before = out.size();
     appendUtf16RunNotes(&out, buf.data(), n, base, 24);
     if (out.size() == before)
@@ -7363,9 +7359,7 @@ void DebugBackendClient::enterDebug(quint32 pid) {
     gateAction_ = GateAction::None;
   }
 
-  emit log(QStringLiteral(
-               "DebugBackend：工人线程 AttachDebugger(pid=%1, KillOnExit=false) · 【NovusDbg】D39/D40")
-               .arg(pid));
+  emit log(QStringLiteral("进入调试 · 附加 pid=%1").arg(pid));
   emit debugStarted();
 
   std::thread([this, pid]() {
@@ -7384,7 +7378,7 @@ void DebugBackendClient::enterInitDebug(const QString& exePath, const QString& c
   }
   const QFileInfo fi(exePath);
   if (!fi.exists() || !fi.isFile()) {
-    emit debugFailed(QStringLiteral("Init 失败：文件不存在 %1").arg(exePath));
+    emit debugFailed(QStringLiteral("打开失败：文件不存在 %1").arg(exePath));
     return;
   }
   const QString suffix = fi.suffix().toLower();
@@ -7394,7 +7388,7 @@ void DebugBackendClient::enterInitDebug(const QString& exePath, const QString& c
   if (!dir.isEmpty()) {
     const QFileInfo di(dir);
     if (!di.exists() || !di.isDir()) {
-      emit debugFailed(QStringLiteral("Init 失败：工作目录无效 %1").arg(dir));
+      emit debugFailed(QStringLiteral("打开失败：工作目录无效 %1").arg(dir));
       return;
     }
     dir = di.absoluteFilePath();
@@ -7415,12 +7409,8 @@ void DebugBackendClient::enterInitDebug(const QString& exePath, const QString& c
   }
 
   const QString cmd = commandLine.trimmed();
-  emit log(QStringLiteral("DebugBackend：工人线程 %1（【NovusDbg】）path=%2 cmd=%3 dir=%4 reserve=%5")
-               .arg(dllInit ? QStringLiteral("InitDLLDebugW") : QStringLiteral("InitDebugW"),
-                    initPath_,
-                    cmd.isEmpty() ? QStringLiteral("(空)") : cmd,
-                    dir.isEmpty() ? QStringLiteral("(空)") : dir,
-                    (dllInit && reserveModuleBase) ? QStringLiteral("1") : QStringLiteral("0")));
+  emit log(QStringLiteral("打开文件进入调试 · %1 · %2")
+               .arg(dllInit ? QStringLiteral("DLL") : QStringLiteral("exe"), initPath_));
   emit debugStarted();
 
   const QString pathCopy = initPath_;
@@ -7455,8 +7445,8 @@ void DebugBackendClient::enterInitDebug(const QString& exePath, const QString& c
         this,
         [this, pathCopy, dllInit]() {
           emit debugProcessReady(debugPid_, pathCopy);
-          emit log(QStringLiteral("DebugBackend：%1 进程就绪 pid=%2")
-                       .arg(dllInit ? QStringLiteral("DLL Init") : QStringLiteral("Init"),
+          emit log(QStringLiteral("%1 已就绪 pid=%2")
+                       .arg(dllInit ? QStringLiteral("DLL") : QStringLiteral("进程"),
                             QString::number(debugPid_)));
         },
         Qt::QueuedConnection);

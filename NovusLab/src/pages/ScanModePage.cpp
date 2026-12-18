@@ -482,127 +482,127 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   right->addWidget(tableNonPointerOnlyBox_);
   tableFrozenGroupedOnlyBox_ = new QCheckBox(QStringLiteral("仅冻且有组"), this);
   tableFrozenGroupedOnlyBox_->setToolTip(
-      QStringLiteral("D160 ★B：【ForgeLab】F-06∩F-05 · 只显示同时含 [冻] 与 [g:] 行"));
+      QStringLiteral("只显示既冻结又有分组的行"));
   connect(tableFrozenGroupedOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableFrozenGroupedOnlyBox_);
   tableFrozenDescribedOnlyBox_ = new QCheckBox(QStringLiteral("仅冻且有备注"), this);
   tableFrozenDescribedOnlyBox_->setToolTip(
-      QStringLiteral("D162 ★B：【ForgeLab】F-06∩F-05 · 只显示同时含 [冻] 与「…」行"));
+      QStringLiteral("只显示既冻结又有备注的行"));
   connect(tableFrozenDescribedOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableFrozenDescribedOnlyBox_);
   tableFrozenUndescribedOnlyBox_ = new QCheckBox(QStringLiteral("仅冻且无备注"), this);
   tableFrozenUndescribedOnlyBox_->setToolTip(
-      QStringLiteral("D214 ★B：【ForgeLab】F-06∩F-05 · 只显示 冻∧¬desc 行"));
+      QStringLiteral("只显示冻结且没有备注的行"));
   connect(tableFrozenUndescribedOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableFrozenUndescribedOnlyBox_);
   tableFrozenUngroupedOnlyBox_ = new QCheckBox(QStringLiteral("仅冻且无组"), this);
   tableFrozenUngroupedOnlyBox_->setToolTip(
-      QStringLiteral("D216 ★B：【ForgeLab】F-06∩F-05 · 只显示 冻∧¬group 行"));
+      QStringLiteral("只显示冻结且没有分组的行"));
   connect(tableFrozenUngroupedOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableFrozenUngroupedOnlyBox_);
   tableUnfrozenUngroupedOnlyBox_ = new QCheckBox(QStringLiteral("仅未冻且无组"), this);
   tableUnfrozenUngroupedOnlyBox_->setToolTip(
-      QStringLiteral("D217 ★B：【ForgeLab】F-06∩F-05 · 只显示 ¬冻∧¬group 行"));
+      QStringLiteral("只显示未冻结且没有分组的行"));
   connect(tableUnfrozenUngroupedOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableUnfrozenUngroupedOnlyBox_);
   tableUnfrozenGroupedOnlyBox_ = new QCheckBox(QStringLiteral("仅未冻且有组"), this);
   tableUnfrozenGroupedOnlyBox_->setToolTip(
-      QStringLiteral("D164 ★B：【ForgeLab】F-06∩F-05 · 只显示无 [冻] 且含 [g:] 行"));
+      QStringLiteral("只显示未冻结且有分组的行"));
   connect(tableUnfrozenGroupedOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableUnfrozenGroupedOnlyBox_);
   tableUnfrozenDescribedOnlyBox_ = new QCheckBox(QStringLiteral("仅未冻且有备注"), this);
   tableUnfrozenDescribedOnlyBox_->setToolTip(
-      QStringLiteral("D165 ★B：【ForgeLab】F-06∩F-05 · 只显示无 [冻] 且含「…」行"));
+      QStringLiteral("只显示未冻结且有备注的行"));
   connect(tableUnfrozenDescribedOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableUnfrozenDescribedOnlyBox_);
   tableUnfrozenUndescribedOnlyBox_ = new QCheckBox(QStringLiteral("仅未冻且无备注"), this);
   tableUnfrozenUndescribedOnlyBox_->setToolTip(
-      QStringLiteral("D215 ★B：【ForgeLab】F-06∩F-05 · 只显示 ¬冻∧¬desc 行"));
+      QStringLiteral("只显示未冻结且没有备注的行"));
   connect(tableUnfrozenUndescribedOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableUnfrozenUndescribedOnlyBox_);
   tableDescribedGroupedOnlyBox_ = new QCheckBox(QStringLiteral("仅有备注且有组"), this);
   tableDescribedGroupedOnlyBox_->setToolTip(
-      QStringLiteral("D218 ★B：【ForgeLab】F-05 · 只显示 desc∧group 行"));
+      QStringLiteral("只显示既有备注又有分组的行"));
   connect(tableDescribedGroupedOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableDescribedGroupedOnlyBox_);
   tableUndescribedGroupedOnlyBox_ = new QCheckBox(QStringLiteral("仅无备注且有组"), this);
   tableUndescribedGroupedOnlyBox_->setToolTip(
-      QStringLiteral("D219 ★B：【ForgeLab】F-05 · 只显示 ¬desc∧group 行"));
+      QStringLiteral("只显示没有备注但有分组的行"));
   connect(tableUndescribedGroupedOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableUndescribedGroupedOnlyBox_);
   tableDescribedUngroupedOnlyBox_ = new QCheckBox(QStringLiteral("仅有备注且无组"), this);
   tableDescribedUngroupedOnlyBox_->setToolTip(
-      QStringLiteral("D220 ★B：【ForgeLab】F-05 · 只显示 desc∧¬group 行"));
+      QStringLiteral("只显示有备注但没有分组的行"));
   connect(tableDescribedUngroupedOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableDescribedUngroupedOnlyBox_);
   tableUndescribedUngroupedOnlyBox_ = new QCheckBox(QStringLiteral("仅无备注且无组"), this);
   tableUndescribedUngroupedOnlyBox_->setToolTip(
-      QStringLiteral("D221 ★B：【ForgeLab】F-05 · 只显示 ¬desc∧¬group 行"));
+      QStringLiteral("只显示既没有备注也没有分组的行"));
   connect(tableUndescribedUngroupedOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableUndescribedUngroupedOnlyBox_);
   tableFrozenPointerOnlyBox_ = new QCheckBox(QStringLiteral("仅冻且有指针"), this);
   tableFrozenPointerOnlyBox_->setToolTip(
-      QStringLiteral("D167 ★B：【ForgeLab】F-06∩F-07 · 只显示同时含 [冻] 与 [ptr] 行"));
+      QStringLiteral("只显示既冻结又是指针基的行"));
   connect(tableFrozenPointerOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableFrozenPointerOnlyBox_);
   tableUnfrozenPointerOnlyBox_ = new QCheckBox(QStringLiteral("仅未冻且有指针"), this);
   tableUnfrozenPointerOnlyBox_->setToolTip(
-      QStringLiteral("D169 ★B：【ForgeLab】F-06∩F-07 · 只显示无 [冻] 且含 [ptr] 行"));
+      QStringLiteral("只显示未冻结且是指针基的行"));
   connect(tableUnfrozenPointerOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableUnfrozenPointerOnlyBox_);
   tableUnfrozenNonPointerOnlyBox_ = new QCheckBox(QStringLiteral("仅未冻且无指针"), this);
   tableUnfrozenNonPointerOnlyBox_->setToolTip(
-      QStringLiteral("D197 ★B：【ForgeLab】F-06∩F-07 · 只显示 ¬冻∧¬ptr 行"));
+      QStringLiteral("只显示未冻结且不是指针基的行"));
   connect(tableUnfrozenNonPointerOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableUnfrozenNonPointerOnlyBox_);
   tableFrozenNonPointerOnlyBox_ = new QCheckBox(QStringLiteral("仅冻且无指针"), this);
   tableFrozenNonPointerOnlyBox_->setToolTip(
-      QStringLiteral("D198 ★B：【ForgeLab】F-06∩F-07 · 只显示 冻∧¬ptr 行"));
+      QStringLiteral("只显示冻结且不是指针基的行"));
   connect(tableFrozenNonPointerOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableFrozenNonPointerOnlyBox_);
   tableGroupedPointerOnlyBox_ = new QCheckBox(QStringLiteral("仅有组且有指针"), this);
   tableGroupedPointerOnlyBox_->setToolTip(
-      QStringLiteral("D171 ★B：【ForgeLab】F-05∩F-07 · 只显示同时含 [g:] 与 [ptr] 行"));
+      QStringLiteral("只显示既有分组又是指针基的行"));
   connect(tableGroupedPointerOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableGroupedPointerOnlyBox_);
   tableDescribedPointerOnlyBox_ = new QCheckBox(QStringLiteral("仅有备注且有指针"), this);
   tableDescribedPointerOnlyBox_->setToolTip(
-      QStringLiteral("D173 ★B：【ForgeLab】F-05∩F-07 · 只显示同时含「…」与 [ptr] 行"));
+      QStringLiteral("只显示既有备注又是指针基的行"));
   connect(tableDescribedPointerOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableDescribedPointerOnlyBox_);
   tableUndescribedPointerOnlyBox_ = new QCheckBox(QStringLiteral("仅无备注且有指针"), this);
   tableUndescribedPointerOnlyBox_->setToolTip(
-      QStringLiteral("D211 ★B：【ForgeLab】F-05∩F-07 · 只显示 ¬desc∧ptr 行"));
+      QStringLiteral("只显示没有备注但是指针基的行"));
   connect(tableUndescribedPointerOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableUndescribedPointerOnlyBox_);
   tableUngroupedPointerOnlyBox_ = new QCheckBox(QStringLiteral("仅无组且有指针"), this);
   tableUngroupedPointerOnlyBox_->setToolTip(
-      QStringLiteral("D175 ★B：【ForgeLab】F-05∩F-07 · 只显示无 [g:] 且含 [ptr] 行"));
+      QStringLiteral("只显示没有分组但是指针基的行"));
   connect(tableUngroupedPointerOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableUngroupedPointerOnlyBox_);
   tableUngroupedNonPointerOnlyBox_ = new QCheckBox(QStringLiteral("仅无组且无指针"), this);
   tableUngroupedNonPointerOnlyBox_->setToolTip(
-      QStringLiteral("D199 ★B：【ForgeLab】F-05∩F-07 · 只显示 ¬group∧¬ptr 行"));
+      QStringLiteral("只显示没有分组且不是指针基的行"));
   connect(tableUngroupedNonPointerOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableUngroupedNonPointerOnlyBox_);
   tableGroupedNonPointerOnlyBox_ = new QCheckBox(QStringLiteral("仅有组且无指针"), this);
   tableGroupedNonPointerOnlyBox_->setToolTip(
-      QStringLiteral("D200 ★B：【ForgeLab】F-05∩F-07 · 只显示 group∧¬ptr 行"));
+      QStringLiteral("只显示有分组但不是指针基的行"));
   connect(tableGroupedNonPointerOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableGroupedNonPointerOnlyBox_);
   tableDescribedNonPointerOnlyBox_ = new QCheckBox(QStringLiteral("仅有备注且无指针"), this);
   tableDescribedNonPointerOnlyBox_->setToolTip(
-      QStringLiteral("D201 ★B：【ForgeLab】F-05∩F-07 · 只显示 desc∧¬ptr 行"));
+      QStringLiteral("只显示有备注但不是指针基的行"));
   connect(tableDescribedNonPointerOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableDescribedNonPointerOnlyBox_);
   tableUndescribedNonPointerOnlyBox_ = new QCheckBox(QStringLiteral("仅无备注且无指针"), this);
   tableUndescribedNonPointerOnlyBox_->setToolTip(
-      QStringLiteral("D202 ★B：【ForgeLab】F-05∩F-07 · 只显示 ¬desc∧¬ptr 行"));
+      QStringLiteral("只显示没有备注且不是指针基的行"));
   connect(tableUndescribedNonPointerOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableUndescribedNonPointerOnlyBox_);
   addressTable_ = new QListWidget(this);
   addressTable_->setToolTip(
-      QStringLiteral("单击组头折叠；拖行到组头改分组（D80/D81）"));
+      QStringLiteral("单击组头折叠；把行拖到组头可改分组"));
   addressTable_->setDragEnabled(true);
   addressTable_->setAcceptDrops(true);
   addressTable_->setDropIndicatorShown(true);
@@ -626,6 +626,7 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   });
   auto* tableBtns = new QHBoxLayout();
   tableWriteBtn_ = new QPushButton(QStringLiteral("改值写入"), this);
+  tableWriteBtn_->setToolTip(QStringLiteral("把下面填的值写进选中行"));
   auto* refreshBtn = new QPushButton(QStringLiteral("刷新值"), this);
   refreshBtn->setToolTip(QStringLiteral("重读当前看得见的行，并数成功/失败/变化"));
   connect(refreshBtn, &QPushButton::clicked, this, [this]() { emit tableRefreshRequested(); });
@@ -656,12 +657,14 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   });
   tableBtns->addWidget(copyTblBtn);
   tableFreezeBtn_ = new QPushButton(QStringLiteral("冻结/解冻"), this);
+  tableFreezeBtn_->setToolTip(QStringLiteral("冻住或解冻选中行"));
   tableRemoveBtn_ = new QPushButton(QStringLiteral("删除"), this);
+  tableRemoveBtn_->setToolTip(QStringLiteral("从表里删掉选中行"));
   tableBtns->addWidget(tableWriteBtn_);
   tableBtns->addWidget(tableFreezeBtn_);
   tableBtns->addWidget(tableRemoveBtn_);
   auto* copyRowBtn = new QPushButton(QStringLiteral("复制表行"), this);
-  copyRowBtn->setToolTip(QStringLiteral("D114 ★B：【ForgeLab】F-05 子集 · 选中显示行 → 剪贴板"));
+  copyRowBtn->setToolTip(QStringLiteral("复制选中的这一行到剪贴板"));
   connect(copyRowBtn, &QPushButton::clicked, this, [this]() {
     const auto* item = addressTable_->currentItem();
     if (!item) return;
@@ -670,7 +673,7 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
     emit copyTableRowRequested(item->text());
   });
   auto* dupBtn = new QPushButton(QStringLiteral("再加入"), this);
-  dupBtn->setToolTip(QStringLiteral("D115 ★B：【ForgeLab】F-05 子集 · 根行副本入表"));
+  dupBtn->setToolTip(QStringLiteral("再往表里加一份同样的地址"));
   connect(dupBtn, &QPushButton::clicked, this, [this]() {
     const int idx = currentTableIndex();
     if (idx < 0) return;
@@ -747,60 +750,60 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
           [this]() { emit tableRemoveUnfrozenRequested(); });
   addTableMenuBtn(rmUnfrozenBtn);
   auto* exportFrozenBtn = new QPushButton(QStringLiteral("导出冻行"), this);
-  exportFrozenBtn->setToolTip(QStringLiteral("D117 ★B：【ForgeLab】F-06 子集 · 仅 [冻] → txt"));
+  exportFrozenBtn->setToolTip(QStringLiteral("只把已冻结的行存成文本"));
   connect(exportFrozenBtn, &QPushButton::clicked, this,
           [this]() { emit exportFrozenRowsRequested(); });
   addTableMenuBtn(exportFrozenBtn);
   auto* copyFrozenBtn = new QPushButton(QStringLiteral("复制冻址"), this);
-  copyFrozenBtn->setToolTip(QStringLiteral("D119 ★B：【ForgeLab】F-06 子集 · 冻行有效址 → 剪贴板"));
+  copyFrozenBtn->setToolTip(QStringLiteral("复制已冻结行的地址"));
   connect(copyFrozenBtn, &QPushButton::clicked, this,
           [this]() { emit copyFrozenAddressesRequested(); });
   addTableMenuBtn(copyFrozenBtn);
   auto* exportUnfrozenBtn = new QPushButton(QStringLiteral("导出未冻行"), this);
-  exportUnfrozenBtn->setToolTip(QStringLiteral("D124 ★B：【ForgeLab】F-06 子集 · 非 [冻] → txt"));
+  exportUnfrozenBtn->setToolTip(QStringLiteral("只把未冻结的行存成文本"));
   connect(exportUnfrozenBtn, &QPushButton::clicked, this,
           [this]() { emit exportUnfrozenRowsRequested(); });
   addTableMenuBtn(exportUnfrozenBtn);
   auto* copyUnfrozenBtn = new QPushButton(QStringLiteral("复制未冻址"), this);
-  copyUnfrozenBtn->setToolTip(QStringLiteral("D125 ★B：【ForgeLab】F-06 子集 · 非冻有效址 → 剪贴板"));
+  copyUnfrozenBtn->setToolTip(QStringLiteral("复制未冻结行的地址"));
   connect(copyUnfrozenBtn, &QPushButton::clicked, this,
           [this]() { emit copyUnfrozenAddressesRequested(); });
   addTableMenuBtn(copyUnfrozenBtn);
   auto* copyAllTblAddrBtn = new QPushButton(QStringLiteral("复制全部表址"), this);
-  copyAllTblAddrBtn->setToolTip(QStringLiteral("D126 ★B：【ForgeLab】F-05 子集 · 全部有效址 → 剪贴板"));
+  copyAllTblAddrBtn->setToolTip(QStringLiteral("复制表里全部有效地址"));
   connect(copyAllTblAddrBtn, &QPushButton::clicked, this,
           [this]() { emit copyAllTableAddressesRequested(); });
   addTableMenuBtn(copyAllTblAddrBtn);
   // freezeAllRow 空：按钮已进 suite
   auto* foldRow = new QHBoxLayout();
   auto* foldAllBtn = new QPushButton(QStringLiteral("全折"), this);
-  foldAllBtn->setToolTip(QStringLiteral("D120 ★B：【ForgeLab】F-05 子集 · 全部折叠"));
+  foldAllBtn->setToolTip(QStringLiteral("折叠全部分组"));
   connect(foldAllBtn, &QPushButton::clicked, this, [this]() { emit tableFoldAllRequested(true); });
   auto* expandAllBtn = new QPushButton(QStringLiteral("全展"), this);
-  expandAllBtn->setToolTip(QStringLiteral("D120 ★B：全部展开"));
+  expandAllBtn->setToolTip(QStringLiteral("展开全部分组"));
   connect(expandAllBtn, &QPushButton::clicked, this, [this]() { emit tableFoldAllRequested(false); });
   addTableMenuBtn(foldAllBtn);
   addTableMenuBtn(expandAllBtn);
   auto* clearGroupsBtn = new QPushButton(QStringLiteral("清全部分组"), this);
-  clearGroupsBtn->setToolTip(QStringLiteral("D121 ★B：【ForgeLab】F-05 子集 · 确认后清 group"));
+  clearGroupsBtn->setToolTip(QStringLiteral("确认后清掉全部分组名"));
   connect(clearGroupsBtn, &QPushButton::clicked, this,
           [this]() { emit tableClearGroupsRequested(); });
   addTableMenuBtn(clearGroupsBtn);
   auto* rmUngroupedBtn = new QPushButton(QStringLiteral("删无分组行"), this);
-  rmUngroupedBtn->setToolTip(QStringLiteral("D139 ★B：【ForgeLab】F-05 子集 · 确认后删无 group 行"));
+  rmUngroupedBtn->setToolTip(QStringLiteral("确认后删掉没有分组的行"));
   connect(rmUngroupedBtn, &QPushButton::clicked, this,
           [this]() { emit tableRemoveUngroupedRequested(); });
   addTableMenuBtn(rmUngroupedBtn);
   auto* groupStatsBtn = new QPushButton(QStringLiteral("分组统计"), this);
-  groupStatsBtn->setToolTip(QStringLiteral("D140 ★B：【ForgeLab】F-05 子集 · 有组/无组/组数"));
+  groupStatsBtn->setToolTip(QStringLiteral("看有多少行有分组、多少没有"));
   connect(groupStatsBtn, &QPushButton::clicked, this, [this]() { emit groupStatsRequested(); });
   addTableMenuBtn(groupStatsBtn);
   auto* statsBtn = new QPushButton(QStringLiteral("表统计"), this);
-  statsBtn->setToolTip(QStringLiteral("D122 ★B：【ForgeLab】F-05 子集 · 行数/冻数"));
+  statsBtn->setToolTip(QStringLiteral("看表里有多少行、冻了多少"));
   connect(statsBtn, &QPushButton::clicked, this, [this]() { emit tableStatsRequested(); });
   addTableMenuBtn(statsBtn);
   auto* descStatsBtn = new QPushButton(QStringLiteral("备注统计"), this);
-  descStatsBtn->setToolTip(QStringLiteral("D137 ★B：【ForgeLab】F-05 子集 · 有备注/无备注计数"));
+  descStatsBtn->setToolTip(QStringLiteral("看有多少行有备注、多少没有"));
   connect(descStatsBtn, &QPushButton::clicked, this, [this]() { emit descriptionStatsRequested(); });
   addTableMenuBtn(descStatsBtn);
   // foldRow 空：按钮已进归档菜单
@@ -960,11 +963,11 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   addTableMenuBtn(exportUngroupedBtn);
   // tableIo 空：保存/加载已进 suite
   auto* pasteAddrBtn = new QPushButton(QStringLiteral("粘贴址入表"), this);
-  pasteAddrBtn->setToolTip(QStringLiteral("D110 ★B：【ForgeLab】F-05 子集 · 剪贴板多行 0x → 表"));
+  pasteAddrBtn->setToolTip(QStringLiteral("把剪贴板里的地址粘进表"));
   connect(pasteAddrBtn, &QPushButton::clicked, this, [this]() { emit pasteAddressesRequested(); });
   auto* groupRow = new QHBoxLayout();
   auto* groupBtn = new QPushButton(QStringLiteral("设分组"), this);
-  groupBtn->setToolTip(QStringLiteral("D73/D77：设分组名；表按组缩进树显"));
+  groupBtn->setToolTip(QStringLiteral("给选中行设分组名；表按组缩进显示"));
   connect(groupBtn, &QPushButton::clicked, this, [this]() {
     const int idx = currentTableIndex();
     if (idx < 0) return;
@@ -976,14 +979,14 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
     emit tableGroupRequested(idx, g);
   });
   auto* pasteGroupBtn = new QPushButton(QStringLiteral("粘贴分组"), this);
-  pasteGroupBtn->setToolTip(QStringLiteral("D127 ★B：【ForgeLab】F-05 子集 · 剪贴板 → 选中行分组"));
+  pasteGroupBtn->setToolTip(QStringLiteral("用剪贴板文字当选中行的分组名"));
   connect(pasteGroupBtn, &QPushButton::clicked, this, [this]() {
     const int idx = currentTableIndex();
     if (idx < 0) return;
     emit pasteGroupRequested(idx);
   });
   auto* copyGroupsBtn = new QPushButton(QStringLiteral("复制分组名"), this);
-  copyGroupsBtn->setToolTip(QStringLiteral("D130 ★B：【ForgeLab】F-05 子集 · 去重分组名 → 剪贴板"));
+  copyGroupsBtn->setToolTip(QStringLiteral("复制表里用过的分组名"));
   connect(copyGroupsBtn, &QPushButton::clicked, this, [this]() { emit copyGroupNamesRequested(); });
   auto* copyGroupedAddrBtn = new QPushButton(QStringLiteral("复制有分组址"), this);
   copyGroupedAddrBtn->setToolTip(QStringLiteral("D133 ★B：【ForgeLab】F-05 子集 · 有 group 有效址 → 剪贴板"));

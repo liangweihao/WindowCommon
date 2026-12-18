@@ -304,6 +304,13 @@
 - 2026-12-18 **待你编译**：G-UX-CTX-HINT。
 - 2026-12-18 **待你编译**：G-UX-LOG-TIP。
 - 2026-12-18 **待你编译**：G-UX-VIEW-HINT。
+- 2026-12-18 **待你编译**：G-UX-EXTRA-HINT。
+- 2026-12-18 **待你编译**：G-UX-DIALOG-HINT。
+- 2026-12-18 **待你编译**：G-UX-VIEW-ANN。
+- 2026-12-18 **待你编译**：G-UX-LOG-SRC。
+- 2026-12-18 **待你编译**：G-UX-PANEL-SRC。
+- 2026-12-18 **待你编译**：G-UX-SESSION-WORD。
+- 2026-12-18 **待你编译**：G-UX-RUN-LOG。
 - 2026-12-17 **待你编译**：G-NOTE-DEL。
 - 2026-12-17 **待你编译**：G-NOTE-TXT。
 
@@ -324,6 +331,13 @@
 | G-UX-CTX-HINT | 【自有】这一停 Tab 与栈/模块/线程悬停人话，不写账本号。SEH 空列表「停住后列出」。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) · [fb-callstack.md](fb-callstack.md) · [fb-modules-ldr.md](fb-modules-ldr.md) · [fb-thread-suspend-batch.md](fb-thread-suspend-batch.md) |
 | G-UX-LOG-TIP | 【自有】底栏日志右键导出/复制/跟这一行悬停人话。待你编译。加厚 [fb-log-conclusion-filter.md](fb-log-conclusion-filter.md) |
 | G-UX-VIEW-HINT | 【自有】视图菜单 Graph / Source / Trace / Call Stack 及导出·复制悬停人话，不写 FB/D。Graph 窗标题不写 L1。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) · [fb-graph.md](fb-graph.md) |
+| G-UX-EXTRA-HINT | 【自有】其余 → 字符串（LDR/ASCII/UTF-16）、Trace、系统（句柄/特权/TCP）、会话（补丁/笔记/书签/标签/跟跳历史）悬停人话；空列表「停住后列出」或「还没有…」。SEH 空过滤同。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) · [fb-trace-view.md](fb-trace-view.md) · [fb-handles.md](fb-handles.md) · [fb-modules-ldr.md](fb-modules-ldr.md) |
+| G-UX-DIALOG-HINT | 【自有】首路径窗标题 / 导出另存为人话：Trace、调用栈、栈槽；导出断点/模块/线程/内存图/寄存器/Dump/扫描结果/冻行等不写 D/N/FB。反汇空「停住后列出」；引用「跟出边」悬停人话。断点/扫描归档导出墙仍后。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
+| G-UX-VIEW-ANN | 【自有】视图菜单 Notes / Bookmarks / Labels / 最近跟跳 / 写字节 / NOP 悬停人话；内存图·Dump·Stack·栈 Dump 命令悬停去 D/FB。断点归档墙仍后。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
+| G-UX-LOG-SRC | 【自有】首路径底栏句源端人话：复制 CIP/跳转/回 CIP/复制寄存器·调用栈·模块·线程·内存图·Dump·栈·日志、清空断点、粘贴 Soft、复制导出表不写 D★；跳转保留「未改正在执行的那一行」。归档断点复制墙仍后。待你编译。加厚 [fb-log-conclusion-filter.md](fb-log-conclusion-filter.md) |
+| G-UX-PANEL-SRC | 【自有】面板/草图正文去账本：Source、导出表头、内存图区数、Dump/调用栈/Graph 头、线程列表头、寄存器脚注、视图线程旁注；下 Soft/HW/Mem、步过/步进、Trace 开录、清空表/结果/复制表行人话。归档墙仍后。待你编译。加厚 [fb-log-conclusion-filter.md](fb-log-conclusion-filter.md) · [fb-source.md](fb-source.md) · [fb-map-dump.md](fb-map-dump.md) · [fb-callstack.md](fb-callstack.md) |
+| G-UX-SESSION-WORD | 【自有】会话用语去「锚定」/Titan/Init/D39：附加成功、请先附加、调试结束·进程还在；脱离/停止/打开文件/附加进调试底栏人话；启动参数「保留映像基址」；反汇视图跳转旁注人话。归档墙仍后。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
+| G-UX-RUN-LOG | 【自有】运行条/断点动作底栏去 DebugBackend 前缀：继续·步过·步进·暂停·首停；下/删 Soft·HW·Mem·日志断；条件写清；API 命中策略；字符串扫「匹配方式」；附加 Map/Dump 头与扫串截断人话。归档墙仍后。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
 
 ### 挂起（2026-12-16）
 

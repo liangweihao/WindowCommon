@@ -170,7 +170,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     debugPage_->setTraceFollowTargetEnabled(false);
     debugPage_->setDisasmDumpLineEnabled(false);
     debugPage_->setBreakpointRows({});
-    bottom_->appendLog(targetAlive ? QStringLiteral("结论：调试结束 · 锚定保留")
+    bottom_->appendLog(targetAlive ? QStringLiteral("结论：调试结束 · 进程还在")
                                    : QStringLiteral("结论：调试结束 · 已断开"));
     if (targetAlive) {
       session_->markDebugEndedKeepAnchor();
@@ -330,7 +330,7 @@ void MainWindow::buildUi() {
             if (path.isEmpty()) path = info.name;
             session_->completeAnchor(info.pid, path, info.arch);
             if (!info.pathNote.isEmpty()) {
-              bottom_->setProblem(QStringLiteral("锚定成功，但%1").arg(info.pathNote));
+              bottom_->setProblem(QStringLiteral("附加成功，但%1").arg(info.pathNote));
             }
             hostBridge_->installPathHost();
             hostBridge_->installApiHost();
@@ -433,7 +433,7 @@ void MainWindow::buildUi() {
                                QStringLiteral("正则"), QStringLiteral("正则 忽略大小写")};
     bool okMode = false;
     const QString mode =
-        QInputDialog::getItem(this, QStringLiteral("字符串扫描"), QStringLiteral("匹配（D76/D83/D84）"),
+        QInputDialog::getItem(this, QStringLiteral("字符串扫描"), QStringLiteral("匹配方式"),
                               modes, 0, false, &okMode);
     if (!okMode) return;
     const int mi = modes.indexOf(mode);
@@ -558,7 +558,7 @@ void MainWindow::buildUi() {
           [this](bool frozen) { addressTable_->setAllFrozen(frozen); });
   connect(scanPage_, &ScanModePage::tableClearRequested, this, [this]() {
     if (addressTable_->isEmpty()) {
-      bottom_->appendLog(QStringLiteral("AddressTable：已空，无需清空"));
+      bottom_->appendLog(QStringLiteral("已空，无需清空"));
       return;
     }
     if (QMessageBox::question(this, QStringLiteral("清空地址表"),
@@ -568,11 +568,11 @@ void MainWindow::buildUi() {
       return;
     }
     addressTable_->clear();
-    bottom_->appendLog(QStringLiteral("AddressTable：已清空（D105 ★B）"));
+    bottom_->appendLog(QStringLiteral("地址表：已清空"));
   });
   connect(scanPage_, &ScanModePage::tableRemoveFrozenRequested, this, [this]() {
     if (addressTable_->isEmpty()) {
-      bottom_->appendLog(QStringLiteral("AddressTable：已空，无冻行"));
+      bottom_->appendLog(QStringLiteral("已空，无冻行"));
       return;
     }
     if (QMessageBox::question(this, QStringLiteral("删冻行"),
@@ -582,11 +582,11 @@ void MainWindow::buildUi() {
       return;
     }
     const int n = addressTable_->removeAllFrozen();
-    bottom_->appendLog(QStringLiteral("AddressTable：删冻行 %1（D111 ★B）").arg(n));
+    bottom_->appendLog(QStringLiteral("已删冻结行 %1").arg(n));
   });
   connect(scanPage_, &ScanModePage::tableRemoveUnfrozenRequested, this, [this]() {
     if (addressTable_->isEmpty()) {
-      bottom_->appendLog(QStringLiteral("AddressTable：已空，无未冻行"));
+      bottom_->appendLog(QStringLiteral("已空，无未冻行"));
       return;
     }
     if (QMessageBox::question(this, QStringLiteral("删未冻行"),
@@ -596,7 +596,7 @@ void MainWindow::buildUi() {
       return;
     }
     const int n = addressTable_->removeAllUnfrozen();
-    bottom_->appendLog(QStringLiteral("AddressTable：删未冻行 %1（D116 ★B）").arg(n));
+    bottom_->appendLog(QStringLiteral("已删未冻行 %1").arg(n));
   });
   connect(scanPage_, &ScanModePage::tableDuplicateRequested, this, [this](int index) {
     if (addressTable_->duplicateAt(index) < 0) {
@@ -608,7 +608,7 @@ void MainWindow::buildUi() {
   connect(scanPage_, &ScanModePage::clearResultsRequested, this, [this]() {
     scanWorker_->clearHits();
     scanPage_->setResultsStub({});
-    bottom_->appendLog(QStringLiteral("扫描：已清空结果（D112 ★B）"));
+    bottom_->appendLog(QStringLiteral("已清空扫描结果"));
   });
   connect(scanPage_, &ScanModePage::tableRemoveRequested, this, [this](int index) {
     if (index < 0) {
@@ -714,7 +714,7 @@ void MainWindow::buildUi() {
               return;
             }
             QApplication::clipboard()->setText(hexLines.join(QLatin1Char('\n')));
-            bottom_->appendLog(QStringLiteral("已批量复制址 %1 行（D108 ★B）").arg(hexLines.size()));
+            bottom_->appendLog(QStringLiteral("结论：已复制址 %1 行").arg(hexLines.size()));
             bottom_->setProblem(QString());
           });
   connect(scanPage_, &ScanModePage::exportTableTextRequested, this, [this]() {
@@ -729,7 +729,7 @@ void MainWindow::buildUi() {
     const QString last = s.value(QStringLiteral("tableTextExport/lastPath")).toString();
     const QString start = last.isEmpty() ? QStringLiteral("novuslab-table.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出地址表文本（D107 · F-26 旁路）"), start,
+        this, QStringLiteral("导出地址表"), start,
         QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
@@ -997,7 +997,7 @@ void MainWindow::buildUi() {
       return;
     }
     debugBackend_->clearUserBreakpoints();
-    bottom_->appendLog(QStringLiteral("断点：已清空全部用户断点（D105 ★A）"));
+    bottom_->appendLog(QStringLiteral("已清空全部"));
   });
   connect(debugPage_, &DebugModePage::importBreakpointConditionsRequested, this, [this]() {
     if (!isDebugging()) {
@@ -1007,7 +1007,7 @@ void MainWindow::buildUi() {
     QSettings s;
     const QString last = s.value(QStringLiteral("bpCondImport/lastPath")).toString();
     const QString path = QFileDialog::getOpenFileName(
-        this, QStringLiteral("导入断点条件（R-048）"), last,
+        this, QStringLiteral("导入断点条件"), last,
         QStringLiteral("Text (*.txt);;All (*.*)"));
     if (path.isEmpty()) return;
     QFile f(path);
@@ -1019,7 +1019,7 @@ void MainWindow::buildUi() {
     const int n = debugBackend_->importBreakpointConditionsFromText(text);
     debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
     s.setValue(QStringLiteral("bpCondImport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：条件导入 %1 条 ← %2").arg(n).arg(path));
+    bottom_->appendLog(QStringLiteral("条件导入 %1 条 ← %2").arg(n).arg(path));
     if (n == 0) bottom_->setProblem(QStringLiteral("未解析到可导入的条件行"));
   });
   connect(debugPage_, &DebugModePage::batchBreakpointConditionRequested, this,
@@ -1031,7 +1031,7 @@ void MainWindow::buildUi() {
             const int n = debugBackend_->applyConditionToAddresses(addrs, expression);
             debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
             bottom_->appendLog(
-                QStringLiteral("断点：批量条件 %1 个 @ expr=%2")
+                QStringLiteral("批量条件 %1 个 @ expr=%2")
                     .arg(n)
                     .arg(expression.trimmed().isEmpty() ? QStringLiteral("（清）")
                                                         : expression.trimmed()));
@@ -1046,7 +1046,7 @@ void MainWindow::buildUi() {
     const QString last = s.value(QStringLiteral("bpsExport/lastPath")).toString();
     const QString start = last.isEmpty() ? QStringLiteral("novuslab-bps.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出断点（D107 · N-27 子集）"), start,
+        this, QStringLiteral("导出断点"), start,
         QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
@@ -1063,13 +1063,14 @@ void MainWindow::buildUi() {
           &MainWindow::onBreakpointConditionRequested);
   connect(debugPage_, &DebugModePage::conditionHelpRequested, this, [this]() {
     QDialog dlg(this);
-    dlg.setWindowTitle(QStringLiteral("条件语法帮助"));
+    dlg.setWindowTitle(QStringLiteral("断点条件怎么写"));
     dlg.resize(560, 420);
     auto* lay = new QVBoxLayout(&dlg);
     auto* text = new QPlainTextEdit(&dlg);
     text->setReadOnly(true);
     text->setPlainText(QStringLiteral(
-        "breakCondition（D57/D64/D82）\n\n"
+        "断点条件怎么写\n\n"
+        "留空 → 每次命中都停。\n"
         "字面量：0 / 1 / true / false\n"
         "寄存器：rax rbx rcx … rip rsp\n"
         "内存：[rsp] [rax+8] dword:[addr]\n"
@@ -1085,7 +1086,7 @@ void MainWindow::buildUi() {
         "      dis.len/iscall/isbranch/isret/isjmp/branchdest(addr)\n"
         "      dis.isnop/isint3/opcount(addr)  dis.mnemonic(addr)\n"
         "      dis.operand(addr, i)\n\n"
-        "条件为假 → 命中不进闸；求值失败 → 强制停。\n"));
+        "条件为假 → 命中不停；写错或求值失败 → 强制停。\n"));
     lay->addWidget(text);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dlg);
     connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
@@ -1305,7 +1306,7 @@ void MainWindow::buildUi() {
     debugBackend_->setTraceRecording(next);
     if (!next) {
       QDialog dlg(this);
-      dlg.setWindowTitle(QStringLiteral("Trace（FB-Trace-View L1）"));
+      dlg.setWindowTitle(QStringLiteral("Trace"));
       dlg.resize(720, 480);
       auto* lay = new QVBoxLayout(&dlg);
       lay->addWidget(new QLabel(QStringLiteral("双击行 → 反汇跟跳该次 CIP；空=未录到闸停"), &dlg));
@@ -1389,7 +1390,7 @@ void MainWindow::buildUi() {
     QString err;
     const bool ok = debugBackend_->buildCallStackFrames(&frames, &pcs, &err);
     QDialog dlg(this);
-    dlg.setWindowTitle(QStringLiteral("调用栈（FB-CallStack L1）"));
+    dlg.setWindowTitle(QStringLiteral("调用栈"));
     dlg.resize(720, 420);
     auto* lay = new QVBoxLayout(&dlg);
     if (!ok) {
@@ -1452,7 +1453,7 @@ void MainWindow::buildUi() {
       return;
     }
     debugBackend_->setUserBreakpoint(addr);
-    bottom_->appendLog(QStringLiteral("断点：粘贴 SoftBP 0x%1（D113 ★A）").arg(addr, 0, 16));
+    bottom_->appendLog(QStringLiteral("已粘贴软件断点 0x%1").arg(addr, 0, 16));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::exportThreadsRequested, this, [this]() {
@@ -1470,7 +1471,7 @@ void MainWindow::buildUi() {
     const QString start =
         last.isEmpty() ? QStringLiteral("novuslab-threads.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出线程（D114 · N-11 子集）"), start,
+        this, QStringLiteral("导出线程"), start,
         QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
@@ -1492,7 +1493,7 @@ void MainWindow::buildUi() {
     const QString last = s.value(QStringLiteral("scanResultsExport/lastPath")).toString();
     const QString start = last.isEmpty() ? QStringLiteral("novuslab-results.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出扫描结果（D113 · F-04 子集）"), start,
+        this, QStringLiteral("导出扫描结果"), start,
         QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
@@ -1511,7 +1512,7 @@ void MainWindow::buildUi() {
       return;
     }
     QApplication::clipboard()->setText(line);
-    bottom_->appendLog(QStringLiteral("已复制表行（D114 ★B）"));
+    bottom_->appendLog(QStringLiteral("结论：已复制表行"));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::exportModulesRequested, this, [this]() {
@@ -1529,7 +1530,7 @@ void MainWindow::buildUi() {
     const QString start =
         last.isEmpty() ? QStringLiteral("novuslab-modules.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出模块（D111 · N-09 子集）"), start,
+        this, QStringLiteral("导出模块"), start,
         QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
@@ -1557,7 +1558,7 @@ void MainWindow::buildUi() {
     const QString last = s.value(QStringLiteral("memMapExport/lastPath")).toString();
     const QString start = last.isEmpty() ? QStringLiteral("novuslab-memmap.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Memory map（D112 · N-08 子集）"), start,
+        this, QStringLiteral("导出内存图"), start,
         QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
@@ -1584,7 +1585,7 @@ void MainWindow::buildUi() {
     const QString last = s.value(QStringLiteral("callStackExport/lastPath")).toString();
     const QString start = last.isEmpty() ? QStringLiteral("novuslab-callstack.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出调用栈（D110 · N-13 子集）"), start,
+        this, QStringLiteral("导出调用栈"), start,
         QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
@@ -1605,7 +1606,7 @@ void MainWindow::buildUi() {
     }
     const QString s = QStringLiteral("0x%1").arg(addr, 0, 16);
     QApplication::clipboard()->setText(s);
-    bottom_->appendLog(QStringLiteral("已复制 CIP %1（D109 ★A）").arg(s));
+    bottom_->appendLog(QStringLiteral("结论：已复制 CIP %1").arg(s));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::analyzeModuleRequested, this, [this](quint64 addrHint) {
@@ -1688,7 +1689,7 @@ void MainWindow::buildUi() {
     debugBackend_->recentGotoPush(addr);
     debugPage_->setRecentPanelRows(debugBackend_->recentGotoRows());
     debugPage_->applyDisasmView(disasm, regs);
-    bottom_->appendLog(QStringLiteral("反汇：视图跳转 0x%1（D115 ★A · 未改 CIP）").arg(addr, 0, 16));
+    bottom_->appendLog(QStringLiteral("反汇：跳到 0x%1（未改正在执行的那一行）").arg(addr, 0, 16));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::xrefOutgoingGotoRequested, this, [this](quint64 addr) {
@@ -1794,7 +1795,7 @@ void MainWindow::buildUi() {
     const QString last = s.value(QStringLiteral("regsExport/lastPath")).toString();
     const QString start = last.isEmpty() ? QStringLiteral("novuslab-regs.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出寄存器（D116 · N-12 子集）"), start,
+        this, QStringLiteral("导出寄存器"), start,
         QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
@@ -1827,7 +1828,7 @@ void MainWindow::buildUi() {
       return;
     }
     debugPage_->applyDisasmView(disasm, regs);
-    bottom_->appendLog(QStringLiteral("反汇：回到 CIP 0x%1（D117 ★A）").arg(cip, 0, 16));
+    bottom_->appendLog(QStringLiteral("反汇：回到 CIP 0x%1").arg(cip, 0, 16));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::exportDumpRequested, this, [this]() {
@@ -1844,7 +1845,7 @@ void MainWindow::buildUi() {
     const QString last = s.value(QStringLiteral("cipDumpExport/lastPath")).toString();
     const QString start = last.isEmpty() ? QStringLiteral("novuslab-dump.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Dump（D118 · N-16 子集）"), start,
+        this, QStringLiteral("导出 Dump"), start,
         QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
@@ -1877,7 +1878,7 @@ void MainWindow::buildUi() {
     const QString last = s.value(QStringLiteral("frozenExport/lastPath")).toString();
     const QString start = last.isEmpty() ? QStringLiteral("novuslab-frozen.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出冻行（D117 · F-06 子集）"), start, QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出冻行"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -1900,7 +1901,7 @@ void MainWindow::buildUi() {
     d.replace(QLatin1Char('\r'), QLatin1Char(' '));
     d.replace(QLatin1Char('\n'), QLatin1Char(' '));
     addressTable_->setDescriptionAt(index, d);
-    bottom_->appendLog(QStringLiteral("AddressTable：已粘贴备注（D118 ★B）"));
+    bottom_->appendLog(QStringLiteral("已粘贴备注"));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::softBpAtCipRequested, this, [this]() {
@@ -1932,7 +1933,7 @@ void MainWindow::buildUi() {
       return;
     }
     QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("已复制冻址 %1 行（D119 ★B）").arg(lines.size()));
+    bottom_->appendLog(QStringLiteral("已复制冻址 %1 行").arg(lines.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::exportStackDumpRequested, this, [this]() {
@@ -1954,7 +1955,7 @@ void MainWindow::buildUi() {
     const QString last = s.value(QStringLiteral("stackDumpExport/lastPath")).toString();
     const QString start = last.isEmpty() ? QStringLiteral("novuslab-stack.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出栈 Dump（D120 · N-17 子集）"), start,
+        this, QStringLiteral("导出栈 Dump"), start,
         QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
@@ -2001,7 +2002,7 @@ void MainWindow::buildUi() {
   });
   connect(scanPage_, &ScanModePage::tableClearGroupsRequested, this, [this]() {
     if (addressTable_->isEmpty()) {
-      bottom_->appendLog(QStringLiteral("AddressTable：已空，无分组"));
+      bottom_->appendLog(QStringLiteral("已空，无分组"));
       return;
     }
     if (QMessageBox::question(this, QStringLiteral("清全部分组"),
@@ -2011,7 +2012,7 @@ void MainWindow::buildUi() {
       return;
     }
     const int n = addressTable_->clearAllGroups();
-    bottom_->appendLog(QStringLiteral("AddressTable：清分组 %1 行（D121 ★B）").arg(n));
+    bottom_->appendLog(QStringLiteral("已清分组 %1 行").arg(n));
   });
   connect(debugPage_, &DebugModePage::copyBreakpointAddressesRequested, this, [this]() {
     const QStringList rows = debugBackend_->userBreakpointRows();
@@ -2027,7 +2028,7 @@ void MainWindow::buildUi() {
       return;
     }
     QApplication::clipboard()->setText(addrs.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("已复制断点址 %1 行（D122 ★A）").arg(addrs.size()));
+    bottom_->appendLog(QStringLiteral("已复制断点址 %1 行").arg(addrs.size()));
     bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::tableStatsRequested, this, [this]() {
@@ -2035,7 +2036,7 @@ void MainWindow::buildUi() {
     int frozen = 0;
     addressTable_->countRows(&total, &frozen);
     bottom_->appendLog(
-        QStringLiteral("AddressTable：统计 行=%1 冻=%2（D122 ★B）").arg(total).arg(frozen));
+        QStringLiteral("地址表 行=%1 冻=%2").arg(total).arg(frozen));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::exportSourceRequested, this, [this]() {
@@ -2069,7 +2070,7 @@ void MainWindow::buildUi() {
   });
   connect(scanPage_, &ScanModePage::tableClearDescriptionsRequested, this, [this]() {
     if (addressTable_->isEmpty()) {
-      bottom_->appendLog(QStringLiteral("AddressTable：已空，无备注"));
+      bottom_->appendLog(QStringLiteral("已空，无备注"));
       return;
     }
     if (QMessageBox::question(this, QStringLiteral("清全部备注"),
@@ -2079,7 +2080,7 @@ void MainWindow::buildUi() {
       return;
     }
     const int n = addressTable_->clearAllDescriptions();
-    bottom_->appendLog(QStringLiteral("AddressTable：清备注 %1 行（D123 ★B）").arg(n));
+    bottom_->appendLog(QStringLiteral("已清备注 %1 行").arg(n));
   });
   connect(debugPage_, &DebugModePage::copyGraphRequested, this, [this]() {
     if (!isDebugging()) {
@@ -2181,7 +2182,7 @@ void MainWindow::buildUi() {
       bottom_->setProblem(err.isEmpty() ? QStringLiteral("栈槽失败") : err);
       return;
     }
-    showAddrListDialog(QStringLiteral("栈槽（FB-Stack L1）"), rows, addrs,
+    showAddrListDialog(QStringLiteral("栈槽"), rows, addrs,
                        QStringLiteral("双击 → 跟跳槽内指针值（0 则跟槽址）"));
   });
   connect(debugPage_, &DebugModePage::notesRequested, this, [this, jumpViewAt, showAddrListDialog]() {
@@ -3032,7 +3033,7 @@ void MainWindow::buildUi() {
     }
     debugBackend_->recentGotoPush(addr);
     debugPage_->applyDisasmView(disasm, regs);
-    bottom_->appendLog(QStringLiteral("反汇：视图跳转 0x%1（D115 ★A · 未改 CIP）").arg(addr, 0, 16));
+    bottom_->appendLog(QStringLiteral("反汇：跳到 0x%1（未改正在执行的那一行）").arg(addr, 0, 16));
     bottom_->setProblem(QString());
   
   });
@@ -3133,7 +3134,7 @@ QStringList disasm;
     }
     debugBackend_->recentGotoPush(addr);
     debugPage_->applyDisasmView(disasm, regs);
-    bottom_->appendLog(QStringLiteral("反汇：视图跳转 0x%1（D115 ★A · 未改 CIP）").arg(addr, 0, 16));
+    bottom_->appendLog(QStringLiteral("反汇：跳到 0x%1（未改正在执行的那一行）").arg(addr, 0, 16));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::stackSlotValueGotoRequested, this, [this](quint64 addr) {
@@ -4965,7 +4966,7 @@ QStringList disasm;
               const QString cur = debugBackend_->conditionAtAddress(a);
               const QString expr = QInputDialog::getText(
                   this, QStringLiteral("编辑条件"),
-                  QStringLiteral("breakCondition @ 0x%1").arg(a, 0, 16), QLineEdit::Normal, cur,
+                  QStringLiteral("条件 @ 0x%1").arg(a, 0, 16), QLineEdit::Normal, cur,
                   &ok);
               if (!ok) return;
               debugBackend_->setUserBreakpointCondition(a, expr.trimmed());
@@ -5022,10 +5023,12 @@ QStringList disasm;
               debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
               bottom_->appendLog(QStringLiteral("剪贴板→条件 @ 0x%1").arg(a, 0, 16));
             } else if (id == QStringLiteral("bp-cond-help")) {
-              showText(QStringLiteral("条件语法"),
+              showText(QStringLiteral("断点条件怎么写"),
                        QStringLiteral(
-                           "L1：表达式走 ExpressionParser + Titan 原子；空=无条件必停。\n"
-                           "求值失败目前日志/对话框提示，列表红字校验后置（磨合条件断点 UX）。\n"));
+                           "留空 → 每次命中都停。\n"
+                           "例：rax==0、[rsp]!=0、mod.main()\n"
+                           "条件为假 → 命中不停；写错或求值失败 → 强制停。\n"
+                           "更完整的写法见「断点条件怎么写」窗。\n"));
             } else if (id == QStringLiteral("trace-show")) {
               showText(QStringLiteral("Trace"),
                        debugBackend_->traceLogRows().join(QLatin1Char('\n')));
@@ -5280,7 +5283,7 @@ QStringList disasm;
     const QString last = s.value(QStringLiteral("unfrozenExport/lastPath")).toString();
     const QString start = last.isEmpty() ? QStringLiteral("novuslab-unfrozen.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出未冻行（D124 · F-06 子集）"), start,
+        this, QStringLiteral("导出未冻行"), start,
         QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
@@ -5305,7 +5308,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(sketch);
-    bottom_->appendLog(QStringLiteral("调用栈：已复制到剪贴板（D125 ★A）"));
+    bottom_->appendLog(QStringLiteral("调用栈：已复制"));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::copyPeekCallStackRequested, this, [this]() {
@@ -5364,7 +5367,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("已复制未冻址 %1 行（D125 ★B）").arg(lines.size()));
+    bottom_->appendLog(QStringLiteral("已复制未冻址 %1 行").arg(lines.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::copyRegistersRequested, this, [this]() {
@@ -5378,7 +5381,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(text);
-    bottom_->appendLog(QStringLiteral("寄存器：已复制到剪贴板（D126 ★A）"));
+    bottom_->appendLog(QStringLiteral("寄存器：已复制"));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::copyRegisterValueRequested, this, [this](const QString& hexText) {
@@ -5429,7 +5432,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("已复制全部表址 %1 行（D126 ★B）").arg(lines.size()));
+    bottom_->appendLog(QStringLiteral("已复制全部表址 %1 行").arg(lines.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::copyMemoryMapRequested, this, [this]() {
@@ -5444,7 +5447,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(rows.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("Memory map：已复制 %1 行（D127 ★A）").arg(rows.size()));
+    bottom_->appendLog(QStringLiteral("内存图：已复制 %1 行").arg(rows.size()));
     bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::pasteGroupRequested, this, [this](int index) {
@@ -5457,7 +5460,7 @@ QStringList disasm;
     g.replace(QLatin1Char('\r'), QLatin1Char(' '));
     g.replace(QLatin1Char('\n'), QLatin1Char(' '));
     addressTable_->setGroupAt(index, g);
-    bottom_->appendLog(QStringLiteral("AddressTable：已粘贴分组（D127 ★B）"));
+    bottom_->appendLog(QStringLiteral("已粘贴分组"));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::copyModulesRequested, this, [this]() {
@@ -5471,7 +5474,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(rows.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("模块：已复制 %1 行（D128 ★A）").arg(rows.size()));
+    bottom_->appendLog(QStringLiteral("模块：已复制 %1 行").arg(rows.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::copyModulePathRequested, this, [this](const QString& path) {
@@ -5503,7 +5506,7 @@ QStringList disasm;
     const QString last = s.value(QStringLiteral("describedExport/lastPath")).toString();
     const QString start = last.isEmpty() ? QStringLiteral("novuslab-described.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出有备注行（D128 · F-05 子集）"), start,
+        this, QStringLiteral("导出有备注行"), start,
         QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
@@ -5528,7 +5531,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(rows.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("线程：已复制 %1 行（D129 ★A）").arg(rows.size()));
+    bottom_->appendLog(QStringLiteral("线程：已复制 %1 行").arg(rows.size()));
     bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::exportGroupedRowsRequested, this, [this]() {
@@ -5551,7 +5554,7 @@ QStringList disasm;
     const QString last = s.value(QStringLiteral("groupedExport/lastPath")).toString();
     const QString start = last.isEmpty() ? QStringLiteral("novuslab-grouped.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出有分组行（D129 · F-05 子集）"), start,
+        this, QStringLiteral("导出有分组行"), start,
         QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
@@ -5576,7 +5579,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(dump);
-    bottom_->appendLog(QStringLiteral("Dump：已复制到剪贴板（D130 ★A）"));
+    bottom_->appendLog(QStringLiteral("Dump：已复制"));
     bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::copyGroupNamesRequested, this, [this]() {
@@ -5594,7 +5597,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(names.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("已复制分组名 %1 个（D130 ★B）").arg(names.size()));
+    bottom_->appendLog(QStringLiteral("已复制分组名 %1 个").arg(names.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::copyStackDumpRequested, this, [this]() {
@@ -5615,7 +5618,7 @@ QStringList disasm;
     QString text = QStringLiteral("; CSP=0x%1\n").arg(csp, 0, 16);
     text += dump;
     QApplication::clipboard()->setText(text);
-    bottom_->appendLog(QStringLiteral("栈：已复制 CSP Dump（D131 ★A）"));
+    bottom_->appendLog(QStringLiteral("栈：已复制"));
     bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::exportUngroupedRowsRequested, this, [this]() {
@@ -5638,7 +5641,7 @@ QStringList disasm;
     const QString last = s.value(QStringLiteral("ungroupedExport/lastPath")).toString();
     const QString start = last.isEmpty() ? QStringLiteral("novuslab-ungrouped.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出无分组行（D131 · F-05 子集）"), start,
+        this, QStringLiteral("导出无分组行"), start,
         QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
@@ -5680,7 +5683,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("已复制有备注址 %1 行（D132 ★B）").arg(lines.size()));
+    bottom_->appendLog(QStringLiteral("已复制有备注址 %1 行").arg(lines.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::copyDisasmRequested, this, [this](const QString& text) {
@@ -5730,7 +5733,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("已复制有分组址 %1 行（D133 ★B）").arg(lines.size()));
+    bottom_->appendLog(QStringLiteral("已复制有分组址 %1 行").arg(lines.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::copyTraceRequested, this, [this]() {
@@ -5751,7 +5754,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(text);
-    bottom_->appendLog(QStringLiteral("日志：已复制到剪贴板（D134 ★B）"));
+    bottom_->appendLog(QStringLiteral("日志：已复制"));
     bottom_->setProblem(QString());
   });
   connect(bottom_, &BottomStatusPanel::followLogLineRequested, this, [this](const QString& line) {
@@ -5790,12 +5793,12 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(rows.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：已复制列表 %1 行（D135 ★A）").arg(rows.size()));
+    bottom_->appendLog(QStringLiteral("已复制断点列表 %1 行").arg(rows.size()));
     bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::tableRemoveUndescribedRequested, this, [this]() {
     if (addressTable_->isEmpty()) {
-      bottom_->appendLog(QStringLiteral("AddressTable：已空，无行可删"));
+      bottom_->appendLog(QStringLiteral("已空，无行可删"));
       return;
     }
     if (QMessageBox::question(this, QStringLiteral("删无备注行"),
@@ -5805,7 +5808,7 @@ QStringList disasm;
       return;
     }
     const int n = addressTable_->removeAllUndescribed();
-    bottom_->appendLog(QStringLiteral("AddressTable：删无备注行 %1（D135 ★B）").arg(n));
+    bottom_->appendLog(QStringLiteral("已删无备注行 %1").arg(n));
   });
   connect(debugPage_, &DebugModePage::copyModuleExportsRequested, this, [this](quint64 moduleBase) {
     if (!isDebugging()) {
@@ -5822,7 +5825,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(rows.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("导出表：已复制 %1 行（D136 ★A）").arg(rows.size()));
+    bottom_->appendLog(QStringLiteral("导出表：已复制 %1 行").arg(rows.size()));
     bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::resultStatsRequested, this, [this](int count) {
@@ -5830,7 +5833,7 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("无扫描结果"));
       return;
     }
-    bottom_->appendLog(QStringLiteral("扫描：结果统计 行=%1（D136 ★B）").arg(count));
+    bottom_->appendLog(QStringLiteral("扫描结果 %1 行").arg(count));
     bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::selectedResultsAdded, this, [this](int count) {
@@ -5852,14 +5855,14 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(soft.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：已复制 Soft %1 行（D137 ★A）").arg(soft.size()));
+    bottom_->appendLog(QStringLiteral("已复制 Soft 断点 %1 行").arg(soft.size()));
     bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::descriptionStatsRequested, this, [this]() {
     int described = 0;
     int undescribed = 0;
     addressTable_->countDescriptions(&described, &undescribed);
-    bottom_->appendLog(QStringLiteral("AddressTable：备注统计 有=%1 无=%2（D137 ★B）")
+    bottom_->appendLog(QStringLiteral("备注 有=%1 无=%2")
                            .arg(described)
                            .arg(undescribed));
     bottom_->setProblem(QString());
@@ -5875,7 +5878,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hw.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：已复制 HW %1 行（D138 ★A）").arg(hw.size()));
+    bottom_->appendLog(QStringLiteral("已复制 HW 断点 %1 行").arg(hw.size()));
     bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::tableInvertFreezeRequested, this, [this]() {
@@ -5884,7 +5887,7 @@ QStringList disasm;
       return;
     }
     const int n = addressTable_->invertAllFrozen();
-    bottom_->appendLog(QStringLiteral("AddressTable：反转冻结 %1 行（D138 ★B）").arg(n));
+    bottom_->appendLog(QStringLiteral("反转冻结 %1 行").arg(n));
   });
   connect(debugPage_, &DebugModePage::copyMemBreakpointsRequested, this, [this]() {
     const QStringList all = debugBackend_->userBreakpointRows();
@@ -5897,12 +5900,12 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(mem.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：已复制 Mem %1 行（D139 ★A）").arg(mem.size()));
+    bottom_->appendLog(QStringLiteral("已复制 Mem 断点 %1 行").arg(mem.size()));
     bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::tableRemoveUngroupedRequested, this, [this]() {
     if (addressTable_->isEmpty()) {
-      bottom_->appendLog(QStringLiteral("AddressTable：已空，无行可删"));
+      bottom_->appendLog(QStringLiteral("已空，无行可删"));
       return;
     }
     if (QMessageBox::question(this, QStringLiteral("删无分组行"),
@@ -5912,7 +5915,7 @@ QStringList disasm;
       return;
     }
     const int n = addressTable_->removeAllUngrouped();
-    bottom_->appendLog(QStringLiteral("AddressTable：删无分组行 %1（D139 ★B）").arg(n));
+    bottom_->appendLog(QStringLiteral("已删无分组行 %1").arg(n));
   });
   connect(debugPage_, &DebugModePage::breakpointStatsRequested, this, [this]() {
     const QStringList all = debugBackend_->userBreakpointRows();
@@ -5927,7 +5930,7 @@ QStringList disasm;
       else if (row.startsWith(QStringLiteral("Mem")))
         ++mem;
     }
-    bottom_->appendLog(QStringLiteral("断点：统计 Soft=%1 HW=%2 Mem=%3 合计=%4（D140 ★A）")
+    bottom_->appendLog(QStringLiteral("断点 Soft=%1 HW=%2 Mem=%3 合计=%4")
                            .arg(soft)
                            .arg(hw)
                            .arg(mem)
@@ -5939,7 +5942,7 @@ QStringList disasm;
     int ungrouped = 0;
     int unique = 0;
     addressTable_->countGroups(&grouped, &ungrouped, &unique);
-    bottom_->appendLog(QStringLiteral("AddressTable：分组统计 有组行=%1 无组行=%2 组数=%3（D140 ★B）")
+    bottom_->appendLog(QStringLiteral("分组 有组行=%1 无组行=%2 组数=%3")
                            .arg(grouped)
                            .arg(ungrouped)
                            .arg(unique));
@@ -5957,7 +5960,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(cond.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：已复制有条件 %1 行（D141 ★A）").arg(cond.size()));
+    bottom_->appendLog(QStringLiteral("已复制有条件断点 %1 行").arg(cond.size()));
     bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::copyUngroupedAddressesRequested, this, [this]() {
@@ -5987,7 +5990,7 @@ QStringList disasm;
       else
         ++without;
     }
-    bottom_->appendLog(QStringLiteral("断点：条件统计 有=%1 无=%2 合计=%3（D142 ★A）")
+    bottom_->appendLog(QStringLiteral("条件 有=%1 无=%2 合计=%3")
                            .arg(withCond)
                            .arg(without)
                            .arg(all.size()));
@@ -6022,7 +6025,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(uncond.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：已复制无条件 %1 行（D143 ★A）").arg(uncond.size()));
+    bottom_->appendLog(QStringLiteral("已复制无条件断点 %1 行").arg(uncond.size()));
     bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::copyUndescribedAddressesRequested, this, [this]() {
@@ -6270,7 +6273,7 @@ QStringList disasm;
       debugBackend_->setUserBreakpointCondition(addr, QString());
       ++cleared;
     }
-    bottom_->appendLog(QStringLiteral("断点：已清条件 %1 条（D151 ★A）").arg(cleared));
+    bottom_->appendLog(QStringLiteral("已清断点条件 %1 条").arg(cleared));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::exportUnconditionalBreakpointsRequested, this, [this]() {
@@ -6440,7 +6443,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(addrs.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：已复制 Soft 址 %1 行（D155 ★A）").arg(addrs.size()));
+    bottom_->appendLog(QStringLiteral("已复制 Soft 址 %1 行").arg(addrs.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::copyHwBreakpointAddressesRequested, this, [this]() {
@@ -6458,7 +6461,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(addrs.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：已复制 HW 址 %1 行（D156 ★A）").arg(addrs.size()));
+    bottom_->appendLog(QStringLiteral("已复制 HW 址 %1 行").arg(addrs.size()));
     bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::copyUngroupedDescribedAddressesRequested, this, [this]() {
@@ -6512,7 +6515,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(addrs.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：已复制 Mem 址 %1 行（D157 ★A）").arg(addrs.size()));
+    bottom_->appendLog(QStringLiteral("已复制 Mem 址 %1 行").arg(addrs.size()));
     bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::copyFrozenGroupedAddressesRequested, this, [this]() {
@@ -6544,7 +6547,7 @@ QStringList disasm;
       return;
     }
     debugBackend_->setUserBreakpointCondition(addr, clip);
-    bottom_->appendLog(QStringLiteral("断点：已粘贴条件 @ 0x%1（D158 ★A）").arg(addr, 0, 16));
+    bottom_->appendLog(QStringLiteral("已粘贴条件 @ 0x%1").arg(addr, 0, 16));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::copySelectedBreakpointConditionRequested, this,
@@ -6554,7 +6557,7 @@ QStringList disasm;
               return;
             }
             QApplication::clipboard()->setText(condition.trimmed());
-            bottom_->appendLog(QStringLiteral("断点：已复制选中条件（D159 ★A）"));
+            bottom_->appendLog(QStringLiteral("已复制选中条件"));
             bottom_->setProblem(QString());
           });
   connect(scanPage_, &ScanModePage::copyFrozenDescribedAddressesRequested, this, [this]() {
@@ -6583,7 +6586,7 @@ QStringList disasm;
             }
             debugBackend_->setUserBreakpointCondition(addr, QString());
             bottom_->appendLog(
-                QStringLiteral("断点：已清除选中条件 @ 0x%1（D161 ★A）").arg(addr, 0, 16));
+                QStringLiteral("已清除选中条件 @ 0x%1").arg(addr, 0, 16));
             bottom_->setProblem(QString());
           });
   connect(scanPage_, &ScanModePage::copyUnfrozenGroupedAddressesRequested, this, [this]() {
@@ -6730,7 +6733,7 @@ QStringList disasm;
             }
             QApplication::clipboard()->setText(QStringLiteral("0x%1").arg(addr, 0, 16));
             bottom_->appendLog(
-                QStringLiteral("断点：已复制选中址 0x%1（D165 ★A）").arg(addr, 0, 16));
+                QStringLiteral("已复制选中断点址 0x%1").arg(addr, 0, 16));
             bottom_->setProblem(QString());
           });
   connect(debugPage_, &DebugModePage::pasteHwBreakpointRequested, this, [this]() {
@@ -6759,7 +6762,7 @@ QStringList disasm;
       return;
     }
     debugBackend_->setUserHardwareBreakpoint(addr);
-    bottom_->appendLog(QStringLiteral("断点：粘贴 HW 执行断 0x%1（D166 ★A）").arg(addr, 0, 16));
+    bottom_->appendLog(QStringLiteral("已粘贴 HW 执行断 0x%1").arg(addr, 0, 16));
     bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::copyFrozenPointerAddressesRequested, this, [this]() {
@@ -6806,7 +6809,7 @@ QStringList disasm;
       return;
     }
     debugBackend_->setUserHardwareWriteBreakpoint(addr, 1);
-    bottom_->appendLog(QStringLiteral("断点：粘贴 HW 写断 0x%1 sz1（D167 ★A）").arg(addr, 0, 16));
+    bottom_->appendLog(QStringLiteral("已粘贴 HW 写断 0x%1").arg(addr, 0, 16));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::pasteMemWriteBreakpointRequested, this, [this]() {
@@ -6836,7 +6839,7 @@ QStringList disasm;
     }
     debugBackend_->setUserMemoryBreakpoint(addr, 0x1000, DebugBackendClient::MemKind::Write);
     bottom_->appendLog(
-        QStringLiteral("断点：粘贴 Mem 写断 0x%1 len=0x1000（D168 ★A）").arg(addr, 0, 16));
+        QStringLiteral("已粘贴 Mem 写断 0x%1").arg(addr, 0, 16));
     bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::copyUnfrozenPointerAddressesRequested, this, [this]() {
@@ -6884,7 +6887,7 @@ QStringList disasm;
     }
     debugBackend_->setUserMemoryBreakpoint(addr, 0x1000, DebugBackendClient::MemKind::Read);
     bottom_->appendLog(
-        QStringLiteral("断点：粘贴 Mem 读断 0x%1 len=0x1000（D169 ★A）").arg(addr, 0, 16));
+        QStringLiteral("已粘贴 Mem 读断 0x%1").arg(addr, 0, 16));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::pasteMemExecuteBreakpointRequested, this, [this]() {
@@ -6914,7 +6917,7 @@ QStringList disasm;
     }
     debugBackend_->setUserMemoryBreakpoint(addr, 0x1000, DebugBackendClient::MemKind::Execute);
     bottom_->appendLog(
-        QStringLiteral("断点：粘贴 Mem 执行断 0x%1 len=0x1000（D170 ★A）").arg(addr, 0, 16));
+        QStringLiteral("已粘贴 Mem 执行断 0x%1").arg(addr, 0, 16));
     bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::copyGroupedPointerAddressesRequested, this, [this]() {
@@ -6959,7 +6962,7 @@ QStringList disasm;
       return;
     }
     for (quint64 addr : addrs) debugBackend_->deleteUserBreakpoint(addr);
-    bottom_->appendLog(QStringLiteral("断点：已清空 Soft %1 条（D171 ★A）").arg(addrs.size()));
+    bottom_->appendLog(QStringLiteral("已清空 Soft 断点 %1 条").arg(addrs.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::clearHwBreakpointsRequested, this, [this]() {
@@ -6986,7 +6989,7 @@ QStringList disasm;
       return;
     }
     for (quint64 addr : addrs) debugBackend_->deleteUserBreakpoint(addr);
-    bottom_->appendLog(QStringLiteral("断点：已清空 HW %1 条（D172 ★A）").arg(addrs.size()));
+    bottom_->appendLog(QStringLiteral("已清空 HW 断点 %1 条").arg(addrs.size()));
     bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::copyDescribedPointerAddressesRequested, this, [this]() {
@@ -7031,7 +7034,7 @@ QStringList disasm;
       return;
     }
     for (quint64 addr : addrs) debugBackend_->deleteUserBreakpoint(addr);
-    bottom_->appendLog(QStringLiteral("断点：已清空 Mem %1 条（D173 ★A）").arg(addrs.size()));
+    bottom_->appendLog(QStringLiteral("已清空 Mem 断点 %1 条").arg(addrs.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::clearSoftBreakpointConditionsRequested, this, [this]() {
@@ -7059,7 +7062,7 @@ QStringList disasm;
       return;
     }
     for (quint64 addr : addrs) debugBackend_->setUserBreakpointCondition(addr, QString());
-    bottom_->appendLog(QStringLiteral("断点：已清 Soft 条件 %1 条（D174 ★A）").arg(addrs.size()));
+    bottom_->appendLog(QStringLiteral("已清 Soft 条件 %1 条").arg(addrs.size()));
     bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::copyUngroupedPointerAddressesRequested, this, [this]() {
@@ -7105,7 +7108,7 @@ QStringList disasm;
       return;
     }
     for (quint64 addr : addrs) debugBackend_->setUserBreakpointCondition(addr, QString());
-    bottom_->appendLog(QStringLiteral("断点：已清 HW 条件 %1 条（D175 ★A）").arg(addrs.size()));
+    bottom_->appendLog(QStringLiteral("已清 HW 条件 %1 条").arg(addrs.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::clearMemBreakpointConditionsRequested, this, [this]() {
@@ -7133,7 +7136,7 @@ QStringList disasm;
       return;
     }
     for (quint64 addr : addrs) debugBackend_->setUserBreakpointCondition(addr, QString());
-    bottom_->appendLog(QStringLiteral("断点：已清 Mem 条件 %1 条（D176 ★A）").arg(addrs.size()));
+    bottom_->appendLog(QStringLiteral("已清 Mem 条件 %1 条").arg(addrs.size()));
     bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::exportGroupedPointerRowsRequested, this, [this]() {
@@ -16341,17 +16344,17 @@ QStringList disasm;
   connect(scanPage_, &ScanModePage::nlD997BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(false, true, true); bottom_->appendLog(QStringLiteral("AddressTable：冻无指针有备注 %1（D997 ★B）").arg(n)); bottom_->setProblem(QString()); });
   connect(scanPage_, &ScanModePage::nlD998BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(false, true, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻无指针有备注 %1（D998 ★B）").arg(n)); bottom_->setProblem(QString()); });
   connect(scanPage_, &ScanModePage::nlD999BRequested, this, [this]() { const int n = addressTable_->setDescriptionByFrozen(true, QStringLiteral("f9")); bottom_->appendLog(QStringLiteral("AddressTable：冻行统一备注 %1（D999 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1000BRequested, this, [this]() { const int n = addressTable_->setDescriptionByFrozen(false, QStringLiteral("uf9")); bottom_->appendLog(QStringLiteral("AddressTable：未冻统一备注 %1（D1000 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1001BRequested, this, [this]() { const int n = addressTable_->setGroupByFrozen(true, QStringLiteral("fg9")); bottom_->appendLog(QStringLiteral("AddressTable：冻行统一分组 %1（D1001 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1002BRequested, this, [this]() { const int n = addressTable_->setGroupByFrozen(false, QStringLiteral("ufg9")); bottom_->appendLog(QStringLiteral("AddressTable：未冻统一分组 %1（D1002 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1003BRequested, this, [this]() { const int n = addressTable_->setDescriptionByGrouped(true, QStringLiteral("g9")); bottom_->appendLog(QStringLiteral("AddressTable：有组统一备注 %1（D1003 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1004BRequested, this, [this]() { const int n = addressTable_->setDescriptionByGrouped(false, QStringLiteral("ug9")); bottom_->appendLog(QStringLiteral("AddressTable：无组统一备注 %1（D1004 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1005BRequested, this, [this]() { const int n = addressTable_->setGroupByDescribed(true, QStringLiteral("d9")); bottom_->appendLog(QStringLiteral("AddressTable：有备注统一分组 %1（D1005 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1006BRequested, this, [this]() { const int n = addressTable_->setGroupByDescribed(false, QStringLiteral("nd9")); bottom_->appendLog(QStringLiteral("AddressTable：无备注统一分组 %1（D1006 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1007BRequested, this, [this]() { const int n = addressTable_->removeByFrozenDescribed(true, true); bottom_->appendLog(QStringLiteral("AddressTable：删除冻且有备注 %1（D1007 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1008BRequested, this, [this]() { const int n = addressTable_->removeByFrozenDescribed(false, false); bottom_->appendLog(QStringLiteral("AddressTable：删除未冻无备注 %1（D1008 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1009BRequested, this, [this]() { const int n = addressTable_->removeByFrozenGrouped(true, true); bottom_->appendLog(QStringLiteral("AddressTable：删除冻且有组 %1（D1009 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1010BRequested, this, [this]() { const int n = addressTable_->removeByFrozenGrouped(false, false); bottom_->appendLog(QStringLiteral("AddressTable：删除未冻无组 %1（D1010 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1000BRequested, this, [this]() { const int n = addressTable_->setDescriptionByFrozen(false, QStringLiteral("uf9")); bottom_->appendLog(QStringLiteral("未冻统一备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1001BRequested, this, [this]() { const int n = addressTable_->setGroupByFrozen(true, QStringLiteral("fg9")); bottom_->appendLog(QStringLiteral("冻行统一分组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1002BRequested, this, [this]() { const int n = addressTable_->setGroupByFrozen(false, QStringLiteral("ufg9")); bottom_->appendLog(QStringLiteral("未冻统一分组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1003BRequested, this, [this]() { const int n = addressTable_->setDescriptionByGrouped(true, QStringLiteral("g9")); bottom_->appendLog(QStringLiteral("有组统一备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1004BRequested, this, [this]() { const int n = addressTable_->setDescriptionByGrouped(false, QStringLiteral("ug9")); bottom_->appendLog(QStringLiteral("无组统一备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1005BRequested, this, [this]() { const int n = addressTable_->setGroupByDescribed(true, QStringLiteral("d9")); bottom_->appendLog(QStringLiteral("有备注统一分组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1006BRequested, this, [this]() { const int n = addressTable_->setGroupByDescribed(false, QStringLiteral("nd9")); bottom_->appendLog(QStringLiteral("无备注统一分组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1007BRequested, this, [this]() { const int n = addressTable_->removeByFrozenDescribed(true, true); bottom_->appendLog(QStringLiteral("删除冻且有备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1008BRequested, this, [this]() { const int n = addressTable_->removeByFrozenDescribed(false, false); bottom_->appendLog(QStringLiteral("删除未冻无备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1009BRequested, this, [this]() { const int n = addressTable_->removeByFrozenGrouped(true, true); bottom_->appendLog(QStringLiteral("删除冻且有组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1010BRequested, this, [this]() { const int n = addressTable_->removeByFrozenGrouped(false, false); bottom_->appendLog(QStringLiteral("删除未冻无组 %1").arg(n)); bottom_->setProblem(QString()); });
   connect(scanPage_, &ScanModePage::nlD1011BRequested, this, [this]() {
     QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
     QStringList hit; const auto rows = addressTable_->rows();
@@ -16622,55 +16625,55 @@ QStringList disasm;
   });
 
   // D1162–D1361 ★B connects
-  connect(scanPage_, &ScanModePage::nlD1162BRequested, this, [this]() { const int n = addressTable_->setFrozenByGrouped(true, true); bottom_->appendLog(QStringLiteral("AddressTable：冻全部有组 %1（D1162 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1163BRequested, this, [this]() { const int n = addressTable_->setFrozenByGrouped(true, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻全部有组 %1（D1163 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1164BRequested, this, [this]() { const int n = addressTable_->setFrozenByGrouped(false, true); bottom_->appendLog(QStringLiteral("AddressTable：冻全部无组 %1（D1164 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1165BRequested, this, [this]() { const int n = addressTable_->setFrozenByGrouped(false, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻全部无组 %1（D1165 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1166BRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(true, true); bottom_->appendLog(QStringLiteral("AddressTable：冻全部有备注 %1（D1166 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1167BRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(true, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻全部有备注 %1（D1167 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1168BRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(false, true); bottom_->appendLog(QStringLiteral("AddressTable：冻全部无备注 %1（D1168 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1169BRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(false, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻全部无备注 %1（D1169 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1170BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointer(true, true); bottom_->appendLog(QStringLiteral("AddressTable：冻全部有指针 %1（D1170 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1171BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointer(true, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻全部有指针 %1（D1171 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1172BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointer(false, true); bottom_->appendLog(QStringLiteral("AddressTable：冻全部无指针 %1（D1172 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1173BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointer(false, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻全部无指针 %1（D1173 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1174BRequested, this, [this]() { const int n = addressTable_->clearAllDescriptions(); bottom_->appendLog(QStringLiteral("AddressTable：清空全部备注 %1（D1174 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1175BRequested, this, [this]() { const int n = addressTable_->clearAllGroups(); bottom_->appendLog(QStringLiteral("AddressTable：清空全部分组 %1（D1175 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1176BRequested, this, [this]() { const int n = addressTable_->removeAllFrozen(); bottom_->appendLog(QStringLiteral("AddressTable：删除全部冻结 %1（D1176 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1177BRequested, this, [this]() { const int n = addressTable_->removeAllUnfrozen(); bottom_->appendLog(QStringLiteral("AddressTable：删除全部未冻 %1（D1177 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1178BRequested, this, [this]() { const int n = addressTable_->removeAllUndescribed(); bottom_->appendLog(QStringLiteral("AddressTable：删除全部无备注 %1（D1178 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1179BRequested, this, [this]() { const int n = addressTable_->removeAllUngrouped(); bottom_->appendLog(QStringLiteral("AddressTable：删除全部无组 %1（D1179 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1180BRequested, this, [this]() { const int n = addressTable_->removeAllPointer(); bottom_->appendLog(QStringLiteral("AddressTable：删除全部指针 %1（D1180 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1181BRequested, this, [this]() { const int n = addressTable_->removeAllNonPointer(); bottom_->appendLog(QStringLiteral("AddressTable：删除全部非指针 %1（D1181 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1182BRequested, this, [this]() { const int n = addressTable_->setAllDescriptions(QStringLiteral("note10")); bottom_->appendLog(QStringLiteral("AddressTable：全表统一备注 %1（D1182 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1183BRequested, this, [this]() { const int n = addressTable_->setAllGroups(QStringLiteral("grp10")); bottom_->appendLog(QStringLiteral("AddressTable：全表统一分组 %1（D1183 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1184BRequested, this, [this]() { const int n = addressTable_->clearAllPointerBases(); bottom_->appendLog(QStringLiteral("AddressTable：清空全部指针基 %1（D1184 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1185BRequested, this, [this]() { const int n = addressTable_->setAllPointerBases(true); bottom_->appendLog(QStringLiteral("AddressTable：全部标指针基 %1（D1185 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1186BRequested, this, [this]() { const int n = addressTable_->setAllPointerBases(false); bottom_->appendLog(QStringLiteral("AddressTable：全部清指针基 %1（D1186 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1187BRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(true, false, true); bottom_->appendLog(QStringLiteral("AddressTable：冻有组无备注 %1（D1187 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1188BRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(true, false, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻有组无备注 %1（D1188 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1189BRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(false, true, true); bottom_->appendLog(QStringLiteral("AddressTable：冻无组有备注 %1（D1189 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1190BRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(false, true, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻无组有备注 %1（D1190 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1191BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerGrouped(true, false, true); bottom_->appendLog(QStringLiteral("AddressTable：冻有指针无组 %1（D1191 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1192BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerGrouped(true, false, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻有指针无组 %1（D1192 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1193BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerGrouped(false, true, true); bottom_->appendLog(QStringLiteral("AddressTable：冻无指针有组 %1（D1193 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1194BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerGrouped(false, true, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻无指针有组 %1（D1194 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1195BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(true, false, true); bottom_->appendLog(QStringLiteral("AddressTable：冻有指针无备注 %1（D1195 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1196BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(true, false, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻有指针无备注 %1（D1196 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1197BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(false, true, true); bottom_->appendLog(QStringLiteral("AddressTable：冻无指针有备注 %1（D1197 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1198BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(false, true, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻无指针有备注 %1（D1198 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1199BRequested, this, [this]() { const int n = addressTable_->setDescriptionByFrozen(true, QStringLiteral("f10")); bottom_->appendLog(QStringLiteral("AddressTable：冻行统一备注 %1（D1199 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1200BRequested, this, [this]() { const int n = addressTable_->setDescriptionByFrozen(false, QStringLiteral("uf10")); bottom_->appendLog(QStringLiteral("AddressTable：未冻统一备注 %1（D1200 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1201BRequested, this, [this]() { const int n = addressTable_->setGroupByFrozen(true, QStringLiteral("fg10")); bottom_->appendLog(QStringLiteral("AddressTable：冻行统一分组 %1（D1201 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1202BRequested, this, [this]() { const int n = addressTable_->setGroupByFrozen(false, QStringLiteral("ufg10")); bottom_->appendLog(QStringLiteral("AddressTable：未冻统一分组 %1（D1202 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1203BRequested, this, [this]() { const int n = addressTable_->setDescriptionByGrouped(true, QStringLiteral("g10")); bottom_->appendLog(QStringLiteral("AddressTable：有组统一备注 %1（D1203 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1204BRequested, this, [this]() { const int n = addressTable_->setDescriptionByGrouped(false, QStringLiteral("ug10")); bottom_->appendLog(QStringLiteral("AddressTable：无组统一备注 %1（D1204 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1205BRequested, this, [this]() { const int n = addressTable_->setGroupByDescribed(true, QStringLiteral("d10")); bottom_->appendLog(QStringLiteral("AddressTable：有备注统一分组 %1（D1205 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1206BRequested, this, [this]() { const int n = addressTable_->setGroupByDescribed(false, QStringLiteral("nd10")); bottom_->appendLog(QStringLiteral("AddressTable：无备注统一分组 %1（D1206 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1207BRequested, this, [this]() { const int n = addressTable_->removeByFrozenDescribed(true, true); bottom_->appendLog(QStringLiteral("AddressTable：删除冻且有备注 %1（D1207 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1208BRequested, this, [this]() { const int n = addressTable_->removeByFrozenDescribed(false, false); bottom_->appendLog(QStringLiteral("AddressTable：删除未冻无备注 %1（D1208 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1209BRequested, this, [this]() { const int n = addressTable_->removeByFrozenGrouped(true, true); bottom_->appendLog(QStringLiteral("AddressTable：删除冻且有组 %1（D1209 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1210BRequested, this, [this]() { const int n = addressTable_->removeByFrozenGrouped(false, false); bottom_->appendLog(QStringLiteral("AddressTable：删除未冻无组 %1（D1210 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1162BRequested, this, [this]() { const int n = addressTable_->setFrozenByGrouped(true, true); bottom_->appendLog(QStringLiteral("冻全部有组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1163BRequested, this, [this]() { const int n = addressTable_->setFrozenByGrouped(true, false); bottom_->appendLog(QStringLiteral("解冻全部有组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1164BRequested, this, [this]() { const int n = addressTable_->setFrozenByGrouped(false, true); bottom_->appendLog(QStringLiteral("冻全部无组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1165BRequested, this, [this]() { const int n = addressTable_->setFrozenByGrouped(false, false); bottom_->appendLog(QStringLiteral("解冻全部无组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1166BRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(true, true); bottom_->appendLog(QStringLiteral("冻全部有备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1167BRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(true, false); bottom_->appendLog(QStringLiteral("解冻全部有备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1168BRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(false, true); bottom_->appendLog(QStringLiteral("冻全部无备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1169BRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(false, false); bottom_->appendLog(QStringLiteral("解冻全部无备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1170BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointer(true, true); bottom_->appendLog(QStringLiteral("冻全部有指针 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1171BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointer(true, false); bottom_->appendLog(QStringLiteral("解冻全部有指针 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1172BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointer(false, true); bottom_->appendLog(QStringLiteral("冻全部无指针 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1173BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointer(false, false); bottom_->appendLog(QStringLiteral("解冻全部无指针 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1174BRequested, this, [this]() { const int n = addressTable_->clearAllDescriptions(); bottom_->appendLog(QStringLiteral("清空全部备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1175BRequested, this, [this]() { const int n = addressTable_->clearAllGroups(); bottom_->appendLog(QStringLiteral("清空全部分组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1176BRequested, this, [this]() { const int n = addressTable_->removeAllFrozen(); bottom_->appendLog(QStringLiteral("删除全部冻结 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1177BRequested, this, [this]() { const int n = addressTable_->removeAllUnfrozen(); bottom_->appendLog(QStringLiteral("删除全部未冻 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1178BRequested, this, [this]() { const int n = addressTable_->removeAllUndescribed(); bottom_->appendLog(QStringLiteral("删除全部无备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1179BRequested, this, [this]() { const int n = addressTable_->removeAllUngrouped(); bottom_->appendLog(QStringLiteral("删除全部无组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1180BRequested, this, [this]() { const int n = addressTable_->removeAllPointer(); bottom_->appendLog(QStringLiteral("删除全部指针 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1181BRequested, this, [this]() { const int n = addressTable_->removeAllNonPointer(); bottom_->appendLog(QStringLiteral("删除全部非指针 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1182BRequested, this, [this]() { const int n = addressTable_->setAllDescriptions(QStringLiteral("note10")); bottom_->appendLog(QStringLiteral("全表统一备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1183BRequested, this, [this]() { const int n = addressTable_->setAllGroups(QStringLiteral("grp10")); bottom_->appendLog(QStringLiteral("全表统一分组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1184BRequested, this, [this]() { const int n = addressTable_->clearAllPointerBases(); bottom_->appendLog(QStringLiteral("清空全部指针基 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1185BRequested, this, [this]() { const int n = addressTable_->setAllPointerBases(true); bottom_->appendLog(QStringLiteral("全部标指针基 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1186BRequested, this, [this]() { const int n = addressTable_->setAllPointerBases(false); bottom_->appendLog(QStringLiteral("全部清指针基 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1187BRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(true, false, true); bottom_->appendLog(QStringLiteral("冻有组无备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1188BRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(true, false, false); bottom_->appendLog(QStringLiteral("解冻有组无备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1189BRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(false, true, true); bottom_->appendLog(QStringLiteral("冻无组有备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1190BRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(false, true, false); bottom_->appendLog(QStringLiteral("解冻无组有备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1191BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerGrouped(true, false, true); bottom_->appendLog(QStringLiteral("冻有指针无组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1192BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerGrouped(true, false, false); bottom_->appendLog(QStringLiteral("解冻有指针无组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1193BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerGrouped(false, true, true); bottom_->appendLog(QStringLiteral("冻无指针有组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1194BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerGrouped(false, true, false); bottom_->appendLog(QStringLiteral("解冻无指针有组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1195BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(true, false, true); bottom_->appendLog(QStringLiteral("冻有指针无备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1196BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(true, false, false); bottom_->appendLog(QStringLiteral("解冻有指针无备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1197BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(false, true, true); bottom_->appendLog(QStringLiteral("冻无指针有备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1198BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(false, true, false); bottom_->appendLog(QStringLiteral("解冻无指针有备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1199BRequested, this, [this]() { const int n = addressTable_->setDescriptionByFrozen(true, QStringLiteral("f10")); bottom_->appendLog(QStringLiteral("冻行统一备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1200BRequested, this, [this]() { const int n = addressTable_->setDescriptionByFrozen(false, QStringLiteral("uf10")); bottom_->appendLog(QStringLiteral("未冻统一备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1201BRequested, this, [this]() { const int n = addressTable_->setGroupByFrozen(true, QStringLiteral("fg10")); bottom_->appendLog(QStringLiteral("冻行统一分组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1202BRequested, this, [this]() { const int n = addressTable_->setGroupByFrozen(false, QStringLiteral("ufg10")); bottom_->appendLog(QStringLiteral("未冻统一分组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1203BRequested, this, [this]() { const int n = addressTable_->setDescriptionByGrouped(true, QStringLiteral("g10")); bottom_->appendLog(QStringLiteral("有组统一备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1204BRequested, this, [this]() { const int n = addressTable_->setDescriptionByGrouped(false, QStringLiteral("ug10")); bottom_->appendLog(QStringLiteral("无组统一备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1205BRequested, this, [this]() { const int n = addressTable_->setGroupByDescribed(true, QStringLiteral("d10")); bottom_->appendLog(QStringLiteral("有备注统一分组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1206BRequested, this, [this]() { const int n = addressTable_->setGroupByDescribed(false, QStringLiteral("nd10")); bottom_->appendLog(QStringLiteral("无备注统一分组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1207BRequested, this, [this]() { const int n = addressTable_->removeByFrozenDescribed(true, true); bottom_->appendLog(QStringLiteral("删除冻且有备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1208BRequested, this, [this]() { const int n = addressTable_->removeByFrozenDescribed(false, false); bottom_->appendLog(QStringLiteral("删除未冻无备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1209BRequested, this, [this]() { const int n = addressTable_->removeByFrozenGrouped(true, true); bottom_->appendLog(QStringLiteral("删除冻且有组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1210BRequested, this, [this]() { const int n = addressTable_->removeByFrozenGrouped(false, false); bottom_->appendLog(QStringLiteral("删除未冻无组 %1").arg(n)); bottom_->setProblem(QString()); });
   connect(scanPage_, &ScanModePage::nlD1211BRequested, this, [this]() {
     QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
     QStringList hit; const auto rows = addressTable_->rows();
@@ -16941,55 +16944,55 @@ QStringList disasm;
   });
 
   // D1362–D1661 ★B connects
-  connect(scanPage_, &ScanModePage::nlD1362BRequested, this, [this]() { const int n = addressTable_->setFrozenByGrouped(true, true); bottom_->appendLog(QStringLiteral("AddressTable：冻全部有组 %1（D1362 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1363BRequested, this, [this]() { const int n = addressTable_->setFrozenByGrouped(true, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻全部有组 %1（D1363 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1364BRequested, this, [this]() { const int n = addressTable_->setFrozenByGrouped(false, true); bottom_->appendLog(QStringLiteral("AddressTable：冻全部无组 %1（D1364 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1365BRequested, this, [this]() { const int n = addressTable_->setFrozenByGrouped(false, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻全部无组 %1（D1365 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1366BRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(true, true); bottom_->appendLog(QStringLiteral("AddressTable：冻全部有备注 %1（D1366 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1367BRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(true, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻全部有备注 %1（D1367 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1368BRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(false, true); bottom_->appendLog(QStringLiteral("AddressTable：冻全部无备注 %1（D1368 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1369BRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(false, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻全部无备注 %1（D1369 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1370BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointer(true, true); bottom_->appendLog(QStringLiteral("AddressTable：冻全部有指针 %1（D1370 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1371BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointer(true, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻全部有指针 %1（D1371 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1372BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointer(false, true); bottom_->appendLog(QStringLiteral("AddressTable：冻全部无指针 %1（D1372 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1373BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointer(false, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻全部无指针 %1（D1373 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1374BRequested, this, [this]() { const int n = addressTable_->clearAllDescriptions(); bottom_->appendLog(QStringLiteral("AddressTable：清空全部备注 %1（D1374 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1375BRequested, this, [this]() { const int n = addressTable_->clearAllGroups(); bottom_->appendLog(QStringLiteral("AddressTable：清空全部分组 %1（D1375 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1376BRequested, this, [this]() { const int n = addressTable_->removeAllFrozen(); bottom_->appendLog(QStringLiteral("AddressTable：删除全部冻结 %1（D1376 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1377BRequested, this, [this]() { const int n = addressTable_->removeAllUnfrozen(); bottom_->appendLog(QStringLiteral("AddressTable：删除全部未冻 %1（D1377 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1378BRequested, this, [this]() { const int n = addressTable_->removeAllUndescribed(); bottom_->appendLog(QStringLiteral("AddressTable：删除全部无备注 %1（D1378 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1379BRequested, this, [this]() { const int n = addressTable_->removeAllUngrouped(); bottom_->appendLog(QStringLiteral("AddressTable：删除全部无组 %1（D1379 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1380BRequested, this, [this]() { const int n = addressTable_->removeAllPointer(); bottom_->appendLog(QStringLiteral("AddressTable：删除全部指针 %1（D1380 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1381BRequested, this, [this]() { const int n = addressTable_->removeAllNonPointer(); bottom_->appendLog(QStringLiteral("AddressTable：删除全部非指针 %1（D1381 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1382BRequested, this, [this]() { const int n = addressTable_->setAllDescriptions(QStringLiteral("note11")); bottom_->appendLog(QStringLiteral("AddressTable：全表统一备注 %1（D1382 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1383BRequested, this, [this]() { const int n = addressTable_->setAllGroups(QStringLiteral("grp11")); bottom_->appendLog(QStringLiteral("AddressTable：全表统一分组 %1（D1383 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1384BRequested, this, [this]() { const int n = addressTable_->clearAllPointerBases(); bottom_->appendLog(QStringLiteral("AddressTable：清空全部指针基 %1（D1384 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1385BRequested, this, [this]() { const int n = addressTable_->setAllPointerBases(true); bottom_->appendLog(QStringLiteral("AddressTable：全部标指针基 %1（D1385 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1386BRequested, this, [this]() { const int n = addressTable_->setAllPointerBases(false); bottom_->appendLog(QStringLiteral("AddressTable：全部清指针基 %1（D1386 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1387BRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(true, false, true); bottom_->appendLog(QStringLiteral("AddressTable：冻有组无备注 %1（D1387 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1388BRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(true, false, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻有组无备注 %1（D1388 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1389BRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(false, true, true); bottom_->appendLog(QStringLiteral("AddressTable：冻无组有备注 %1（D1389 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1390BRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(false, true, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻无组有备注 %1（D1390 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1391BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerGrouped(true, false, true); bottom_->appendLog(QStringLiteral("AddressTable：冻有指针无组 %1（D1391 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1392BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerGrouped(true, false, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻有指针无组 %1（D1392 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1393BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerGrouped(false, true, true); bottom_->appendLog(QStringLiteral("AddressTable：冻无指针有组 %1（D1393 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1394BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerGrouped(false, true, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻无指针有组 %1（D1394 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1395BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(true, false, true); bottom_->appendLog(QStringLiteral("AddressTable：冻有指针无备注 %1（D1395 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1396BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(true, false, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻有指针无备注 %1（D1396 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1397BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(false, true, true); bottom_->appendLog(QStringLiteral("AddressTable：冻无指针有备注 %1（D1397 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1398BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(false, true, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻无指针有备注 %1（D1398 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1399BRequested, this, [this]() { const int n = addressTable_->setDescriptionByFrozen(true, QStringLiteral("f11")); bottom_->appendLog(QStringLiteral("AddressTable：冻行统一备注 %1（D1399 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1400BRequested, this, [this]() { const int n = addressTable_->setDescriptionByFrozen(false, QStringLiteral("uf11")); bottom_->appendLog(QStringLiteral("AddressTable：未冻统一备注 %1（D1400 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1401BRequested, this, [this]() { const int n = addressTable_->setGroupByFrozen(true, QStringLiteral("fg11")); bottom_->appendLog(QStringLiteral("AddressTable：冻行统一分组 %1（D1401 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1402BRequested, this, [this]() { const int n = addressTable_->setGroupByFrozen(false, QStringLiteral("ufg11")); bottom_->appendLog(QStringLiteral("AddressTable：未冻统一分组 %1（D1402 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1403BRequested, this, [this]() { const int n = addressTable_->setDescriptionByGrouped(true, QStringLiteral("g11")); bottom_->appendLog(QStringLiteral("AddressTable：有组统一备注 %1（D1403 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1404BRequested, this, [this]() { const int n = addressTable_->setDescriptionByGrouped(false, QStringLiteral("ug11")); bottom_->appendLog(QStringLiteral("AddressTable：无组统一备注 %1（D1404 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1405BRequested, this, [this]() { const int n = addressTable_->setGroupByDescribed(true, QStringLiteral("d11")); bottom_->appendLog(QStringLiteral("AddressTable：有备注统一分组 %1（D1405 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1406BRequested, this, [this]() { const int n = addressTable_->setGroupByDescribed(false, QStringLiteral("nd11")); bottom_->appendLog(QStringLiteral("AddressTable：无备注统一分组 %1（D1406 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1407BRequested, this, [this]() { const int n = addressTable_->removeByFrozenDescribed(true, true); bottom_->appendLog(QStringLiteral("AddressTable：删除冻且有备注 %1（D1407 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1408BRequested, this, [this]() { const int n = addressTable_->removeByFrozenDescribed(false, false); bottom_->appendLog(QStringLiteral("AddressTable：删除未冻无备注 %1（D1408 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1409BRequested, this, [this]() { const int n = addressTable_->removeByFrozenGrouped(true, true); bottom_->appendLog(QStringLiteral("AddressTable：删除冻且有组 %1（D1409 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1410BRequested, this, [this]() { const int n = addressTable_->removeByFrozenGrouped(false, false); bottom_->appendLog(QStringLiteral("AddressTable：删除未冻无组 %1（D1410 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1362BRequested, this, [this]() { const int n = addressTable_->setFrozenByGrouped(true, true); bottom_->appendLog(QStringLiteral("冻全部有组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1363BRequested, this, [this]() { const int n = addressTable_->setFrozenByGrouped(true, false); bottom_->appendLog(QStringLiteral("解冻全部有组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1364BRequested, this, [this]() { const int n = addressTable_->setFrozenByGrouped(false, true); bottom_->appendLog(QStringLiteral("冻全部无组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1365BRequested, this, [this]() { const int n = addressTable_->setFrozenByGrouped(false, false); bottom_->appendLog(QStringLiteral("解冻全部无组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1366BRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(true, true); bottom_->appendLog(QStringLiteral("冻全部有备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1367BRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(true, false); bottom_->appendLog(QStringLiteral("解冻全部有备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1368BRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(false, true); bottom_->appendLog(QStringLiteral("冻全部无备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1369BRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(false, false); bottom_->appendLog(QStringLiteral("解冻全部无备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1370BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointer(true, true); bottom_->appendLog(QStringLiteral("冻全部有指针 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1371BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointer(true, false); bottom_->appendLog(QStringLiteral("解冻全部有指针 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1372BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointer(false, true); bottom_->appendLog(QStringLiteral("冻全部无指针 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1373BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointer(false, false); bottom_->appendLog(QStringLiteral("解冻全部无指针 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1374BRequested, this, [this]() { const int n = addressTable_->clearAllDescriptions(); bottom_->appendLog(QStringLiteral("清空全部备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1375BRequested, this, [this]() { const int n = addressTable_->clearAllGroups(); bottom_->appendLog(QStringLiteral("清空全部分组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1376BRequested, this, [this]() { const int n = addressTable_->removeAllFrozen(); bottom_->appendLog(QStringLiteral("删除全部冻结 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1377BRequested, this, [this]() { const int n = addressTable_->removeAllUnfrozen(); bottom_->appendLog(QStringLiteral("删除全部未冻 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1378BRequested, this, [this]() { const int n = addressTable_->removeAllUndescribed(); bottom_->appendLog(QStringLiteral("删除全部无备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1379BRequested, this, [this]() { const int n = addressTable_->removeAllUngrouped(); bottom_->appendLog(QStringLiteral("删除全部无组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1380BRequested, this, [this]() { const int n = addressTable_->removeAllPointer(); bottom_->appendLog(QStringLiteral("删除全部指针 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1381BRequested, this, [this]() { const int n = addressTable_->removeAllNonPointer(); bottom_->appendLog(QStringLiteral("删除全部非指针 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1382BRequested, this, [this]() { const int n = addressTable_->setAllDescriptions(QStringLiteral("note11")); bottom_->appendLog(QStringLiteral("全表统一备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1383BRequested, this, [this]() { const int n = addressTable_->setAllGroups(QStringLiteral("grp11")); bottom_->appendLog(QStringLiteral("全表统一分组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1384BRequested, this, [this]() { const int n = addressTable_->clearAllPointerBases(); bottom_->appendLog(QStringLiteral("清空全部指针基 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1385BRequested, this, [this]() { const int n = addressTable_->setAllPointerBases(true); bottom_->appendLog(QStringLiteral("全部标指针基 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1386BRequested, this, [this]() { const int n = addressTable_->setAllPointerBases(false); bottom_->appendLog(QStringLiteral("全部清指针基 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1387BRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(true, false, true); bottom_->appendLog(QStringLiteral("冻有组无备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1388BRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(true, false, false); bottom_->appendLog(QStringLiteral("解冻有组无备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1389BRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(false, true, true); bottom_->appendLog(QStringLiteral("冻无组有备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1390BRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(false, true, false); bottom_->appendLog(QStringLiteral("解冻无组有备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1391BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerGrouped(true, false, true); bottom_->appendLog(QStringLiteral("冻有指针无组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1392BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerGrouped(true, false, false); bottom_->appendLog(QStringLiteral("解冻有指针无组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1393BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerGrouped(false, true, true); bottom_->appendLog(QStringLiteral("冻无指针有组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1394BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerGrouped(false, true, false); bottom_->appendLog(QStringLiteral("解冻无指针有组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1395BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(true, false, true); bottom_->appendLog(QStringLiteral("冻有指针无备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1396BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(true, false, false); bottom_->appendLog(QStringLiteral("解冻有指针无备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1397BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(false, true, true); bottom_->appendLog(QStringLiteral("冻无指针有备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1398BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(false, true, false); bottom_->appendLog(QStringLiteral("解冻无指针有备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1399BRequested, this, [this]() { const int n = addressTable_->setDescriptionByFrozen(true, QStringLiteral("f11")); bottom_->appendLog(QStringLiteral("冻行统一备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1400BRequested, this, [this]() { const int n = addressTable_->setDescriptionByFrozen(false, QStringLiteral("uf11")); bottom_->appendLog(QStringLiteral("未冻统一备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1401BRequested, this, [this]() { const int n = addressTable_->setGroupByFrozen(true, QStringLiteral("fg11")); bottom_->appendLog(QStringLiteral("冻行统一分组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1402BRequested, this, [this]() { const int n = addressTable_->setGroupByFrozen(false, QStringLiteral("ufg11")); bottom_->appendLog(QStringLiteral("未冻统一分组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1403BRequested, this, [this]() { const int n = addressTable_->setDescriptionByGrouped(true, QStringLiteral("g11")); bottom_->appendLog(QStringLiteral("有组统一备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1404BRequested, this, [this]() { const int n = addressTable_->setDescriptionByGrouped(false, QStringLiteral("ug11")); bottom_->appendLog(QStringLiteral("无组统一备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1405BRequested, this, [this]() { const int n = addressTable_->setGroupByDescribed(true, QStringLiteral("d11")); bottom_->appendLog(QStringLiteral("有备注统一分组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1406BRequested, this, [this]() { const int n = addressTable_->setGroupByDescribed(false, QStringLiteral("nd11")); bottom_->appendLog(QStringLiteral("无备注统一分组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1407BRequested, this, [this]() { const int n = addressTable_->removeByFrozenDescribed(true, true); bottom_->appendLog(QStringLiteral("删除冻且有备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1408BRequested, this, [this]() { const int n = addressTable_->removeByFrozenDescribed(false, false); bottom_->appendLog(QStringLiteral("删除未冻无备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1409BRequested, this, [this]() { const int n = addressTable_->removeByFrozenGrouped(true, true); bottom_->appendLog(QStringLiteral("删除冻且有组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1410BRequested, this, [this]() { const int n = addressTable_->removeByFrozenGrouped(false, false); bottom_->appendLog(QStringLiteral("删除未冻无组 %1").arg(n)); bottom_->setProblem(QString()); });
   connect(scanPage_, &ScanModePage::nlD1411BRequested, this, [this]() {
     QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
     QStringList hit; const auto rows = addressTable_->rows();
@@ -17260,55 +17263,55 @@ QStringList disasm;
   });
 
   // D1662–D2161 ★B connects
-  connect(scanPage_, &ScanModePage::nlD1662BRequested, this, [this]() { const int n = addressTable_->setFrozenByGrouped(true, true); bottom_->appendLog(QStringLiteral("AddressTable：冻全部有组 %1（D1662 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1663BRequested, this, [this]() { const int n = addressTable_->setFrozenByGrouped(true, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻全部有组 %1（D1663 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1664BRequested, this, [this]() { const int n = addressTable_->setFrozenByGrouped(false, true); bottom_->appendLog(QStringLiteral("AddressTable：冻全部无组 %1（D1664 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1665BRequested, this, [this]() { const int n = addressTable_->setFrozenByGrouped(false, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻全部无组 %1（D1665 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1666BRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(true, true); bottom_->appendLog(QStringLiteral("AddressTable：冻全部有备注 %1（D1666 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1667BRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(true, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻全部有备注 %1（D1667 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1668BRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(false, true); bottom_->appendLog(QStringLiteral("AddressTable：冻全部无备注 %1（D1668 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1669BRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(false, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻全部无备注 %1（D1669 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1670BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointer(true, true); bottom_->appendLog(QStringLiteral("AddressTable：冻全部有指针 %1（D1670 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1671BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointer(true, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻全部有指针 %1（D1671 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1672BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointer(false, true); bottom_->appendLog(QStringLiteral("AddressTable：冻全部无指针 %1（D1672 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1673BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointer(false, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻全部无指针 %1（D1673 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1674BRequested, this, [this]() { const int n = addressTable_->clearAllDescriptions(); bottom_->appendLog(QStringLiteral("AddressTable：清空全部备注 %1（D1674 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1675BRequested, this, [this]() { const int n = addressTable_->clearAllGroups(); bottom_->appendLog(QStringLiteral("AddressTable：清空全部分组 %1（D1675 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1676BRequested, this, [this]() { const int n = addressTable_->removeAllFrozen(); bottom_->appendLog(QStringLiteral("AddressTable：删除全部冻结 %1（D1676 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1677BRequested, this, [this]() { const int n = addressTable_->removeAllUnfrozen(); bottom_->appendLog(QStringLiteral("AddressTable：删除全部未冻 %1（D1677 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1678BRequested, this, [this]() { const int n = addressTable_->removeAllUndescribed(); bottom_->appendLog(QStringLiteral("AddressTable：删除全部无备注 %1（D1678 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1679BRequested, this, [this]() { const int n = addressTable_->removeAllUngrouped(); bottom_->appendLog(QStringLiteral("AddressTable：删除全部无组 %1（D1679 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1680BRequested, this, [this]() { const int n = addressTable_->removeAllPointer(); bottom_->appendLog(QStringLiteral("AddressTable：删除全部指针 %1（D1680 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1681BRequested, this, [this]() { const int n = addressTable_->removeAllNonPointer(); bottom_->appendLog(QStringLiteral("AddressTable：删除全部非指针 %1（D1681 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1682BRequested, this, [this]() { const int n = addressTable_->setAllDescriptions(QStringLiteral("note12")); bottom_->appendLog(QStringLiteral("AddressTable：全表统一备注 %1（D1682 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1683BRequested, this, [this]() { const int n = addressTable_->setAllGroups(QStringLiteral("grp12")); bottom_->appendLog(QStringLiteral("AddressTable：全表统一分组 %1（D1683 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1684BRequested, this, [this]() { const int n = addressTable_->clearAllPointerBases(); bottom_->appendLog(QStringLiteral("AddressTable：清空全部指针基 %1（D1684 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1685BRequested, this, [this]() { const int n = addressTable_->setAllPointerBases(true); bottom_->appendLog(QStringLiteral("AddressTable：全部标指针基 %1（D1685 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1686BRequested, this, [this]() { const int n = addressTable_->setAllPointerBases(false); bottom_->appendLog(QStringLiteral("AddressTable：全部清指针基 %1（D1686 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1687BRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(true, false, true); bottom_->appendLog(QStringLiteral("AddressTable：冻有组无备注 %1（D1687 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1688BRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(true, false, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻有组无备注 %1（D1688 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1689BRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(false, true, true); bottom_->appendLog(QStringLiteral("AddressTable：冻无组有备注 %1（D1689 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1690BRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(false, true, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻无组有备注 %1（D1690 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1691BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerGrouped(true, false, true); bottom_->appendLog(QStringLiteral("AddressTable：冻有指针无组 %1（D1691 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1692BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerGrouped(true, false, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻有指针无组 %1（D1692 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1693BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerGrouped(false, true, true); bottom_->appendLog(QStringLiteral("AddressTable：冻无指针有组 %1（D1693 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1694BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerGrouped(false, true, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻无指针有组 %1（D1694 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1695BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(true, false, true); bottom_->appendLog(QStringLiteral("AddressTable：冻有指针无备注 %1（D1695 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1696BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(true, false, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻有指针无备注 %1（D1696 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1697BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(false, true, true); bottom_->appendLog(QStringLiteral("AddressTable：冻无指针有备注 %1（D1697 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1698BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(false, true, false); bottom_->appendLog(QStringLiteral("AddressTable：解冻无指针有备注 %1（D1698 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1699BRequested, this, [this]() { const int n = addressTable_->setDescriptionByFrozen(true, QStringLiteral("f12")); bottom_->appendLog(QStringLiteral("AddressTable：冻行统一备注 %1（D1699 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1700BRequested, this, [this]() { const int n = addressTable_->setDescriptionByFrozen(false, QStringLiteral("uf12")); bottom_->appendLog(QStringLiteral("AddressTable：未冻统一备注 %1（D1700 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1701BRequested, this, [this]() { const int n = addressTable_->setGroupByFrozen(true, QStringLiteral("fg12")); bottom_->appendLog(QStringLiteral("AddressTable：冻行统一分组 %1（D1701 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1702BRequested, this, [this]() { const int n = addressTable_->setGroupByFrozen(false, QStringLiteral("ufg12")); bottom_->appendLog(QStringLiteral("AddressTable：未冻统一分组 %1（D1702 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1703BRequested, this, [this]() { const int n = addressTable_->setDescriptionByGrouped(true, QStringLiteral("g12")); bottom_->appendLog(QStringLiteral("AddressTable：有组统一备注 %1（D1703 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1704BRequested, this, [this]() { const int n = addressTable_->setDescriptionByGrouped(false, QStringLiteral("ug12")); bottom_->appendLog(QStringLiteral("AddressTable：无组统一备注 %1（D1704 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1705BRequested, this, [this]() { const int n = addressTable_->setGroupByDescribed(true, QStringLiteral("d12")); bottom_->appendLog(QStringLiteral("AddressTable：有备注统一分组 %1（D1705 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1706BRequested, this, [this]() { const int n = addressTable_->setGroupByDescribed(false, QStringLiteral("nd12")); bottom_->appendLog(QStringLiteral("AddressTable：无备注统一分组 %1（D1706 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1707BRequested, this, [this]() { const int n = addressTable_->removeByFrozenDescribed(true, true); bottom_->appendLog(QStringLiteral("AddressTable：删除冻且有备注 %1（D1707 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1708BRequested, this, [this]() { const int n = addressTable_->removeByFrozenDescribed(false, false); bottom_->appendLog(QStringLiteral("AddressTable：删除未冻无备注 %1（D1708 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1709BRequested, this, [this]() { const int n = addressTable_->removeByFrozenGrouped(true, true); bottom_->appendLog(QStringLiteral("AddressTable：删除冻且有组 %1（D1709 ★B）").arg(n)); bottom_->setProblem(QString()); });
-  connect(scanPage_, &ScanModePage::nlD1710BRequested, this, [this]() { const int n = addressTable_->removeByFrozenGrouped(false, false); bottom_->appendLog(QStringLiteral("AddressTable：删除未冻无组 %1（D1710 ★B）").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1662BRequested, this, [this]() { const int n = addressTable_->setFrozenByGrouped(true, true); bottom_->appendLog(QStringLiteral("冻全部有组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1663BRequested, this, [this]() { const int n = addressTable_->setFrozenByGrouped(true, false); bottom_->appendLog(QStringLiteral("解冻全部有组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1664BRequested, this, [this]() { const int n = addressTable_->setFrozenByGrouped(false, true); bottom_->appendLog(QStringLiteral("冻全部无组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1665BRequested, this, [this]() { const int n = addressTable_->setFrozenByGrouped(false, false); bottom_->appendLog(QStringLiteral("解冻全部无组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1666BRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(true, true); bottom_->appendLog(QStringLiteral("冻全部有备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1667BRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(true, false); bottom_->appendLog(QStringLiteral("解冻全部有备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1668BRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(false, true); bottom_->appendLog(QStringLiteral("冻全部无备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1669BRequested, this, [this]() { const int n = addressTable_->setFrozenByDescribed(false, false); bottom_->appendLog(QStringLiteral("解冻全部无备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1670BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointer(true, true); bottom_->appendLog(QStringLiteral("冻全部有指针 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1671BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointer(true, false); bottom_->appendLog(QStringLiteral("解冻全部有指针 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1672BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointer(false, true); bottom_->appendLog(QStringLiteral("冻全部无指针 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1673BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointer(false, false); bottom_->appendLog(QStringLiteral("解冻全部无指针 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1674BRequested, this, [this]() { const int n = addressTable_->clearAllDescriptions(); bottom_->appendLog(QStringLiteral("清空全部备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1675BRequested, this, [this]() { const int n = addressTable_->clearAllGroups(); bottom_->appendLog(QStringLiteral("清空全部分组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1676BRequested, this, [this]() { const int n = addressTable_->removeAllFrozen(); bottom_->appendLog(QStringLiteral("删除全部冻结 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1677BRequested, this, [this]() { const int n = addressTable_->removeAllUnfrozen(); bottom_->appendLog(QStringLiteral("删除全部未冻 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1678BRequested, this, [this]() { const int n = addressTable_->removeAllUndescribed(); bottom_->appendLog(QStringLiteral("删除全部无备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1679BRequested, this, [this]() { const int n = addressTable_->removeAllUngrouped(); bottom_->appendLog(QStringLiteral("删除全部无组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1680BRequested, this, [this]() { const int n = addressTable_->removeAllPointer(); bottom_->appendLog(QStringLiteral("删除全部指针 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1681BRequested, this, [this]() { const int n = addressTable_->removeAllNonPointer(); bottom_->appendLog(QStringLiteral("删除全部非指针 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1682BRequested, this, [this]() { const int n = addressTable_->setAllDescriptions(QStringLiteral("note12")); bottom_->appendLog(QStringLiteral("全表统一备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1683BRequested, this, [this]() { const int n = addressTable_->setAllGroups(QStringLiteral("grp12")); bottom_->appendLog(QStringLiteral("全表统一分组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1684BRequested, this, [this]() { const int n = addressTable_->clearAllPointerBases(); bottom_->appendLog(QStringLiteral("清空全部指针基 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1685BRequested, this, [this]() { const int n = addressTable_->setAllPointerBases(true); bottom_->appendLog(QStringLiteral("全部标指针基 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1686BRequested, this, [this]() { const int n = addressTable_->setAllPointerBases(false); bottom_->appendLog(QStringLiteral("全部清指针基 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1687BRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(true, false, true); bottom_->appendLog(QStringLiteral("冻有组无备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1688BRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(true, false, false); bottom_->appendLog(QStringLiteral("解冻有组无备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1689BRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(false, true, true); bottom_->appendLog(QStringLiteral("冻无组有备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1690BRequested, this, [this]() { const int n = addressTable_->setFrozenByGroupedDescribed(false, true, false); bottom_->appendLog(QStringLiteral("解冻无组有备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1691BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerGrouped(true, false, true); bottom_->appendLog(QStringLiteral("冻有指针无组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1692BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerGrouped(true, false, false); bottom_->appendLog(QStringLiteral("解冻有指针无组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1693BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerGrouped(false, true, true); bottom_->appendLog(QStringLiteral("冻无指针有组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1694BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerGrouped(false, true, false); bottom_->appendLog(QStringLiteral("解冻无指针有组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1695BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(true, false, true); bottom_->appendLog(QStringLiteral("冻有指针无备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1696BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(true, false, false); bottom_->appendLog(QStringLiteral("解冻有指针无备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1697BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(false, true, true); bottom_->appendLog(QStringLiteral("冻无指针有备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1698BRequested, this, [this]() { const int n = addressTable_->setFrozenByPointerDescribed(false, true, false); bottom_->appendLog(QStringLiteral("解冻无指针有备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1699BRequested, this, [this]() { const int n = addressTable_->setDescriptionByFrozen(true, QStringLiteral("f12")); bottom_->appendLog(QStringLiteral("冻行统一备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1700BRequested, this, [this]() { const int n = addressTable_->setDescriptionByFrozen(false, QStringLiteral("uf12")); bottom_->appendLog(QStringLiteral("未冻统一备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1701BRequested, this, [this]() { const int n = addressTable_->setGroupByFrozen(true, QStringLiteral("fg12")); bottom_->appendLog(QStringLiteral("冻行统一分组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1702BRequested, this, [this]() { const int n = addressTable_->setGroupByFrozen(false, QStringLiteral("ufg12")); bottom_->appendLog(QStringLiteral("未冻统一分组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1703BRequested, this, [this]() { const int n = addressTable_->setDescriptionByGrouped(true, QStringLiteral("g12")); bottom_->appendLog(QStringLiteral("有组统一备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1704BRequested, this, [this]() { const int n = addressTable_->setDescriptionByGrouped(false, QStringLiteral("ug12")); bottom_->appendLog(QStringLiteral("无组统一备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1705BRequested, this, [this]() { const int n = addressTable_->setGroupByDescribed(true, QStringLiteral("d12")); bottom_->appendLog(QStringLiteral("有备注统一分组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1706BRequested, this, [this]() { const int n = addressTable_->setGroupByDescribed(false, QStringLiteral("nd12")); bottom_->appendLog(QStringLiteral("无备注统一分组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1707BRequested, this, [this]() { const int n = addressTable_->removeByFrozenDescribed(true, true); bottom_->appendLog(QStringLiteral("删除冻且有备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1708BRequested, this, [this]() { const int n = addressTable_->removeByFrozenDescribed(false, false); bottom_->appendLog(QStringLiteral("删除未冻无备注 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1709BRequested, this, [this]() { const int n = addressTable_->removeByFrozenGrouped(true, true); bottom_->appendLog(QStringLiteral("删除冻且有组 %1").arg(n)); bottom_->setProblem(QString()); });
+  connect(scanPage_, &ScanModePage::nlD1710BRequested, this, [this]() { const int n = addressTable_->removeByFrozenGrouped(false, false); bottom_->appendLog(QStringLiteral("删除未冻无组 %1").arg(n)); bottom_->setProblem(QString()); });
   connect(scanPage_, &ScanModePage::nlD1711BRequested, this, [this]() {
     QStringList texts; QVector<int> indices; addressTable_->displayTree(&texts, &indices);
     QStringList hit; const auto rows = addressTable_->rows();
@@ -18299,7 +18302,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
   });
   connect(scanPage_, &ScanModePage::tableRemovePointerRequested, this, [this]() {
     if (addressTable_->isEmpty()) {
-      bottom_->appendLog(QStringLiteral("AddressTable：已空，无行可删"));
+      bottom_->appendLog(QStringLiteral("已空，无行可删"));
       return;
     }
     if (QMessageBox::question(this, QStringLiteral("删有指针行"),
@@ -18313,7 +18316,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
   });
   connect(scanPage_, &ScanModePage::tableRemoveNonPointerRequested, this, [this]() {
     if (addressTable_->isEmpty()) {
-      bottom_->appendLog(QStringLiteral("AddressTable：已空，无行可删"));
+      bottom_->appendLog(QStringLiteral("已空，无行可删"));
       return;
     }
     if (QMessageBox::question(this, QStringLiteral("删无指针行"),
@@ -20547,7 +20550,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       return;
     }
     bottom_->appendLog(
-        QStringLiteral("AddressTable：粘贴入表 成功 %1 / 跳过 %2（D110 ★B）").arg(okN).arg(failN));
+        QStringLiteral("粘贴入表 成功 %1 / 跳过 %2").arg(okN).arg(failN));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::memoryMapRequested, this, [this]() {
@@ -22134,7 +22137,7 @@ void MainWindow::startInitDebugFromFile(bool askOptions) {
     form->addRow(dllInit ? QStringLiteral("DLL") : QStringLiteral("可执行文件"), pathEdit);
     form->addRow(QStringLiteral("命令行"), cmdEdit);
     form->addRow(QStringLiteral("工作目录"), dirEdit);
-    auto* reserveChk = new QCheckBox(QStringLiteral("ReserveModuleBase（保留映像基址）"), &opts);
+    auto* reserveChk = new QCheckBox(QStringLiteral("保留映像基址"), &opts);
     reserveChk->setChecked(false);
     reserveChk->setVisible(dllInit);
     if (dllInit) form->addRow(QStringLiteral("选项"), reserveChk);
@@ -22182,7 +22185,7 @@ void MainWindow::onStopDebug() {
 
 void MainWindow::onEnterDebug() {
   if (session_->phase() != SessionPhase::Running) {
-    bottom_->setProblem(QStringLiteral("请先锚定进程，再进入调试"));
+    bottom_->setProblem(QStringLiteral("请先附加进程，再进入调试"));
     return;
   }
   scanWorker_->clearHits();
@@ -22445,7 +22448,7 @@ void MainWindow::onExportLog() {
   const QString last = s.value(QStringLiteral("logExport/lastPath")).toString();
   const QString start = last.isEmpty() ? QStringLiteral("novuslab-log.txt") : last;
   const QString path = QFileDialog::getSaveFileName(
-      this, QStringLiteral("导出日志（D95 · N-06 子集）"), start, QStringLiteral("Text (*.txt)"));
+      this, QStringLiteral("导出日志"), start, QStringLiteral("Text (*.txt)"));
   if (path.isEmpty()) return;
   QFile f(path);
   if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -23811,7 +23814,7 @@ bool MainWindow::tryToolActionBatch265(const QString& id) {
     }
     if (id == QStringLiteral("b265-bp-cond-help")) {
       showText(QStringLiteral("条件帮助"),
-               QStringLiteral("空=必停；表达式走 ExpressionParser。红字 UI 后置（磨合条件断点 UX）。\n"));
+               QStringLiteral("留空则每次都停；条件为假不停，写错会强制停。\n"));
       return true;
     }
     return false;
@@ -24638,7 +24641,7 @@ bool MainWindow::tryToolActionBatch415(const QString& id) {
       return true;
     }
     if (id == QStringLiteral("b415-bp-help")) {
-      showText(QStringLiteral("条件帮助"), QStringLiteral("空=必停；红字 UI 后置（磨合条件断点 UX）。\n"));
+      showText(QStringLiteral("条件帮助"), QStringLiteral("留空则每次都停；条件为假不停，写错会强制停。\n"));
       return true;
     }
     if (id == QStringLiteral("b415-bp-template")) {
@@ -25425,7 +25428,7 @@ bool MainWindow::tryToolActionBatch665(const QString& id) {
       return true;
     }
     if (id == QStringLiteral("b665-bp-help")) {
-      showText(QStringLiteral("条件帮助"), QStringLiteral("空=必停；红字 UI 后置（磨合条件断点 UX）。\n"));
+      showText(QStringLiteral("条件帮助"), QStringLiteral("留空则每次都停；条件为假不停，写错会强制停。\n"));
       return true;
     }
     if (id == QStringLiteral("b665-bp-template")) {
@@ -26212,7 +26215,7 @@ bool MainWindow::tryToolActionBatch1015(const QString& id) {
       return true;
     }
     if (id == QStringLiteral("b1015-bp-help")) {
-      showText(QStringLiteral("条件帮助"), QStringLiteral("空=必停；红字 UI 后置（磨合条件断点 UX）。\n"));
+      showText(QStringLiteral("条件帮助"), QStringLiteral("留空则每次都停；条件为假不停，写错会强制停。\n"));
       return true;
     }
     if (id == QStringLiteral("b1015-bp-template")) {
@@ -27499,7 +27502,7 @@ bool MainWindow::tryToolActionBatch1515(const QString& id) {
       return true;
     }
     if (id == QStringLiteral("b1515-bp-help")) {
-      showText(QStringLiteral("条件帮助"), QStringLiteral("空=必停；红字 UI 后置（磨合条件断点 UX）。\n"));
+      showText(QStringLiteral("条件帮助"), QStringLiteral("留空则每次都停；条件为假不停，写错会强制停。\n"));
       return true;
     }
     if (id == QStringLiteral("b1515-bp-template")) {
@@ -29536,7 +29539,7 @@ bool MainWindow::tryToolActionBatch2065(const QString& id) {
       return true;
     }
     if (id == QStringLiteral("b2065-bp-help")) {
-      showText(QStringLiteral("条件帮助"), QStringLiteral("空=必停；红字 UI 后置（磨合条件断点 UX）。\n"));
+      showText(QStringLiteral("条件帮助"), QStringLiteral("留空则每次都停；条件为假不停，写错会强制停。\n"));
       return true;
     }
     if (id == QStringLiteral("b2065-bp-template")) {
@@ -31823,7 +31826,7 @@ bool MainWindow::tryToolActionBatch2415(const QString& id) {
       return true;
     }
     if (id == QStringLiteral("b2415-bp-help")) {
-      showText(QStringLiteral("条件帮助"), QStringLiteral("空=必停；红字 UI 后置（磨合条件断点 UX）。\n"));
+      showText(QStringLiteral("条件帮助"), QStringLiteral("留空则每次都停；条件为假不停，写错会强制停。\n"));
       return true;
     }
     if (id == QStringLiteral("b2415-bp-template")) {

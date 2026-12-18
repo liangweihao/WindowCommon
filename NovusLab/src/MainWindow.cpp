@@ -8150,7 +8150,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& e : exprs) out << e << '\n';
     s.setValue(QStringLiteral("bpsSoftConditionsExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：已导出 Soft 条件 %1 条 → %2（D201 ★A）")
+    bottom_->appendLog(QStringLiteral("已导出 Soft 条件 %1 条 → %2")
                            .arg(exprs.size())
                            .arg(path));
     bottom_->setProblem(QString());
@@ -8187,7 +8187,7 @@ QStringList disasm;
     for (const QString& e : exprs) out << e << '\n';
     s.setValue(QStringLiteral("bpsHwConditionsExport/lastPath"), path);
     bottom_->appendLog(
-        QStringLiteral("断点：已导出 HW 条件 %1 条 → %2（D202 ★A）").arg(exprs.size()).arg(path));
+        QStringLiteral("已导出 HW 条件 %1 条 → %2").arg(exprs.size()).arg(path));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::exportMemBreakpointConditionsRequested, this, [this]() {
@@ -8222,7 +8222,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& e : exprs) out << e << '\n';
     s.setValue(QStringLiteral("bpsMemConditionsExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：已导出 Mem 条件 %1 条 → %2（D203 ★A）")
+    bottom_->appendLog(QStringLiteral("已导出 Mem 条件 %1 条 → %2")
                            .arg(exprs.size())
                            .arg(path));
     bottom_->setProblem(QString());
@@ -8244,7 +8244,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(exprs.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：已复制 Soft 条件 %1 条（D204 ★A）").arg(exprs.size()));
+    bottom_->appendLog(QStringLiteral("已复制 Soft 条件 %1 条").arg(exprs.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::copyHwBreakpointConditionsRequested, this, [this]() {
@@ -8264,7 +8264,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(exprs.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：已复制 HW 条件 %1 条（D205 ★A）").arg(exprs.size()));
+    bottom_->appendLog(QStringLiteral("已复制 HW 条件 %1 条").arg(exprs.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::copyMemBreakpointConditionsRequested, this, [this]() {
@@ -8284,7 +8284,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(exprs.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：已复制 Mem 条件 %1 条（D206 ★A）").arg(exprs.size()));
+    bottom_->appendLog(QStringLiteral("已复制 Mem 条件 %1 条").arg(exprs.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::softConditionalBreakpointStatsRequested, this, [this]() {
@@ -8300,7 +8300,7 @@ QStringList disasm;
       else
         ++without;
     }
-    bottom_->appendLog(QStringLiteral("断点：Soft 条件统计 有=%1 无=%2 合计=%3（D207 ★A）")
+    bottom_->appendLog(QStringLiteral("Soft 条件统计 有=%1 无=%2 合计=%3")
                            .arg(withCond)
                            .arg(without)
                            .arg(softN));
@@ -8319,7 +8319,7 @@ QStringList disasm;
       else
         ++without;
     }
-    bottom_->appendLog(QStringLiteral("断点：HW 条件统计 有=%1 无=%2 合计=%3（D208 ★A）")
+    bottom_->appendLog(QStringLiteral("HW 条件统计 有=%1 无=%2 合计=%3")
                            .arg(withCond)
                            .arg(without)
                            .arg(hwN));
@@ -8338,7 +8338,7 @@ QStringList disasm;
       else
         ++without;
     }
-    bottom_->appendLog(QStringLiteral("断点：Mem 条件统计 有=%1 无=%2 合计=%3（D209 ★A）")
+    bottom_->appendLog(QStringLiteral("Mem 条件统计 有=%1 无=%2 合计=%3")
                            .arg(withCond)
                            .arg(without)
                            .arg(memN));
@@ -8381,7 +8381,7 @@ QStringList disasm;
             QTextStream out(&f);
             for (const QString& p : pairs) out << p << '\n';
             s.setValue(QStringLiteral("bpsSoftCondAddrPairsExport/lastPath"), path);
-            bottom_->appendLog(QStringLiteral("断点：已导出 Soft 条件带址 %1 行 → %2（D210 ★A）")
+            bottom_->appendLog(QStringLiteral("已导出 Soft 条件带址 %1 行 → %2")
                                    .arg(pairs.size())
                                    .arg(path));
             bottom_->setProblem(QString());
@@ -8423,7 +8423,7 @@ QStringList disasm;
             QTextStream out(&f);
             for (const QString& p : pairs) out << p << '\n';
             s.setValue(QStringLiteral("bpsHwCondAddrPairsExport/lastPath"), path);
-            bottom_->appendLog(QStringLiteral("断点：已导出 HW 条件带址 %1 行 → %2（D211 ★A）")
+            bottom_->appendLog(QStringLiteral("已导出 HW 条件带址 %1 行 → %2")
                                    .arg(pairs.size())
                                    .arg(path));
             bottom_->setProblem(QString());
@@ -8465,7 +8465,7 @@ QStringList disasm;
             QTextStream out(&f);
             for (const QString& p : pairs) out << p << '\n';
             s.setValue(QStringLiteral("bpsMemCondAddrPairsExport/lastPath"), path);
-            bottom_->appendLog(QStringLiteral("断点：已导出 Mem 条件带址 %1 行 → %2（D212 ★A）")
+            bottom_->appendLog(QStringLiteral("已导出 Mem 条件带址 %1 行 → %2")
                                    .arg(pairs.size())
                                    .arg(path));
             bottom_->setProblem(QString());
@@ -8492,7 +8492,7 @@ QStringList disasm;
             }
             QApplication::clipboard()->setText(pairs.join(QLatin1Char('\n')));
             bottom_->appendLog(
-                QStringLiteral("断点：已复制 Soft 条件带址 %1 行（D213 ★A）").arg(pairs.size()));
+                QStringLiteral("已复制 Soft 条件带址 %1 行").arg(pairs.size()));
             bottom_->setProblem(QString());
           });
   connect(debugPage_, &DebugModePage::copyHwBreakpointConditionAddressPairsRequested, this,
@@ -8517,7 +8517,7 @@ QStringList disasm;
             }
             QApplication::clipboard()->setText(pairs.join(QLatin1Char('\n')));
             bottom_->appendLog(
-                QStringLiteral("断点：已复制 HW 条件带址 %1 行（D214 ★A）").arg(pairs.size()));
+                QStringLiteral("已复制 HW 条件带址 %1 行").arg(pairs.size()));
             bottom_->setProblem(QString());
           });
   connect(debugPage_, &DebugModePage::copyMemBreakpointConditionAddressPairsRequested, this,
@@ -8542,7 +8542,7 @@ QStringList disasm;
             }
             QApplication::clipboard()->setText(pairs.join(QLatin1Char('\n')));
             bottom_->appendLog(
-                QStringLiteral("断点：已复制 Mem 条件带址 %1 行（D215 ★A）").arg(pairs.size()));
+                QStringLiteral("已复制 Mem 条件带址 %1 行").arg(pairs.size()));
             bottom_->setProblem(QString());
           });
   connect(debugPage_, &DebugModePage::pasteSoftBreakpointConditionAddressPairsRequested, this,
@@ -8582,7 +8582,7 @@ QStringList disasm;
               return;
             }
             bottom_->appendLog(
-                QStringLiteral("断点：已粘贴 Soft 条件带址 %1 行（D216 ★A）").arg(applied));
+                QStringLiteral("已粘贴 Soft 条件带址 %1 行").arg(applied));
             bottom_->setProblem(QString());
           });
   connect(debugPage_, &DebugModePage::pasteHwBreakpointConditionAddressPairsRequested, this,
@@ -8622,7 +8622,7 @@ QStringList disasm;
               return;
             }
             bottom_->appendLog(
-                QStringLiteral("断点：已粘贴 HW 条件带址 %1 行（D217 ★A）").arg(applied));
+                QStringLiteral("已粘贴 HW 条件带址 %1 行").arg(applied));
             bottom_->setProblem(QString());
           });
   connect(debugPage_, &DebugModePage::pasteMemBreakpointConditionAddressPairsRequested, this,
@@ -8662,7 +8662,7 @@ QStringList disasm;
               return;
             }
             bottom_->appendLog(
-                QStringLiteral("断点：已粘贴 Mem 条件带址 %1 行（D218 ★A）").arg(applied));
+                QStringLiteral("已粘贴 Mem 条件带址 %1 行").arg(applied));
             bottom_->setProblem(QString());
           });
   connect(debugPage_, &DebugModePage::pasteCreateSoftBreakpointConditionAddressPairsRequested, this,
@@ -8709,7 +8709,7 @@ QStringList disasm;
               return;
             }
             bottom_->appendLog(
-                QStringLiteral("断点：已粘贴并建 Soft 条件带址 %1 行（D219 ★A）").arg(applied));
+                QStringLiteral("已粘贴并建 Soft 条件带址 %1 行").arg(applied));
             bottom_->setProblem(QString());
           });
   connect(debugPage_, &DebugModePage::pasteCreateHwBreakpointConditionAddressPairsRequested, this,
@@ -8756,7 +8756,7 @@ QStringList disasm;
               return;
             }
             bottom_->appendLog(
-                QStringLiteral("断点：已粘贴并建 HW 条件带址 %1 行（D220 ★A）").arg(applied));
+                QStringLiteral("已粘贴并建 HW 条件带址 %1 行").arg(applied));
             bottom_->setProblem(QString());
           });
   connect(debugPage_, &DebugModePage::pasteCreateMemBreakpointConditionAddressPairsRequested, this,
@@ -8803,7 +8803,7 @@ QStringList disasm;
               return;
             }
             bottom_->appendLog(
-                QStringLiteral("断点：已粘贴并建 Mem 条件带址 %1 行（D221 ★A）").arg(applied));
+                QStringLiteral("已粘贴并建 Mem 条件带址 %1 行").arg(applied));
             bottom_->setProblem(QString());
           });
   connect(debugPage_, &DebugModePage::clearSoftBreakpointConditionAddressPairsRequested, this,
@@ -8848,7 +8848,7 @@ QStringList disasm;
               return;
             }
             bottom_->appendLog(
-                QStringLiteral("断点：已清 Soft 条件带址 %1 条（D222 ★A）").arg(cleared));
+                QStringLiteral("已清 Soft 条件带址 %1 条").arg(cleared));
             bottom_->setProblem(QString());
           });
   connect(debugPage_, &DebugModePage::clearHwBreakpointConditionAddressPairsRequested, this,
@@ -8893,7 +8893,7 @@ QStringList disasm;
               return;
             }
             bottom_->appendLog(
-                QStringLiteral("断点：已清 HW 条件带址 %1 条（D223 ★A）").arg(cleared));
+                QStringLiteral("已清 HW 条件带址 %1 条").arg(cleared));
             bottom_->setProblem(QString());
           });
   connect(debugPage_, &DebugModePage::clearMemBreakpointConditionAddressPairsRequested, this,
@@ -8938,7 +8938,7 @@ QStringList disasm;
               return;
             }
             bottom_->appendLog(
-                QStringLiteral("断点：已清 Mem 条件带址 %1 条（D224 ★A）").arg(cleared));
+                QStringLiteral("已清 Mem 条件带址 %1 条").arg(cleared));
             bottom_->setProblem(QString());
           });
   connect(debugPage_, &DebugModePage::softBreakpointConditionAddressStatsRequested, this, [this]() {
@@ -8958,7 +8958,7 @@ QStringList disasm;
       else
         ++condNoAddr;
     }
-    bottom_->appendLog(QStringLiteral("断点：Soft 条件带址统计 带址有条件=%1 无址有条件=%2 合计=%3（D225 ★A）")
+    bottom_->appendLog(QStringLiteral("Soft 条件带址统计 带址有条件=%1 无址有条件=%2 合计=%3")
                            .arg(withAddr)
                            .arg(condNoAddr)
                            .arg(softN));
@@ -8981,7 +8981,7 @@ QStringList disasm;
       else
         ++condNoAddr;
     }
-    bottom_->appendLog(QStringLiteral("断点：HW 条件带址统计 带址有条件=%1 无址有条件=%2 合计=%3（D226 ★A）")
+    bottom_->appendLog(QStringLiteral("HW 条件带址统计 带址有条件=%1 无址有条件=%2 合计=%3")
                            .arg(withAddr)
                            .arg(condNoAddr)
                            .arg(hwN));
@@ -9004,7 +9004,7 @@ QStringList disasm;
       else
         ++condNoAddr;
     }
-    bottom_->appendLog(QStringLiteral("断点：Mem 条件带址统计 带址有条件=%1 无址有条件=%2 合计=%3（D227 ★A）")
+    bottom_->appendLog(QStringLiteral("Mem 条件带址统计 带址有条件=%1 无址有条件=%2 合计=%3")
                            .arg(withAddr)
                            .arg(condNoAddr)
                            .arg(memN));
@@ -9028,7 +9028,7 @@ QStringList disasm;
                 ++uncondNoAddr;
             }
             bottom_->appendLog(
-                QStringLiteral("断点：Soft 无条件带址统计 无条件带址=%1 无条件无址=%2 合计=%3（D228 ★A）")
+                QStringLiteral("Soft 无条件带址统计 无条件带址=%1 无条件无址=%2 合计=%3")
                     .arg(uncondWithAddr)
                     .arg(uncondNoAddr)
                     .arg(softN));
@@ -9052,7 +9052,7 @@ QStringList disasm;
                 ++uncondNoAddr;
             }
             bottom_->appendLog(
-                QStringLiteral("断点：HW 无条件带址统计 无条件带址=%1 无条件无址=%2 合计=%3（D229 ★A）")
+                QStringLiteral("HW 无条件带址统计 无条件带址=%1 无条件无址=%2 合计=%3")
                     .arg(uncondWithAddr)
                     .arg(uncondNoAddr)
                     .arg(hwN));
@@ -9076,7 +9076,7 @@ QStringList disasm;
                 ++uncondNoAddr;
             }
             bottom_->appendLog(
-                QStringLiteral("断点：Mem 无条件带址统计 无条件带址=%1 无条件无址=%2 合计=%3（D230 ★A）")
+                QStringLiteral("Mem 无条件带址统计 无条件带址=%1 无条件无址=%2 合计=%3")
                     .arg(uncondWithAddr)
                     .arg(uncondNoAddr)
                     .arg(memN));
@@ -9096,7 +9096,7 @@ QStringList disasm;
       else
         ++noAddr;
     }
-    bottom_->appendLog(QStringLiteral("断点：Soft 带址统计 有址=%1 无址=%2 合计=%3（D231 ★A）")
+    bottom_->appendLog(QStringLiteral("Soft 带址统计 有址=%1 无址=%2 合计=%3")
                            .arg(withAddr)
                            .arg(noAddr)
                            .arg(softN));
@@ -9116,7 +9116,7 @@ QStringList disasm;
       else
         ++noAddr;
     }
-    bottom_->appendLog(QStringLiteral("断点：HW 带址统计 有址=%1 无址=%2 合计=%3（D232 ★A）")
+    bottom_->appendLog(QStringLiteral("HW 带址统计 有址=%1 无址=%2 合计=%3")
                            .arg(withAddr)
                            .arg(noAddr)
                            .arg(hwN));
@@ -9136,7 +9136,7 @@ QStringList disasm;
       else
         ++noAddr;
     }
-    bottom_->appendLog(QStringLiteral("断点：Mem 带址统计 有址=%1 无址=%2 合计=%3（D233 ★A）")
+    bottom_->appendLog(QStringLiteral("Mem 带址统计 有址=%1 无址=%2 合计=%3")
                            .arg(withAddr)
                            .arg(noAddr)
                            .arg(memN));
@@ -9156,7 +9156,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(soft.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：已复制 Soft 有址行 %1（D234 ★A）").arg(soft.size()));
+    bottom_->appendLog(QStringLiteral("已复制 Soft 有址行 %1").arg(soft.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::copyHwBreakpointRowsWithAddressRequested, this, [this]() {
@@ -9173,7 +9173,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hw.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：已复制 HW 有址行 %1（D235 ★A）").arg(hw.size()));
+    bottom_->appendLog(QStringLiteral("已复制 HW 有址行 %1").arg(hw.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::copyMemBreakpointRowsWithAddressRequested, this, [this]() {
@@ -9190,7 +9190,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(mem.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：已复制 Mem 有址行 %1（D236 ★A）").arg(mem.size()));
+    bottom_->appendLog(QStringLiteral("已复制 Mem 有址行 %1").arg(mem.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::copySoftBreakpointRowsWithoutAddressRequested, this, [this]() {
@@ -9207,7 +9207,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(soft.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：已复制 Soft 无址行 %1（D237 ★A）").arg(soft.size()));
+    bottom_->appendLog(QStringLiteral("已复制 Soft 无址行 %1").arg(soft.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::copyHwBreakpointRowsWithoutAddressRequested, this, [this]() {
@@ -9224,7 +9224,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hw.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：已复制 HW 无址行 %1（D238 ★A）").arg(hw.size()));
+    bottom_->appendLog(QStringLiteral("已复制 HW 无址行 %1").arg(hw.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::copyMemBreakpointRowsWithoutAddressRequested, this, [this]() {
@@ -9241,7 +9241,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(mem.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：已复制 Mem 无址行 %1（D239 ★A）").arg(mem.size()));
+    bottom_->appendLog(QStringLiteral("已复制 Mem 无址行 %1").arg(mem.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::exportSoftBreakpointRowsWithAddressRequested, this, [this]() {
@@ -9273,7 +9273,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& row : soft) out << row << '\n';
     s.setValue(QStringLiteral("bpsSoftWithAddrExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：已导出 Soft 有址行 %1 → %2（D240 ★A）")
+    bottom_->appendLog(QStringLiteral("已导出 Soft 有址行 %1 → %2")
                            .arg(soft.size())
                            .arg(path));
     bottom_->setProblem(QString());
@@ -9306,7 +9306,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& row : hw) out << row << '\n';
     s.setValue(QStringLiteral("bpsHwWithAddrExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：已导出 HW 有址行 %1 → %2（D241 ★A）")
+    bottom_->appendLog(QStringLiteral("已导出 HW 有址行 %1 → %2")
                            .arg(hw.size())
                            .arg(path));
     bottom_->setProblem(QString());
@@ -9340,7 +9340,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& row : mem) out << row << '\n';
     s.setValue(QStringLiteral("bpsMemWithAddrExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：已导出 Mem 有址行 %1 → %2（D242 ★A）")
+    bottom_->appendLog(QStringLiteral("已导出 Mem 有址行 %1 → %2")
                            .arg(mem.size())
                            .arg(path));
     bottom_->setProblem(QString());
@@ -9373,7 +9373,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& row : soft) out << row << '\n';
     s.setValue(QStringLiteral("bpsSoftNoAddrExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：已导出 Soft 无址行 %1 → %2（D243 ★A）")
+    bottom_->appendLog(QStringLiteral("已导出 Soft 无址行 %1 → %2")
                            .arg(soft.size())
                            .arg(path));
     bottom_->setProblem(QString());
@@ -9406,7 +9406,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& row : hw) out << row << '\n';
     s.setValue(QStringLiteral("bpsHwNoAddrExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：已导出 HW 无址行 %1 → %2（D244 ★A）")
+    bottom_->appendLog(QStringLiteral("已导出 HW 无址行 %1 → %2")
                            .arg(hw.size())
                            .arg(path));
     bottom_->setProblem(QString());
@@ -9439,7 +9439,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& row : mem) out << row << '\n';
     s.setValue(QStringLiteral("bpsMemNoAddrExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：已导出 Mem 无址行 %1 → %2（D245 ★A）")
+    bottom_->appendLog(QStringLiteral("已导出 Mem 无址行 %1 → %2")
                            .arg(mem.size())
                            .arg(path));
     bottom_->setProblem(QString());
@@ -9469,7 +9469,7 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
       return;
     }
-    bottom_->appendLog(QStringLiteral("断点：粘贴 Soft 多址 %1 条（D246 ★A）").arg(n));
+    bottom_->appendLog(QStringLiteral("粘贴 Soft 多址 %1 条").arg(n));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::pasteHwBreakpointsMultiRequested, this, [this]() {
@@ -9497,7 +9497,7 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
       return;
     }
-    bottom_->appendLog(QStringLiteral("断点：粘贴 HW 多址 %1 条（D247 ★A）").arg(n));
+    bottom_->appendLog(QStringLiteral("粘贴 HW 多址 %1 条").arg(n));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::pasteMemBreakpointsMultiRequested, this, [this]() {
@@ -9525,7 +9525,7 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
       return;
     }
-    bottom_->appendLog(QStringLiteral("断点：粘贴 Mem 多址 %1 条（D248 ★A）").arg(n));
+    bottom_->appendLog(QStringLiteral("粘贴 Mem 多址 %1 条").arg(n));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::pasteHwWriteBreakpointsMultiRequested, this, [this]() {
@@ -9553,7 +9553,7 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
       return;
     }
-    bottom_->appendLog(QStringLiteral("断点：粘贴 HW-W 多址 %1 条（D249 ★A）").arg(n));
+    bottom_->appendLog(QStringLiteral("粘贴 HW-W 多址 %1 条").arg(n));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::pasteMemReadBreakpointsMultiRequested, this, [this]() {
@@ -9581,7 +9581,7 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
       return;
     }
-    bottom_->appendLog(QStringLiteral("断点：粘贴 Mem-R 多址 %1 条（D250 ★A）").arg(n));
+    bottom_->appendLog(QStringLiteral("粘贴 Mem-R 多址 %1 条").arg(n));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::pasteMemExecuteBreakpointsMultiRequested, this, [this]() {
@@ -9609,7 +9609,7 @@ QStringList disasm;
       bottom_->setProblem(QStringLiteral("剪贴板无有效 0x 址"));
       return;
     }
-    bottom_->appendLog(QStringLiteral("断点：粘贴 Mem-X 多址 %1 条（D251 ★A）").arg(n));
+    bottom_->appendLog(QStringLiteral("粘贴 Mem-X 多址 %1 条").arg(n));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::clearSoftBreakpointsMultiRequested, this, [this]() {
@@ -9647,7 +9647,7 @@ QStringList disasm;
       return;
     }
     for (quint64 addr : hit) debugBackend_->deleteUserBreakpoint(addr);
-    bottom_->appendLog(QStringLiteral("断点：Soft 清除多址 %1 条（D252 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("Soft 清除多址 %1 条").arg(hit.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::clearHwBreakpointsMultiRequested, this, [this]() {
@@ -9685,7 +9685,7 @@ QStringList disasm;
       return;
     }
     for (quint64 addr : hit) debugBackend_->deleteUserBreakpoint(addr);
-    bottom_->appendLog(QStringLiteral("断点：HW 清除多址 %1 条（D253 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("HW 清除多址 %1 条").arg(hit.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::clearMemBreakpointsMultiRequested, this, [this]() {
@@ -9723,7 +9723,7 @@ QStringList disasm;
       return;
     }
     for (quint64 addr : hit) debugBackend_->deleteUserBreakpoint(addr);
-    bottom_->appendLog(QStringLiteral("断点：Mem 清除多址 %1 条（D254 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("Mem 清除多址 %1 条").arg(hit.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::clearHwWriteBreakpointsMultiRequested, this, [this]() {
@@ -9761,7 +9761,7 @@ QStringList disasm;
       return;
     }
     for (quint64 addr : hit) debugBackend_->deleteUserBreakpoint(addr);
-    bottom_->appendLog(QStringLiteral("断点：HW-W 清除多址 %1 条（D255 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("HW-W 清除多址 %1 条").arg(hit.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::clearMemReadBreakpointsMultiRequested, this, [this]() {
@@ -9799,7 +9799,7 @@ QStringList disasm;
       return;
     }
     for (quint64 addr : hit) debugBackend_->deleteUserBreakpoint(addr);
-    bottom_->appendLog(QStringLiteral("断点：Mem-R 清除多址 %1 条（D256 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("Mem-R 清除多址 %1 条").arg(hit.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::clearMemExecuteBreakpointsMultiRequested, this, [this]() {
@@ -9837,7 +9837,7 @@ QStringList disasm;
       return;
     }
     for (quint64 addr : hit) debugBackend_->deleteUserBreakpoint(addr);
-    bottom_->appendLog(QStringLiteral("断点：Mem-X 清除多址 %1 条（D257 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("Mem-X 清除多址 %1 条").arg(hit.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::copySoftBreakpointsByMultiRequested, this, [this]() {
@@ -9875,7 +9875,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：Soft 按址复制行 %1（D258 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("Soft 按址复制行 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::copyHwBreakpointsByMultiRequested, this, [this]() {
@@ -9913,7 +9913,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：HW 按址复制行 %1（D259 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("HW 按址复制行 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::copyMemBreakpointsByMultiRequested, this, [this]() {
@@ -9951,7 +9951,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：Mem 按址复制行 %1（D260 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("Mem 按址复制行 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::exportSoftBreakpointsByMultiRequested, this, [this]() {
@@ -10004,7 +10004,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
     s.setValue(QStringLiteral("bpsSoftByMultiExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：Soft 按址导出行 %1 → %2（D261 ★A）")
+    bottom_->appendLog(QStringLiteral("Soft 按址导出行 %1 → %2")
                            .arg(hit.size())
                            .arg(path));
     bottom_->setProblem(QString());
@@ -10058,7 +10058,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
     s.setValue(QStringLiteral("bpsHwByMultiExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：HW 按址导出行 %1 → %2（D262 ★A）")
+    bottom_->appendLog(QStringLiteral("HW 按址导出行 %1 → %2")
                            .arg(hit.size())
                            .arg(path));
     bottom_->setProblem(QString());
@@ -10112,7 +10112,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
     s.setValue(QStringLiteral("bpsMemByMultiExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：Mem 按址导出行 %1 → %2（D263 ★A）")
+    bottom_->appendLog(QStringLiteral("Mem 按址导出行 %1 → %2")
                            .arg(hit.size())
                            .arg(path));
     bottom_->setProblem(QString());
@@ -10147,7 +10147,7 @@ QStringList disasm;
       const quint64 addr = m.captured(1).toULongLong(&ok, 16);
       if (ok && want.contains(addr)) ++n;
     }
-    bottom_->appendLog(QStringLiteral("断点：Soft 按址统计 命中=%1（D264 ★A）").arg(n));
+    bottom_->appendLog(QStringLiteral("Soft 按址统计 命中=%1").arg(n));
     if (n == 0) bottom_->setProblem(QStringLiteral("无 Soft 断点命中剪贴板址"));
     else bottom_->setProblem(QString());
   });
@@ -10186,7 +10186,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：HW-W 按址复制行 %1（D265 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("HW-W 按址复制行 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::copyMemReadBreakpointsByMultiRequested, this, [this]() {
@@ -10224,7 +10224,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：Mem-R 按址复制行 %1（D266 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("Mem-R 按址复制行 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::copyMemExecuteBreakpointsByMultiRequested, this, [this]() {
@@ -10262,7 +10262,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：Mem-X 按址复制%1 %2（D267 ★A）")
+    bottom_->appendLog(QStringLiteral("Mem-X 按址复制%1 %2")
                            .arg(QStringLiteral("行"))
                            .arg(hit.size()));
     bottom_->setProblem(QString());
@@ -10303,7 +10303,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：Soft 按址复制址 %1（D268 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("Soft 按址复制址 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
 
@@ -10342,7 +10342,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：HW 按址复制址 %1（D269 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("HW 按址复制址 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
 
@@ -10381,7 +10381,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：Mem 按址复制址 %1（D270 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("Mem 按址复制址 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
 
@@ -10434,7 +10434,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
     s.setValue(QStringLiteral("bpsSoftAddrsByMultiExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：Soft 按址导出址 %1 → %2（D271 ★A）")
+    bottom_->appendLog(QStringLiteral("Soft 按址导出址 %1 → %2")
                            .arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -10488,7 +10488,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
     s.setValue(QStringLiteral("bpsHwAddrsByMultiExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：HW 按址导出址 %1 → %2（D272 ★A）")
+    bottom_->appendLog(QStringLiteral("HW 按址导出址 %1 → %2")
                            .arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -10542,7 +10542,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
     s.setValue(QStringLiteral("bpsMemAddrsByMultiExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：Mem 按址导出址 %1 → %2（D273 ★A）")
+    bottom_->appendLog(QStringLiteral("Mem 按址导出址 %1 → %2")
                            .arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -10595,7 +10595,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
     s.setValue(QStringLiteral("bpsHwWByMultiExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：HW-W 按址导出行 %1 → %2（D274 ★A）")
+    bottom_->appendLog(QStringLiteral("HW-W 按址导出行 %1 → %2")
                            .arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -10648,7 +10648,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
     s.setValue(QStringLiteral("bpsMemRByMultiExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：Mem-R 按址导出行 %1 → %2（D275 ★A）")
+    bottom_->appendLog(QStringLiteral("Mem-R 按址导出行 %1 → %2")
                            .arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -10701,7 +10701,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
     s.setValue(QStringLiteral("bpsMemXByMultiExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：Mem-X 按址导出行 %1 → %2（D276 ★A）")
+    bottom_->appendLog(QStringLiteral("Mem-X 按址导出行 %1 → %2")
                            .arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -10736,7 +10736,7 @@ QStringList disasm;
       const quint64 addr = m.captured(1).toULongLong(&ok, 16);
       if (ok && want.contains(addr)) ++n;
     }
-    bottom_->appendLog(QStringLiteral("断点：HW-W 按址统计 命中=%1（D277 ★A）").arg(n));
+    bottom_->appendLog(QStringLiteral("HW-W 按址统计 命中=%1").arg(n));
     if (n == 0) bottom_->setProblem(QStringLiteral("无 HW-W 断点命中剪贴板址"));
     else bottom_->setProblem(QString());
   });
@@ -10771,7 +10771,7 @@ QStringList disasm;
       const quint64 addr = m.captured(1).toULongLong(&ok, 16);
       if (ok && want.contains(addr)) ++n;
     }
-    bottom_->appendLog(QStringLiteral("断点：Mem-R 按址统计 命中=%1（D278 ★A）").arg(n));
+    bottom_->appendLog(QStringLiteral("Mem-R 按址统计 命中=%1").arg(n));
     if (n == 0) bottom_->setProblem(QStringLiteral("无 Mem-R 断点命中剪贴板址"));
     else bottom_->setProblem(QString());
   });
@@ -10806,7 +10806,7 @@ QStringList disasm;
       const quint64 addr = m.captured(1).toULongLong(&ok, 16);
       if (ok && want.contains(addr)) ++n;
     }
-    bottom_->appendLog(QStringLiteral("断点：Mem-X 按址统计 命中=%1（D279 ★A）").arg(n));
+    bottom_->appendLog(QStringLiteral("Mem-X 按址统计 命中=%1").arg(n));
     if (n == 0) bottom_->setProblem(QStringLiteral("无 Mem-X 断点命中剪贴板址"));
     else bottom_->setProblem(QString());
   });
@@ -10846,7 +10846,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：HW-W 按址复制址 %1（D280 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("HW-W 按址复制址 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
 
@@ -10885,7 +10885,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：Mem-R 按址复制址 %1（D281 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("Mem-R 按址复制址 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
 
@@ -10924,7 +10924,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：Mem-X 按址复制址 %1（D282 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("Mem-X 按址复制址 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
 
@@ -10964,7 +10964,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：Soft 按址复制%1 %2（D283 ★A）")
+    bottom_->appendLog(QStringLiteral("Soft 按址复制%1 %2")
                            .arg(QStringLiteral("有条件行"))
                            .arg(hit.size()));
     bottom_->setProblem(QString());
@@ -11006,7 +11006,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：HW 按址复制%1 %2（D284 ★A）")
+    bottom_->appendLog(QStringLiteral("HW 按址复制%1 %2")
                            .arg(QStringLiteral("有条件行"))
                            .arg(hit.size()));
     bottom_->setProblem(QString());
@@ -11048,7 +11048,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：Mem 按址复制%1 %2（D285 ★A）")
+    bottom_->appendLog(QStringLiteral("Mem 按址复制%1 %2")
                            .arg(QStringLiteral("有条件行"))
                            .arg(hit.size()));
     bottom_->setProblem(QString());
@@ -11104,7 +11104,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
     s.setValue(QStringLiteral("bpsSoftCondByMultiExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：Soft 按址导出行 %1 → %2（D286 ★A）")
+    bottom_->appendLog(QStringLiteral("Soft 按址导出行 %1 → %2")
                            .arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -11159,7 +11159,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
     s.setValue(QStringLiteral("bpsHwCondByMultiExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：HW 有条件 按址导出 %1 → %2（D287 ★A）")
+    bottom_->appendLog(QStringLiteral("HW 有条件 按址导出 %1 → %2")
                            .arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -11214,7 +11214,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
     s.setValue(QStringLiteral("bpsMemCondByMultiExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：Mem 有条件 按址导出 %1 → %2（D288 ★A）")
+    bottom_->appendLog(QStringLiteral("Mem 有条件 按址导出 %1 → %2")
                            .arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -11255,7 +11255,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：HW-W 有条件 按址复制 %1（D289 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("HW-W 有条件 按址复制 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
 
@@ -11295,7 +11295,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：Mem-R 有条件 按址复制 %1（D290 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("Mem-R 有条件 按址复制 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
 
@@ -11335,7 +11335,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：Mem-X 有条件 按址复制 %1（D291 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("Mem-X 有条件 按址复制 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
 
@@ -11375,7 +11375,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：Soft 无条件 按址复制 %1（D292 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("Soft 无条件 按址复制 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
 
@@ -11415,7 +11415,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：HW 无条件 按址复制 %1（D293 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("HW 无条件 按址复制 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
 
@@ -11455,7 +11455,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：Mem 无条件 按址复制 %1（D294 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("Mem 无条件 按址复制 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
 
@@ -11509,7 +11509,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
     s.setValue(QStringLiteral("bpsSoftUncondByMultiExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：Soft 无条件 按址导出 %1 → %2（D295 ★A）")
+    bottom_->appendLog(QStringLiteral("Soft 无条件 按址导出 %1 → %2")
                            .arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -11564,7 +11564,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
     s.setValue(QStringLiteral("bpsHwUncondByMultiExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：HW 无条件 按址导出 %1 → %2（D296 ★A）")
+    bottom_->appendLog(QStringLiteral("HW 无条件 按址导出 %1 → %2")
                            .arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -11619,7 +11619,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
     s.setValue(QStringLiteral("bpsMemUncondByMultiExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：Mem 无条件 按址导出 %1 → %2（D297 ★A）")
+    bottom_->appendLog(QStringLiteral("Mem 无条件 按址导出 %1 → %2")
                            .arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -11655,7 +11655,7 @@ QStringList disasm;
       const quint64 addr = m.captured(1).toULongLong(&ok, 16);
       if (ok && want.contains(addr)) hit.append(row);
     }
-    bottom_->appendLog(QStringLiteral("断点：Soft 有条件 按址命中 %1（D298 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("Soft 有条件 按址命中 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
 
@@ -11690,7 +11690,7 @@ QStringList disasm;
       const quint64 addr = m.captured(1).toULongLong(&ok, 16);
       if (ok && want.contains(addr)) hit.append(row);
     }
-    bottom_->appendLog(QStringLiteral("断点：HW 有条件 按址命中 %1（D299 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("HW 有条件 按址命中 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
 
@@ -11725,7 +11725,7 @@ QStringList disasm;
       const quint64 addr = m.captured(1).toULongLong(&ok, 16);
       if (ok && want.contains(addr)) hit.append(row);
     }
-    bottom_->appendLog(QStringLiteral("断点：Mem 有条件 按址命中 %1（D300 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("Mem 有条件 按址命中 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
 
@@ -11760,7 +11760,7 @@ QStringList disasm;
       const quint64 addr = m.captured(1).toULongLong(&ok, 16);
       if (ok && want.contains(addr)) hit.append(row);
     }
-    bottom_->appendLog(QStringLiteral("断点：Soft 无条件 按址命中 %1（D301 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("Soft 无条件 按址命中 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
 
@@ -11814,7 +11814,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
     s.setValue(QStringLiteral("bpsHwWCondByMultiExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：HW-W 有条件 按址导出 %1 → %2（D302 ★A）")
+    bottom_->appendLog(QStringLiteral("HW-W 有条件 按址导出 %1 → %2")
                            .arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -11869,7 +11869,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
     s.setValue(QStringLiteral("bpsMemRCondByMultiExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：Mem-R 有条件 按址导出 %1 → %2（D303 ★A）")
+    bottom_->appendLog(QStringLiteral("Mem-R 有条件 按址导出 %1 → %2")
                            .arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -11924,7 +11924,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
     s.setValue(QStringLiteral("bpsMemXCondByMultiExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：Mem-X 有条件 按址导出 %1 → %2（D304 ★A）")
+    bottom_->appendLog(QStringLiteral("Mem-X 有条件 按址导出 %1 → %2")
                            .arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });
@@ -11965,7 +11965,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：HW-W 无条件 按址复制 %1（D305 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("HW-W 无条件 按址复制 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
 
@@ -12005,7 +12005,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：Mem-R 无条件 按址复制 %1（D306 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("Mem-R 无条件 按址复制 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
 
@@ -12045,7 +12045,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：Mem-X 无条件 按址复制 %1（D307 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("Mem-X 无条件 按址复制 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
 
@@ -12085,7 +12085,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：Soft 有条件址 按址复制 %1（D308 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("Soft 有条件址 按址复制 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
 
@@ -12125,7 +12125,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：HW 有条件址 按址复制 %1（D309 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("HW 有条件址 按址复制 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
 
@@ -12165,7 +12165,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hit.join(QLatin1Char('\n')));
-    bottom_->appendLog(QStringLiteral("断点：Mem 有条件址 按址复制 %1（D310 ★A）").arg(hit.size()));
+    bottom_->appendLog(QStringLiteral("Mem 有条件址 按址复制 %1").arg(hit.size()));
     bottom_->setProblem(QString());
   });
 
@@ -12220,7 +12220,7 @@ QStringList disasm;
     QTextStream out(&f);
     for (const QString& row : hit) out << row << '\n';
     s.setValue(QStringLiteral("bpsSoftCondAddrsByMultiExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("断点：Soft 有条件址 按址导出 %1 → %2（D311 ★A）")
+    bottom_->appendLog(QStringLiteral("Soft 有条件址 按址导出 %1 → %2")
                            .arg(hit.size()).arg(path));
     bottom_->setProblem(QString());
   });

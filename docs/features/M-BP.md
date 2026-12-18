@@ -875,6 +875,10 @@ Soft/HW/Mem、条件红字、双击编辑、筛选/导出、分栏、导入、�
 - 2026-12-18 **待你编译**：G-UX-COND-HINT。
 - 2026-12-18 **待你编译**：G-UX-BP-LOG。
 - 2026-12-18 **编通待手测**：G-UX-BP-PATH。
+- 2026-12-18 **编通待手测**：G-UX-BP-COMMON。
+- 2026-12-18 **编通待手测**：G-UX-BP-TYPED。
+- 2026-12-18 **编通待手测**：G-UX-BP-COND-IO。
+- 2026-12-18 **待你编译**：G-UX-BP-CLIP。
 
 | 宿主 | 取块 | 关系 | 仍欠宿主 |
 |------|------|------|----------|
@@ -890,6 +894,10 @@ Soft/HW/Mem、条件红字、双击编辑、筛选/导出、分栏、导入、�
 | G-UX-COND-HINT | BP | 【自有】条件帮助窗标题/正文去 D57；视图「条件语法帮助」与薄帮助人话；编辑条件标题不写 breakCondition。归档条件螺旋仍后。待你编译。加厚 [fb-bp-suite.md](fb-bp-suite.md) |
 | G-UX-BP-LOG | BP | 【自有】常用断点动作底栏人话：复制列表/Soft·HW·Mem/有无条件/址、统计、清条件、粘贴·复制·清选中条件、粘贴 HW/Mem、清空 Soft·HW·Mem 及分类型清条件；去「断点：」前缀与 D★A。归档导出与有条件址复合墙仍后。待你编译。加厚 [fb-bp-suite.md](fb-bp-suite.md) |
 | G-UX-BP-PATH | BP | 【自有】断点首路径底栏去「断点：」：下/删 Soft·HW·Mem·日志断、启停、写/清条件、条件为假穿过、清空全部、粘贴 Soft、条件导入/批量。归档导出墙仍后。编通待手测。加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| G-UX-BP-COMMON | BP | 【自有】断点常用复制/粘贴/统计/清条件/分类型清空悬停人话，去 N-27/D★/breakCondition；Soft·HW·Mem 条件统计底栏同。分型 → txt 与有条件址复合墙仍后。编通待手测。加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| G-UX-BP-TYPED | BP | 【自有】Soft/HW/Mem 分型导出与有/无条件址·整行复制悬停人话（含 → txt）；分型有/无条件计数悬停同。条件表达式 / 址\\t 条件墙仍后。编通待手测。加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| G-UX-BP-COND-IO | BP | 【自有】条件表达式 /「地址+条件」进出与带址统计、可解析整行、多址粘贴悬停人话；对应底栏去「断点：」与 D2xx。D250+ 剪贴板删/对剪贴板行墙仍后。编通待手测。加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| G-UX-BP-CLIP | BP | 【自有】按剪贴板地址删/复制/导出/统计 Soft·HW·Mem（含读写执行与有无条件）悬停人话；对应底栏去「断点：」与 D250～311。残缺「剪贴板 0x ∩」与纯账本号 D542+ 墙仍后。待你编译。加厚 [fb-bp-suite.md](fb-bp-suite.md) |
 
 ### 挂起（2026-12-16 改口 · 不进当前缺口）
 

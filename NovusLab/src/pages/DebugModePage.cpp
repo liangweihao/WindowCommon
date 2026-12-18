@@ -836,99 +836,99 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
   connect(clearAllBpBtn_, &QPushButton::clicked, this, [this]() { emit clearAllBreakpointsRequested(); });
   addBpSuiteBtn(clearAllBpBtn_);
   auto* exportBpBtn = new QPushButton(QStringLiteral("导出断点"), this);
-  exportBpBtn->setToolTip(QStringLiteral("D107 ★A：【NovusDbg】N-27 子集 · 列表 → txt"));
+  exportBpBtn->setToolTip(QStringLiteral("导出断点列表到文本文件"));
   connect(exportBpBtn, &QPushButton::clicked, this, [this]() { emit exportBreakpointsRequested(); });
   addBpBtn(exportBpBtn);
   auto* copyBpAddrBtn = new QPushButton(QStringLiteral("复制断点址"), this);
-  copyBpAddrBtn->setToolTip(QStringLiteral("D122 ★A：【NovusDbg】N-27 子集 · Soft/HW/Mem 址 → 剪贴板"));
+  copyBpAddrBtn->setToolTip(QStringLiteral("复制 Soft / HW / Mem 断点地址"));
   connect(copyBpAddrBtn, &QPushButton::clicked, this,
           [this]() { emit copyBreakpointAddressesRequested(); });
   addBpBtn(copyBpAddrBtn);
   auto* copyBpListBtn = new QPushButton(QStringLiteral("复制断点列表"), this);
-  copyBpListBtn->setToolTip(QStringLiteral("D135 ★A：【NovusDbg】N-27 子集 · 断点全文 → 剪贴板"));
+  copyBpListBtn->setToolTip(QStringLiteral("复制整份断点列表"));
   connect(copyBpListBtn, &QPushButton::clicked, this,
           [this]() { emit copyBreakpointListRequested(); });
   addBpBtn(copyBpListBtn);
   auto* copySoftBpBtn = new QPushButton(QStringLiteral("复制 Soft 断点"), this);
-  copySoftBpBtn->setToolTip(QStringLiteral("D137 ★A：【NovusDbg】N-27 子集 · Soft · 行 → 剪贴板"));
+  copySoftBpBtn->setToolTip(QStringLiteral("复制 Soft 断点行"));
   connect(copySoftBpBtn, &QPushButton::clicked, this,
           [this]() { emit copySoftBreakpointsRequested(); });
   addBpBtn(copySoftBpBtn);
   auto* copyHwBpBtn = new QPushButton(QStringLiteral("复制 HW 断点"), this);
-  copyHwBpBtn->setToolTip(QStringLiteral("D138 ★A：【NovusDbg】N-27 子集 · HW/HW-W 行 → 剪贴板"));
+  copyHwBpBtn->setToolTip(QStringLiteral("复制 HW / HW-W 断点行"));
   connect(copyHwBpBtn, &QPushButton::clicked, this, [this]() { emit copyHwBreakpointsRequested(); });
   addBpBtn(copyHwBpBtn);
   auto* copyMemBpBtn = new QPushButton(QStringLiteral("复制 Mem 断点"), this);
-  copyMemBpBtn->setToolTip(QStringLiteral("D139 ★A：【NovusDbg】N-27 子集 · Mem-* 行 → 剪贴板"));
+  copyMemBpBtn->setToolTip(QStringLiteral("复制 Mem 断点行"));
   connect(copyMemBpBtn, &QPushButton::clicked, this,
           [this]() { emit copyMemBreakpointsRequested(); });
   addBpBtn(copyMemBpBtn);
   auto* bpStatsBtn = new QPushButton(QStringLiteral("断点统计"), this);
-  bpStatsBtn->setToolTip(QStringLiteral("D140 ★A：【NovusDbg】N-27 子集 · Soft/HW/Mem 计数"));
+  bpStatsBtn->setToolTip(QStringLiteral("统计 Soft / HW / Mem 数量"));
   connect(bpStatsBtn, &QPushButton::clicked, this, [this]() { emit breakpointStatsRequested(); });
   addBpBtn(bpStatsBtn);
   auto* copyCondBpBtn = new QPushButton(QStringLiteral("复制有条件断点"), this);
-  copyCondBpBtn->setToolTip(QStringLiteral("D141 ★A：【NovusDbg】N-27 子集 · 带 breakCondition 行 → 剪贴板"));
+  copyCondBpBtn->setToolTip(QStringLiteral("复制有条件的断点行"));
   connect(copyCondBpBtn, &QPushButton::clicked, this,
           [this]() { emit copyConditionalBreakpointsRequested(); });
   addBpBtn(copyCondBpBtn);
   auto* condBpStatsBtn = new QPushButton(QStringLiteral("条件断点统计"), this);
-  condBpStatsBtn->setToolTip(QStringLiteral("D142 ★A：【NovusDbg】N-27 子集 · 有/无条件计数"));
+  condBpStatsBtn->setToolTip(QStringLiteral("统计有条件 / 无条件数量"));
   connect(condBpStatsBtn, &QPushButton::clicked, this,
           [this]() { emit conditionalBreakpointStatsRequested(); });
   addBpBtn(condBpStatsBtn);
   auto* copyUncondBpBtn = new QPushButton(QStringLiteral("复制无条件断点"), this);
-  copyUncondBpBtn->setToolTip(QStringLiteral("D143 ★A：【NovusDbg】N-27 子集 · 无 breakCondition 行 → 剪贴板"));
+  copyUncondBpBtn->setToolTip(QStringLiteral("复制无条件的断点行"));
   connect(copyUncondBpBtn, &QPushButton::clicked, this,
           [this]() { emit copyUnconditionalBreakpointsRequested(); });
   addBpBtn(copyUncondBpBtn);
   auto* exportSoftBpBtn = new QPushButton(QStringLiteral("导出 Soft 断点"), this);
-  exportSoftBpBtn->setToolTip(QStringLiteral("D145 ★A：【NovusDbg】N-27 子集 · Soft 行 → txt"));
+  exportSoftBpBtn->setToolTip(QStringLiteral("导出 Soft 断点行到文本文件"));
   connect(exportSoftBpBtn, &QPushButton::clicked, this,
           [this]() { emit exportSoftBreakpointsRequested(); });
   addBpBtn(exportSoftBpBtn);
   auto* exportHwBpBtn = new QPushButton(QStringLiteral("导出 HW 断点"), this);
-  exportHwBpBtn->setToolTip(QStringLiteral("D147 ★A：【NovusDbg】N-27 子集 · HW/HW-W 行 → txt"));
+  exportHwBpBtn->setToolTip(QStringLiteral("导出 HW 断点行到文本文件"));
   connect(exportHwBpBtn, &QPushButton::clicked, this,
           [this]() { emit exportHwBreakpointsRequested(); });
   addBpBtn(exportHwBpBtn);
   auto* exportMemBpBtn = new QPushButton(QStringLiteral("导出 Mem 断点"), this);
-  exportMemBpBtn->setToolTip(QStringLiteral("D149 ★A：【NovusDbg】N-27 子集 · Mem-* 行 → txt"));
+  exportMemBpBtn->setToolTip(QStringLiteral("导出 Mem 断点行到文本文件"));
   connect(exportMemBpBtn, &QPushButton::clicked, this,
           [this]() { emit exportMemBreakpointsRequested(); });
   addBpBtn(exportMemBpBtn);
   auto* clearCondBtn = new QPushButton(QStringLiteral("清除全部条件"), this);
-  clearCondBtn->setToolTip(QStringLiteral("D151 ★A：【NovusDbg】N-27 子集 · 确认后清全部 breakCondition"));
+  clearCondBtn->setToolTip(QStringLiteral("确认后清除全部条件（断点保留）"));
   connect(clearCondBtn, &QPushButton::clicked, this,
           [this]() { emit clearAllBreakpointConditionsRequested(); });
   addBpBtn(clearCondBtn);
   auto* exportUncondBpBtn = new QPushButton(QStringLiteral("导出无条件断点"), this);
-  exportUncondBpBtn->setToolTip(QStringLiteral("D152 ★A：【NovusDbg】N-27 子集 · 无 breakCondition 行 → txt"));
+  exportUncondBpBtn->setToolTip(QStringLiteral("导出无条件断点行到文本文件"));
   connect(exportUncondBpBtn, &QPushButton::clicked, this,
           [this]() { emit exportUnconditionalBreakpointsRequested(); });
   addBpBtn(exportUncondBpBtn);
   auto* exportCondBpBtn = new QPushButton(QStringLiteral("导出有条件断点"), this);
-  exportCondBpBtn->setToolTip(QStringLiteral("D153 ★A：【NovusDbg】N-27 子集 · 带 breakCondition 行 → txt"));
+  exportCondBpBtn->setToolTip(QStringLiteral("导出有条件断点行到文本文件"));
   connect(exportCondBpBtn, &QPushButton::clicked, this,
           [this]() { emit exportConditionalBreakpointsRequested(); });
   addBpBtn(exportCondBpBtn);
   auto* copySoftAddrBtn = new QPushButton(QStringLiteral("复制 Soft 断点址"), this);
-  copySoftAddrBtn->setToolTip(QStringLiteral("D155 ★A：【NovusDbg】N-27 子集 · Soft 行首个 0x → 剪贴板"));
+  copySoftAddrBtn->setToolTip(QStringLiteral("复制 Soft 断点地址"));
   connect(copySoftAddrBtn, &QPushButton::clicked, this,
           [this]() { emit copySoftBreakpointAddressesRequested(); });
   addBpBtn(copySoftAddrBtn);
   auto* copyHwAddrBtn = new QPushButton(QStringLiteral("复制 HW 断点址"), this);
-  copyHwAddrBtn->setToolTip(QStringLiteral("D156 ★A：【NovusDbg】N-27 子集 · HW/HW-W 行首个 0x → 剪贴板"));
+  copyHwAddrBtn->setToolTip(QStringLiteral("复制 HW 断点地址"));
   connect(copyHwAddrBtn, &QPushButton::clicked, this,
           [this]() { emit copyHwBreakpointAddressesRequested(); });
   addBpBtn(copyHwAddrBtn);
   auto* copyMemAddrBtn = new QPushButton(QStringLiteral("复制 Mem 断点址"), this);
-  copyMemAddrBtn->setToolTip(QStringLiteral("D157 ★A：【NovusDbg】N-27 子集 · Mem-* 行首个 0x → 剪贴板"));
+  copyMemAddrBtn->setToolTip(QStringLiteral("复制 Mem 断点地址"));
   connect(copyMemAddrBtn, &QPushButton::clicked, this,
           [this]() { emit copyMemBreakpointAddressesRequested(); });
   addBpBtn(copyMemAddrBtn);
   auto* pasteSoftBtn = new QPushButton(QStringLiteral("粘贴 SoftBP"), this);
-  pasteSoftBtn->setToolTip(QStringLiteral("D113 ★A：【NovusDbg】N-27 子集 · 剪贴板首个 0x → Soft"));
+  pasteSoftBtn->setToolTip(QStringLiteral("从剪贴板粘贴地址为软件断点"));
   connect(pasteSoftBtn, &QPushButton::clicked, this, [this]() { emit pasteSoftBreakpointRequested(); });
   addBpBtn(pasteSoftBtn);
   hwBpBtn_ = new QPushButton(QStringLiteral("HW执行"), this);
@@ -1024,7 +1024,7 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
   addBpSuiteBtn(condBpBtn_);
   pasteCondBtn_ = new QPushButton(QStringLiteral("粘贴条件"), this);
   pasteCondBtn_->setEnabled(false);
-  pasteCondBtn_->setToolTip(QStringLiteral("D158 ★A：【NovusDbg】N-27 子集 · 剪贴板 → 选中断 breakCondition"));
+  pasteCondBtn_->setToolTip(QStringLiteral("把剪贴板条件贴到选中断点"));
   connect(pasteCondBtn_, &QPushButton::clicked, this, [this]() {
     const auto* item = breakpoints_->currentItem();
     if (!item) return;
@@ -1069,7 +1069,7 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
           [this]() { emit importBreakpointConditionsRequested(); });
   addBpSuiteBtn(importCondBtn);
   auto* copySelCondBtn = new QPushButton(QStringLiteral("复制选中条件"), this);
-  copySelCondBtn->setToolTip(QStringLiteral("D159 ★A：【NovusDbg】N-27 子集 · 选中断 breakCondition → 剪贴板"));
+  copySelCondBtn->setToolTip(QStringLiteral("复制选中断点的条件"));
   connect(copySelCondBtn, &QPushButton::clicked, this, [this]() {
     const auto* item = breakpoints_->currentItem();
     if (!item) {
@@ -1095,7 +1095,7 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
   });
   addBpBtn(copySelCondBtn);
   auto* clearSelCondBtn = new QPushButton(QStringLiteral("清除选中条件"), this);
-  clearSelCondBtn->setToolTip(QStringLiteral("D161 ★A：【NovusDbg】N-27 子集 · 清选中断 breakCondition（断点保留）"));
+  clearSelCondBtn->setToolTip(QStringLiteral("清除选中断点的条件（断点保留）"));
   connect(clearSelCondBtn, &QPushButton::clicked, this, [this]() {
     const auto* item = breakpoints_->currentItem();
     if (!item) {
@@ -1122,22 +1122,22 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
   addBpSuiteBtn(gotoSelBpBtn);
   bpSuiteRow->addStretch(1);
   auto* exportSoftAddrBtn = new QPushButton(QStringLiteral("导出 Soft 断点址"), this);
-  exportSoftAddrBtn->setToolTip(QStringLiteral("D162 ★A：【NovusDbg】N-27 子集 · Soft 行首个 0x → txt"));
+  exportSoftAddrBtn->setToolTip(QStringLiteral("导出 Soft 断点地址到文本文件"));
   connect(exportSoftAddrBtn, &QPushButton::clicked, this,
           [this]() { emit exportSoftBreakpointAddressesRequested(); });
   addBpBtn(exportSoftAddrBtn);
   auto* exportHwAddrBtn = new QPushButton(QStringLiteral("导出 HW 断点址"), this);
-  exportHwAddrBtn->setToolTip(QStringLiteral("D163 ★A：【NovusDbg】N-27 子集 · HW/HW-W 行首个 0x → txt"));
+  exportHwAddrBtn->setToolTip(QStringLiteral("导出 HW 断点地址到文本文件"));
   connect(exportHwAddrBtn, &QPushButton::clicked, this,
           [this]() { emit exportHwBreakpointAddressesRequested(); });
   addBpBtn(exportHwAddrBtn);
   auto* exportMemAddrBtn = new QPushButton(QStringLiteral("导出 Mem 断点址"), this);
-  exportMemAddrBtn->setToolTip(QStringLiteral("D164 ★A：【NovusDbg】N-27 子集 · Mem-* 行首个 0x → txt"));
+  exportMemAddrBtn->setToolTip(QStringLiteral("导出 Mem 断点地址到文本文件"));
   connect(exportMemAddrBtn, &QPushButton::clicked, this,
           [this]() { emit exportMemBreakpointAddressesRequested(); });
   addBpBtn(exportMemAddrBtn);
   auto* copySelBpAddrBtn = new QPushButton(QStringLiteral("复制选中断点址"), this);
-  copySelBpAddrBtn->setToolTip(QStringLiteral("D165 ★A：【NovusDbg】N-27 子集 · 选中断行首个 0x → 剪贴板"));
+  copySelBpAddrBtn->setToolTip(QStringLiteral("复制选中断点地址"));
   connect(copySelBpAddrBtn, &QPushButton::clicked, this, [this]() {
     const auto* item = breakpoints_->currentItem();
     if (!item) {
@@ -1153,785 +1153,785 @@ DebugModePage::DebugModePage(QWidget* parent) : QWidget(parent) {
   });
   addBpBtn(copySelBpAddrBtn);
   auto* pasteHwBtn = new QPushButton(QStringLiteral("粘贴 HW 执行断"), this);
-  pasteHwBtn->setToolTip(QStringLiteral("D166 ★A：【NovusDbg】N-27 子集 · 剪贴板首个 0x → EXECUTE HW"));
+  pasteHwBtn->setToolTip(QStringLiteral("从剪贴板粘贴为硬件执行断"));
   connect(pasteHwBtn, &QPushButton::clicked, this, [this]() { emit pasteHwBreakpointRequested(); });
   addBpBtn(pasteHwBtn);
   auto* pasteHwWriteBtn = new QPushButton(QStringLiteral("粘贴 HW 写断"), this);
-  pasteHwWriteBtn->setToolTip(QStringLiteral("D167 ★A：【NovusDbg】N-27 子集 · 剪贴板首个 0x → HW-W sz1"));
+  pasteHwWriteBtn->setToolTip(QStringLiteral("从剪贴板粘贴为硬件写断（1 字节）"));
   connect(pasteHwWriteBtn, &QPushButton::clicked, this,
           [this]() { emit pasteHwWriteBreakpointRequested(); });
   addBpBtn(pasteHwWriteBtn);
   auto* pasteMemWriteBtn = new QPushButton(QStringLiteral("粘贴 Mem 写断"), this);
   pasteMemWriteBtn->setToolTip(
-      QStringLiteral("D168 ★A：【NovusDbg】N-27 子集 · 剪贴板首个 0x → Mem-W len=0x1000"));
+      QStringLiteral("从剪贴板粘贴为内存写断"));
   connect(pasteMemWriteBtn, &QPushButton::clicked, this,
           [this]() { emit pasteMemWriteBreakpointRequested(); });
   addBpBtn(pasteMemWriteBtn);
   auto* pasteMemReadBtn = new QPushButton(QStringLiteral("粘贴 Mem 读断"), this);
   pasteMemReadBtn->setToolTip(
-      QStringLiteral("D169 ★A：【NovusDbg】N-27 子集 · 剪贴板首个 0x → Mem-R len=0x1000"));
+      QStringLiteral("从剪贴板粘贴为内存读断"));
   connect(pasteMemReadBtn, &QPushButton::clicked, this,
           [this]() { emit pasteMemReadBreakpointRequested(); });
   addBpBtn(pasteMemReadBtn);
   auto* pasteMemExecBtn = new QPushButton(QStringLiteral("粘贴 Mem 执行断"), this);
   pasteMemExecBtn->setToolTip(
-      QStringLiteral("D170 ★A：【NovusDbg】N-27 子集 · 剪贴板首个 0x → Mem-X len=0x1000"));
+      QStringLiteral("从剪贴板粘贴为内存执行断"));
   connect(pasteMemExecBtn, &QPushButton::clicked, this,
           [this]() { emit pasteMemExecuteBreakpointRequested(); });
   addBpBtn(pasteMemExecBtn);
   auto* clearSoftBpBtn = new QPushButton(QStringLiteral("清空 Soft 断点"), this);
-  clearSoftBpBtn->setToolTip(QStringLiteral("D171 ★A：【NovusDbg】N-27 子集 · 确认后只删 Soft"));
+  clearSoftBpBtn->setToolTip(QStringLiteral("确认后只清空 Soft 断点"));
   connect(clearSoftBpBtn, &QPushButton::clicked, this,
           [this]() { emit clearSoftBreakpointsRequested(); });
   addBpBtn(clearSoftBpBtn);
   auto* clearHwBpBtn = new QPushButton(QStringLiteral("清空 HW 断点"), this);
-  clearHwBpBtn->setToolTip(QStringLiteral("D172 ★A：【NovusDbg】N-27 子集 · 确认后只删 HW/HW-W"));
+  clearHwBpBtn->setToolTip(QStringLiteral("确认后只清空 HW 断点"));
   connect(clearHwBpBtn, &QPushButton::clicked, this, [this]() { emit clearHwBreakpointsRequested(); });
   addBpBtn(clearHwBpBtn);
   auto* clearMemBpBtn = new QPushButton(QStringLiteral("清空 Mem 断点"), this);
-  clearMemBpBtn->setToolTip(QStringLiteral("D173 ★A：【NovusDbg】N-27 子集 · 确认后只删 Mem-*"));
+  clearMemBpBtn->setToolTip(QStringLiteral("确认后只清空 Mem 断点"));
   connect(clearMemBpBtn, &QPushButton::clicked, this,
           [this]() { emit clearMemBreakpointsRequested(); });
   addBpBtn(clearMemBpBtn);
   auto* clearSoftCondBtn = new QPushButton(QStringLiteral("清除 Soft 条件"), this);
   clearSoftCondBtn->setToolTip(
-      QStringLiteral("D174 ★A：【NovusDbg】N-27 子集 · 确认后只清 Soft 的 breakCondition"));
+      QStringLiteral("确认后只清除 Soft 条件"));
   connect(clearSoftCondBtn, &QPushButton::clicked, this,
           [this]() { emit clearSoftBreakpointConditionsRequested(); });
   addBpBtn(clearSoftCondBtn);
   auto* clearHwCondBtn = new QPushButton(QStringLiteral("清除 HW 条件"), this);
   clearHwCondBtn->setToolTip(
-      QStringLiteral("D175 ★A：【NovusDbg】N-27 子集 · 确认后只清 HW/HW-W 的 breakCondition"));
+      QStringLiteral("确认后只清除 HW 条件"));
   connect(clearHwCondBtn, &QPushButton::clicked, this,
           [this]() { emit clearHwBreakpointConditionsRequested(); });
   addBpBtn(clearHwCondBtn);
   auto* clearMemCondBtn = new QPushButton(QStringLiteral("清除 Mem 条件"), this);
   clearMemCondBtn->setToolTip(
-      QStringLiteral("D176 ★A：【NovusDbg】N-27 子集 · 确认后只清 Mem-* 的 breakCondition"));
+      QStringLiteral("确认后只清除 Mem 条件"));
   connect(clearMemCondBtn, &QPushButton::clicked, this,
           [this]() { emit clearMemBreakpointConditionsRequested(); });
   addBpBtn(clearMemCondBtn);
   auto* copySoftCondAddrBtn = new QPushButton(QStringLiteral("复制 Soft 有条件断点址"), this);
   copySoftCondAddrBtn->setToolTip(
-      QStringLiteral("D177 ★A：【NovusDbg】N-27 子集 · Soft∩条件 行首个 0x → 剪贴板"));
+      QStringLiteral("复制 Soft 有条件断点地址"));
   connect(copySoftCondAddrBtn, &QPushButton::clicked, this,
           [this]() { emit copySoftConditionalBreakpointAddressesRequested(); });
   addBpBtn(copySoftCondAddrBtn);
   auto* copyHwCondAddrBtn = new QPushButton(QStringLiteral("复制 HW 有条件断点址"), this);
   copyHwCondAddrBtn->setToolTip(
-      QStringLiteral("D178 ★A：【NovusDbg】N-27 子集 · HW∩条件 行首个 0x → 剪贴板"));
+      QStringLiteral("复制 HW 有条件断点地址"));
   connect(copyHwCondAddrBtn, &QPushButton::clicked, this,
           [this]() { emit copyHwConditionalBreakpointAddressesRequested(); });
   addBpBtn(copyHwCondAddrBtn);
   auto* copyMemCondAddrBtn = new QPushButton(QStringLiteral("复制 Mem 有条件断点址"), this);
   copyMemCondAddrBtn->setToolTip(
-      QStringLiteral("D179 ★A：【NovusDbg】N-27 子集 · Mem∩条件 行首个 0x → 剪贴板"));
+      QStringLiteral("复制 Mem 有条件断点地址"));
   connect(copyMemCondAddrBtn, &QPushButton::clicked, this,
           [this]() { emit copyMemConditionalBreakpointAddressesRequested(); });
   addBpBtn(copyMemCondAddrBtn);
   auto* copySoftUncondAddrBtn = new QPushButton(QStringLiteral("复制 Soft 无条件断点址"), this);
   copySoftUncondAddrBtn->setToolTip(
-      QStringLiteral("D180 ★A：【NovusDbg】N-27 子集 · Soft∩无条件 行首个 0x → 剪贴板"));
+      QStringLiteral("复制 Soft 无条件断点地址"));
   connect(copySoftUncondAddrBtn, &QPushButton::clicked, this,
           [this]() { emit copySoftUnconditionalBreakpointAddressesRequested(); });
   addBpBtn(copySoftUncondAddrBtn);
   auto* copyHwUncondAddrBtn = new QPushButton(QStringLiteral("复制 HW 无条件断点址"), this);
   copyHwUncondAddrBtn->setToolTip(
-      QStringLiteral("D181 ★A：【NovusDbg】N-27 子集 · HW∩无条件 行首个 0x → 剪贴板"));
+      QStringLiteral("复制 HW 无条件断点地址"));
   connect(copyHwUncondAddrBtn, &QPushButton::clicked, this,
           [this]() { emit copyHwUnconditionalBreakpointAddressesRequested(); });
   addBpBtn(copyHwUncondAddrBtn);
   auto* copyMemUncondAddrBtn = new QPushButton(QStringLiteral("复制 Mem 无条件断点址"), this);
   copyMemUncondAddrBtn->setToolTip(
-      QStringLiteral("D182 ★A：【NovusDbg】N-27 子集 · Mem∩无条件 行首个 0x → 剪贴板"));
+      QStringLiteral("复制 Mem 无条件断点地址"));
   connect(copyMemUncondAddrBtn, &QPushButton::clicked, this,
           [this]() { emit copyMemUnconditionalBreakpointAddressesRequested(); });
   addBpBtn(copyMemUncondAddrBtn);
   auto* exportSoftUncondAddrBtn = new QPushButton(QStringLiteral("导出 Soft 无条件断点址"), this);
   exportSoftUncondAddrBtn->setToolTip(
-      QStringLiteral("D183 ★A：【NovusDbg】N-27 子集 · Soft∩无条件 行首个 0x → txt"));
+      QStringLiteral("导出 Soft 无条件断点地址到文本文件"));
   connect(exportSoftUncondAddrBtn, &QPushButton::clicked, this,
           [this]() { emit exportSoftUnconditionalBreakpointAddressesRequested(); });
   addBpBtn(exportSoftUncondAddrBtn);
   auto* exportHwUncondAddrBtn = new QPushButton(QStringLiteral("导出 HW 无条件断点址"), this);
   exportHwUncondAddrBtn->setToolTip(
-      QStringLiteral("D184 ★A：【NovusDbg】N-27 子集 · HW∩无条件 行首个 0x → txt"));
+      QStringLiteral("导出 HW 无条件断点地址到文本文件"));
   connect(exportHwUncondAddrBtn, &QPushButton::clicked, this,
           [this]() { emit exportHwUnconditionalBreakpointAddressesRequested(); });
   addBpBtn(exportHwUncondAddrBtn);
   auto* exportMemUncondAddrBtn = new QPushButton(QStringLiteral("导出 Mem 无条件断点址"), this);
   exportMemUncondAddrBtn->setToolTip(
-      QStringLiteral("D185 ★A：【NovusDbg】N-27 子集 · Mem∩无条件 行首个 0x → txt"));
+      QStringLiteral("导出 Mem 无条件断点地址到文本文件"));
   connect(exportMemUncondAddrBtn, &QPushButton::clicked, this,
           [this]() { emit exportMemUnconditionalBreakpointAddressesRequested(); });
   addBpBtn(exportMemUncondAddrBtn);
   auto* exportSoftCondAddrBtn = new QPushButton(QStringLiteral("导出 Soft 有条件断点址"), this);
   exportSoftCondAddrBtn->setToolTip(
-      QStringLiteral("D186 ★A：【NovusDbg】N-27 子集 · Soft∩条件 行首个 0x → txt"));
+      QStringLiteral("导出 Soft 有条件断点地址到文本文件"));
   connect(exportSoftCondAddrBtn, &QPushButton::clicked, this,
           [this]() { emit exportSoftConditionalBreakpointAddressesRequested(); });
   addBpBtn(exportSoftCondAddrBtn);
   auto* exportHwCondAddrBtn = new QPushButton(QStringLiteral("导出 HW 有条件断点址"), this);
   exportHwCondAddrBtn->setToolTip(
-      QStringLiteral("D187 ★A：【NovusDbg】N-27 子集 · HW∩条件 行首个 0x → txt"));
+      QStringLiteral("导出 HW 有条件断点地址到文本文件"));
   connect(exportHwCondAddrBtn, &QPushButton::clicked, this,
           [this]() { emit exportHwConditionalBreakpointAddressesRequested(); });
   addBpBtn(exportHwCondAddrBtn);
   auto* exportMemCondAddrBtn = new QPushButton(QStringLiteral("导出 Mem 有条件断点址"), this);
   exportMemCondAddrBtn->setToolTip(
-      QStringLiteral("D188 ★A：【NovusDbg】N-27 子集 · Mem∩条件 行首个 0x → txt"));
+      QStringLiteral("导出 Mem 有条件断点地址到文本文件"));
   connect(exportMemCondAddrBtn, &QPushButton::clicked, this,
           [this]() { emit exportMemConditionalBreakpointAddressesRequested(); });
   addBpBtn(exportMemCondAddrBtn);
   auto* exportSoftCondRowsBtn = new QPushButton(QStringLiteral("导出 Soft 有条件断点行"), this);
   exportSoftCondRowsBtn->setToolTip(
-      QStringLiteral("D189 ★A：【NovusDbg】N-27 子集 · Soft∩条件 整行 → txt"));
+      QStringLiteral("导出 Soft 有条件断点整行到文本文件"));
   connect(exportSoftCondRowsBtn, &QPushButton::clicked, this,
           [this]() { emit exportSoftConditionalBreakpointsRequested(); });
   addBpBtn(exportSoftCondRowsBtn);
   auto* exportHwCondRowsBtn = new QPushButton(QStringLiteral("导出 HW 有条件断点行"), this);
   exportHwCondRowsBtn->setToolTip(
-      QStringLiteral("D190 ★A：【NovusDbg】N-27 子集 · HW∩条件 整行 → txt"));
+      QStringLiteral("导出 HW 有条件断点整行到文本文件"));
   connect(exportHwCondRowsBtn, &QPushButton::clicked, this,
           [this]() { emit exportHwConditionalBreakpointsRequested(); });
   addBpBtn(exportHwCondRowsBtn);
   auto* exportMemCondRowsBtn = new QPushButton(QStringLiteral("导出 Mem 有条件断点行"), this);
   exportMemCondRowsBtn->setToolTip(
-      QStringLiteral("D191 ★A：【NovusDbg】N-27 子集 · Mem∩条件 整行 → txt"));
+      QStringLiteral("导出 Mem 有条件断点整行到文本文件"));
   connect(exportMemCondRowsBtn, &QPushButton::clicked, this,
           [this]() { emit exportMemConditionalBreakpointsRequested(); });
   addBpBtn(exportMemCondRowsBtn);
   auto* exportSoftUncondRowsBtn = new QPushButton(QStringLiteral("导出 Soft 无条件断点行"), this);
   exportSoftUncondRowsBtn->setToolTip(
-      QStringLiteral("D192 ★A：【NovusDbg】N-27 子集 · Soft∩无条件 整行 → txt"));
+      QStringLiteral("导出 Soft 无条件断点整行到文本文件"));
   connect(exportSoftUncondRowsBtn, &QPushButton::clicked, this,
           [this]() { emit exportSoftUnconditionalBreakpointsRequested(); });
   addBpBtn(exportSoftUncondRowsBtn);
   auto* exportHwUncondRowsBtn = new QPushButton(QStringLiteral("导出 HW 无条件断点行"), this);
   exportHwUncondRowsBtn->setToolTip(
-      QStringLiteral("D193 ★A：【NovusDbg】N-27 子集 · HW∩无条件 整行 → txt"));
+      QStringLiteral("导出 HW 无条件断点整行到文本文件"));
   connect(exportHwUncondRowsBtn, &QPushButton::clicked, this,
           [this]() { emit exportHwUnconditionalBreakpointsRequested(); });
   addBpBtn(exportHwUncondRowsBtn);
   auto* exportMemUncondRowsBtn = new QPushButton(QStringLiteral("导出 Mem 无条件断点行"), this);
   exportMemUncondRowsBtn->setToolTip(
-      QStringLiteral("D194 ★A：【NovusDbg】N-27 子集 · Mem∩无条件 整行 → txt"));
+      QStringLiteral("导出 Mem 无条件断点整行到文本文件"));
   connect(exportMemUncondRowsBtn, &QPushButton::clicked, this,
           [this]() { emit exportMemUnconditionalBreakpointsRequested(); });
   addBpBtn(exportMemUncondRowsBtn);
   auto* copySoftUncondRowsBtn = new QPushButton(QStringLiteral("复制 Soft 无条件断点行"), this);
   copySoftUncondRowsBtn->setToolTip(
-      QStringLiteral("D195 ★A：【NovusDbg】N-27 子集 · Soft∩无条件 整行 → 剪贴板"));
+      QStringLiteral("复制 Soft 无条件断点整行"));
   connect(copySoftUncondRowsBtn, &QPushButton::clicked, this,
           [this]() { emit copySoftUnconditionalBreakpointsRequested(); });
   addBpBtn(copySoftUncondRowsBtn);
   auto* copyHwUncondRowsBtn = new QPushButton(QStringLiteral("复制 HW 无条件断点行"), this);
   copyHwUncondRowsBtn->setToolTip(
-      QStringLiteral("D196 ★A：【NovusDbg】N-27 子集 · HW∩无条件 整行 → 剪贴板"));
+      QStringLiteral("复制 HW 无条件断点整行"));
   connect(copyHwUncondRowsBtn, &QPushButton::clicked, this,
           [this]() { emit copyHwUnconditionalBreakpointsRequested(); });
   addBpBtn(copyHwUncondRowsBtn);
   auto* copyMemUncondRowsBtn = new QPushButton(QStringLiteral("复制 Mem 无条件断点行"), this);
   copyMemUncondRowsBtn->setToolTip(
-      QStringLiteral("D197 ★A：【NovusDbg】N-27 子集 · Mem∩无条件 整行 → 剪贴板"));
+      QStringLiteral("复制 Mem 无条件断点整行"));
   connect(copyMemUncondRowsBtn, &QPushButton::clicked, this,
           [this]() { emit copyMemUnconditionalBreakpointsRequested(); });
   addBpBtn(copyMemUncondRowsBtn);
   auto* copySoftCondRowsBtn = new QPushButton(QStringLiteral("复制 Soft 有条件断点行"), this);
   copySoftCondRowsBtn->setToolTip(
-      QStringLiteral("D198 ★A：【NovusDbg】N-27 子集 · Soft∩条件 整行 → 剪贴板"));
+      QStringLiteral("复制 Soft 有条件断点整行"));
   connect(copySoftCondRowsBtn, &QPushButton::clicked, this,
           [this]() { emit copySoftConditionalBreakpointsRequested(); });
   addBpBtn(copySoftCondRowsBtn);
   auto* copyHwCondRowsBtn = new QPushButton(QStringLiteral("复制 HW 有条件断点行"), this);
   copyHwCondRowsBtn->setToolTip(
-      QStringLiteral("D199 ★A：【NovusDbg】N-27 子集 · HW∩条件 整行 → 剪贴板"));
+      QStringLiteral("复制 HW 有条件断点整行"));
   connect(copyHwCondRowsBtn, &QPushButton::clicked, this,
           [this]() { emit copyHwConditionalBreakpointsRequested(); });
   addBpBtn(copyHwCondRowsBtn);
   auto* copyMemCondRowsBtn = new QPushButton(QStringLiteral("复制 Mem 有条件断点行"), this);
   copyMemCondRowsBtn->setToolTip(
-      QStringLiteral("D200 ★A：【NovusDbg】N-27 子集 · Mem∩条件 整行 → 剪贴板"));
+      QStringLiteral("复制 Mem 有条件断点整行"));
   connect(copyMemCondRowsBtn, &QPushButton::clicked, this,
           [this]() { emit copyMemConditionalBreakpointsRequested(); });
   addBpBtn(copyMemCondRowsBtn);
   auto* exportSoftCondExprBtn = new QPushButton(QStringLiteral("导出 Soft 断点条件"), this);
   exportSoftCondExprBtn->setToolTip(
-      QStringLiteral("D201 ★A：【NovusDbg】N-27 子集 · Soft∩条件 的 breakCondition 表达式 → txt"));
+      QStringLiteral("导出 Soft 有条件断点的条件表达式到文本文件"));
   connect(exportSoftCondExprBtn, &QPushButton::clicked, this,
           [this]() { emit exportSoftBreakpointConditionsRequested(); });
   addBpBtn(exportSoftCondExprBtn);
   auto* exportHwCondExprBtn = new QPushButton(QStringLiteral("导出 HW 断点条件"), this);
   exportHwCondExprBtn->setToolTip(
-      QStringLiteral("D202 ★A：【NovusDbg】N-27 子集 · HW∩条件 的 breakCondition 表达式 → txt"));
+      QStringLiteral("导出 HW 有条件断点的条件表达式到文本文件"));
   connect(exportHwCondExprBtn, &QPushButton::clicked, this,
           [this]() { emit exportHwBreakpointConditionsRequested(); });
   addBpBtn(exportHwCondExprBtn);
   auto* exportMemCondExprBtn = new QPushButton(QStringLiteral("导出 Mem 断点条件"), this);
   exportMemCondExprBtn->setToolTip(
-      QStringLiteral("D203 ★A：【NovusDbg】N-27 子集 · Mem∩条件 的 breakCondition 表达式 → txt"));
+      QStringLiteral("导出 Mem 有条件断点的条件表达式到文本文件"));
   connect(exportMemCondExprBtn, &QPushButton::clicked, this,
           [this]() { emit exportMemBreakpointConditionsRequested(); });
   addBpBtn(exportMemCondExprBtn);
   auto* copySoftCondExprBtn = new QPushButton(QStringLiteral("复制 Soft 断点条件"), this);
   copySoftCondExprBtn->setToolTip(
-      QStringLiteral("D204 ★A：【NovusDbg】N-27 子集 · Soft∩条件 的 breakCondition 表达式 → 剪贴板"));
+      QStringLiteral("复制 Soft 有条件断点的条件表达式"));
   connect(copySoftCondExprBtn, &QPushButton::clicked, this,
           [this]() { emit copySoftBreakpointConditionsRequested(); });
   addBpBtn(copySoftCondExprBtn);
   auto* copyHwCondExprBtn = new QPushButton(QStringLiteral("复制 HW 断点条件"), this);
   copyHwCondExprBtn->setToolTip(
-      QStringLiteral("D205 ★A：【NovusDbg】N-27 子集 · HW∩条件 的 breakCondition 表达式 → 剪贴板"));
+      QStringLiteral("复制 HW 有条件断点的条件表达式"));
   connect(copyHwCondExprBtn, &QPushButton::clicked, this,
           [this]() { emit copyHwBreakpointConditionsRequested(); });
   addBpBtn(copyHwCondExprBtn);
   auto* copyMemCondExprBtn = new QPushButton(QStringLiteral("复制 Mem 断点条件"), this);
   copyMemCondExprBtn->setToolTip(
-      QStringLiteral("D206 ★A：【NovusDbg】N-27 子集 · Mem∩条件 的 breakCondition 表达式 → 剪贴板"));
+      QStringLiteral("复制 Mem 有条件断点的条件表达式"));
   connect(copyMemCondExprBtn, &QPushButton::clicked, this,
           [this]() { emit copyMemBreakpointConditionsRequested(); });
   addBpBtn(copyMemCondExprBtn);
   auto* softCondStatsBtn = new QPushButton(QStringLiteral("Soft 条件统计"), this);
   softCondStatsBtn->setToolTip(
-      QStringLiteral("D207 ★A：【NovusDbg】N-27 子集 · Soft 有/无条件计数 → 日志"));
+      QStringLiteral("Soft 有/无条件计数写到底栏"));
   connect(softCondStatsBtn, &QPushButton::clicked, this,
           [this]() { emit softConditionalBreakpointStatsRequested(); });
   addBpBtn(softCondStatsBtn);
   auto* hwCondStatsBtn = new QPushButton(QStringLiteral("HW 条件统计"), this);
   hwCondStatsBtn->setToolTip(
-      QStringLiteral("D208 ★A：【NovusDbg】N-27 子集 · HW/HW-W 有/无条件计数 → 日志"));
+      QStringLiteral("HW 有/无条件计数写到底栏"));
   connect(hwCondStatsBtn, &QPushButton::clicked, this,
           [this]() { emit hwConditionalBreakpointStatsRequested(); });
   addBpBtn(hwCondStatsBtn);
   auto* memCondStatsBtn = new QPushButton(QStringLiteral("Mem 条件统计"), this);
   memCondStatsBtn->setToolTip(
-      QStringLiteral("D209 ★A：【NovusDbg】N-27 子集 · Mem 有/无条件计数 → 日志"));
+      QStringLiteral("Mem 有/无条件计数写到底栏"));
   connect(memCondStatsBtn, &QPushButton::clicked, this,
           [this]() { emit memConditionalBreakpointStatsRequested(); });
   addBpBtn(memCondStatsBtn);
   auto* exportSoftCondAddrPairBtn = new QPushButton(QStringLiteral("导出 Soft 条件带址"), this);
   exportSoftCondAddrPairBtn->setToolTip(
-      QStringLiteral("D210 ★A：【NovusDbg】N-27 子集 · Soft∩条件 的 0x址\\t表达式 → txt"));
+      QStringLiteral("导出 Soft「地址+条件」到文本文件"));
   connect(exportSoftCondAddrPairBtn, &QPushButton::clicked, this,
           [this]() { emit exportSoftBreakpointConditionAddressPairsRequested(); });
   addBpBtn(exportSoftCondAddrPairBtn);
   auto* exportHwCondAddrPairBtn = new QPushButton(QStringLiteral("导出 HW 条件带址"), this);
   exportHwCondAddrPairBtn->setToolTip(
-      QStringLiteral("D211 ★A：【NovusDbg】N-27 子集 · HW∩条件 的 0x址\\t表达式 → txt"));
+      QStringLiteral("导出 HW「地址+条件」到文本文件"));
   connect(exportHwCondAddrPairBtn, &QPushButton::clicked, this,
           [this]() { emit exportHwBreakpointConditionAddressPairsRequested(); });
   addBpBtn(exportHwCondAddrPairBtn);
   auto* exportMemCondAddrPairBtn = new QPushButton(QStringLiteral("导出 Mem 条件带址"), this);
   exportMemCondAddrPairBtn->setToolTip(
-      QStringLiteral("D212 ★A：【NovusDbg】N-27 子集 · Mem∩条件 的 0x址\\t表达式 → txt"));
+      QStringLiteral("导出 Mem「地址+条件」到文本文件"));
   connect(exportMemCondAddrPairBtn, &QPushButton::clicked, this,
           [this]() { emit exportMemBreakpointConditionAddressPairsRequested(); });
   addBpBtn(exportMemCondAddrPairBtn);
   auto* copySoftCondAddrPairBtn = new QPushButton(QStringLiteral("复制 Soft 条件带址"), this);
   copySoftCondAddrPairBtn->setToolTip(
-      QStringLiteral("D213 ★A：【NovusDbg】N-27 子集 · Soft∩条件 的 0x址\\t表达式 → 剪贴板"));
+      QStringLiteral("复制 Soft「地址+条件」"));
   connect(copySoftCondAddrPairBtn, &QPushButton::clicked, this,
           [this]() { emit copySoftBreakpointConditionAddressPairsRequested(); });
   addBpBtn(copySoftCondAddrPairBtn);
   auto* copyHwCondAddrPairBtn = new QPushButton(QStringLiteral("复制 HW 条件带址"), this);
   copyHwCondAddrPairBtn->setToolTip(
-      QStringLiteral("D214 ★A：【NovusDbg】N-27 子集 · HW∩条件 的 0x址\\t表达式 → 剪贴板"));
+      QStringLiteral("复制 HW「地址+条件」"));
   connect(copyHwCondAddrPairBtn, &QPushButton::clicked, this,
           [this]() { emit copyHwBreakpointConditionAddressPairsRequested(); });
   addBpBtn(copyHwCondAddrPairBtn);
   auto* copyMemCondAddrPairBtn = new QPushButton(QStringLiteral("复制 Mem 条件带址"), this);
   copyMemCondAddrPairBtn->setToolTip(
-      QStringLiteral("D215 ★A：【NovusDbg】N-27 子集 · Mem∩条件 的 0x址\\t表达式 → 剪贴板"));
+      QStringLiteral("复制 Mem「地址+条件」"));
   connect(copyMemCondAddrPairBtn, &QPushButton::clicked, this,
           [this]() { emit copyMemBreakpointConditionAddressPairsRequested(); });
   addBpBtn(copyMemCondAddrPairBtn);
   auto* pasteSoftCondAddrPairBtn = new QPushButton(QStringLiteral("粘贴 Soft 条件带址"), this);
   pasteSoftCondAddrPairBtn->setToolTip(
-      QStringLiteral("D216 ★A：【NovusDbg】N-27 子集 · 剪贴板 0x址\\t表达式 → 已有 Soft 条件"));
+      QStringLiteral("把剪贴板「地址+条件」贴到已有 Soft"));
   connect(pasteSoftCondAddrPairBtn, &QPushButton::clicked, this,
           [this]() { emit pasteSoftBreakpointConditionAddressPairsRequested(); });
   addBpBtn(pasteSoftCondAddrPairBtn);
   auto* pasteHwCondAddrPairBtn = new QPushButton(QStringLiteral("粘贴 HW 条件带址"), this);
   pasteHwCondAddrPairBtn->setToolTip(
-      QStringLiteral("D217 ★A：【NovusDbg】N-27 子集 · 剪贴板 0x址\\t表达式 → 已有 HW 条件"));
+      QStringLiteral("把剪贴板「地址+条件」贴到已有 HW"));
   connect(pasteHwCondAddrPairBtn, &QPushButton::clicked, this,
           [this]() { emit pasteHwBreakpointConditionAddressPairsRequested(); });
   addBpBtn(pasteHwCondAddrPairBtn);
   auto* pasteMemCondAddrPairBtn = new QPushButton(QStringLiteral("粘贴 Mem 条件带址"), this);
   pasteMemCondAddrPairBtn->setToolTip(
-      QStringLiteral("D218 ★A：【NovusDbg】N-27 子集 · 剪贴板 0x址\\t表达式 → 已有 Mem 条件"));
+      QStringLiteral("把剪贴板「地址+条件」贴到已有 Mem"));
   connect(pasteMemCondAddrPairBtn, &QPushButton::clicked, this,
           [this]() { emit pasteMemBreakpointConditionAddressPairsRequested(); });
   addBpBtn(pasteMemCondAddrPairBtn);
   auto* pasteCreateSoftCondAddrPairBtn = new QPushButton(QStringLiteral("粘贴并建 Soft 条件带址"), this);
   pasteCreateSoftCondAddrPairBtn->setToolTip(
-      QStringLiteral("D219 ★A：【NovusDbg】N-27 子集 · 0x址\\t表达式 → Soft（无则建）"));
+      QStringLiteral("按「地址+条件」建或更新 Soft"));
   connect(pasteCreateSoftCondAddrPairBtn, &QPushButton::clicked, this,
           [this]() { emit pasteCreateSoftBreakpointConditionAddressPairsRequested(); });
   addBpBtn(pasteCreateSoftCondAddrPairBtn);
   auto* pasteCreateHwCondAddrPairBtn = new QPushButton(QStringLiteral("粘贴并建 HW 条件带址"), this);
   pasteCreateHwCondAddrPairBtn->setToolTip(
-      QStringLiteral("D220 ★A：【NovusDbg】N-27 子集 · 0x址\\t表达式 → HW 执行（无则建）"));
+      QStringLiteral("按「地址+条件」建或更新 HW 执行断"));
   connect(pasteCreateHwCondAddrPairBtn, &QPushButton::clicked, this,
           [this]() { emit pasteCreateHwBreakpointConditionAddressPairsRequested(); });
   addBpBtn(pasteCreateHwCondAddrPairBtn);
   auto* pasteCreateMemCondAddrPairBtn = new QPushButton(QStringLiteral("粘贴并建 Mem 条件带址"), this);
   pasteCreateMemCondAddrPairBtn->setToolTip(
-      QStringLiteral("D221 ★A：【NovusDbg】N-27 子集 · 0x址\\t表达式 → Mem 写（无则建 len=0x1000）"));
+      QStringLiteral("按「地址+条件」建或更新 Mem 写断"));
   connect(pasteCreateMemCondAddrPairBtn, &QPushButton::clicked, this,
           [this]() { emit pasteCreateMemBreakpointConditionAddressPairsRequested(); });
   addBpBtn(pasteCreateMemCondAddrPairBtn);
   auto* clearSoftCondAddrPairBtn = new QPushButton(QStringLiteral("清除 Soft 条件带址"), this);
   clearSoftCondAddrPairBtn->setToolTip(
-      QStringLiteral("D222 ★A：【NovusDbg】N-27 子集 · 剪贴板址 → 清 Soft breakCondition"));
+      QStringLiteral("按剪贴板地址清除 Soft 条件"));
   connect(clearSoftCondAddrPairBtn, &QPushButton::clicked, this,
           [this]() { emit clearSoftBreakpointConditionAddressPairsRequested(); });
   addBpBtn(clearSoftCondAddrPairBtn);
   auto* clearHwCondAddrPairBtn = new QPushButton(QStringLiteral("清除 HW 条件带址"), this);
   clearHwCondAddrPairBtn->setToolTip(
-      QStringLiteral("D223 ★A：【NovusDbg】N-27 子集 · 剪贴板址 → 清 HW breakCondition"));
+      QStringLiteral("按剪贴板地址清除 HW 条件"));
   connect(clearHwCondAddrPairBtn, &QPushButton::clicked, this,
           [this]() { emit clearHwBreakpointConditionAddressPairsRequested(); });
   addBpBtn(clearHwCondAddrPairBtn);
   auto* clearMemCondAddrPairBtn = new QPushButton(QStringLiteral("清除 Mem 条件带址"), this);
   clearMemCondAddrPairBtn->setToolTip(
-      QStringLiteral("D224 ★A：【NovusDbg】N-27 子集 · 剪贴板址 → 清 Mem breakCondition"));
+      QStringLiteral("按剪贴板地址清除 Mem 条件"));
   connect(clearMemCondAddrPairBtn, &QPushButton::clicked, this,
           [this]() { emit clearMemBreakpointConditionAddressPairsRequested(); });
   addBpBtn(clearMemCondAddrPairBtn);
   auto* softCondAddrStatsBtn = new QPushButton(QStringLiteral("Soft 条件带址统计"), this);
   softCondAddrStatsBtn->setToolTip(
-      QStringLiteral("D225 ★A：【NovusDbg】N-27 子集 · Soft 带址有条件/无址有条件/合计 → 日志"));
+      QStringLiteral("Soft 带址/无址有条件统计写到底栏"));
   connect(softCondAddrStatsBtn, &QPushButton::clicked, this,
           [this]() { emit softBreakpointConditionAddressStatsRequested(); });
   addBpBtn(softCondAddrStatsBtn);
   auto* hwCondAddrStatsBtn = new QPushButton(QStringLiteral("HW 条件带址统计"), this);
   hwCondAddrStatsBtn->setToolTip(
-      QStringLiteral("D226 ★A：【NovusDbg】N-27 子集 · HW 带址有条件/无址有条件/合计 → 日志"));
+      QStringLiteral("HW 带址/无址有条件统计写到底栏"));
   connect(hwCondAddrStatsBtn, &QPushButton::clicked, this,
           [this]() { emit hwBreakpointConditionAddressStatsRequested(); });
   addBpBtn(hwCondAddrStatsBtn);
   auto* memCondAddrStatsBtn = new QPushButton(QStringLiteral("Mem 条件带址统计"), this);
   memCondAddrStatsBtn->setToolTip(
-      QStringLiteral("D227 ★A：【NovusDbg】N-27 子集 · Mem 带址有条件/无址有条件/合计 → 日志"));
+      QStringLiteral("Mem 带址/无址有条件统计写到底栏"));
   connect(memCondAddrStatsBtn, &QPushButton::clicked, this,
           [this]() { emit memBreakpointConditionAddressStatsRequested(); });
   addBpBtn(memCondAddrStatsBtn);
   auto* softUncondAddrStatsBtn = new QPushButton(QStringLiteral("Soft 无条件带址统计"), this);
   softUncondAddrStatsBtn->setToolTip(
-      QStringLiteral("D228 ★A：【NovusDbg】N-27 子集 · Soft 无条件带址/无条件无址/合计 → 日志"));
+      QStringLiteral("Soft 无条件带址/无址统计写到底栏"));
   connect(softUncondAddrStatsBtn, &QPushButton::clicked, this,
           [this]() { emit softUnconditionalBreakpointAddressStatsRequested(); });
   addBpBtn(softUncondAddrStatsBtn);
   auto* hwUncondAddrStatsBtn = new QPushButton(QStringLiteral("HW 无条件带址统计"), this);
   hwUncondAddrStatsBtn->setToolTip(
-      QStringLiteral("D229 ★A：【NovusDbg】N-27 子集 · HW 无条件带址/无条件无址/合计 → 日志"));
+      QStringLiteral("HW 无条件带址/无址统计写到底栏"));
   connect(hwUncondAddrStatsBtn, &QPushButton::clicked, this,
           [this]() { emit hwUnconditionalBreakpointAddressStatsRequested(); });
   addBpBtn(hwUncondAddrStatsBtn);
   auto* memUncondAddrStatsBtn = new QPushButton(QStringLiteral("Mem 无条件带址统计"), this);
   memUncondAddrStatsBtn->setToolTip(
-      QStringLiteral("D230 ★A：【NovusDbg】N-27 子集 · Mem 无条件带址/无条件无址/合计 → 日志"));
+      QStringLiteral("Mem 无条件带址/无址统计写到底栏"));
   connect(memUncondAddrStatsBtn, &QPushButton::clicked, this,
           [this]() { emit memUnconditionalBreakpointAddressStatsRequested(); });
   addBpBtn(memUncondAddrStatsBtn);
   auto* softAddrStatsBtn = new QPushButton(QStringLiteral("Soft 带址统计"), this);
   softAddrStatsBtn->setToolTip(
-      QStringLiteral("D231 ★A：【NovusDbg】N-27 子集 · Soft 有址/无址/合计 → 日志"));
+      QStringLiteral("Soft 有址/无址统计写到底栏"));
   connect(softAddrStatsBtn, &QPushButton::clicked, this,
           [this]() { emit softBreakpointAddressStatsRequested(); });
   addBpBtn(softAddrStatsBtn);
   auto* hwAddrStatsBtn = new QPushButton(QStringLiteral("HW 带址统计"), this);
   hwAddrStatsBtn->setToolTip(
-      QStringLiteral("D232 ★A：【NovusDbg】N-27 子集 · HW 有址/无址/合计 → 日志"));
+      QStringLiteral("HW 有址/无址统计写到底栏"));
   connect(hwAddrStatsBtn, &QPushButton::clicked, this,
           [this]() { emit hwBreakpointAddressStatsRequested(); });
   addBpBtn(hwAddrStatsBtn);
   auto* memAddrStatsBtn = new QPushButton(QStringLiteral("Mem 带址统计"), this);
   memAddrStatsBtn->setToolTip(
-      QStringLiteral("D233 ★A：【NovusDbg】N-27 子集 · Mem 有址/无址/合计 → 日志"));
+      QStringLiteral("Mem 有址/无址统计写到底栏"));
   connect(memAddrStatsBtn, &QPushButton::clicked, this,
           [this]() { emit memBreakpointAddressStatsRequested(); });
   addBpBtn(memAddrStatsBtn);
   auto* softWithAddrRowsBtn = new QPushButton(QStringLiteral("Soft 复制有址行"), this);
   softWithAddrRowsBtn->setToolTip(
-      QStringLiteral("D234 ★A：【NovusDbg】N-27 子集 · Soft∧可解析 0x 整行 → 剪贴板"));
+      QStringLiteral("复制 Soft 可解析地址的整行"));
   connect(softWithAddrRowsBtn, &QPushButton::clicked, this,
           [this]() { emit copySoftBreakpointRowsWithAddressRequested(); });
   addBpBtn(softWithAddrRowsBtn);
   auto* hwWithAddrRowsBtn = new QPushButton(QStringLiteral("HW 复制有址行"), this);
   hwWithAddrRowsBtn->setToolTip(
-      QStringLiteral("D235 ★A：【NovusDbg】N-27 子集 · HW∧可解析 0x 整行 → 剪贴板"));
+      QStringLiteral("复制 HW 可解析地址的整行"));
   connect(hwWithAddrRowsBtn, &QPushButton::clicked, this,
           [this]() { emit copyHwBreakpointRowsWithAddressRequested(); });
   addBpBtn(hwWithAddrRowsBtn);
   auto* memWithAddrRowsBtn = new QPushButton(QStringLiteral("Mem 复制有址行"), this);
   memWithAddrRowsBtn->setToolTip(
-      QStringLiteral("D236 ★A：【NovusDbg】N-27 子集 · Mem∧可解析 0x 整行 → 剪贴板"));
+      QStringLiteral("复制 Mem 可解析地址的整行"));
   connect(memWithAddrRowsBtn, &QPushButton::clicked, this,
           [this]() { emit copyMemBreakpointRowsWithAddressRequested(); });
   addBpBtn(memWithAddrRowsBtn);
   auto* softNoAddrRowsBtn = new QPushButton(QStringLiteral("Soft 复制无址行"), this);
   softNoAddrRowsBtn->setToolTip(
-      QStringLiteral("D237 ★A：【NovusDbg】N-27 子集 · Soft∧不可解析 0x 整行 → 剪贴板"));
+      QStringLiteral("复制 Soft 不可解析地址的整行"));
   connect(softNoAddrRowsBtn, &QPushButton::clicked, this,
           [this]() { emit copySoftBreakpointRowsWithoutAddressRequested(); });
   addBpBtn(softNoAddrRowsBtn);
   auto* hwNoAddrRowsBtn = new QPushButton(QStringLiteral("HW 复制无址行"), this);
   hwNoAddrRowsBtn->setToolTip(
-      QStringLiteral("D238 ★A：【NovusDbg】N-27 子集 · HW∧不可解析 0x 整行 → 剪贴板"));
+      QStringLiteral("复制 HW 不可解析地址的整行"));
   connect(hwNoAddrRowsBtn, &QPushButton::clicked, this,
           [this]() { emit copyHwBreakpointRowsWithoutAddressRequested(); });
   addBpBtn(hwNoAddrRowsBtn);
   auto* memNoAddrRowsBtn = new QPushButton(QStringLiteral("Mem 复制无址行"), this);
   memNoAddrRowsBtn->setToolTip(
-      QStringLiteral("D239 ★A：【NovusDbg】N-27 子集 · Mem∧不可解析 0x 整行 → 剪贴板"));
+      QStringLiteral("复制 Mem 不可解析地址的整行"));
   connect(memNoAddrRowsBtn, &QPushButton::clicked, this,
           [this]() { emit copyMemBreakpointRowsWithoutAddressRequested(); });
   addBpBtn(memNoAddrRowsBtn);
   auto* softExportWithAddrBtn = new QPushButton(QStringLiteral("Soft 导出有址行"), this);
   softExportWithAddrBtn->setToolTip(
-      QStringLiteral("D240 ★A：【NovusDbg】N-27 子集 · Soft∧可解析 0x 整行 → txt"));
+      QStringLiteral("导出 Soft 可解析地址整行到文本文件"));
   connect(softExportWithAddrBtn, &QPushButton::clicked, this,
           [this]() { emit exportSoftBreakpointRowsWithAddressRequested(); });
   addBpBtn(softExportWithAddrBtn);
   auto* hwExportWithAddrBtn = new QPushButton(QStringLiteral("HW 导出有址行"), this);
   hwExportWithAddrBtn->setToolTip(
-      QStringLiteral("D241 ★A：【NovusDbg】N-27 子集 · HW∧可解析 0x 整行 → txt"));
+      QStringLiteral("导出 HW 可解析地址整行到文本文件"));
   connect(hwExportWithAddrBtn, &QPushButton::clicked, this,
           [this]() { emit exportHwBreakpointRowsWithAddressRequested(); });
   addBpBtn(hwExportWithAddrBtn);
   auto* memExportWithAddrBtn = new QPushButton(QStringLiteral("Mem 导出有址行"), this);
   memExportWithAddrBtn->setToolTip(
-      QStringLiteral("D242 ★A：【NovusDbg】N-27 子集 · Mem∧可解析 0x 整行 → txt"));
+      QStringLiteral("导出 Mem 可解析地址整行到文本文件"));
   connect(memExportWithAddrBtn, &QPushButton::clicked, this,
           [this]() { emit exportMemBreakpointRowsWithAddressRequested(); });
   addBpBtn(memExportWithAddrBtn);
   auto* softExportNoAddrBtn = new QPushButton(QStringLiteral("Soft 导出无址行"), this);
   softExportNoAddrBtn->setToolTip(
-      QStringLiteral("D243 ★A：【NovusDbg】N-27 子集 · Soft∧不可解析 0x 整行 → txt"));
+      QStringLiteral("导出 Soft 不可解析地址整行到文本文件"));
   connect(softExportNoAddrBtn, &QPushButton::clicked, this,
           [this]() { emit exportSoftBreakpointRowsWithoutAddressRequested(); });
   addBpBtn(softExportNoAddrBtn);
   auto* hwExportNoAddrBtn = new QPushButton(QStringLiteral("HW 导出无址行"), this);
   hwExportNoAddrBtn->setToolTip(
-      QStringLiteral("D244 ★A：【NovusDbg】N-27 子集 · HW∧不可解析 0x 整行 → txt"));
+      QStringLiteral("导出 HW 不可解析地址整行到文本文件"));
   connect(hwExportNoAddrBtn, &QPushButton::clicked, this,
           [this]() { emit exportHwBreakpointRowsWithoutAddressRequested(); });
   addBpBtn(hwExportNoAddrBtn);
   auto* memExportNoAddrBtn = new QPushButton(QStringLiteral("Mem 导出无址行"), this);
   memExportNoAddrBtn->setToolTip(
-      QStringLiteral("D245 ★A：【NovusDbg】N-27 子集 · Mem∧不可解析 0x 整行 → txt"));
+      QStringLiteral("导出 Mem 不可解析地址整行到文本文件"));
   connect(memExportNoAddrBtn, &QPushButton::clicked, this,
           [this]() { emit exportMemBreakpointRowsWithoutAddressRequested(); });
   addBpBtn(memExportNoAddrBtn);
   auto* softPasteMultiBtn = new QPushButton(QStringLiteral("Soft 粘贴多址"), this);
   softPasteMultiBtn->setToolTip(
-      QStringLiteral("D246 ★A：【NovusDbg】N-27 子集 · 剪贴板全部 0x → SoftBP"));
+      QStringLiteral("剪贴板全部地址粘贴为 Soft"));
   connect(softPasteMultiBtn, &QPushButton::clicked, this,
           [this]() { emit pasteSoftBreakpointsMultiRequested(); });
   addBpBtn(softPasteMultiBtn);
   auto* hwPasteMultiBtn = new QPushButton(QStringLiteral("HW 粘贴多址"), this);
   hwPasteMultiBtn->setToolTip(
-      QStringLiteral("D247 ★A：【NovusDbg】N-27 子集 · 剪贴板全部 0x → HW 执行断"));
+      QStringLiteral("剪贴板全部地址粘贴为 HW 执行断"));
   connect(hwPasteMultiBtn, &QPushButton::clicked, this,
           [this]() { emit pasteHwBreakpointsMultiRequested(); });
   addBpBtn(hwPasteMultiBtn);
   auto* memPasteMultiBtn = new QPushButton(QStringLiteral("Mem 粘贴多址"), this);
   memPasteMultiBtn->setToolTip(
-      QStringLiteral("D248 ★A：【NovusDbg】N-27 子集 · 剪贴板全部 0x → Mem 写断 sz=0x1000"));
+      QStringLiteral("剪贴板全部地址粘贴为 Mem 写断"));
   connect(memPasteMultiBtn, &QPushButton::clicked, this,
           [this]() { emit pasteMemBreakpointsMultiRequested(); });
   addBpBtn(memPasteMultiBtn);
   auto* hwWritePasteMultiBtn = new QPushButton(QStringLiteral("HW-W 粘贴多址"), this);
   hwWritePasteMultiBtn->setToolTip(
-      QStringLiteral("D249 ★A：【NovusDbg】N-27 子集 · 剪贴板全部 0x → HW 写断 sz1"));
+      QStringLiteral("剪贴板全部地址粘贴为 HW 写断"));
   connect(hwWritePasteMultiBtn, &QPushButton::clicked, this,
           [this]() { emit pasteHwWriteBreakpointsMultiRequested(); });
   addBpBtn(hwWritePasteMultiBtn);
   auto* memReadPasteMultiBtn = new QPushButton(QStringLiteral("Mem-R 粘贴多址"), this);
   memReadPasteMultiBtn->setToolTip(
-      QStringLiteral("D250 ★A：【NovusDbg】N-27 子集 · 剪贴板全部 0x → Mem 读断 sz=0x1000"));
+      QStringLiteral("剪贴板全部地址粘贴为 Mem 读断"));
   connect(memReadPasteMultiBtn, &QPushButton::clicked, this,
           [this]() { emit pasteMemReadBreakpointsMultiRequested(); });
   addBpBtn(memReadPasteMultiBtn);
   auto* memExecPasteMultiBtn = new QPushButton(QStringLiteral("Mem-X 粘贴多址"), this);
   memExecPasteMultiBtn->setToolTip(
-      QStringLiteral("D251 ★A：【NovusDbg】N-27 子集 · 剪贴板全部 0x → Mem 执行断 sz=0x1000"));
+      QStringLiteral("剪贴板全部地址粘贴为 Mem 执行断"));
   connect(memExecPasteMultiBtn, &QPushButton::clicked, this,
           [this]() { emit pasteMemExecuteBreakpointsMultiRequested(); });
   addBpBtn(memExecPasteMultiBtn);
   auto* softClearMultiBtn = new QPushButton(QStringLiteral("Soft 清除多址"), this);
   softClearMultiBtn->setToolTip(
-      QStringLiteral("D252 ★A：【NovusDbg】N-27 子集 · 剪贴板 0x ∩ Soft → 删"));
+      QStringLiteral("按剪贴板地址删除 Soft"));
   connect(softClearMultiBtn, &QPushButton::clicked, this,
           [this]() { emit clearSoftBreakpointsMultiRequested(); });
   addBpBtn(softClearMultiBtn);
   auto* hwClearMultiBtn = new QPushButton(QStringLiteral("HW 清除多址"), this);
   hwClearMultiBtn->setToolTip(
-      QStringLiteral("D253 ★A：【NovusDbg】N-27 子集 · 剪贴板 0x ∩ HW/HW-W → 删"));
+      QStringLiteral("按剪贴板地址删除 HW"));
   connect(hwClearMultiBtn, &QPushButton::clicked, this,
           [this]() { emit clearHwBreakpointsMultiRequested(); });
   addBpBtn(hwClearMultiBtn);
   auto* memClearMultiBtn = new QPushButton(QStringLiteral("Mem 清除多址"), this);
   memClearMultiBtn->setToolTip(
-      QStringLiteral("D254 ★A：【NovusDbg】N-27 子集 · 剪贴板 0x ∩ Mem-* → 删"));
+      QStringLiteral("按剪贴板地址删除 Mem"));
   connect(memClearMultiBtn, &QPushButton::clicked, this,
           [this]() { emit clearMemBreakpointsMultiRequested(); });
   addBpBtn(memClearMultiBtn);
   auto* hwWriteClearMultiBtn = new QPushButton(QStringLiteral("HW-W 清除多址"), this);
   hwWriteClearMultiBtn->setToolTip(
-      QStringLiteral("D255 ★A：【NovusDbg】N-27 子集 · 剪贴板 0x ∩ HW-W → 删"));
+      QStringLiteral("按剪贴板地址删除 HW 写断"));
   connect(hwWriteClearMultiBtn, &QPushButton::clicked, this,
           [this]() { emit clearHwWriteBreakpointsMultiRequested(); });
   addBpBtn(hwWriteClearMultiBtn);
   auto* memReadClearMultiBtn = new QPushButton(QStringLiteral("Mem-R 清除多址"), this);
   memReadClearMultiBtn->setToolTip(
-      QStringLiteral("D256 ★A：【NovusDbg】N-27 子集 · 剪贴板 0x ∩ Mem-R → 删"));
+      QStringLiteral("按剪贴板地址删除 Mem 读断"));
   connect(memReadClearMultiBtn, &QPushButton::clicked, this,
           [this]() { emit clearMemReadBreakpointsMultiRequested(); });
   addBpBtn(memReadClearMultiBtn);
   auto* memExecClearMultiBtn = new QPushButton(QStringLiteral("Mem-X 清除多址"), this);
   memExecClearMultiBtn->setToolTip(
-      QStringLiteral("D257 ★A：【NovusDbg】N-27 子集 · 剪贴板 0x ∩ Mem-X → 删"));
+      QStringLiteral("按剪贴板地址删除 Mem 执行断"));
   connect(memExecClearMultiBtn, &QPushButton::clicked, this,
           [this]() { emit clearMemExecuteBreakpointsMultiRequested(); });
   addBpBtn(memExecClearMultiBtn);
   auto* softCopyByMultiBtn = new QPushButton(QStringLiteral("Soft 按址复制行"), this);
   softCopyByMultiBtn->setToolTip(
-      QStringLiteral("D258 ★A：【NovusDbg】N-27 子集 · 剪贴板 0x ∩ Soft → 剪贴板行"));
+      QStringLiteral("按剪贴板地址复制 Soft 行"));
   connect(softCopyByMultiBtn, &QPushButton::clicked, this,
           [this]() { emit copySoftBreakpointsByMultiRequested(); });
   addBpBtn(softCopyByMultiBtn);
   auto* hwCopyByMultiBtn = new QPushButton(QStringLiteral("HW 按址复制行"), this);
   hwCopyByMultiBtn->setToolTip(
-      QStringLiteral("D259 ★A：【NovusDbg】N-27 子集 · 剪贴板 0x ∩ HW/HW-W → 剪贴板行"));
+      QStringLiteral("按剪贴板地址复制 HW 行"));
   connect(hwCopyByMultiBtn, &QPushButton::clicked, this,
           [this]() { emit copyHwBreakpointsByMultiRequested(); });
   addBpBtn(hwCopyByMultiBtn);
   auto* memCopyByMultiBtn = new QPushButton(QStringLiteral("Mem 按址复制行"), this);
   memCopyByMultiBtn->setToolTip(
-      QStringLiteral("D260 ★A：【NovusDbg】N-27 子集 · 剪贴板 0x ∩ Mem-* → 剪贴板行"));
+      QStringLiteral("按剪贴板地址复制 Mem 行"));
   connect(memCopyByMultiBtn, &QPushButton::clicked, this,
           [this]() { emit copyMemBreakpointsByMultiRequested(); });
   addBpBtn(memCopyByMultiBtn);
   auto* softExportByMultiBtn = new QPushButton(QStringLiteral("Soft 按址导出行"), this);
   softExportByMultiBtn->setToolTip(
-      QStringLiteral("D261 ★A：【NovusDbg】N-27 子集 · 剪贴板 0x ∩ Soft → txt"));
+      QStringLiteral("按剪贴板地址导出 Soft 到文本文件"));
   connect(softExportByMultiBtn, &QPushButton::clicked, this,
           [this]() { emit exportSoftBreakpointsByMultiRequested(); });
   addBpBtn(softExportByMultiBtn);
   auto* hwExportByMultiBtn = new QPushButton(QStringLiteral("HW 按址导出行"), this);
   hwExportByMultiBtn->setToolTip(
-      QStringLiteral("D262 ★A：【NovusDbg】N-27 子集 · 剪贴板 0x ∩ HW/HW-W → txt"));
+      QStringLiteral("按剪贴板地址导出 HW 到文本文件"));
   connect(hwExportByMultiBtn, &QPushButton::clicked, this,
           [this]() { emit exportHwBreakpointsByMultiRequested(); });
   addBpBtn(hwExportByMultiBtn);
   auto* memExportByMultiBtn = new QPushButton(QStringLiteral("Mem 按址导出行"), this);
   memExportByMultiBtn->setToolTip(
-      QStringLiteral("D263 ★A：【NovusDbg】N-27 子集 · 剪贴板 0x ∩ Mem-* → txt"));
+      QStringLiteral("按剪贴板地址导出 Mem 到文本文件"));
   connect(memExportByMultiBtn, &QPushButton::clicked, this,
           [this]() { emit exportMemBreakpointsByMultiRequested(); });
   addBpBtn(memExportByMultiBtn);
   auto* softStatByMultiBtn = new QPushButton(QStringLiteral("Soft 按址统计"), this);
   softStatByMultiBtn->setToolTip(
-      QStringLiteral("D264 ★A：【NovusDbg】N-27 子集 · 剪贴板 0x ∩ Soft → 日志计数"));
+      QStringLiteral("按剪贴板地址统计 Soft 写到底栏"));
   connect(softStatByMultiBtn, &QPushButton::clicked, this,
           [this]() { emit countSoftBreakpointsByMultiRequested(); });
   addBpBtn(softStatByMultiBtn);
   auto* hwWriteCopyByMultiBtn = new QPushButton(QStringLiteral("HW-W 按址复制行"), this);
   hwWriteCopyByMultiBtn->setToolTip(
-      QStringLiteral("D265 ★A：【NovusDbg】N-27 子集 · 剪贴板 0x ∩ HW-W → 剪贴板行"));
+      QStringLiteral("按剪贴板地址复制 HW 写断行"));
   connect(hwWriteCopyByMultiBtn, &QPushButton::clicked, this,
           [this]() { emit copyHwWriteBreakpointsByMultiRequested(); });
   addBpBtn(hwWriteCopyByMultiBtn);
   auto* memReadCopyByMultiBtn = new QPushButton(QStringLiteral("Mem-R 按址复制行"), this);
   memReadCopyByMultiBtn->setToolTip(
-      QStringLiteral("D266 ★A：【NovusDbg】N-27 子集 · 剪贴板 0x ∩ Mem-R → 剪贴板行"));
+      QStringLiteral("按剪贴板地址复制 Mem 读断行"));
   connect(memReadCopyByMultiBtn, &QPushButton::clicked, this,
           [this]() { emit copyMemReadBreakpointsByMultiRequested(); });
   addBpBtn(memReadCopyByMultiBtn);
 
 
   auto* memExecCopyByMultiBtn = new QPushButton(QStringLiteral("Mem-X 按址复制行"), this);
-  memExecCopyByMultiBtn->setToolTip(QStringLiteral("D267 ★A：剪贴板 0x ∩ Mem-X → 行"));
+  memExecCopyByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址复制 Mem 执行断行"));
   connect(memExecCopyByMultiBtn, &QPushButton::clicked, this, [this]() { emit copyMemExecuteBreakpointsByMultiRequested(); });
   addBpBtn(memExecCopyByMultiBtn);
   auto* softCopyAddrByMultiBtn = new QPushButton(QStringLiteral("Soft 按址复制址"), this);
-  softCopyAddrByMultiBtn->setToolTip(QStringLiteral("D268 ★A：剪贴板 0x ∩ Soft → 址"));
+  softCopyAddrByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址复制 Soft 址"));
   connect(softCopyAddrByMultiBtn, &QPushButton::clicked, this, [this]() { emit copySoftBreakpointAddressesByMultiRequested(); });
   addBpBtn(softCopyAddrByMultiBtn);
   auto* hwCopyAddrByMultiBtn = new QPushButton(QStringLiteral("HW 按址复制址"), this);
-  hwCopyAddrByMultiBtn->setToolTip(QStringLiteral("D269 ★A：剪贴板 0x ∩ HW → 址"));
+  hwCopyAddrByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址复制 HW 址"));
   connect(hwCopyAddrByMultiBtn, &QPushButton::clicked, this, [this]() { emit copyHwBreakpointAddressesByMultiRequested(); });
   addBpBtn(hwCopyAddrByMultiBtn);
   auto* memCopyAddrByMultiBtn = new QPushButton(QStringLiteral("Mem 按址复制址"), this);
-  memCopyAddrByMultiBtn->setToolTip(QStringLiteral("D270 ★A：剪贴板 0x ∩ Mem → 址"));
+  memCopyAddrByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址复制 Mem 址"));
   connect(memCopyAddrByMultiBtn, &QPushButton::clicked, this, [this]() { emit copyMemBreakpointAddressesByMultiRequested(); });
   addBpBtn(memCopyAddrByMultiBtn);
   auto* softExportAddrByMultiBtn = new QPushButton(QStringLiteral("Soft 按址导出址"), this);
-  softExportAddrByMultiBtn->setToolTip(QStringLiteral("D271 ★A：剪贴板 0x ∩ Soft → 址 txt"));
+  softExportAddrByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址导出 Soft 址到文本文件"));
   connect(softExportAddrByMultiBtn, &QPushButton::clicked, this, [this]() { emit exportSoftBreakpointAddressesByMultiRequested(); });
   addBpBtn(softExportAddrByMultiBtn);
   auto* hwExportAddrByMultiBtn = new QPushButton(QStringLiteral("HW 按址导出址"), this);
-  hwExportAddrByMultiBtn->setToolTip(QStringLiteral("D272 ★A：剪贴板 0x ∩ HW → 址 txt"));
+  hwExportAddrByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址导出 HW 址到文本文件"));
   connect(hwExportAddrByMultiBtn, &QPushButton::clicked, this, [this]() { emit exportHwBreakpointAddressesByMultiRequested(); });
   addBpBtn(hwExportAddrByMultiBtn);
   auto* memExportAddrByMultiBtn = new QPushButton(QStringLiteral("Mem 按址导出址"), this);
-  memExportAddrByMultiBtn->setToolTip(QStringLiteral("D273 ★A：剪贴板 0x ∩ Mem → 址 txt"));
+  memExportAddrByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址导出 Mem 址到文本文件"));
   connect(memExportAddrByMultiBtn, &QPushButton::clicked, this, [this]() { emit exportMemBreakpointAddressesByMultiRequested(); });
   addBpBtn(memExportAddrByMultiBtn);
   auto* hwWriteExportByMultiBtn = new QPushButton(QStringLiteral("HW-W 按址导出行"), this);
-  hwWriteExportByMultiBtn->setToolTip(QStringLiteral("D274 ★A：剪贴板 0x ∩ HW-W → txt"));
+  hwWriteExportByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址导出 HW 写断到文本文件"));
   connect(hwWriteExportByMultiBtn, &QPushButton::clicked, this, [this]() { emit exportHwWriteBreakpointsByMultiRequested(); });
   addBpBtn(hwWriteExportByMultiBtn);
   auto* memReadExportByMultiBtn = new QPushButton(QStringLiteral("Mem-R 按址导出行"), this);
-  memReadExportByMultiBtn->setToolTip(QStringLiteral("D275 ★A：剪贴板 0x ∩ Mem-R → txt"));
+  memReadExportByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址导出 Mem 读断到文本文件"));
   connect(memReadExportByMultiBtn, &QPushButton::clicked, this, [this]() { emit exportMemReadBreakpointsByMultiRequested(); });
   addBpBtn(memReadExportByMultiBtn);
   auto* memExecExportByMultiBtn = new QPushButton(QStringLiteral("Mem-X 按址导出行"), this);
-  memExecExportByMultiBtn->setToolTip(QStringLiteral("D276 ★A：剪贴板 0x ∩ Mem-X → txt"));
+  memExecExportByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址导出 Mem 执行断到文本文件"));
   connect(memExecExportByMultiBtn, &QPushButton::clicked, this, [this]() { emit exportMemExecuteBreakpointsByMultiRequested(); });
   addBpBtn(memExecExportByMultiBtn);
   auto* hwWriteStatByMultiBtn = new QPushButton(QStringLiteral("HW-W 按址统计"), this);
-  hwWriteStatByMultiBtn->setToolTip(QStringLiteral("D277 ★A：剪贴板 0x ∩ HW-W → 计数"));
+  hwWriteStatByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址统计 HW 写断写到底栏"));
   connect(hwWriteStatByMultiBtn, &QPushButton::clicked, this, [this]() { emit countHwWriteBreakpointsByMultiRequested(); });
   addBpBtn(hwWriteStatByMultiBtn);
   auto* memReadStatByMultiBtn = new QPushButton(QStringLiteral("Mem-R 按址统计"), this);
-  memReadStatByMultiBtn->setToolTip(QStringLiteral("D278 ★A：剪贴板 0x ∩ Mem-R → 计数"));
+  memReadStatByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址统计 Mem 读断写到底栏"));
   connect(memReadStatByMultiBtn, &QPushButton::clicked, this, [this]() { emit countMemReadBreakpointsByMultiRequested(); });
   addBpBtn(memReadStatByMultiBtn);
   auto* memExecStatByMultiBtn = new QPushButton(QStringLiteral("Mem-X 按址统计"), this);
-  memExecStatByMultiBtn->setToolTip(QStringLiteral("D279 ★A：剪贴板 0x ∩ Mem-X → 计数"));
+  memExecStatByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址统计 Mem 执行断写到底栏"));
   connect(memExecStatByMultiBtn, &QPushButton::clicked, this, [this]() { emit countMemExecuteBreakpointsByMultiRequested(); });
   addBpBtn(memExecStatByMultiBtn);
   auto* hwWriteCopyAddrByMultiBtn = new QPushButton(QStringLiteral("HW-W 按址复制址"), this);
-  hwWriteCopyAddrByMultiBtn->setToolTip(QStringLiteral("D280 ★A：剪贴板 0x ∩ HW-W → 址"));
+  hwWriteCopyAddrByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址复制 HW 写断址"));
   connect(hwWriteCopyAddrByMultiBtn, &QPushButton::clicked, this, [this]() { emit copyHwWriteBreakpointAddressesByMultiRequested(); });
   addBpBtn(hwWriteCopyAddrByMultiBtn);
   auto* memReadCopyAddrByMultiBtn = new QPushButton(QStringLiteral("Mem-R 按址复制址"), this);
-  memReadCopyAddrByMultiBtn->setToolTip(QStringLiteral("D281 ★A：剪贴板 0x ∩ Mem-R → 址"));
+  memReadCopyAddrByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址复制 Mem 读断址"));
   connect(memReadCopyAddrByMultiBtn, &QPushButton::clicked, this, [this]() { emit copyMemReadBreakpointAddressesByMultiRequested(); });
   addBpBtn(memReadCopyAddrByMultiBtn);
   auto* memExecCopyAddrByMultiBtn = new QPushButton(QStringLiteral("Mem-X 按址复制址"), this);
-  memExecCopyAddrByMultiBtn->setToolTip(QStringLiteral("D282 ★A：剪贴板 0x ∩ Mem-X → 址"));
+  memExecCopyAddrByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址复制 Mem 执行断址"));
   connect(memExecCopyAddrByMultiBtn, &QPushButton::clicked, this, [this]() { emit copyMemExecuteBreakpointAddressesByMultiRequested(); });
   addBpBtn(memExecCopyAddrByMultiBtn);
   auto* softCopyCondByMultiBtn = new QPushButton(QStringLiteral("Soft 按址复制有条件行"), this);
-  softCopyCondByMultiBtn->setToolTip(QStringLiteral("D283 ★A：剪贴板 0x ∩ Soft∧条件 → 行"));
+  softCopyCondByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址复制 Soft 有条件行"));
   connect(softCopyCondByMultiBtn, &QPushButton::clicked, this, [this]() { emit copySoftConditionalBreakpointsByMultiRequested(); });
   addBpBtn(softCopyCondByMultiBtn);
   auto* hwCopyCondByMultiBtn = new QPushButton(QStringLiteral("HW 按址复制有条件行"), this);
-  hwCopyCondByMultiBtn->setToolTip(QStringLiteral("D284 ★A：剪贴板 0x ∩ HW∧条件 → 行"));
+  hwCopyCondByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址复制 HW 有条件行"));
   connect(hwCopyCondByMultiBtn, &QPushButton::clicked, this, [this]() { emit copyHwConditionalBreakpointsByMultiRequested(); });
   addBpBtn(hwCopyCondByMultiBtn);
   auto* memCopyCondByMultiBtn = new QPushButton(QStringLiteral("Mem 按址复制有条件行"), this);
-  memCopyCondByMultiBtn->setToolTip(QStringLiteral("D285 ★A：剪贴板 0x ∩ Mem∧条件 → 行"));
+  memCopyCondByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址复制 Mem 有条件行"));
   connect(memCopyCondByMultiBtn, &QPushButton::clicked, this, [this]() { emit copyMemConditionalBreakpointsByMultiRequested(); });
   addBpBtn(memCopyCondByMultiBtn);
   auto* softExportCondByMultiBtn = new QPushButton(QStringLiteral("Soft 按址导出有条件行"), this);
-  softExportCondByMultiBtn->setToolTip(QStringLiteral("D286 ★A：剪贴板 0x ∩ Soft∧条件 → txt"));
+  softExportCondByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址导出 Soft 有条件行到文本文件"));
   connect(softExportCondByMultiBtn, &QPushButton::clicked, this, [this]() { emit exportSoftConditionalBreakpointsByMultiRequested(); });
   addBpBtn(softExportCondByMultiBtn);
 
   auto* hwExportCondByMultiBtn = new QPushButton(QStringLiteral("HW 按址导出有条件行"), this);
-  hwExportCondByMultiBtn->setToolTip(QStringLiteral("D287 ★A：剪贴板 0x ∩ HW∧条件 → txt"));
+  hwExportCondByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址导出 HW 有条件行到文本文件"));
   connect(hwExportCondByMultiBtn, &QPushButton::clicked, this, [this]() { emit exportHwConditionalBreakpointsByMultiRequested(); });
   addBpBtn(hwExportCondByMultiBtn);
   auto* memExportCondByMultiBtn = new QPushButton(QStringLiteral("Mem 按址导出有条件行"), this);
-  memExportCondByMultiBtn->setToolTip(QStringLiteral("D288 ★A：剪贴板 0x ∩ Mem∧条件 → txt"));
+  memExportCondByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址导出 Mem 有条件行到文本文件"));
   connect(memExportCondByMultiBtn, &QPushButton::clicked, this, [this]() { emit exportMemConditionalBreakpointsByMultiRequested(); });
   addBpBtn(memExportCondByMultiBtn);
   auto* hwwCopyCondByMultiBtn = new QPushButton(QStringLiteral("HW-W 按址复制有条件行"), this);
-  hwwCopyCondByMultiBtn->setToolTip(QStringLiteral("D289 ★A：剪贴板 0x ∩ HW-W∧条件 → 行"));
+  hwwCopyCondByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址复制 HW 写断有条件行"));
   connect(hwwCopyCondByMultiBtn, &QPushButton::clicked, this, [this]() { emit copyHwWriteConditionalBreakpointsByMultiRequested(); });
   addBpBtn(hwwCopyCondByMultiBtn);
   auto* memrCopyCondByMultiBtn = new QPushButton(QStringLiteral("Mem-R 按址复制有条件行"), this);
-  memrCopyCondByMultiBtn->setToolTip(QStringLiteral("D290 ★A：剪贴板 0x ∩ Mem-R∧条件 → 行"));
+  memrCopyCondByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址复制 Mem 读断有条件行"));
   connect(memrCopyCondByMultiBtn, &QPushButton::clicked, this, [this]() { emit copyMemReadConditionalBreakpointsByMultiRequested(); });
   addBpBtn(memrCopyCondByMultiBtn);
   auto* memxCopyCondByMultiBtn = new QPushButton(QStringLiteral("Mem-X 按址复制有条件行"), this);
-  memxCopyCondByMultiBtn->setToolTip(QStringLiteral("D291 ★A：剪贴板 0x ∩ Mem-X∧条件 → 行"));
+  memxCopyCondByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址复制 Mem 执行断有条件行"));
   connect(memxCopyCondByMultiBtn, &QPushButton::clicked, this, [this]() { emit copyMemExecuteConditionalBreakpointsByMultiRequested(); });
   addBpBtn(memxCopyCondByMultiBtn);
   auto* softCopyUncondByMultiBtn = new QPushButton(QStringLiteral("Soft 按址复制无条件行"), this);
-  softCopyUncondByMultiBtn->setToolTip(QStringLiteral("D292 ★A：剪贴板 0x ∩ Soft∧无条件 → 行"));
+  softCopyUncondByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址复制 Soft 无条件行"));
   connect(softCopyUncondByMultiBtn, &QPushButton::clicked, this, [this]() { emit copySoftUnconditionalBreakpointsByMultiRequested(); });
   addBpBtn(softCopyUncondByMultiBtn);
   auto* hwCopyUncondByMultiBtn = new QPushButton(QStringLiteral("HW 按址复制无条件行"), this);
-  hwCopyUncondByMultiBtn->setToolTip(QStringLiteral("D293 ★A：剪贴板 0x ∩ HW∧无条件 → 行"));
+  hwCopyUncondByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址复制 HW 无条件行"));
   connect(hwCopyUncondByMultiBtn, &QPushButton::clicked, this, [this]() { emit copyHwUnconditionalBreakpointsByMultiRequested(); });
   addBpBtn(hwCopyUncondByMultiBtn);
   auto* memCopyUncondByMultiBtn = new QPushButton(QStringLiteral("Mem 按址复制无条件行"), this);
-  memCopyUncondByMultiBtn->setToolTip(QStringLiteral("D294 ★A：剪贴板 0x ∩ Mem∧无条件 → 行"));
+  memCopyUncondByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址复制 Mem 无条件行"));
   connect(memCopyUncondByMultiBtn, &QPushButton::clicked, this, [this]() { emit copyMemUnconditionalBreakpointsByMultiRequested(); });
   addBpBtn(memCopyUncondByMultiBtn);
   auto* softExportUncondByMultiBtn = new QPushButton(QStringLiteral("Soft 按址导出无条件行"), this);
-  softExportUncondByMultiBtn->setToolTip(QStringLiteral("D295 ★A：剪贴板 0x ∩ Soft∧无条件 → txt"));
+  softExportUncondByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址导出 Soft 无条件行到文本文件"));
   connect(softExportUncondByMultiBtn, &QPushButton::clicked, this, [this]() { emit exportSoftUnconditionalBreakpointsByMultiRequested(); });
   addBpBtn(softExportUncondByMultiBtn);
   auto* hwExportUncondByMultiBtn = new QPushButton(QStringLiteral("HW 按址导出无条件行"), this);
-  hwExportUncondByMultiBtn->setToolTip(QStringLiteral("D296 ★A：剪贴板 0x ∩ HW∧无条件 → txt"));
+  hwExportUncondByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址导出 HW 无条件行到文本文件"));
   connect(hwExportUncondByMultiBtn, &QPushButton::clicked, this, [this]() { emit exportHwUnconditionalBreakpointsByMultiRequested(); });
   addBpBtn(hwExportUncondByMultiBtn);
   auto* memExportUncondByMultiBtn = new QPushButton(QStringLiteral("Mem 按址导出无条件行"), this);
-  memExportUncondByMultiBtn->setToolTip(QStringLiteral("D297 ★A：剪贴板 0x ∩ Mem∧无条件 → txt"));
+  memExportUncondByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址导出 Mem 无条件行到文本文件"));
   connect(memExportUncondByMultiBtn, &QPushButton::clicked, this, [this]() { emit exportMemUnconditionalBreakpointsByMultiRequested(); });
   addBpBtn(memExportUncondByMultiBtn);
   auto* softStatCondByMultiBtn = new QPushButton(QStringLiteral("Soft 按址统计有条件"), this);
-  softStatCondByMultiBtn->setToolTip(QStringLiteral("D298 ★A：剪贴板 0x ∩ Soft∧条件 计数"));
+  softStatCondByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址统计 Soft 有条件写到底栏"));
   connect(softStatCondByMultiBtn, &QPushButton::clicked, this, [this]() { emit countSoftConditionalBreakpointsByMultiRequested(); });
   addBpBtn(softStatCondByMultiBtn);
   auto* hwStatCondByMultiBtn = new QPushButton(QStringLiteral("HW 按址统计有条件"), this);
-  hwStatCondByMultiBtn->setToolTip(QStringLiteral("D299 ★A：剪贴板 0x ∩ HW∧条件 计数"));
+  hwStatCondByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址统计 HW 有条件写到底栏"));
   connect(hwStatCondByMultiBtn, &QPushButton::clicked, this, [this]() { emit countHwConditionalBreakpointsByMultiRequested(); });
   addBpBtn(hwStatCondByMultiBtn);
   auto* memStatCondByMultiBtn = new QPushButton(QStringLiteral("Mem 按址统计有条件"), this);
-  memStatCondByMultiBtn->setToolTip(QStringLiteral("D300 ★A：剪贴板 0x ∩ Mem∧条件 计数"));
+  memStatCondByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址统计 Mem 有条件写到底栏"));
   connect(memStatCondByMultiBtn, &QPushButton::clicked, this, [this]() { emit countMemConditionalBreakpointsByMultiRequested(); });
   addBpBtn(memStatCondByMultiBtn);
   auto* softStatUncondByMultiBtn = new QPushButton(QStringLiteral("Soft 按址统计无条件"), this);
-  softStatUncondByMultiBtn->setToolTip(QStringLiteral("D301 ★A：剪贴板 0x ∩ Soft∧无条件 计数"));
+  softStatUncondByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址统计 Soft 无条件写到底栏"));
   connect(softStatUncondByMultiBtn, &QPushButton::clicked, this, [this]() { emit countSoftUnconditionalBreakpointsByMultiRequested(); });
   addBpBtn(softStatUncondByMultiBtn);
   auto* hwwExportCondByMultiBtn = new QPushButton(QStringLiteral("HW-W 按址导出有条件行"), this);
-  hwwExportCondByMultiBtn->setToolTip(QStringLiteral("D302 ★A：剪贴板 0x ∩ HW-W∧条件 → txt"));
+  hwwExportCondByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址导出 HW 写断有条件到文本文件"));
   connect(hwwExportCondByMultiBtn, &QPushButton::clicked, this, [this]() { emit exportHwWriteConditionalBreakpointsByMultiRequested(); });
   addBpBtn(hwwExportCondByMultiBtn);
   auto* memrExportCondByMultiBtn = new QPushButton(QStringLiteral("Mem-R 按址导出有条件行"), this);
-  memrExportCondByMultiBtn->setToolTip(QStringLiteral("D303 ★A：剪贴板 0x ∩ Mem-R∧条件 → txt"));
+  memrExportCondByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址导出 Mem 读断有条件到文本文件"));
   connect(memrExportCondByMultiBtn, &QPushButton::clicked, this, [this]() { emit exportMemReadConditionalBreakpointsByMultiRequested(); });
   addBpBtn(memrExportCondByMultiBtn);
   auto* memxExportCondByMultiBtn = new QPushButton(QStringLiteral("Mem-X 按址导出有条件行"), this);
-  memxExportCondByMultiBtn->setToolTip(QStringLiteral("D304 ★A：剪贴板 0x ∩ Mem-X∧条件 → txt"));
+  memxExportCondByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址导出 Mem 执行断有条件到文本文件"));
   connect(memxExportCondByMultiBtn, &QPushButton::clicked, this, [this]() { emit exportMemExecuteConditionalBreakpointsByMultiRequested(); });
   addBpBtn(memxExportCondByMultiBtn);
   auto* hwwCopyUncondByMultiBtn = new QPushButton(QStringLiteral("HW-W 按址复制无条件行"), this);
-  hwwCopyUncondByMultiBtn->setToolTip(QStringLiteral("D305 ★A：剪贴板 0x ∩ HW-W∧无条件 → 行"));
+  hwwCopyUncondByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址复制 HW 写断无条件行"));
   connect(hwwCopyUncondByMultiBtn, &QPushButton::clicked, this, [this]() { emit copyHwWriteUnconditionalBreakpointsByMultiRequested(); });
   addBpBtn(hwwCopyUncondByMultiBtn);
   auto* memrCopyUncondByMultiBtn = new QPushButton(QStringLiteral("Mem-R 按址复制无条件行"), this);
-  memrCopyUncondByMultiBtn->setToolTip(QStringLiteral("D306 ★A：剪贴板 0x ∩ Mem-R∧无条件 → 行"));
+  memrCopyUncondByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址复制 Mem 读断无条件行"));
   connect(memrCopyUncondByMultiBtn, &QPushButton::clicked, this, [this]() { emit copyMemReadUnconditionalBreakpointsByMultiRequested(); });
   addBpBtn(memrCopyUncondByMultiBtn);
   auto* memxCopyUncondByMultiBtn = new QPushButton(QStringLiteral("Mem-X 按址复制无条件行"), this);
-  memxCopyUncondByMultiBtn->setToolTip(QStringLiteral("D307 ★A：剪贴板 0x ∩ Mem-X∧无条件 → 行"));
+  memxCopyUncondByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址复制 Mem 执行断无条件行"));
   connect(memxCopyUncondByMultiBtn, &QPushButton::clicked, this, [this]() { emit copyMemExecuteUnconditionalBreakpointsByMultiRequested(); });
   addBpBtn(memxCopyUncondByMultiBtn);
   auto* softCopyCondAddrByMultiBtn = new QPushButton(QStringLiteral("Soft 按址复制有条件址"), this);
-  softCopyCondAddrByMultiBtn->setToolTip(QStringLiteral("D308 ★A：剪贴板 0x ∩ Soft∧条件 → 址"));
+  softCopyCondAddrByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址复制 Soft 有条件址"));
   connect(softCopyCondAddrByMultiBtn, &QPushButton::clicked, this, [this]() { emit copySoftConditionalBreakpointAddressesByMultiRequested(); });
   addBpBtn(softCopyCondAddrByMultiBtn);
   auto* hwCopyCondAddrByMultiBtn = new QPushButton(QStringLiteral("HW 按址复制有条件址"), this);
-  hwCopyCondAddrByMultiBtn->setToolTip(QStringLiteral("D309 ★A：剪贴板 0x ∩ HW∧条件 → 址"));
+  hwCopyCondAddrByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址复制 HW 有条件址"));
   connect(hwCopyCondAddrByMultiBtn, &QPushButton::clicked, this, [this]() { emit copyHwConditionalBreakpointAddressesByMultiRequested(); });
   addBpBtn(hwCopyCondAddrByMultiBtn);
   auto* memCopyCondAddrByMultiBtn = new QPushButton(QStringLiteral("Mem 按址复制有条件址"), this);
-  memCopyCondAddrByMultiBtn->setToolTip(QStringLiteral("D310 ★A：剪贴板 0x ∩ Mem∧条件 → 址"));
+  memCopyCondAddrByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址复制 Mem 有条件址"));
   connect(memCopyCondAddrByMultiBtn, &QPushButton::clicked, this, [this]() { emit copyMemConditionalBreakpointAddressesByMultiRequested(); });
   addBpBtn(memCopyCondAddrByMultiBtn);
   auto* softExportCondAddrByMultiBtn = new QPushButton(QStringLiteral("Soft 按址导出有条件址"), this);
-  softExportCondAddrByMultiBtn->setToolTip(QStringLiteral("D311 ★A：剪贴板 0x ∩ Soft∧条件 址→txt"));
+  softExportCondAddrByMultiBtn->setToolTip(QStringLiteral("按剪贴板地址导出 Soft 有条件址到文本文件"));
   connect(softExportCondAddrByMultiBtn, &QPushButton::clicked, this, [this]() { emit exportSoftConditionalBreakpointAddressesByMultiRequested(); });
   addBpBtn(softExportCondAddrByMultiBtn);
   auto* hwExportCondAddrByMultiBtn = new QPushButton(QStringLiteral("HW 按址导出有条件址"), this);

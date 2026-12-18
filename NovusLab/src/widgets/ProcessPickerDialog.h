@@ -4,9 +4,10 @@
 
 #include <QDialog>
 
+class QLineEdit;
 class QTableWidget;
 
-/** D33/35A：选择要锚定的进程。 */
+/** 选择要附加的进程（锚定；非 Titan 调试）。 */
 class ProcessPickerDialog : public QDialog {
   Q_OBJECT
 public:
@@ -20,6 +21,9 @@ private slots:
   void acceptCurrent();
 
 private:
+  void applyFilter();
+
+  QLineEdit* filterEdit_ = nullptr;
   QTableWidget* table_ = nullptr;
   ProcessAnchorInfo selected_;
 };

@@ -100,7 +100,7 @@ NovusLab 产品（D39）：协议须能区分 **detach（留活）** 与 **stop�
 |----------------|----------------|------------------------|------|
 | `Detached` | 未附加；可有 pending 路径旁注 | 无调试会话 | 36A 路径 ≠ InitDebugW |
 | `Attaching` | 选进程 / 查询中 | 调用 `AttachDebugger`/`InitDebugW` 至回调前 | 可失败回 Detached |
-| `Running` | **已锚定**（文案：运行（已锚定）） | （无） | **≠** 调试；D41 |
+| `Running` | **已锚定**（文案：已附加） | （无） | **≠** 调试；D41 |
 | `DebugRunning` | **调试在跑**（D41） | `bIsDebugging` 且未暂停 | 禁止复用裸 `Running` |
 | `Paused` | **调试停住** + 反汇/寄存器（D41 本刀须可见） | 调试事件停住 / `WAITID_RUN` | 锚定成功禁止进此态 |
 | `Disconnected` | 断开只读帧（D17） | `StopDebug` 之后 | 引擎已无会话 |

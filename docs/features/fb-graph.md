@@ -134,3 +134,4 @@ flowchart LR
 | 2026-12-14 | 定稿 L1；落码块表+跟跳；待手测 |
 | 2026-12-14 | 用户口令：手测通过（Graph L1） |
 | 2026-12-15 | Graph 导出记路径 R-1271～R-1278 · 编通待手测 |
+| 2026-12-18 | G-UX-VIEW-HINT：视图 Graph 悬停 / 窗标题人话（见 [fb-meta-shell.md](fb-meta-shell.md)） |

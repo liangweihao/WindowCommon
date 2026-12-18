@@ -1,5 +1,7 @@
 #include "SessionState.h"
 
+#include <QFileInfo>
+
 SessionState::SessionState(QObject* parent) : QObject(parent) {}
 
 bool SessionState::isAnchoredOrDebugging() const {
@@ -18,11 +20,11 @@ QString SessionState::phaseLabel() const {
     case SessionPhase::Attaching:
       return QStringLiteral("附加中");
     case SessionPhase::Running:
-      return QStringLiteral("运行（已锚定）");
+      return QStringLiteral("已附加");
     case SessionPhase::DebugRunning:
-      return QStringLiteral("调试运行");
+      return QStringLiteral("调试中");
     case SessionPhase::Paused:
-      return QStringLiteral("调试暂停");
+      return QStringLiteral("已暂停");
     case SessionPhase::Disconnected:
       return QStringLiteral("已断开");
   }
@@ -30,19 +32,24 @@ QString SessionState::phaseLabel() const {
 }
 
 QString SessionState::summaryLine() const {
+  auto fileLabel = [](const QString& p) {
+    if (p.isEmpty()) return QStringLiteral("—");
+    const QString name = QFileInfo(p).fileName();
+    return name.isEmpty() ? p : name;
+  };
   if (phase_ == SessionPhase::Detached) {
-    QString line = QStringLiteral("目标：未附加");
+    QString line = QStringLiteral("未附加");
     if (!pendingDebugPath_.isEmpty()) {
-      line += QStringLiteral(" · 待调试文件：%1").arg(pendingDebugPath_);
+      line += QStringLiteral(" · 将打开 %1").arg(fileLabel(pendingDebugPath_));
     }
     return line;
   }
   const QString pidPart =
       pid_ ? QStringLiteral("pid %1").arg(pid_) : QStringLiteral("pid —");
-  const QString pathPart = path_.isEmpty() ? QStringLiteral("—") : path_;
+  const QString namePart = fileLabel(path_);
   const QString archPart = arch_.isEmpty() ? QStringLiteral("—") : arch_;
-  QString line = QStringLiteral("目标：%1 · %2 · %3 · %4")
-                     .arg(pidPart, pathPart, archPart, phaseLabel());
+  QString line = QStringLiteral("%1 · %2 · %3 · %4")
+                     .arg(namePart, pidPart, archPart, phaseLabel());
   if (phase_ == SessionPhase::Disconnected && !lastFrameNote_.isEmpty()) {
     line += QStringLiteral(" · ") + lastFrameNote_;
   }
@@ -64,16 +71,14 @@ void SessionState::completeAnchor(quint32 pid, const QString& path, const QStrin
   lastFrameNote_.clear();
   pendingDebugPath_.clear();
   emit taskStatus(QStringLiteral("无后台任务"));
-  emit logLine(QStringLiteral("进程锚定（非 Titan 调试会话）pid=%1 arch=%2 path=%3")
-                   .arg(pid)
-                   .arg(arch, path));
+  emit logLine(QStringLiteral("已附加 pid=%1 %2 %3").arg(pid).arg(arch, path));
   emit problem(QStringLiteral("—"));
   emit changed();
 }
 
 void SessionState::setPendingDebugPath(const QString& path) {
   pendingDebugPath_ = path;
-  emit logLine(QStringLiteral("待调试路径：%1（【NovusDbg】Init 将打开）").arg(path));
+  emit logLine(QStringLiteral("将打开：%1").arg(path));
   emit changed();
 }
 

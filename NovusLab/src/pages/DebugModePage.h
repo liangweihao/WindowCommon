@@ -2,6 +2,8 @@
 
 #include <functional>
 
+#include <QList>
+#include <QPair>
 #include <QVector>
 #include <QWidget>
 
@@ -14,6 +16,7 @@ class QMenu;
 class QPlainTextEdit;
 class QPushButton;
 class QTabBar;
+class QTabWidget;
 class QVBoxLayout;
 class QTreeWidget;
 
@@ -22,6 +25,14 @@ class DebugModePage : public QWidget {
   Q_OBJECT
 public:
   explicit DebugModePage(QWidget* parent = nullptr);
+
+  /** 「这一停」Tab：栈 / 线程 / 模块 / 引用 / 其余 */
+  static constexpr int kStopTabStack = 0;
+  static constexpr int kStopTabThreads = 1;
+  static constexpr int kStopTabModules = 2;
+  static constexpr int kStopTabXref = 3;
+  static constexpr int kStopTabExtra = 4;
+  int stopContextTabIndex() const;
 
   void setAttached(bool attached);
   void showDisconnectedReadonly(bool on);
@@ -36,6 +47,8 @@ public:
   void setXrefResults(const QString& scopeLabel, const QStringList& incoming,
                      const QStringList& outgoing, const QString& error);
   /** FB-CPU：跟跳请求失败时清 applying，避免栈锁死。 */
+  /** 会话条用：CIP / 相位短句，不含「A ·」。 */
+  QString chromeHint() const { return chromeHint_; }
   void abortDisasmNavApply();
   /** FB-CPU：滚底/滚顶续解追加/前置行。 */
   void appendDisasmLines(const QStringList& disasmLines);
@@ -76,6 +89,8 @@ public:
   void setSehPanelRows(const QStringList& rows, const QVector<quint64>& addrs = {});
   QString patchPanelText() const;
   void setPatchPanelRows(const QStringList& rows);
+  /** G-T2-WALK：选中补丁列表最后一条可见记录。 */
+  void focusLastPatchRow();
   QString notesPanelText() const;
   void setNotesPanelRows(const QStringList& rows);
   QString bookmarksPanelText() const;
@@ -128,10 +143,12 @@ public:
   QString currentDisasmLineText() const;
 
 signals:
+  void chromeHintChanged(const QString& hint);
   /** D100 ★A：模块基址 → 导出表。 */
   void moduleExportsRequested(quint64 moduleBase);
   void greyCapabilityClicked(const QString& ledgerId, const QString& title);
   void enterDebugRequested();
+  void stopContextTabChanged(int index);
   /** 反汇行解析出的绝对地址（D54 SoftBP）。 */
   void breakpointAddressRequested(quint64 addr);
   /** G-BP-LOG：反汇当前行 → 日志断点（命中不闸停）。 */
@@ -973,6 +990,8 @@ private:
   void scrollToCipHighlight();
   int currentPatchPanelIndex() const;
   void onDisasmScroll(int value);
+  quint64 disasmViewportTopAddr() const;
+  void keepDisasmViewAtAddr(quint64 visAddr);
   /** FB-CPU 加厚：跟跳栈后退/前进（侧栏箭头）。 */
   void updateDisasmNavButtons();
   void navigateDisasmHistory(int delta);
@@ -989,7 +1008,7 @@ private:
   void applyTraceFilter();
   void setupSymbolSourcePanel(QVBoxLayout* left);
   void applySymbolTreeFilter();
-  void setupThrPanels(QVBoxLayout* left);
+  void setupThrPanels(QVBoxLayout* left, QVBoxLayout* sessionLay);
   void setupHndPanels(QVBoxLayout* left);
   void applyHandleTypeFilter();
   void applyTcpFilter();
@@ -1001,6 +1020,7 @@ private:
   void applyStringsFilter();
   void applyUtf16Filter();
   void applyRecentFilter();
+  void showXrefStatus(const QString& text);
   void applyXrefIncomingFilter();
   void applyXrefOutgoingFilter();
   void setupMemPanel(QVBoxLayout* left);
@@ -1009,20 +1029,35 @@ private:
   void applyLdrFilter();
   QString listWidgetPlainText(QListWidget* w) const;
   void hidePageCommandChrome();
+  void showStopContextTab(QWidget* page);
   void setupObjectContextMenus();
   static void addMenuActionForButton(QMenu* menu, QPushButton* btn);
 
+  QTabWidget* stopContextTabs_ = nullptr;
+  QWidget* stopTabModules_ = nullptr;
+  QWidget* stopTabThreads_ = nullptr;
+  QWidget* stopTabStack_ = nullptr;
   QWidget* banner_ = nullptr;
   QPushButton* enterDebugBtn_ = nullptr;
   QWidget* bpSuiteBar_ = nullptr;  // FB-BP：命令汇（已隐藏，供菜单/右键触发）
+  QWidget* bpFilterHost_ = nullptr;  // G-UX：细筛勾选，默认折叠
   QWidget* hiddenChromeHost_ = nullptr;
+  QTabWidget* extraTabs_ = nullptr;
+  QVector<QPair<QString, QList<QPushButton*>>> extraPanelBtns_;
   QMenu* bpArchiveMenu_ = nullptr;
   QMenu* viewToolsMenu_ = nullptr;
   QWidget* moduleCmdRow_ = nullptr;
   QWidget* threadCmdRow_ = nullptr;
+  QWidget* tebCmdRow_ = nullptr;
+  QWidget* stackSlotCmdRow_ = nullptr;
+  QWidget* callStackCmdRow_ = nullptr;
+  QWidget* sehCmdRow_ = nullptr;
+  QWidget* xrefIncomingCmdRow_ = nullptr;
+  QWidget* xrefOutgoingCmdRow_ = nullptr;
   QWidget* memCmdRow_ = nullptr;
   QWidget* cipCmdRow_ = nullptr;
   QWidget* viewCmdRow_ = nullptr;
+  QWidget* disasmFatNavHost_ = nullptr;  // G-UX：跟跳/复制条，菜单与右键触发
   QWidget* bpArchiveRow_ = nullptr;
   QPushButton* setRegBtn_ = nullptr;
   QPushButton* setGprBtn_ = nullptr;          // G-CPU-REG
@@ -1157,8 +1192,9 @@ private:
   QPushButton* disasmFnEndBtn_ = nullptr;    // G-CPU-FNEND：跟到结尾
   QListWidget* disasmNavHistoryList_ = nullptr;  // R-731：跟跳历史迷你列表
   QLineEdit* disasmGotoEdit_ = nullptr;          // R-861：转到地址
+  QPushButton* disasmReturnCipBtn_ = nullptr;    // 薄条：回到 CIP
   QLabel* insnHelpLabel_ = nullptr;          // R-443：当前行助记符帮助
-  QLabel* cipBannerLabel_ = nullptr;         // R-483：CIP 高亮横幅
+  QLabel* cipBannerLabel_ = nullptr;         // R-483：CIP 行号（进底栏，不占中槽）
   quint64 lastHighlightCip_ = 0;
   QVector<quint64> disasmNavHistory_;
   QVector<QString> disasmNavInsn_;
@@ -1188,6 +1224,8 @@ private:
   QStringList allXrefOutgoingRows_;
   bool xrefBusy_ = false;
   QLabel* status_ = nullptr;
+  QString chromeHint_;
+  void setChromeHint(const QString& hint);
   bool bpUiEnabled_ = false;
   bool disasmLoading_ = false;
   bool disasmBottomLatch_ = false;

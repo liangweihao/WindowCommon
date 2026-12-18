@@ -4,15 +4,23 @@
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QTableWidget>
+#include <QTableWidgetItem>
 #include <QVBoxLayout>
 
 ProcessPickerDialog::ProcessPickerDialog(QWidget* parent) : QDialog(parent) {
-  setWindowTitle(QStringLiteral("附加进程 · 锚定（非 Titan 调试）"));
+  setWindowTitle(QStringLiteral("附加进程"));
   resize(720, 480);
 
   auto* root = new QVBoxLayout(this);
+  filterEdit_ = new QLineEdit(this);
+  filterEdit_->setPlaceholderText(QStringLiteral("过滤名称、PID 或路径"));
+  filterEdit_->setClearButtonEnabled(true);
+  connect(filterEdit_, &QLineEdit::textChanged, this, [this](const QString&) { applyFilter(); });
+  root->addWidget(filterEdit_);
+
   table_ = new QTableWidget(this);
   table_->setColumnCount(4);
   table_->setHorizontalHeaderLabels(
@@ -31,6 +39,10 @@ ProcessPickerDialog::ProcessPickerDialog(QWidget* parent) : QDialog(parent) {
   row->addWidget(refreshBtn);
   row->addStretch(1);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+  if (QPushButton* ok = buttons->button(QDialogButtonBox::Ok))
+    ok->setText(QStringLiteral("附加"));
+  if (QPushButton* cancel = buttons->button(QDialogButtonBox::Cancel))
+    cancel->setText(QStringLiteral("取消"));
   row->addWidget(buttons);
   root->addLayout(row);
 
@@ -67,12 +79,32 @@ void ProcessPickerDialog::refresh() {
   table_->resizeColumnToContents(2);
   table_->setSortingEnabled(true);
   table_->sortByColumn(1, Qt::AscendingOrder);
+  applyFilter();
+}
+
+void ProcessPickerDialog::applyFilter() {
+  if (!table_) return;
+  const QString q = filterEdit_ ? filterEdit_->text().trimmed() : QString();
+  for (int i = 0; i < table_->rowCount(); ++i) {
+    bool show = q.isEmpty();
+    if (!show) {
+      for (int c = 0; c < table_->columnCount(); ++c) {
+        const auto* it = table_->item(i, c);
+        if (it && it->text().contains(q, Qt::CaseInsensitive)) {
+          show = true;
+          break;
+        }
+      }
+    }
+    table_->setRowHidden(i, !show);
+  }
 }
 
 void ProcessPickerDialog::acceptCurrent() {
   const auto items = table_->selectedItems();
   if (items.isEmpty()) return;
   const int row = items.first()->row();
+  if (table_->isRowHidden(row)) return;
   auto* pidItem = table_->item(row, 0);
   if (!pidItem) return;
   const quint32 pid = pidItem->data(Qt::UserRole).toUInt();

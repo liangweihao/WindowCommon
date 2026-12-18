@@ -41,6 +41,7 @@ private:
   QPushButton* exportBtn_ = nullptr;
   QPushButton* copyLogBtn_ = nullptr;
   QPushButton* clearBtn_ = nullptr;
+  QPushButton* followLogBtn_ = nullptr;
   QLineEdit* filterEdit_ = nullptr;
   QCheckBox* onlyConclusionBox_ = nullptr;  // R-461
   QCheckBox* onlyWarnErrorBox_ = nullptr;   // R-771：仅错误/警告（可与仅结论叠 AND）

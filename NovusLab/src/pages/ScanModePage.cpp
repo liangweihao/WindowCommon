@@ -35,7 +35,7 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
 
   banner_ = new QWidget(this);
   auto* bl = new QHBoxLayout(banner_);
-  bl->addWidget(new QLabel(QStringLiteral("先附加进程（D18）。扫描模式保持在场，不隐藏。"), banner_));
+  bl->addWidget(new QLabel(QStringLiteral("请先附加进程，再扫描。"), banner_));
   bannerAttach_ = new QPushButton(QStringLiteral("附加进程"), banner_);
   bl->addWidget(bannerAttach_);
   connect(bannerAttach_, &QPushButton::clicked, this, &ScanModePage::attachRequested);
@@ -44,62 +44,63 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   auto* body = new QHBoxLayout();
 
   auto* left = new QVBoxLayout();
-  left->addWidget(new QLabel(QStringLiteral("扫描类型（D65–D76 · 【ForgeLab】子集）"), this));
+  left->addWidget(new QLabel(QStringLiteral("扫描类型"), this));
   widthBox_ = new QComboBox(this);
-  widthBox_->addItem(QStringLiteral("Byte (1)"));
-  widthBox_->addItem(QStringLiteral("Word (2)"));
-  widthBox_->addItem(QStringLiteral("Dword (4)"));
-  widthBox_->addItem(QStringLiteral("Qword (8)"));
-  widthBox_->addItem(QStringLiteral("Float (4)"));
-  widthBox_->addItem(QStringLiteral("Double (8)"));
+  widthBox_->addItem(QStringLiteral("Byte"));
+  widthBox_->addItem(QStringLiteral("Word"));
+  widthBox_->addItem(QStringLiteral("Dword"));
+  widthBox_->addItem(QStringLiteral("Qword"));
+  widthBox_->addItem(QStringLiteral("Float"));
+  widthBox_->addItem(QStringLiteral("Double"));
   widthBox_->setCurrentIndex(2);
-  widthBox_->setToolTip(QStringLiteral("D75/D78/D80：Float/Double；可勾舍入容差"));
+  widthBox_->setToolTip(QStringLiteral("选 Float/Double 时可勾舍入"));
   left->addWidget(widthBox_);
-  floatRoundBox_ = new QCheckBox(QStringLiteral("Float 舍入"), this);
-  floatRoundBox_->setToolTip(
-      QStringLiteral("D80/D91：相对容差；勾选后可用位数窗（有意差异≠CE 有效数字）"));
+  floatRoundBox_ = new QCheckBox(QStringLiteral("舍入"), this);
+  floatRoundBox_->setToolTip(QStringLiteral("按位数做相对容差"));
   floatDigitsSpin_ = new QSpinBox(this);
   floatDigitsSpin_->setRange(1, 8);
   floatDigitsSpin_->setValue(4);
   floatDigitsSpin_->setPrefix(QStringLiteral("位数 "));
-  floatDigitsSpin_->setToolTip(
-      QStringLiteral("D91 ★A：相对容差 10^(-n)；默认 4≈1e-4"));
+  floatDigitsSpin_->setToolTip(QStringLiteral("默认 4 位"));
   floatDigitsSpin_->setEnabled(false);
   connect(floatRoundBox_, &QCheckBox::toggled, floatDigitsSpin_, &QWidget::setEnabled);
   auto* roundRow = new QHBoxLayout();
+  roundRow->setContentsMargins(0, 0, 0, 0);
   roundRow->addWidget(floatRoundBox_);
   roundRow->addWidget(floatDigitsSpin_);
-  left->addLayout(roundRow);
+  floatRoundHost_ = new QWidget(this);
+  floatRoundHost_->setLayout(roundRow);
+  floatRoundHost_->hide();
+  left->addWidget(floatRoundHost_);
 
   firstModeBox_ = new QComboBox(this);
-  firstModeBox_->addItem(QStringLiteral("首扫 · 精确值"));
-  firstModeBox_->addItem(QStringLiteral("首扫 · 未知初始"));
-  firstModeBox_->addItem(QStringLiteral("首扫 · 区间 Between"));
-  firstModeBox_->addItem(QStringLiteral("首扫 · 大于"));
-  firstModeBox_->addItem(QStringLiteral("首扫 · 小于"));
-  firstModeBox_->setToolTip(
-      QStringLiteral("D70 未知；D75 区间 lo..hi；D76 ★B 大于/小于"));
+  firstModeBox_->addItem(QStringLiteral("精确值"));
+  firstModeBox_->addItem(QStringLiteral("未知初始"));
+  firstModeBox_->addItem(QStringLiteral("区间"));
+  firstModeBox_->addItem(QStringLiteral("大于"));
+  firstModeBox_->addItem(QStringLiteral("小于"));
+  firstModeBox_->setToolTip(QStringLiteral("未知初始可以不填值"));
   left->addWidget(firstModeBox_);
 
   nextModeBox_ = new QComboBox(this);
-  nextModeBox_->addItem(QStringLiteral("再次 · 精确值"));
-  nextModeBox_->addItem(QStringLiteral("再次 · 变动了"));
-  nextModeBox_->addItem(QStringLiteral("再次 · 未变动"));
-  nextModeBox_->addItem(QStringLiteral("再次 · 增加了"));
-  nextModeBox_->addItem(QStringLiteral("再次 · 减少了"));
-  nextModeBox_->addItem(QStringLiteral("再次 · 区间 Between"));
-  nextModeBox_->addItem(QStringLiteral("再次 · 大于"));
-  nextModeBox_->addItem(QStringLiteral("再次 · 小于"));
-  nextModeBox_->addItem(QStringLiteral("再次 · 增加了 X"));
-  nextModeBox_->addItem(QStringLiteral("再次 · 减少了 X"));
-  nextModeBox_->addItem(QStringLiteral("再次 · 增加了 X%"));
-  nextModeBox_->addItem(QStringLiteral("再次 · 减少了 X%"));
-  nextModeBox_->setToolTip(
-      QStringLiteral("增减相对上次；区间/大于/小于/增减量/%须填值；D76/D79/D81"));
+  nextModeBox_->addItem(QStringLiteral("精确值"));
+  nextModeBox_->addItem(QStringLiteral("变动了"));
+  nextModeBox_->addItem(QStringLiteral("未变动"));
+  nextModeBox_->addItem(QStringLiteral("增加了"));
+  nextModeBox_->addItem(QStringLiteral("减少了"));
+  nextModeBox_->addItem(QStringLiteral("区间"));
+  nextModeBox_->addItem(QStringLiteral("大于"));
+  nextModeBox_->addItem(QStringLiteral("小于"));
+  nextModeBox_->addItem(QStringLiteral("增加了 X"));
+  nextModeBox_->addItem(QStringLiteral("减少了 X"));
+  nextModeBox_->addItem(QStringLiteral("增加了 X%"));
+  nextModeBox_->addItem(QStringLiteral("减少了 X%"));
+  nextModeBox_->setToolTip(QStringLiteral("相对上次结果再滤；区间/大于/小于/增减要填值"));
   left->addWidget(nextModeBox_);
+  nextModeBox_->hide();
 
   valueEdit_ = new QLineEdit(this);
-  valueEdit_->setPlaceholderText(QStringLiteral("精确值 · 十进制或 0x（未知初始可空）"));
+  valueEdit_->setPlaceholderText(QStringLiteral("值 · 十进制或 0x"));
   scanBtn_ = new QPushButton(QStringLiteral("开始扫描"), this);
   nextScanBtn_ = new QPushButton(QStringLiteral("再次扫描"), this);
   nextScanBtn_->setEnabled(false);
@@ -109,13 +110,8 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   scanMainRow->addWidget(scanBtn_);
   scanMainRow->addWidget(nextScanBtn_);
   left->addLayout(scanMainRow);
-  pathHint_ = new QLabel(
-      QStringLiteral("主路径：设类型/值 → 开始扫描 → 再次扫描 → 双击结果入表\n"
-                     "（指针/AOB/字符串/AA 在顶栏「扫描」；回车=再次优先否则开始）"),
-      this);
-  pathHint_->setWordWrap(true);
-  pathHint_->setStyleSheet(QStringLiteral("color: #555;"));
-  left->addWidget(pathHint_);
+  pathHint_ = new QLabel(this);
+  pathHint_->hide();
   connect(valueEdit_, &QLineEdit::returnPressed, this, [this]() {
     if (scanRunning_) return;
     if (nextScanBtn_ && nextScanBtn_->isEnabled())
@@ -123,62 +119,45 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
     else if (scanBtn_ && scanBtn_->isEnabled())
       scanBtn_->click();
   });
-  auto refreshValueHint = [this]() {
-    if (!valueEdit_ || !firstModeBox_) return;
-    const int fm = firstModeBox_->currentIndex();
-    const int wi = widthBox_ ? widthBox_->currentIndex() : 2;
-    const bool isFloat = (wi == 4 || wi == 5);
-    if (fm == 1) {
-      valueEdit_->setPlaceholderText(QStringLiteral("未知初始 · 值可空"));
-    } else if (fm == 2) {
-      valueEdit_->setPlaceholderText(isFloat ? QStringLiteral("区间 · 例 1.0..2.5")
-                                             : QStringLiteral("区间 · 例 10..20 或 10-20"));
-    } else if (fm == 3) {
-      valueEdit_->setPlaceholderText(QStringLiteral("大于 · 填阈值"));
-    } else if (fm == 4) {
-      valueEdit_->setPlaceholderText(QStringLiteral("小于 · 填阈值"));
-    } else {
-      if (wi == 5)
-        valueEdit_->setPlaceholderText(QStringLiteral("Double 精确值 · 例 3.14159"));
-      else if (wi == 4)
-        valueEdit_->setPlaceholderText(QStringLiteral("Float 精确值 · 例 3.14"));
-      else
-        valueEdit_->setPlaceholderText(QStringLiteral("精确值 · 十进制或 0x"));
-    }
-  };
   connect(firstModeBox_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
-          [refreshValueHint](int) { refreshValueHint(); });
+          [this](int) { refreshValuePlaceholder(); });
+  connect(nextModeBox_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+          [this](int) { refreshValuePlaceholder(); });
   connect(widthBox_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
-          [refreshValueHint](int) { refreshValueHint(); });
+          [this](int) {
+            refreshFloatRoundChrome();
+            refreshValuePlaceholder();
+          });
+  refreshFloatRoundChrome();
   // 次要扫描进顶栏「扫描」菜单（FB-Chrome）；不占左栏
   auto* ptrBtn = new QPushButton(QStringLiteral("指针扫描"), this);
-  ptrBtn->setToolTip(QStringLiteral("D66/D71/D79/D85：深度 1–4（【ForgeLab】F-07 子集）"));
+  ptrBtn->setToolTip(QStringLiteral("按目标地址扫指针，深度 1–4"));
   connect(ptrBtn, &QPushButton::clicked, this, [this]() { emit pointerScanRequested(); });
   auto* aobBtn = new QPushButton(QStringLiteral("AOB 扫描"), this);
-  aobBtn->setToolTip(
-      QStringLiteral("D69/D89：【ForgeLab】F-28 薄子集；例 48 8B ?? C3；可限模块"));
+  aobBtn->setToolTip(QStringLiteral("按字节模式扫，?? 为通配，可限模块"));
   connect(aobBtn, &QPushButton::clicked, this, [this]() { emit aobScanRequested(); });
   auto* strBtn = new QPushButton(QStringLiteral("字符串扫描"), this);
-  strBtn->setToolTip(QStringLiteral("D73/D76/D78/D83/D84：通配；正则 ASCII/UTF-16"));
+  strBtn->setToolTip(QStringLiteral("扫 ASCII 或 UTF-16 字符串"));
   connect(strBtn, &QPushButton::clicked, this, [this]() { emit stringScanRequested(); });
   auto* aaBtn = new QPushButton(QStringLiteral("AA（薄）"), this);
-  aaBtn->setToolTip(QStringLiteral("D84/D86：【ForgeLab】F-10 子集 · alloc/dealloc/fill/db"));
+  aaBtn->setToolTip(QStringLiteral("薄脚本：alloc / fill / db"));
   connect(aaBtn, &QPushButton::clicked, this, [this]() { emit thinAaRequested(); });
   left->addStretch(1);
 
   auto* mid = new QVBoxLayout();
   mid->addWidget(new QLabel(QStringLiteral("结果"), this));
   resultsFilterEdit_ = new QLineEdit(this);
-  resultsFilterEdit_->setPlaceholderText(QStringLiteral("过滤结果（D98 · F-04 子集 · 子串）"));
+  resultsFilterEdit_->setPlaceholderText(QStringLiteral("过滤结果"));
   resultsFilterEdit_->setClearButtonEnabled(true);
   connect(resultsFilterEdit_, &QLineEdit::textChanged, this, [this](const QString&) {
     applyResultsFilter();
   });
-  resultsInvertFilterBox_ = new QCheckBox(QStringLiteral("反选过滤"), this);
-  resultsInvertFilterBox_->setToolTip(QStringLiteral("R-471：显示不匹配子串的行"));
+  resultsInvertFilterBox_ = new QCheckBox(QStringLiteral("不含这些字"), this);
+  resultsInvertFilterBox_->setToolTip(QStringLiteral("勾上后只留下过滤框对不上的行"));
   connect(resultsInvertFilterBox_, &QCheckBox::toggled, this, [this](bool) { applyResultsFilter(); });
-  resultsCountLabel_ = new QLabel(QStringLiteral("显示 0 / 0"), this);
+  resultsCountLabel_ = new QLabel(this);
   resultsCountLabel_->setStyleSheet(QStringLiteral("color:#555;"));
+  resultsCountLabel_->hide();
   {
     auto* fr = new QHBoxLayout();
     fr->addWidget(resultsFilterEdit_, 1);
@@ -188,11 +167,11 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   }
   results_ = new QListWidget(this);
   results_->setSelectionMode(QAbstractItemView::ExtendedSelection);
-  results_->setToolTip(QStringLiteral("R-551：多选后「选中入表」；双击仍单行入表"));
+  results_->setToolTip(QStringLiteral("双击加入地址表，可多选"));
   mid->addWidget(results_, 1);
   auto* copyResRow = new QHBoxLayout();
   auto* copyResBtn = new QPushButton(QStringLiteral("复制址"), this);
-  copyResBtn->setToolTip(QStringLiteral("D103 ★B：复制选中结果行地址到剪贴板"));
+  copyResBtn->setToolTip(QStringLiteral("复制选中结果的地址"));
   connect(copyResBtn, &QPushButton::clicked, this, [this]() {
     const auto* item = results_->currentItem();
     if (!item) return;
@@ -209,7 +188,7 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
     emit copyAddressRequested(addr);
   });
   auto* valBtn = new QPushButton(QStringLiteral("复制这个值"), this);
-  valBtn->setToolTip(QStringLiteral("G-SCAN-VAL：只复制等号后面的值，不复制地址"));
+  valBtn->setToolTip(QStringLiteral("只复制等号后面的值，不复制地址"));
   connect(valBtn, &QPushButton::clicked, this, [this]() {
     const auto* item = results_ ? results_->currentItem() : nullptr;
     if (!item || item->text().trimmed().startsWith(QStringLiteral("（"))) {
@@ -241,7 +220,7 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
     emit copyScanValueRequested(token, 2);
   });
   auto* copyAllResBtn = new QPushButton(QStringLiteral("复制全部址"), this);
-  copyAllResBtn->setToolTip(QStringLiteral("D108 ★B：【ForgeLab】F-04 子集 · 过滤后可见行全部址"));
+  copyAllResBtn->setToolTip(QStringLiteral("复制过滤后看得见的全部地址"));
   connect(copyAllResBtn, &QPushButton::clicked, this, [this]() {
     QStringList lines;
     const QString needle = resultsFilterEdit_ ? resultsFilterEdit_->text().trimmed() : QString();
@@ -270,7 +249,7 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   copyResRow->addWidget(valBtn);
   copyResRow->addWidget(copyAllResBtn);
   auto* goDisasmBtn = new QPushButton(QStringLiteral("跟到反汇"), this);
-  goDisasmBtn->setToolTip(QStringLiteral("G-SCAN-GO：反汇跟到选中结果的地址，不加入地址表"));
+  goDisasmBtn->setToolTip(QStringLiteral("反汇跟到选中结果，不加入地址表"));
   connect(goDisasmBtn, &QPushButton::clicked, this, [this]() {
     const auto* item = results_ ? results_->currentItem() : nullptr;
     if (!item) {
@@ -297,15 +276,16 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
     emit scanResultDisasmRequested(follow, true);
   });
   copyResRow->addWidget(goDisasmBtn);
-  mid->addLayout(copyResRow);
+  auto* resCmdPark = new QWidget(this);
+  resCmdPark->hide();
+  resCmdPark->setLayout(copyResRow);
   auto* addSelectedBtn = new QPushButton(QStringLiteral("选中入表"), this);
-  addSelectedBtn->setToolTip(QStringLiteral("R-552：将结果列表选中行加入地址表"));
+  addSelectedBtn->setToolTip(QStringLiteral("把选中的结果加入地址表"));
   connect(addSelectedBtn, &QPushButton::clicked, this, [this]() {
     if (!results_) return;
     const auto items = results_->selectedItems();
     if (items.isEmpty()) {
-      QMessageBox::information(this, QStringLiteral("选中入表"),
-                               QStringLiteral("请先多选或单击选中结果行"));
+      emit bottomNoticeRequested(QStringLiteral("请先选中结果"), QString());
       return;
     }
     QStringList matched;
@@ -316,7 +296,7 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
       matched.append(text);
     }
     if (matched.isEmpty()) {
-      QMessageBox::information(this, QStringLiteral("选中入表"), QStringLiteral("无有效选中行"));
+      emit bottomNoticeRequested(QStringLiteral("这一行没有地址"), QString());
       return;
     }
     if (matched.size() > 100) {
@@ -352,12 +332,11 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
       emit addResultToTableRequested(addr, val, w);
       ++n;
     }
-    if (status_) status_->setText(QStringLiteral("B · 选中入表 %1 行").arg(n));
+    if (status_) status_->setText(QStringLiteral("已入表 %1 行").arg(n));
     emit selectedResultsAdded(n);
   });
-  mid->addWidget(addSelectedBtn);
   auto* addAllBtn = new QPushButton(QStringLiteral("全部入表"), this);
-  addAllBtn->setToolTip(QStringLiteral("D109 ★B：【ForgeLab】F-04→F-05 · 过滤后可见行入表"));
+  addAllBtn->setToolTip(QStringLiteral("把过滤后看得见的结果全部加入地址表"));
   connect(addAllBtn, &QPushButton::clicked, this, [this]() {
     const QString needle = resultsFilterEdit_ ? resultsFilterEdit_->text().trimmed() : QString();
     const bool invert = resultsInvertFilterBox_ && resultsInvertFilterBox_->isChecked();
@@ -400,39 +379,37 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
       emit addResultToTableRequested(addr, val, w);
     }
   });
-  mid->addWidget(addAllBtn);
+  // 全部入表：结果右键；不占列表底下
   auto* resIoRow = new QHBoxLayout();
   auto* clearResBtn = new QPushButton(QStringLiteral("清空结果"), this);
-  clearResBtn->setToolTip(QStringLiteral("D112 ★B：【ForgeLab】F-04 子集 · 清 hits+列表"));
+  clearResBtn->setToolTip(QStringLiteral("清空扫描结果"));
   connect(clearResBtn, &QPushButton::clicked, this, [this]() { emit clearResultsRequested(); });
   auto* exportResBtn = new QPushButton(QStringLiteral("导出结果"), this);
-  exportResBtn->setToolTip(QStringLiteral("D113 ★B：【ForgeLab】F-04 子集 · 过滤源 → txt"));
+  exportResBtn->setToolTip(QStringLiteral("把扫描结果存成文本"));
   connect(exportResBtn, &QPushButton::clicked, this, [this]() {
     emit exportResultsRequested(allResultRows_);
   });
   auto* resultStatsBtn = new QPushButton(QStringLiteral("结果统计"), this);
-  resultStatsBtn->setToolTip(QStringLiteral("D136 ★B：【ForgeLab】F-04 子集 · 过滤源行数"));
+  resultStatsBtn->setToolTip(QStringLiteral("看有多少条扫描结果"));
   connect(resultStatsBtn, &QPushButton::clicked, this,
           [this]() { emit resultStatsRequested(allResultRows_.size()); });
   resIoRow->addWidget(clearResBtn);
   resIoRow->addWidget(exportResBtn);
   resIoRow->addWidget(resultStatsBtn);
-  mid->addLayout(resIoRow);
-  mid->addWidget(new QLabel(
-      QStringLiteral("双击结果 → 入表（主路径终点；指针行 → 指针基+子项）"), this));
+  // 清空/导出/统计：结果右键与「扫描」菜单，不占中栏
 
   auto* right = new QVBoxLayout();
-  right->addWidget(new QLabel(QStringLiteral("地址表（D69/D77/D80/D81/D102 · 折叠·拖组·过滤）"), this));
+  right->addWidget(new QLabel(QStringLiteral("地址表"), this));
   {
     auto* goRow = new QHBoxLayout();
     auto* goBtn = new QPushButton(QStringLiteral("跟表行"), this);
-    goBtn->setToolTip(QStringLiteral("G-TBL-GO：反汇跟到选中地址表行的有效地址，不打开 Dump"));
+    goBtn->setToolTip(QStringLiteral("反汇跟到选中表行，不打开 Dump"));
     connect(goBtn, &QPushButton::clicked, this, [this]() {
       emit tableDisasmRequested(currentTableIndex());
     });
     goRow->addWidget(goBtn);
     auto* descBtn = new QPushButton(QStringLiteral("复制描述"), this);
-    descBtn->setToolTip(QStringLiteral("G-TBL-DESC：只复制选中表行「」里的描述"));
+    descBtn->setToolTip(QStringLiteral("只复制选中表行备注里的字"));
     connect(descBtn, &QPushButton::clicked, this, [this]() {
       const int idx = currentTableIndex();
       const auto* item = addressTable_ ? addressTable_->currentItem() : nullptr;
@@ -451,45 +428,56 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
     });
     goRow->addWidget(descBtn);
     goRow->addStretch(1);
-    right->addLayout(goRow);
+    // 跟表行 / 复制描述：右键 + 地址表菜单，不占右栏
   }
   tableFilterEdit_ = new QLineEdit(this);
-  tableFilterEdit_->setPlaceholderText(QStringLiteral("过滤地址表（D102 · F-05 子集 · 子串）"));
+  tableFilterEdit_->setPlaceholderText(QStringLiteral("过滤地址表"));
   tableFilterEdit_->setClearButtonEnabled(true);
   connect(tableFilterEdit_, &QLineEdit::textChanged, this, [this](const QString&) {
     applyTableFilter();
   });
-  right->addWidget(tableFilterEdit_);
+  auto* tableFilterBtn = new QToolButton(this);
+  tableFilterBtn->setText(QStringLiteral("过滤"));
+  tableFilterBtn->setToolTip(QStringLiteral("冻/备注/分组等细筛"));
+  tableFilterBtn->setToolButtonStyle(Qt::ToolButtonTextOnly);
+  connect(tableFilterBtn, &QToolButton::clicked, this, &ScanModePage::showTableFilterDialog);
+  {
+    auto* tf = new QHBoxLayout();
+    tf->setContentsMargins(0, 0, 0, 0);
+    tf->addWidget(tableFilterEdit_, 1);
+    tf->addWidget(tableFilterBtn);
+    right->addLayout(tf);
+  }
   tableFrozenOnlyBox_ = new QCheckBox(QStringLiteral("仅冻"), this);
-  tableFrozenOnlyBox_->setToolTip(QStringLiteral("D106 ★B：【ForgeLab】F-06 子集 · 只显示带[冻]行"));
+  tableFrozenOnlyBox_->setToolTip(QStringLiteral("只显示已冻结的行"));
   connect(tableFrozenOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableFrozenOnlyBox_);
   tableUnfrozenOnlyBox_ = new QCheckBox(QStringLiteral("仅未冻"), this);
-  tableUnfrozenOnlyBox_->setToolTip(QStringLiteral("D149 ★B：【ForgeLab】F-06 子集 · 只显示非[冻]行"));
+  tableUnfrozenOnlyBox_->setToolTip(QStringLiteral("只显示未冻结的行"));
   connect(tableUnfrozenOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableUnfrozenOnlyBox_);
   tableUngroupedOnlyBox_ = new QCheckBox(QStringLiteral("仅无分组"), this);
-  tableUngroupedOnlyBox_->setToolTip(QStringLiteral("D144 ★B：【ForgeLab】F-05 子集 · 只显示无 [g:] 行"));
+  tableUngroupedOnlyBox_->setToolTip(QStringLiteral("只显示没有分组的行"));
   connect(tableUngroupedOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableUngroupedOnlyBox_);
   tableDescribedOnlyBox_ = new QCheckBox(QStringLiteral("仅有备注"), this);
-  tableDescribedOnlyBox_->setToolTip(QStringLiteral("D146 ★B：【ForgeLab】F-05 子集 · 只显示含「…」备注行"));
+  tableDescribedOnlyBox_->setToolTip(QStringLiteral("只显示有备注的行"));
   connect(tableDescribedOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableDescribedOnlyBox_);
   tableUndescribedOnlyBox_ = new QCheckBox(QStringLiteral("仅无备注"), this);
-  tableUndescribedOnlyBox_->setToolTip(QStringLiteral("D151 ★B：【ForgeLab】F-05 子集 · 只显示无「…」备注行"));
+  tableUndescribedOnlyBox_->setToolTip(QStringLiteral("只显示没有备注的行"));
   connect(tableUndescribedOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableUndescribedOnlyBox_);
   tableGroupedOnlyBox_ = new QCheckBox(QStringLiteral("仅有分组"), this);
-  tableGroupedOnlyBox_->setToolTip(QStringLiteral("D148 ★B：【ForgeLab】F-05 子集 · 只显示含 [g:] 行"));
+  tableGroupedOnlyBox_->setToolTip(QStringLiteral("只显示有分组的行"));
   connect(tableGroupedOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableGroupedOnlyBox_);
   tablePtrOnlyBox_ = new QCheckBox(QStringLiteral("仅指针基"), this);
-  tablePtrOnlyBox_->setToolTip(QStringLiteral("D158 ★B：【ForgeLab】F-07 子集 · 只显示含 [ptr] 行"));
+  tablePtrOnlyBox_->setToolTip(QStringLiteral("只显示指针基址行"));
   connect(tablePtrOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tablePtrOnlyBox_);
   tableNonPointerOnlyBox_ = new QCheckBox(QStringLiteral("仅无指针"), this);
-  tableNonPointerOnlyBox_->setToolTip(QStringLiteral("D254 ★B：【ForgeLab】F-07 子集 · 只显示无 [ptr] 行"));
+  tableNonPointerOnlyBox_->setToolTip(QStringLiteral("只显示不是指针基的行"));
   connect(tableNonPointerOnlyBox_, &QCheckBox::toggled, this, [this](bool) { applyTableFilter(); });
   right->addWidget(tableNonPointerOnlyBox_);
   tableFrozenGroupedOnlyBox_ = new QCheckBox(QStringLiteral("仅冻且有组"), this);
@@ -631,20 +619,23 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   });
   right->addWidget(addressTable_, 1);
   tableValueEdit_ = new QLineEdit(this);
-  tableValueEdit_->setPlaceholderText(QStringLiteral("新值 · 十进制或 0x（按行宽写）"));
+  tableValueEdit_->setPlaceholderText(QStringLiteral("选中行，填值后回车写入"));
   right->addWidget(tableValueEdit_);
+  connect(tableValueEdit_, &QLineEdit::returnPressed, this, [this]() {
+    if (tableWriteBtn_) tableWriteBtn_->click();
+  });
   auto* tableBtns = new QHBoxLayout();
   tableWriteBtn_ = new QPushButton(QStringLiteral("改值写入"), this);
   auto* refreshBtn = new QPushButton(QStringLiteral("刷新值"), this);
-  refreshBtn->setToolTip(QStringLiteral("R-511：刷当前过滤可见行 · 成功/失败/变化计数"));
+  refreshBtn->setToolTip(QStringLiteral("重读当前看得见的行，并数成功/失败/变化"));
   connect(refreshBtn, &QPushButton::clicked, this, [this]() { emit tableRefreshRequested(); });
   tableBtns->addWidget(refreshBtn);
   tableRefreshStatusLabel_ = new QLabel(QStringLiteral("刷值：—"), this);
   tableRefreshStatusLabel_->setStyleSheet(QStringLiteral("color:#555;"));
-  tableRefreshStatusLabel_->setToolTip(QStringLiteral("R-515：最近一次刷值统计"));
+  tableRefreshStatusLabel_->setToolTip(QStringLiteral("最近一次刷值的结果"));
   tableBtns->addWidget(tableRefreshStatusLabel_);
   auto* dumpHereBtn = new QPushButton(QStringLiteral("Dump此址"), this);
-  dumpHereBtn->setToolTip(QStringLiteral("D100 ★B：【ForgeLab】F-08 子集 · 附加即可读 hex"));
+  dumpHereBtn->setToolTip(QStringLiteral("打开选中地址的内存 Dump"));
   connect(dumpHereBtn, &QPushButton::clicked, this, [this]() {
     const int idx = currentTableIndex();
     if (idx < 0) return;
@@ -652,7 +643,7 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   });
   tableBtns->addWidget(dumpHereBtn);
   auto* copyTblBtn = new QPushButton(QStringLiteral("复制址"), this);
-  copyTblBtn->setToolTip(QStringLiteral("D103 ★B：复制选中表行有效址到剪贴板"));
+  copyTblBtn->setToolTip(QStringLiteral("复制选中表行的地址"));
   connect(copyTblBtn, &QPushButton::clicked, this, [this]() {
     const auto* item = addressTable_->currentItem();
     if (!item) return;
@@ -729,29 +720,29 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   // 不进 right 布局：tableBtns / suite / 归档 由 hidePageCommandChrome 收纳
   auto* freezeAllRow = new QHBoxLayout();
   auto* freezeAllBtn = new QPushButton(QStringLiteral("全冻"), this);
-  freezeAllBtn->setToolTip(QStringLiteral("FB-Table / D104：全部冻结"));
+  freezeAllBtn->setToolTip(QStringLiteral("冻结表里全部行"));
   connect(freezeAllBtn, &QPushButton::clicked, this, [this]() { emit tableFreezeAllRequested(true); });
   auto* unfreezeAllBtn = new QPushButton(QStringLiteral("全解"), this);
-  unfreezeAllBtn->setToolTip(QStringLiteral("FB-Table：全部解冻"));
+  unfreezeAllBtn->setToolTip(QStringLiteral("解冻表里全部行"));
   connect(unfreezeAllBtn, &QPushButton::clicked, this,
           [this]() { emit tableFreezeAllRequested(false); });
   auto* invertFreezeBtn = new QPushButton(QStringLiteral("反转冻结"), this);
-  invertFreezeBtn->setToolTip(QStringLiteral("FB-Table / D138：全表冻↔解"));
+  invertFreezeBtn->setToolTip(QStringLiteral("冻的解掉，没冻的冻上"));
   connect(invertFreezeBtn, &QPushButton::clicked, this,
           [this]() { emit tableInvertFreezeRequested(); });
   addTableSuiteBtn(freezeAllBtn);
   addTableSuiteBtn(unfreezeAllBtn);
   addTableSuiteBtn(invertFreezeBtn);
   auto* clearTableBtn = new QPushButton(QStringLiteral("清空表"), this);
-  clearTableBtn->setToolTip(QStringLiteral("FB-Table / D105：确认后清空"));
+  clearTableBtn->setToolTip(QStringLiteral("确认后清空整张地址表"));
   connect(clearTableBtn, &QPushButton::clicked, this, [this]() { emit tableClearRequested(); });
   addTableSuiteBtn(clearTableBtn);
   auto* rmFrozenBtn = new QPushButton(QStringLiteral("删冻行"), this);
-  rmFrozenBtn->setToolTip(QStringLiteral("D111 ★B：【ForgeLab】F-06 子集 · 确认后删全部 [冻]"));
+  rmFrozenBtn->setToolTip(QStringLiteral("确认后删掉全部已冻结的行"));
   connect(rmFrozenBtn, &QPushButton::clicked, this, [this]() { emit tableRemoveFrozenRequested(); });
   addTableMenuBtn(rmFrozenBtn);
   auto* rmUnfrozenBtn = new QPushButton(QStringLiteral("删未冻行"), this);
-  rmUnfrozenBtn->setToolTip(QStringLiteral("D116 ★B：【ForgeLab】F-06 子集 · 确认后删非冻（保留冻）"));
+  rmUnfrozenBtn->setToolTip(QStringLiteral("确认后删掉未冻结的行，留下冻着的"));
   connect(rmUnfrozenBtn, &QPushButton::clicked, this,
           [this]() { emit tableRemoveUnfrozenRequested(); });
   addTableMenuBtn(rmUnfrozenBtn);
@@ -815,16 +806,16 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   // foldRow 空：按钮已进归档菜单
   auto* tableIo = new QHBoxLayout();
   auto* saveBtn = new QPushButton(QStringLiteral("保存表"), this);
-  saveBtn->setToolTip(QStringLiteral("FB-Table / D71：*.nltable.json 或 *.CT"));
+  saveBtn->setToolTip(QStringLiteral("存成 .nltable.json 或 .CT"));
   auto* loadBtn = new QPushButton(QStringLiteral("加载表"), this);
-  loadBtn->setToolTip(QStringLiteral("FB-Table：加载表文件"));
+  loadBtn->setToolTip(QStringLiteral("从文件加载地址表"));
   connect(saveBtn, &QPushButton::clicked, this, [this]() { emit tableSaveRequested(); });
   connect(loadBtn, &QPushButton::clicked, this, [this]() { emit tableLoadRequested(); });
   addTableSuiteBtn(saveBtn);
   addTableSuiteBtn(loadBtn);
   tableSuiteRow->addStretch(1);
   auto* exportTblTxtBtn = new QPushButton(QStringLiteral("导出表文本"), this);
-  exportTblTxtBtn->setToolTip(QStringLiteral("D107 ★B：【ForgeLab】F-26 旁路 · 显示行 → txt"));
+  exportTblTxtBtn->setToolTip(QStringLiteral("把看得见的表行存成文本"));
   connect(exportTblTxtBtn, &QPushButton::clicked, this, [this]() { emit exportTableTextRequested(); });
   auto* exportDescBtn = new QPushButton(QStringLiteral("导出有备注行"), this);
   exportDescBtn->setToolTip(QStringLiteral("D128 ★B：【ForgeLab】F-05 子集 · 有 description → txt"));
@@ -971,7 +962,6 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   auto* pasteAddrBtn = new QPushButton(QStringLiteral("粘贴址入表"), this);
   pasteAddrBtn->setToolTip(QStringLiteral("D110 ★B：【ForgeLab】F-05 子集 · 剪贴板多行 0x → 表"));
   connect(pasteAddrBtn, &QPushButton::clicked, this, [this]() { emit pasteAddressesRequested(); });
-  right->addWidget(pasteAddrBtn);
   auto* groupRow = new QHBoxLayout();
   auto* groupBtn = new QPushButton(QStringLiteral("设分组"), this);
   groupBtn->setToolTip(QStringLiteral("D73/D77：设分组名；表按组缩进树显"));
@@ -12215,7 +12205,6 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   addTableMenuBtn(copyDescPtrAddrBtn);
   addTableMenuBtn(copyNoDescPtrAddrBtn);
   addTableMenuBtn(copyUngroupPtrAddrBtn);
-  right->addLayout(groupRow);
   auto* descRow = new QHBoxLayout();
   auto* descBtn = new QPushButton(QStringLiteral("设备注"), this);
   descBtn->setToolTip(QStringLiteral("D96 ★B：【ForgeLab】F-05 Description 子集；空=清除"));
@@ -12258,7 +12247,6 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   connect(rmNoDescBtn, &QPushButton::clicked, this,
           [this]() { emit tableRemoveUndescribedRequested(); });
   addTableMenuBtn(rmNoDescBtn);
-  right->addLayout(descRow);
   auto* childBtn = new QPushButton(QStringLiteral("挂子项"), this);
   childBtn->setToolTip(QStringLiteral("D92 ★A：选中父行 → 输入偏移 → 挂一层子项"));
   connect(childBtn, &QPushButton::clicked, this, [this]() {
@@ -12280,7 +12268,6 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
     if (!ok) return;
     emit tableChildRequested(idx, off);
   });
-  right->addWidget(childBtn);
   auto* ptrBaseBtn = new QPushButton(QStringLiteral("指针基"), this);
   ptrBaseBtn->setToolTip(QStringLiteral("D93：切换选中根行为指针基（子项=*[父]+偏移）"));
   connect(ptrBaseBtn, &QPushButton::clicked, this, [this]() {
@@ -12298,14 +12285,14 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   auto* ptrRow = new QHBoxLayout();
   ptrRow->addWidget(ptrBaseBtn);
   ptrRow->addWidget(ptrFollowBtn);
-  right->addLayout(ptrRow);
 
   body->addLayout(left, 1);
   body->addLayout(mid, 2);
   body->addLayout(right, 2);
   root->addLayout(body, 1);
 
-  status_ = new QLabel(QStringLiteral("B · 扫描"), this);
+  status_ = new QLabel(this);
+  status_->hide();
   root->addWidget(status_);
 
   connect(scanBtn_, &QPushButton::clicked, this, [this]() {
@@ -12331,19 +12318,25 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
     QVector<qint64> offs;
     if (parsePointerChainDeep(text, &bases, &offs, &target) && bases.size() > 1) {
       emit addPointerChainDeepRequested(bases, offs, target);
+      emit selectedResultsAdded(1);
       return;
     }
     if (parsePointerChainLine(text, &base, &off, &target)) {
       emit addPointerChainRequested(base, off, target);
+      emit selectedResultsAdded(1);
       return;
     }
     quint64 addr = 0;
     quint64 val = 0;
-    if (!parseResultLine(text, &addr, &val)) return;
+    if (!parseResultLine(text, &addr, &val)) {
+      emit bottomNoticeRequested(QStringLiteral("这一行没有地址"), QString());
+      return;
+    }
     int w = widthBox_ ? widthBox_->currentIndex() : 2;
     if (text.contains(QStringLiteral("[AOB]")) || text.contains(QStringLiteral("[STR]")))
       w = 0;  // AOB/字符串默认 Byte
     emit addResultToTableRequested(addr, val, w);
+    emit selectedResultsAdded(1);
   });
   connect(tableWriteBtn_, &QPushButton::clicked, this, [this]() {
     const int idx = currentTableIndex();
@@ -12520,8 +12513,8 @@ void ScanModePage::setAttached(bool attached) {
   banner_->setVisible(!attached);
   scanBtn_->setEnabled(attached);
   refreshNextScanButton();
-  status_->setText(attached ? QStringLiteral("B · 扫描 · 已附加 · 可开始扫描")
-                            : QStringLiteral("B · 扫描 · 未附加"));
+  status_->setText(attached ? QStringLiteral("已附加 · 可开始扫描")
+                            : QStringLiteral("请先附加进程"));
 }
 
 void ScanModePage::setScanRunning(bool running) {
@@ -12529,22 +12522,88 @@ void ScanModePage::setScanRunning(bool running) {
   scanBtn_->setText(running ? QStringLiteral("取消扫描") : QStringLiteral("开始扫描"));
   refreshNextScanButton();
   if (running)
-    status_->setText(QStringLiteral("B · 扫描进行中…"));
+    status_->setText(QStringLiteral("扫描进行中…"));
   else if (nextScanAllowed_)
-    status_->setText(QStringLiteral("B · 有结果 · 可再次扫描或双击入表"));
+    status_->setText(QStringLiteral("有结果 · 可再次扫描或双击入表"));
   else if (banner_ && !banner_->isVisible())
-    status_->setText(QStringLiteral("B · 扫描 · 已附加 · 可开始扫描"));
+    status_->setText(QStringLiteral("已附加 · 可开始扫描"));
 }
 
 void ScanModePage::setNextScanEnabled(bool enabled) {
   nextScanAllowed_ = enabled;
   refreshNextScanButton();
   if (!scanRunning_ && enabled)
-    status_->setText(QStringLiteral("B · 有结果 · 可再次扫描或双击入表"));
+    status_->setText(QStringLiteral("有结果 · 可再次扫描或双击入表"));
+}
+
+void ScanModePage::refreshFloatRoundChrome() {
+  const int wi = widthBox_ ? widthBox_->currentIndex() : 2;
+  const bool isFloat = (wi == 4 || wi == 5);
+  if (floatRoundHost_) floatRoundHost_->setVisible(isFloat);
+  if (!isFloat && floatDigitsSpin_) floatDigitsSpin_->setEnabled(false);
 }
 
 void ScanModePage::refreshNextScanButton() {
   nextScanBtn_->setEnabled(!scanRunning_ && nextScanAllowed_ && !banner_->isVisible());
+  const bool showNext = nextScanAllowed_;
+  if (firstModeBox_) firstModeBox_->setVisible(!showNext);
+  if (nextModeBox_) nextModeBox_->setVisible(showNext);
+  refreshValuePlaceholder();
+}
+
+void ScanModePage::refreshValuePlaceholder() {
+  if (!valueEdit_) return;
+  const int wi = widthBox_ ? widthBox_->currentIndex() : 2;
+  const bool isFloat = (wi == 4 || wi == 5);
+  const QString intervalPh = isFloat ? QStringLiteral("区间 · 例 1.0..2.5")
+                                     : QStringLiteral("区间 · 例 10..20 或 10-20");
+  QString exactPh = QStringLiteral("精确值 · 十进制或 0x");
+  if (wi == 5)
+    exactPh = QStringLiteral("Double · 例 3.14159");
+  else if (wi == 4)
+    exactPh = QStringLiteral("Float · 例 3.14");
+  if (nextScanAllowed_ && nextModeBox_) {
+    switch (nextModeBox_->currentIndex()) {
+      case 1:
+      case 2:
+      case 3:
+      case 4:
+        valueEdit_->setPlaceholderText(QStringLiteral("相对上次 · 值可空"));
+        return;
+      case 5:
+        valueEdit_->setPlaceholderText(intervalPh);
+        return;
+      case 6:
+        valueEdit_->setPlaceholderText(QStringLiteral("大于 · 填阈值"));
+        return;
+      case 7:
+        valueEdit_->setPlaceholderText(QStringLiteral("小于 · 填阈值"));
+        return;
+      case 8:
+      case 9:
+        valueEdit_->setPlaceholderText(QStringLiteral("增减量 X"));
+        return;
+      case 10:
+      case 11:
+        valueEdit_->setPlaceholderText(QStringLiteral("增减百分比 · 例 10"));
+        return;
+      default:
+        valueEdit_->setPlaceholderText(exactPh);
+        return;
+    }
+  }
+  if (!firstModeBox_) return;
+  const int fm = firstModeBox_->currentIndex();
+  if (fm == 1)
+    valueEdit_->setPlaceholderText(QStringLiteral("未知初始 · 值可空"));
+  else if (fm == 2)
+    valueEdit_->setPlaceholderText(intervalPh);
+  else if (fm == 3)
+    valueEdit_->setPlaceholderText(QStringLiteral("大于 · 填阈值"));
+  else if (fm == 4)
+    valueEdit_->setPlaceholderText(QStringLiteral("小于 · 填阈值"));
+  else
+    valueEdit_->setPlaceholderText(exactPh);
 }
 
 void ScanModePage::setResultsStub(const QStringList& rows) {
@@ -12557,10 +12616,11 @@ void ScanModePage::setAobHitHint(int hitCount, const QString& moduleName) {
                             ? QStringLiteral("全进程")
                             : QStringLiteral("限模块 %1").arg(moduleName.trimmed());
   if (status_)
-    status_->setText(QStringLiteral("B · AOB 命中 %1 · %2").arg(hitCount).arg(scope));
-  if (resultsCountLabel_)
-    resultsCountLabel_->setText(
-        QStringLiteral("AOB %1 · %2 · 显示见下").arg(hitCount).arg(scope));
+    status_->setText(QStringLiteral("AOB 命中 %1 · %2").arg(hitCount).arg(scope));
+  if (resultsCountLabel_) {
+    resultsCountLabel_->setText(QStringLiteral("AOB %1 · %2").arg(hitCount).arg(scope));
+    resultsCountLabel_->show();
+  }
 }
 
 void ScanModePage::applyResultsFilter() {
@@ -12568,7 +12628,7 @@ void ScanModePage::applyResultsFilter() {
   results_->clear();
   if (allResultRows_.isEmpty()) {
     results_->addItem(QStringLiteral("（无结果）"));
-    if (resultsCountLabel_) resultsCountLabel_->setText(QStringLiteral("显示 0 / 0"));
+    if (resultsCountLabel_) resultsCountLabel_->hide();
     return;
   }
   const QString needle = resultsFilterEdit_ ? resultsFilterEdit_->text().trimmed() : QString();
@@ -12582,14 +12642,27 @@ void ScanModePage::applyResultsFilter() {
       if (invert ? !hit : hit) shown.append(row);
     }
   }
-  if (resultsCountLabel_)
+  if (resultsCountLabel_) {
     resultsCountLabel_->setText(
-        QStringLiteral("显示 %1 / %2").arg(shown.size()).arg(allResultRows_.size()));
+        QStringLiteral("%1 / %2").arg(shown.size()).arg(allResultRows_.size()));
+    resultsCountLabel_->show();
+  }
   if (shown.isEmpty()) {
     results_->addItem(QStringLiteral("（过滤后无匹配 · 源 %1 行）").arg(allResultRows_.size()));
   } else {
     results_->addItems(shown);
+    focusFirstResult();
   }
+}
+
+void ScanModePage::focusFirstResult() {
+  if (!results_ || results_->count() == 0) return;
+  QListWidgetItem* first = results_->item(0);
+  if (!first) return;
+  const QString t = first->text().trimmed();
+  if (t.startsWith(QStringLiteral("（"))) return;
+  results_->setCurrentItem(first);
+  results_->scrollToItem(first);
 }
 
 int ScanModePage::currentTableIndex() const {
@@ -12963,7 +13036,7 @@ void ScanModePage::hidePageCommandChrome() {
   auto* filterLay = new QVBoxLayout(tableFilterHost_);
   filterLay->setContentsMargins(4, 4, 4, 4);
   for (QCheckBox* box : findChildren<QCheckBox*>()) {
-    if (!box || box == floatRoundBox_) continue;
+    if (!box || box == floatRoundBox_ || box == resultsInvertFilterBox_) continue;
     filterLay->addWidget(box);
   }
 
@@ -12983,9 +13056,11 @@ void ScanModePage::hidePageCommandChrome() {
   }
   for (QToolButton* tb : findChildren<QToolButton*>()) {
     if (!tb) continue;
+    if (tb->text() == QStringLiteral("过滤")) continue;
     tb->setParent(hiddenChromeHost_);
     tb->hide();
   }
+  if (tableRefreshStatusLabel_) tableRefreshStatusLabel_->hide();
 }
 
 void ScanModePage::showTableFilterDialog() {
@@ -13099,6 +13174,9 @@ void ScanModePage::setupObjectContextMenus() {
     results_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(results_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
       QMenu menu(this);
+      auto* go = menu.addAction(QStringLiteral("跟到反汇"));
+      auto* copyVal = menu.addAction(QStringLiteral("复制这个值"));
+      menu.addSeparator();
       auto* add = menu.addAction(QStringLiteral("加入地址表"));
       auto* addSel = menu.addAction(QStringLiteral("选中入表"));
       auto* copy = menu.addAction(QStringLiteral("复制地址"));
@@ -13107,7 +13185,20 @@ void ScanModePage::setupObjectContextMenus() {
       auto* clear = menu.addAction(QStringLiteral("清空结果"));
       QAction* chosen = menu.exec(results_->viewport()->mapToGlobal(pos));
       if (!chosen) return;
-      if (chosen == addSel) {
+      auto clickNamed = [this](const QString& name) {
+        for (QPushButton* b : findChildren<QPushButton*>()) {
+          if (b && b->text() == name) {
+            b->click();
+            return true;
+          }
+        }
+        return false;
+      };
+      if (chosen == go) {
+        clickNamed(QStringLiteral("跟到反汇"));
+      } else if (chosen == copyVal) {
+        clickNamed(QStringLiteral("复制这个值"));
+      } else if (chosen == addSel) {
         const auto buttons = findChildren<QPushButton*>();
         for (QPushButton* b : buttons) {
           if (b && b->text() == QStringLiteral("选中入表")) {
@@ -13166,6 +13257,9 @@ void ScanModePage::setupObjectContextMenus() {
     addressTable_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(addressTable_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
       QMenu menu(this);
+      auto* go = menu.addAction(QStringLiteral("跟到反汇"));
+      auto* copyDesc = menu.addAction(QStringLiteral("复制描述"));
+      menu.addSeparator();
       auto* write = menu.addAction(QStringLiteral("写入值"));
       auto* freeze = menu.addAction(QStringLiteral("冻结/解冻"));
       auto* remove = menu.addAction(QStringLiteral("删除行"));
@@ -13173,12 +13267,26 @@ void ScanModePage::setupObjectContextMenus() {
       auto* freezeAll = menu.addAction(QStringLiteral("全冻"));
       auto* unfreezeAll = menu.addAction(QStringLiteral("全解"));
       const int idx = currentTableIndex();
+      go->setEnabled(idx >= 0);
+      copyDesc->setEnabled(idx >= 0);
       write->setEnabled(idx >= 0);
       freeze->setEnabled(idx >= 0);
       remove->setEnabled(idx >= 0);
       QAction* chosen = menu.exec(addressTable_->viewport()->mapToGlobal(pos));
       if (!chosen) return;
-      if (chosen == write && tableWriteBtn_)
+      auto clickNamed = [this](const QString& name) {
+        for (QPushButton* b : findChildren<QPushButton*>()) {
+          if (b && b->text() == name) {
+            b->click();
+            return;
+          }
+        }
+      };
+      if (chosen == go)
+        clickNamed(QStringLiteral("跟表行"));
+      else if (chosen == copyDesc)
+        clickNamed(QStringLiteral("复制描述"));
+      else if (chosen == write && tableWriteBtn_)
         tableWriteBtn_->click();
       else if (chosen == freeze && tableFreezeBtn_)
         tableFreezeBtn_->click();

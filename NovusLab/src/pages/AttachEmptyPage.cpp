@@ -11,8 +11,7 @@ AttachEmptyPage::AttachEmptyPage(QWidget* parent) : QWidget(parent) {
   auto* title = new QLabel(QStringLiteral("NovusLab"), this);
   title->setStyleSheet(QStringLiteral("font-size: 22px; font-weight: 600;"));
   auto* hint = new QLabel(
-      QStringLiteral(
-          "附加优先空态（D14）。可附加已有进程，或「打开文件调试」走【NovusDbg】Init。"),
+      QStringLiteral("附加正在运行的进程，或打开一个文件开始调试。"),
       this);
   hint->setWordWrap(true);
   hint->setAlignment(Qt::AlignCenter);

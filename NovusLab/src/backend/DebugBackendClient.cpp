@@ -32,6 +32,12 @@ __declspec(dllimport) bool ThreaderResumeProcess();
 
 namespace {
 DebugBackendClient* g_dbgClient = nullptr;
+
+QString fmtHex(quint64 v, int width = 0) {
+  if (width > 0)
+    return QStringLiteral("%1").arg(v, width, 16, QLatin1Char('0')).toUpper();
+  return QString::number(v, 16).toUpper();
+}
 }
 
 DebugBackendClient::DebugBackendClient(QObject* parent) : QObject(parent) {
@@ -124,8 +130,8 @@ QStringList DebugBackendClient::userBreakpointRows() const {
       if (hits > 0) *row += QStringLiteral(" hits=%1").arg(hits);
     };
     for (const UserBp& bp : userBps_) {
-      QString row = bp.logOnly ? QStringLiteral("Log · 0x%1 [日志]").arg(bp.addr, 0, 16)
-                               : QStringLiteral("Soft · 0x%1").arg(bp.addr, 0, 16);
+      QString row = bp.logOnly ? QStringLiteral("Log · 0x%1 [日志]").arg(fmtHex(bp.addr))
+                               : QStringLiteral("Soft · 0x%1").arg(fmtHex(bp.addr));
       if (bp.logOnly && !bp.logMessage.isEmpty()) {
         QString preview = bp.logMessage.left(24);
         if (bp.logMessage.size() > 24) preview += QStringLiteral("…");
@@ -140,10 +146,10 @@ QStringList DebugBackendClient::userBreakpointRows() const {
       if (bp.kind == HwKind::Write) {
         row = QStringLiteral("HW-W · %1 · 0x%2 · sz=%3")
                   .arg(drLabel(bp.drIndex))
-                  .arg(bp.addr, 0, 16)
+                  .arg(fmtHex(bp.addr))
                   .arg(bp.sizeBytes);
       } else {
-        row = QStringLiteral("HW · %1 · 0x%2").arg(drLabel(bp.drIndex)).arg(bp.addr, 0, 16);
+        row = QStringLiteral("HW · %1 · 0x%2").arg(drLabel(bp.drIndex)).arg(fmtHex(bp.addr));
       }
       if (!bp.enabled) row += QStringLiteral(" [禁用]");
       appendHits(&row, bp.hitCount);
@@ -152,7 +158,7 @@ QStringList DebugBackendClient::userBreakpointRows() const {
     for (const UserMemBp& bp : userMemBps_) {
       QString row = QStringLiteral("%1 · 0x%2 · len=%3")
                         .arg(memTag(bp.kind))
-                        .arg(bp.base, 0, 16)
+                        .arg(fmtHex(bp.base))
                         .arg(bp.size);
       if (!bp.enabled) row += QStringLiteral(" [禁用]");
       appendHits(&row, bp.hitCount);
@@ -1196,7 +1202,6 @@ bool DebugBackendClient::setRegisterValue(const QString& name, quint64 value, QS
     return fail(QStringLiteral("SetContextDataEx 失败"));
   }
   emit log(QStringLiteral("寄存器：已写 %1=0x%2").arg(n).arg(value, 0, 16));
-  emitStoppedSnapshotFromProcess();
   return true;
 }
 
@@ -1763,7 +1768,7 @@ bool disassembleWindowHp(quintptr hProcess, quint64 start, int maxInstr, QString
   if (!MemoryReadSafe(reinterpret_cast<HANDLE>(hProcess), reinterpret_cast<LPVOID>(start), mem.data(),
                       mem.size(), &got) ||
       got < 1) {
-    out->append(QStringLiteral("; MemoryReadSafe 失败 @ 0x%1").arg(start, 0, 16));
+    out->append(QStringLiteral("; MemoryReadSafe 失败 @ 0x%1").arg(fmtHex(start)));
     return false;
   }
   Zydis zy;
@@ -1771,19 +1776,19 @@ bool disassembleWindowHp(quintptr hProcess, quint64 start, int maxInstr, QString
   size_t offset = 0;
   for (int i = 0; i < maxInstr && offset + 1 < got; ++i) {
     if (!zy.Disassemble(addr, mem.data() + offset, got - offset)) {
-      out->append(QStringLiteral("%1  ???").arg(addr, 16, 16, QLatin1Char('0')));
+      out->append(QStringLiteral("%1  ???").arg(fmtHex(addr, 16)));
       break;
     }
     QString edge;
     if (zy.IsJump() || zy.IsCall() || zy.IsLoop()) {
       const quint64 dest = zy.BranchDestination();
       if (dest)
-        edge = QStringLiteral("  → 0x%1").arg(dest, 0, 16);
+        edge = QStringLiteral("  → 0x%1").arg(fmtHex(dest));
       else
         edge = QStringLiteral("  → ?");
     }
     out->append(QStringLiteral("%1  %2%3")
-                    .arg(addr, 16, 16, QLatin1Char('0'))
+                    .arg(fmtHex(addr, 16))
                     .arg(QString::fromStdString(zy.InstructionText()))
                     .arg(edge));
     const auto sz = zy.Size();
@@ -1811,11 +1816,17 @@ bool instrSizeAt(quintptr hProcess, quint64 addr, unsigned* sizeOut) {
 
 QStringList DebugBackendClient::buildDisasm(quintptr hProcess, quint64 cip) const {
   QStringList lines;
-  if (!disassembleWindowHp(hProcess, cip, 128, &lines)) {
-    if (lines.isEmpty()) lines << QStringLiteral("; 无有效 CIP");
-  } else {
-    annotateDisasmLines(&lines, cip);
+  QStringList before;
+  QString beforeErr;
+  disassembleBefore(cip, 48, &before, &beforeErr);
+  QStringList atCip;
+  if (!disassembleWindowHp(hProcess, cip, 96, &atCip)) {
+    if (atCip.isEmpty()) atCip << QStringLiteral("; 无有效 CIP");
   }
+  lines = before;
+  lines.append(atCip);
+  if (!lines.isEmpty() && !lines.first().startsWith(QLatin1Char(';')))
+    annotateDisasmLines(&lines, cip);
   return lines;
 }
 
@@ -3202,9 +3213,9 @@ QString formatSegFields(const QString& name, DWORD sel, quint64 base, quint64 li
                         const QString& type, int dpl) {
   return QStringLiteral("%1 %2  base %3  limit %4  %5  DPL %6")
       .arg(name)
-      .arg(sel & 0xFFFF, 0, 16)
-      .arg(base, 0, 16)
-      .arg(limit, 0, 16)
+      .arg(fmtHex(sel & 0xFFFF))
+      .arg(fmtHex(base, 16))
+      .arg(fmtHex(limit))
       .arg(type)
       .arg(dpl);
 }
@@ -3313,24 +3324,24 @@ QString DebugBackendClient::buildRegs(quintptr hThread) const {
              "R8 %10\nR9 %11\nR10 %12\nR11 %13\nR12 %14\nR13 %15\nR14 %16\nR15 %17\n"
              "RFLAGS %18\n%19\n"
              "%20")
-      .arg(cip, 0, 16)
-      .arg(csp, 0, 16)
-      .arg(rax, 0, 16)
-      .arg(rbx, 0, 16)
-      .arg(rcx, 0, 16)
-      .arg(rdx, 0, 16)
-      .arg(rsi, 0, 16)
-      .arg(rdi, 0, 16)
-      .arg(rbp, 0, 16)
-      .arg(r8, 0, 16)
-      .arg(r9, 0, 16)
-      .arg(r10, 0, 16)
-      .arg(r11, 0, 16)
-      .arg(r12, 0, 16)
-      .arg(r13, 0, 16)
-      .arg(r14, 0, 16)
-      .arg(r15, 0, 16)
-      .arg(flags, 0, 16)
+      .arg(fmtHex(cip, 16))
+      .arg(fmtHex(csp, 16))
+      .arg(fmtHex(rax, 16))
+      .arg(fmtHex(rbx, 16))
+      .arg(fmtHex(rcx, 16))
+      .arg(fmtHex(rdx, 16))
+      .arg(fmtHex(rsi, 16))
+      .arg(fmtHex(rdi, 16))
+      .arg(fmtHex(rbp, 16))
+      .arg(fmtHex(r8, 16))
+      .arg(fmtHex(r9, 16))
+      .arg(fmtHex(r10, 16))
+      .arg(fmtHex(r11, 16))
+      .arg(fmtHex(r12, 16))
+      .arg(fmtHex(r13, 16))
+      .arg(fmtHex(r14, 16))
+      .arg(fmtHex(r15, 16))
+      .arg(fmtHex(flags, 16))
       .arg(formatFlagsBitsLine(flags))
       .arg(segs);
 #else
@@ -3359,16 +3370,16 @@ QString DebugBackendClient::buildRegs(quintptr hThread) const {
              "EIP %1\nESP %2\nEAX %3\nEBX %4\nECX %5\nEDX %6\nESI %7\nEDI %8\nEBP %9\n"
              "EFLAGS %10\n%11\n"
              "%12")
-      .arg(cip, 0, 16)
-      .arg(csp, 0, 16)
-      .arg(rax, 0, 16)
-      .arg(rbx, 0, 16)
-      .arg(rcx, 0, 16)
-      .arg(rdx, 0, 16)
-      .arg(rsi, 0, 16)
-      .arg(rdi, 0, 16)
-      .arg(rbp, 0, 16)
-      .arg(flags, 0, 16)
+      .arg(fmtHex(cip, 8))
+      .arg(fmtHex(csp, 8))
+      .arg(fmtHex(rax, 8))
+      .arg(fmtHex(rbx, 8))
+      .arg(fmtHex(rcx, 8))
+      .arg(fmtHex(rdx, 8))
+      .arg(fmtHex(rsi, 8))
+      .arg(fmtHex(rdi, 8))
+      .arg(fmtHex(rbp, 8))
+      .arg(fmtHex(flags, 8))
       .arg(formatFlagsBitsLine(flags))
       .arg(segs);
 #endif
@@ -5788,7 +5799,7 @@ QStringList DebugBackendClient::buildModuleRows() const {
     wchar_t path[MAX_PATH] = {};
     if (!GetModuleFileNameExW(pi->hProcess, mods[i], path, MAX_PATH)) {
       rows << QStringLiteral("0x%1  （无名）")
-                  .arg(reinterpret_cast<quintptr>(mods[i]), 0, 16);
+                  .arg(fmtHex(reinterpret_cast<quintptr>(mods[i])));
       continue;
     }
     MODULEINFO mi{};
@@ -5797,8 +5808,8 @@ QStringList DebugBackendClient::buildModuleRows() const {
       size = static_cast<quint64>(mi.SizeOfImage);
     }
     rows << QStringLiteral("0x%1  +0x%2  %3")
-                .arg(reinterpret_cast<quintptr>(mods[i]), 0, 16)
-                .arg(size, 0, 16)
+                .arg(fmtHex(reinterpret_cast<quintptr>(mods[i])))
+                .arg(fmtHex(size))
                 .arg(QString::fromWCharArray(path));
   }
   if (rows.isEmpty()) rows << QStringLiteral("（0 模块）");
@@ -7448,7 +7459,7 @@ void DebugBackendClient::enterInitDebug(const QString& exePath, const QString& c
                        .arg(dllInit ? QStringLiteral("DLL Init") : QStringLiteral("Init"),
                             QString::number(debugPid_)));
         },
-        Qt::BlockingQueuedConnection);
+        Qt::QueuedConnection);
 
     SetCustomHandler(UE_CH_SYSTEMBREAKPOINT, &DebugBackendClient::onSystemBreakpoint);
     DebugLoop();

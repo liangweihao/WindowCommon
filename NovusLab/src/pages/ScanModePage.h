@@ -129,6 +129,7 @@ signals:
   void resultStatsRequested(int count);
   /** R-557：选中入表完成计数。 */
   void selectedResultsAdded(int count);
+  void bottomNoticeRequested(const QString& problem, const QString& logLine);
   /** D137 ★B：备注有/无计数。 */
   void descriptionStatsRequested();
   /** D138 ★B：全表冻态取反。 */
@@ -1329,6 +1330,8 @@ public slots:
   void setScanRunning(bool running);
   void setNextScanEnabled(bool enabled);
   void setResultsStub(const QStringList& rows);
+  /** G-T3-WALK：选中第一条可见结果。 */
+  void focusFirstResult();
   /** R-594：AOB 扫完状态条命中+限模块提示。 */
   void setAobHitHint(int hitCount, const QString& moduleName);
   /** D77：texts 含组头；rowIndices 组头=-1，否则为表下标。 */
@@ -1351,6 +1354,8 @@ private:
   bool parsePointerChainDeep(const QString& line, QVector<quint64>* bases, QVector<qint64>* offsets,
                              quint64* target) const;
   void refreshNextScanButton();
+  void refreshValuePlaceholder();
+  void refreshFloatRoundChrome();
   /** D98 ★B：按 filterEdit_ 重刷结果列表（不改源数据）。 */
   void applyResultsFilter();
   /** D102 ★B：按 tableFilterEdit_ 重刷地址表显示。 */
@@ -1374,11 +1379,12 @@ private:
   QComboBox* firstModeBox_ = nullptr;
   QComboBox* nextModeBox_ = nullptr;
   QCheckBox* floatRoundBox_ = nullptr;
+  QWidget* floatRoundHost_ = nullptr;
   QSpinBox* floatDigitsSpin_ = nullptr;
   QLineEdit* valueEdit_ = nullptr;
   QPushButton* scanBtn_ = nullptr;
   QPushButton* nextScanBtn_ = nullptr;
-  QLabel* pathHint_ = nullptr;  // FB-Scan-Core 主路径说明
+  QLabel* pathHint_ = nullptr;  // 教程条已藏；指针保留以免断菜单接线
   QLineEdit* resultsFilterEdit_ = nullptr;
   QCheckBox* resultsInvertFilterBox_ = nullptr;  // R-471
   QLabel* resultsCountLabel_ = nullptr;          // R-472

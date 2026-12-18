@@ -18,29 +18,40 @@ InspectModePage::InspectModePage(QWidget* parent) : QWidget(parent) {
   auto* root = new QVBoxLayout(this);
 
   hostBanner_ = new QLabel(this);
-  hostBanner_->setWordWrap(true);
-  hostBanner_->setStyleSheet(
-      QStringLiteral("QLabel { background: #fff3cd; color: #664d03; padding: 8px; border: 1px solid #ffecb5; }"));
-  root->addWidget(hostBanner_);
+  hostBanner_->hide();
 
-  loadPeBtn_ = new QPushButton(QStringLiteral("加载 PE 概览"), this);
+  loadPeBtn_ = new QPushButton(QStringLiteral("加载 PE"), this);
   pathBtn_ = new QPushButton(this);
   apiBtn_ = new QPushButton(this);
-  apiHitStopChk_ = new QCheckBox(QStringLiteral("API 命中闸停"), this);
+  apiHitStopChk_ = new QCheckBox(QStringLiteral("命中 API 就停住"), this);
   apiHitStopChk_->setChecked(true);
-  apiHitStopChk_->setToolTip(
-      QStringLiteral("勾选=命中停住点继续（V2）；取消=只记日志不停闸（D65 ★B，减假卡死）"));
+  apiHitStopChk_->setToolTip(QStringLiteral("勾选后，命中监视的 API 会停住调试"));
   connect(apiHitStopChk_, &QCheckBox::toggled, this, &InspectModePage::apiHitStopChanged);
 
-  // FB-Chrome：顶栏「检视」承载命令；页内不摆按钮墙
+  emptyHost_ = new QWidget(this);
+  auto* emptyLay = new QVBoxLayout(emptyHost_);
+  emptyLay->setAlignment(Qt::AlignCenter);
+  auto* emptyTitle = new QLabel(QStringLiteral("检视"), emptyHost_);
+  emptyTitle->setStyleSheet(QStringLiteral("font-size: 22px; font-weight: 600;"));
+  emptyTitle->setAlignment(Qt::AlignCenter);
+  auto* emptyHint = new QLabel(QStringLiteral("打开一个 PE，看区段和导出。"), emptyHost_);
+  emptyHint->setWordWrap(true);
+  emptyHint->setAlignment(Qt::AlignCenter);
+  auto* emptyLoad = new QPushButton(QStringLiteral("加载 PE"), emptyHost_);
+  connect(emptyLoad, &QPushButton::clicked, this, &InspectModePage::loadPeRequested);
+  emptyLay->addWidget(emptyTitle);
+  emptyLay->addWidget(emptyHint);
+  emptyLay->addSpacing(12);
+  emptyLay->addWidget(emptyLoad, 0, Qt::AlignCenter);
+  root->addWidget(emptyHost_, 1);
+
   peView_ = new QPlainTextEdit(this);
   peView_->setReadOnly(true);
-  peView_->setPlainText(
-      QStringLiteral("检视 W · PE 概览（W-01）\n用顶栏「检视」加载 PE / Path / API。\n"));
+  peView_->hide();
   root->addWidget(peView_, 1);
 
-  status_ = new QLabel(QStringLiteral("W · 检视"), this);
-  root->addWidget(status_);
+  status_ = new QLabel(this);
+  status_->hide();
 
   connect(loadPeBtn_, &QPushButton::clicked, this, &InspectModePage::loadPeRequested);
   connect(pathBtn_, &QPushButton::clicked, this, [this]() {
@@ -81,7 +92,7 @@ void InspectModePage::setupObjectContextMenus() {
   peView_->setContextMenuPolicy(Qt::CustomContextMenu);
   connect(peView_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
     QMenu menu(this);
-    auto* load = menu.addAction(QStringLiteral("加载 PE 概览…"));
+    auto* load = menu.addAction(QStringLiteral("加载 PE…"));
     menu.addSeparator();
     auto* copy = menu.addAction(QStringLiteral("复制全部"));
     auto* copySel = menu.addAction(QStringLiteral("复制选中"));
@@ -122,7 +133,7 @@ void InspectModePage::populateTopMenus(QMenu* inspectMenu) {
   addBtn(pathBtn_);
   addBtn(apiBtn_);
   inspectMenu->addSeparator();
-  apiHitStopAct_ = inspectMenu->addAction(QStringLiteral("API 命中闸停"));
+  apiHitStopAct_ = inspectMenu->addAction(QStringLiteral("命中 API 就停住"));
   apiHitStopAct_->setCheckable(true);
   apiHitStopAct_->setChecked(apiHitStopChk_ && apiHitStopChk_->isChecked());
   apiHitStopAct_->setToolTip(apiHitStopChk_ ? apiHitStopChk_->toolTip() : QString());
@@ -154,42 +165,26 @@ void InspectModePage::setHostReady(bool ready) {
 }
 
 void InspectModePage::refreshHostChrome() {
+  if (hostBanner_) hostBanner_->hide();
   if (hostReady_) {
-    hostBanner_->setText(
-        QStringLiteral("Host 已就绪（调试中）。命令在顶栏「检视」。"
-                       "API：I3 α SetBPX；可用菜单「API 命中闸停」。"
-                       "Path：薄映射 Lab Trace（D87；非 .trace64）。"));
-    hostBanner_->setStyleSheet(
-        QStringLiteral("QLabel { background: #d1e7dd; color: #0f5132; padding: 8px; border: 1px solid #badbcc; }"));
-    pathBtn_->setText(QStringLiteral("Path 追踪（Lab Trace 薄）"));
+    pathBtn_->setText(QStringLiteral("Path 追踪"));
     pathBtn_->setStyleSheet(QString());
     pathBtn_->setEnabled(true);
-    pathBtn_->setToolTip(
-        QStringLiteral("打开 Path 面板。开录→Lab Trace 文本落盘（有意差异，非 Novus .trace64）；"
-                       "灌步请手动步过/继续。"));
-    apiBtn_->setText(QStringLiteral("API 时间线（开录 · I3）"));
+    pathBtn_->setToolTip(QStringLiteral("打开路径追踪面板。步过/继续仍用手点。"));
+    apiBtn_->setText(QStringLiteral("API 时间线"));
     apiBtn_->setStyleSheet(QString());
     apiBtn_->setEnabled(true);
-    apiBtn_->setToolTip(QStringLiteral("默认探针已撤高频 user32；仅 MessageBoxW 等。"
-                                       "配合「命中闸停」开关。"));
+    apiBtn_->setToolTip(QStringLiteral("看已监视的 API。可配合「命中 API 就停住」。"));
     apiHitStopChk_->setEnabled(true);
   } else {
-    hostBanner_->setText(
-        QStringLiteral("Host 未就绪：请先锚定并「进入调试」。仅锚定（Running）不算。"
-                       "PE 概览可独立加载（顶栏「检视」），不依赖 Host。"));
-    hostBanner_->setStyleSheet(
-        QStringLiteral("QLabel { background: #fff3cd; color: #664d03; padding: 8px; border: 1px solid #ffecb5; }"));
-    pathBtn_->setText(QStringLiteral("Path 追踪（未接通）"));
+    pathBtn_->setText(QStringLiteral("Path 追踪"));
     pathBtn_->setStyleSheet(QStringLiteral("color: gray;"));
-    pathBtn_->setEnabled(true);  // 可点出 §10.1 说明
-    pathBtn_->setToolTip(
-        QStringLiteral("路径追踪（W-02）本阶段在 NovusLab 未接 Trace 引擎。"
-                       "请用 NovusDbg 插件「路径追踪(WindowCommon)」或命令 wcpath。"
-                       "PE / API 时间线仍在本壳推进。"));
-    apiBtn_->setText(QStringLiteral("API 时间线（未接通）"));
+    pathBtn_->setEnabled(true);
+    pathBtn_->setToolTip(QStringLiteral("本壳还没接通路径追踪。"));
+    apiBtn_->setText(QStringLiteral("API 时间线"));
     apiBtn_->setStyleSheet(QStringLiteral("color: gray;"));
     apiBtn_->setEnabled(true);
-    apiBtn_->setToolTip(QStringLiteral("未接通 · 见账本 W-03 · 待 I3（α SetBPX）"));
+    apiBtn_->setToolTip(QStringLiteral("本壳还没接通 API 时间线。"));
     apiHitStopChk_->setEnabled(false);
   }
   syncInspectMenuActions();
@@ -203,7 +198,7 @@ bool InspectModePage::loadPeFile(const QString& path, QString* errOut) {
   if (path.isEmpty()) {
     const QString msg = QStringLiteral("路径为空");
     if (errOut) *errOut = msg;
-    status_->setText(QStringLiteral("W · PE 失败"));
+    status_->setText(QStringLiteral("没选文件"));
     return false;
   }
 
@@ -217,8 +212,9 @@ bool InspectModePage::loadPeFile(const QString& path, QString* errOut) {
       msg += QStringLiteral(" · %1").arg(QString::fromLocal8Bit(detail));
     }
     if (errOut) *errOut = msg;
-    peView_->setPlainText(QStringLiteral("PE 解析失败\n%1\n%2\n").arg(path, msg));
-    status_->setText(QStringLiteral("W · PE 失败"));
+    peView_->setPlainText(QStringLiteral("打不开这个 PE\n%1\n%2\n").arg(path, msg));
+    showPeBody();
+    status_->setText(QStringLiteral("打不开这个 PE"));
     return false;
   }
 
@@ -226,17 +222,23 @@ bool InspectModePage::loadPeFile(const QString& path, QString* errOut) {
   if (wc_pe_format_summary(&info, summary, sizeof(summary)) < 0) {
     const QString msg = QStringLiteral("format_summary 失败");
     if (errOut) *errOut = msg;
-    status_->setText(QStringLiteral("W · PE 失败"));
+    status_->setText(QStringLiteral("打不开这个 PE"));
     return false;
   }
 
   const QString body = QStringLiteral("%1\n%2").arg(path, QString::fromUtf8(summary));
   setPeText(body);
-  status_->setText(QStringLiteral("W · PE 已加载"));
+  status_->setText(QStringLiteral("已加载 PE"));
   if (errOut) errOut->clear();
   return true;
 }
 
 void InspectModePage::setPeText(const QString& text) {
   peView_->setPlainText(text);
+  showPeBody();
+}
+
+void InspectModePage::showPeBody() {
+  if (emptyHost_) emptyHost_->hide();
+  if (peView_) peView_->show();
 }

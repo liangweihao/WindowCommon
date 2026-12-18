@@ -133,3 +133,15 @@ flowchart LR
 
 源提示导出 `sourceHintExport/lastPath`（与 Source 面板 `sourceExport` 分家）；完整浏览仍后。  
 **写入本面，禁新微文。**
+
+## 开搞 · 2026-12-18（G-UX-SRC-HINT · 待你编译）
+
+磨合确认 A（符号 / Source 提示）：「其余 → 符号」过滤、树、复制树、Source 旁钮悬停不写 W2/R-/G-SRC/D。空树「停住后列出」；Source 空文说明无 PDB 也会说。视图 Source 与导出窗标题不写 FB/D123。
+
+| 宿主 | 取块 | 关系 | 仍欠宿主 |
+|------|------|------|----------|
+| 【NovusDbg】Source 命令 | `setupSymbolSourcePanel` / `sourceRequested` | **有意差异**：悬停人话 | 完整源码浏览 |
+
+手测：悬停「上一份提示」「跟这份提示」「复制树」与视图「Source」不见账本号。
+
+**写入本面，禁新微文。**

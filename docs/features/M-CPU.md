@@ -318,9 +318,10 @@ FB-CPU、指令旁注、CIP/跳转、栈槽跟跳入口
 | G-CPU-FROMCOPY | CPU | 【NovusDbg】复制来处：选中一条带「来自」的跟跳历史，点「复制来处」，剪贴板只有离开前的地址。历史是空的写「跟跳历史为空」。没选中写「请先选中历史」。没有来处写「这一条没有来处」。复制这条指令仍是那句指令。跟来处仍回到那一条。反汇不动。待你编译。仍欠：完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
 | G-BM-NOTE | BM | 【NovusDbg】复制笔记：选中一条书签，行上 // 后面有字时，点「复制笔记」，剪贴板只有这段笔记。没选中写「请先选中书签」。没有 // 或后面是空的，写「这本书签没有笔记」。复制这一址仍只复制地址。复制仍是整表。笔记列表的复制正文不改。待你编译。仍欠：持久化用户库。加厚 [fb-bookmarks-labels.md](fb-bookmarks-labels.md) |
 | G-T0-PAUSE | T0 | 【NovusDbg】运行中暂停后再点步过或步入，底栏写「暂停后要先继续，才能单步」，这一步不执行。断点或首停上的步过、步入、继续不改。手测 OK（随 G-T0-WALK · 2026-12-17）。仍欠：步进全集。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
-| G-T2-BYTE | T2 | 【NovusDbg】停住后在 Dump 里点「写字节」，成功就记下原来的字节，补丁列表能选中这一条再「回滚选中」。底栏写「结论：已写入，可以回滚」。没在调试写「请先进入调试」。这块还没有地址写「这一块还没有地址」。读不到原来的字节仍写入，行上写没有原字节，回滚时沿用「无原字节可回滚」。汇编、NOP 的补丁记录不改。不新开 Dump 窗。待你编译。仍欠：跨会话、批量回滚、补丁文件。加厚 [fb-patch-rollback.md](fb-patch-rollback.md) |
+| G-T2-BYTE | T2 | 【NovusDbg】停住后在 Dump 里点「写字节」，成功就记下原来的字节，补丁列表能选中这一条再「回滚选中」。底栏写「结论：已写入，可以回滚」。没在调试写「请先进入调试」。这块还没有地址写「这一块还没有地址」。读不到原来的字节仍写入，行上写没有原字节，回滚时沿用「无原字节可回滚」。汇编、NOP 的补丁记录不改。不新开 Dump 窗。手测 OK（随 G-T2-WALK · 2026-12-17）。仍欠：跨会话、批量回滚、补丁文件。加厚 [fb-patch-rollback.md](fb-patch-rollback.md) |
+| G-T2-WALK | T2 | 【NovusDbg】层包：停住后寄存器对得上这一停；Dump 开着则跟当前指令。闸上「改寄存器」成功写「已改这个寄存器」，寄存器栏跟着改，不再叠「已停在当前指令」。Dump「写字节」成功写「已写入，可以回滚」，补丁列表选中这一条；「回滚选中」写「补丁已回滚」，反汇和开着的 Dump 跟回去。没开 Dump 不自动弹窗。跨会话补丁仍欠。手测 OK（用户 2026-12-17「测试通过」· **子集 / 非宿主改内存全集**）。仍欠：跨会话、批量回滚、多 Dump 窗。加厚 [fb-patch-rollback.md](fb-patch-rollback.md) · [fb-map-dump.md](fb-map-dump.md) |
 | G-T0-REGS | T0 | 【NovusDbg】闸停、步过、步入、继续后再停，寄存器栏滚到 RIP/EIP 那一行，光标停在这一行，行底与反汇 CIP 同色。没有 RIP/EIP 行就不滚、不另写底栏。变化寄存器的黄底仍在，不盖 RIP 行。Dump 跟 CIP、反汇 ▶、软暂停说话不改。手测 OK（随 G-T0-WALK · 2026-12-17）。仍欠：步进全集。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
-| G-T4-FOLLOW | T4 | 【NovusDbg】点「跟跳目标」时，当前行没有 → 就改跟这一停（CIP 那一行）的目标。当前行有箭头仍跟当前行。CIP 也没有箭头，仍写「当前行无跟跳目标」。双击仍只跟点中的那一行。← →、跑到这里不改。待你编译。仍欠：完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-T4-FOLLOW | T4 | 【NovusDbg】点「跟跳目标」时，当前行没有 → 就改跟这一停（CIP 那一行）的目标。当前行有箭头仍跟当前行。CIP 也没有箭头，写「当前行无跟跳目标」。成功写「跟到跳转目标」。双击仍只跟点中的那一行。← →、跑到这里不改。手测 OK（随 G-T4-WALK · 2026-12-17）。仍欠：完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
 | G-T0-WALK | T0 | 【NovusDbg】层包：附加并进入调试后能闸停；反汇在 CIP，寄存器在 RIP/EIP，Dump 开着则跟当前指令。步过、步入、继续后再停，画面仍跟。运行中暂停，反汇停在当前指令；暂停失败写「暂停失败」。没有当前指令写「没有当前指令」。软暂停后再步过仍写「暂停后要先继续，才能单步」。已在闸上再点暂停只刷新画面。底栏总括「已停在当前指令」（跑到这里仍用原来那句）。命中断点选中、跟跳、扫表不改。手测 OK（用户 2026-12-17「T0 能走了」· **子集 / 非宿主步进全集**）。仍欠：步进全集。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
 
 - 2026-12-15 **编通待手测**：工具补丁日志导出同键 R-1501～1508。
@@ -351,15 +352,26 @@ FB-CPU、指令旁注、CIP/跳转、栈槽跟跳入口
 - 2026-12-17 **待你编译**：G-PATCH-WAS。
 - 2026-12-17 **待你编译**：G-CPU-FROMCOPY。
 - 2026-12-17 **待你编译**：G-BM-NOTE。
+- 2026-12-18 **待你编译**：G-UX-CPU-HINT。
 - 2026-12-17 **手测 OK**：G-T0-PAUSE（随层包）。
-- 2026-12-17 **待你编译**：G-T2-BYTE。
+- 2026-12-17 **手测 OK**：G-T2-BYTE（随层包）。
+- 2026-12-17 **手测 OK**：G-T2-WALK（用户「测试通过」）。
 - 2026-12-17 **手测 OK**：G-T0-REGS（随层包）。
-- 2026-12-17 **待你编译**：G-T4-FOLLOW。
+- 2026-12-17 **手测 OK**：G-T4-FOLLOW（随 G-T4-WALK）。
 - 2026-12-17 **手测 OK**：G-T0-WALK（用户「T0 能走了」）。
 
 ## 待办
 
-（本模块待办空。挂起项不进队首。）
+| ID | 域 | 要点 |
+|----|----|------|
+| G-T5-WALK | T5 | 【NovusDbg】层包：T0–T4 已走通。停住后，眼前当前指令这一格能单独带走：光标在 RIP/EIP 行，点「复制这个值」，剪贴板只有这个十六进制，底栏一句「结论：已复制这一格」。不是这种行写「这一行没有寄存器值」。未闸停写「须闸停后才可复制」。值为 0 也复制。复制寄存器整份、复制字节、跟这个值、Dump 不改。不把每张表的每一列做成复制按钮。仍欠：宿主列头随意复制全集。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-CPU-HEX | CPU | 【NovusDbg】反汇列址、RIP/寄存器、断点行、模块基址十六进制大写。指令助记符仍小写。待你编译。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-CPU-SCROLL | CPU | 【NovusDbg】滚上去看 RIP 上面：懒加载上一页不跳页顶。步过/步进跟 ▶：尽量留在你滚过的高度，飞出画面则居中拉回。CIP 浅琥珀底深色字，选中仍能读指令。中槽只留 ← → / 回到 CIP / 填址，其余跟跳进右键。待你编译。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) · [fb-cip-highlight.md](fb-cip-highlight.md) |
+| G-UX-XREF-PANE | CPU | 【自有】引用 Tab：模式+范围+找引用；入边/出边列表。分析模块、复制/导出进右键和「视图 → 引用」。空闲不占教程行；悬停人话。待你编译。加厚 [fb-xref.md](fb-xref.md) |
+| G-UX-CPU-THIN | CPU | 【自有】中槽细条悬停人话；「转」不占条，回车仍跳。待你编译。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-UX-CPU-HINT | CPU | 【自有】「调试」菜单与反汇子项、寄存器改写、跟跳历史悬停人话，不写账本号。待你编译。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+
+（挂起项不进队首。）
 
 ### 挂起（2026-12-16 改口）
 

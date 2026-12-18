@@ -293,12 +293,37 @@
 
 - 2026-12-15 **编通待手测**：打开 exe/PE 记路径 R-1561～1578。
 - 2026-12-17 **待你编译**：G-LOG-GO。
+- 2026-12-17 **待你编译**：G-UX-LOG-HUMAN。
+- 2026-12-17 **待你编译**：G-UX-INSPECT-HOME。
+- 2026-12-17 **待你编译**：G-UX-HELP-HUMAN。
+- 2026-12-18 **待你编译**：G-UX-EXTRA-GAP。
+- 2026-12-18 **待你编译**：G-UX-LOG-QUIET。
+- 2026-12-18 **待你编译**：G-UX-DEBUG-STUBS。
+- 2026-12-18 **待你编译**：G-UX-SESSION-IDLE。
+- 2026-12-18 **待你编译**：G-UX-TASK-IDLE。
+- 2026-12-18 **待你编译**：G-UX-CTX-HINT。
+- 2026-12-18 **待你编译**：G-UX-LOG-TIP。
+- 2026-12-18 **待你编译**：G-UX-VIEW-HINT。
 - 2026-12-17 **待你编译**：G-NOTE-DEL。
 - 2026-12-17 **待你编译**：G-NOTE-TXT。
 
 ## 待办
 
-（本模块待办空。挂起项不进队首。）
+| ID | 要点 |
+|----|------|
+| G-UX-DEBUG-PANE | 【自有】三槽 + 运行条主路径；左栏断点 Tab+列表；Tab 名调试/扫描/检视；会话条一行含 CIP；无页内「A · 调试」；底栏更矮。空页/扫描横幅/检视条/打开文件对话框去掉账本号与 Init。附加进程窗标题不再写锚定/Titan；可按名称/PID/路径过滤；确定钮写「附加」。「其余」内分 符号/字符串/Trace/会话/系统/内存。会话条：已附加/调试中/已暂停，文件名不写全路径。其余页内按钮进「视图 → 其余」。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
+| G-UX-LOG-HUMAN | 【自有】底栏日志：启动「NovusLab 已启动」；显示去掉账本号/宿主方括号；头栏只留任务+清空；导出/复制/跟这一行在日志右键；过滤框写「过滤日志」。待你编译。加厚 [fb-log-conclusion-filter.md](fb-log-conclusion-filter.md) |
+| G-UX-DEBUG-FAST | 【自有】打开 exe 进入调试：第一帧只出反汇/寄存器/断点/模块/线程/栈。句柄、扫串、内存图、符号树、灌 PE 等点「其余」或检视页再刷。Init 工人线程不再 BlockingQueued 等主线程。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
+| G-UX-INSPECT-HOME | 【自有】检视空页居中加载 PE，不再写「用顶栏」。菜单 Path/API 不写未接通/I3。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
+| G-UX-HELP-HUMAN | 【自有】帮助「还有哪些没接上」；灰能力弹窗不写账本号。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
+| G-UX-EXTRA-GAP | 【自有】其余各页收走命令钮后不留空行；列表/PDB 框仍在。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
+| G-UX-LOG-QUIET | 【自有】底栏：没问题不占行；仅结论/仅错误进筛选；未过滤不写可见计数。待你编译。加厚 [fb-log-conclusion-filter.md](fb-log-conclusion-filter.md) |
+| G-UX-DEBUG-STUBS | 【自有】调试空列表：反汇/断点/模块/线程/栈/寄存器用人话占位，不写 N-04。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
+| G-UX-SESSION-IDLE | 【自有】未附加且没有「将打开」时不占会话条。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
+| G-UX-TASK-IDLE | 【自有】没事时底栏不写「无后台任务」。待你编译。加厚 [fb-log-conclusion-filter.md](fb-log-conclusion-filter.md) |
+| G-UX-CTX-HINT | 【自有】这一停 Tab 与栈/模块/线程悬停人话，不写账本号。SEH 空列表「停住后列出」。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) · [fb-callstack.md](fb-callstack.md) · [fb-modules-ldr.md](fb-modules-ldr.md) · [fb-thread-suspend-batch.md](fb-thread-suspend-batch.md) |
+| G-UX-LOG-TIP | 【自有】底栏日志右键导出/复制/跟这一行悬停人话。待你编译。加厚 [fb-log-conclusion-filter.md](fb-log-conclusion-filter.md) |
+| G-UX-VIEW-HINT | 【自有】视图菜单 Graph / Source / Trace / Call Stack 及导出·复制悬停人话，不写 FB/D。Graph 窗标题不写 L1。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) · [fb-graph.md](fb-graph.md) |
 
 ### 挂起（2026-12-16）
 

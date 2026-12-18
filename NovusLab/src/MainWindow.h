@@ -28,6 +28,8 @@ public:
 private slots:
   void refreshSessionChrome();
   void onAttach();
+  void onOpenFileDebug();
+  void onOpenFileDebugOptions();
   void onDetachAnchorOrDebug();
   void onStopDebug();
   void onEnterDebug();
@@ -52,14 +54,18 @@ private slots:
   void onBreakpointConditionRequested(quint64 addr, const QString& expression);
   void showCapabilityLedger();
   void onExportLog();
+  void onDebugStopped(const QStringList& disasm, const QString& regs, const QString& reason);
 
 private:
   void buildUi();
   void buildMenus();
   bool isAttached() const;
   bool isDebugging() const;
+  void startInitDebugFromFile(bool askOptions);
   /** 有会话/待调试路径时自动灌 W-01 PE（补「有路径则一屏」）。 */
   void tryLoadPeFromSession();
+  void refreshStoppedLightPanels();
+  void refreshStoppedAuxPanels();
   /**
    * FB-MapDump：分栏 Map|Dump 工作台（左区分区可点 → 右 Dump；非整页糊文本）。
    * @param initialDumpAddr 0=优先 CIP（调试中）否则 Map 首区
@@ -96,7 +102,9 @@ private:
   InspectHostBridge* hostBridge_ = nullptr;
   BottomStatusPanel* bottom_ = nullptr;
 
-  /** P2：极薄运行条（仅继续/暂停/步过/步入）。进入调试在「调试」菜单。 */
+  /** G-UX：运行条 = 附加/打开/进入调试 + 继续/暂停/步过。 */
+  QAction* actAttach_ = nullptr;
+  QAction* actOpenFile_ = nullptr;
   QAction* actContinue_ = nullptr;
   QAction* actPause_ = nullptr;
   QAction* actStep_ = nullptr;
@@ -106,6 +114,9 @@ private:
   QAction* actToggleBottom_ = nullptr;
 
   int lastModeIndex_ = 0;
+  quint64 stopRefreshGen_ = 0;
+  quint64 auxFilledGen_ = 0;
+  quint64 lightFilledGen_ = 0;
 
   QPointer<QDialog> mapDumpDlg_;
   std::function<void(quint64)> mapDumpFill_;

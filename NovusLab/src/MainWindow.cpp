@@ -47,9 +47,11 @@
 #include <QMenu>
 #include <QSet>
 #include <QSplitter>
+#include <QSizePolicy>
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QTabBar>
+#include <QTimer>
 #include <QToolBar>
 #include <QVariant>
 #include <QVBoxLayout>
@@ -102,6 +104,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
           QStringLiteral("结论：AOB 命中 %1 · %2").arg(rows.size()).arg(scope));
       scanPage_->setAobHitHint(rows.size(), mod);
       bottom_->setProblem(QString());
+    } else if (rows.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("没有扫到"));
+    } else {
+      bottom_->setProblem(QString());
+      bottom_->appendLog(QStringLiteral("结论：扫到这些结果"));
     }
   });
   connect(scanWorker_, &ScanWorkerClient::scanFailed, this, [this](const QString& reason) {
@@ -145,195 +152,19 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
             session_->markDebugRunning();
             hostBridge_->installPathHost();
             hostBridge_->installApiHost();
-            tryLoadPeFromSession();
           });
-  connect(debugBackend_, &DebugBackendClient::debugStopped, this,
-          [this](const QStringList& disasm, const QString& regs, const QString& reason) {
-            session_->markDebugPaused();
-            debugPage_->setStoppedSnapshot(disasm, regs);
-            debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
-            debugPage_->setPausedShellEnabled(true);
-            debugPage_->setTraceFollowTargetEnabled(true);
-            debugPage_->setDisasmDumpLineEnabled(true);
-            if (const QString landed = debugBackend_->takeRunToLandingLine(); !landed.isEmpty()) {
-              bottom_->setProblem(QString());
-              bottom_->appendLog(QStringLiteral("结论：%1").arg(landed));
-            } else {
-              quint64 t0cip = 0;
-              if (!DebugModePage::parseCipFromRegsText(regs, &t0cip) || t0cip == 0)
-                t0cip = debugBackend_->currentCip();
-              if (t0cip == 0) {
-                bottom_->setProblem(QStringLiteral("没有当前指令"));
-              } else if (reason.contains(QStringLiteral("断"))) {
-                quint64 cip = 0;
-                const int hit = DebugModePage::parseCipFromRegsText(regs, &cip)
-                                    ? debugPage_->focusStoppedBreakpoint(cip)
-                                    : 0;
-                if (hit == 1) {
-                  bottom_->setProblem(QString());
-                  bottom_->appendLog(QStringLiteral("结论：命中这一条断点"));
-                } else if (hit == 2) {
-                  bottom_->setProblem(QStringLiteral("这一条被过滤挡住了"));
-                } else {
-                  bottom_->setProblem(QString());
-                  bottom_->appendLog(QStringLiteral("结论：已停在当前指令"));
-                }
-              } else {
-                bottom_->setProblem(QString());
-                bottom_->appendLog(QStringLiteral("结论：已停在当前指令"));
-              }
-            }
-            // 对齐刷新：模块↔符号、线程↔TEB、LDR↔模块、Trace、栈/调用栈/内存/特权/源
-            debugPage_->setModuleRows(debugBackend_->buildModuleRows());
-            debugPage_->setSymbolTreeFlat(debugBackend_->symbolTreeText(12));
-            {
-              QStringList ldr;
-              QString ldrErr;
-              if (debugBackend_->buildLdrModuleRows(&ldr, &ldrErr))
-                debugPage_->setLdrModuleRows(ldr);
-              else if (!ldrErr.isEmpty())
-                debugPage_->setLdrModuleRows(QStringList{ldrErr});
-            }
-            {
-              QStringList teb;
-              QString tebErr;
-              if (debugBackend_->buildTebViewRows(0, &teb, &tebErr))
-                debugPage_->setTebViewRows(teb);
-              else if (!tebErr.isEmpty())
-                debugPage_->setTebViewRows(QStringList{tebErr});
-            }
-            {
-              QStringList hnd;
-              QString hndErr;
-              if (debugBackend_->buildHandleTypeSummaryRows(&hnd, &hndErr))
-                debugPage_->setHandleTypeRows(hnd);
-              else if (!hndErr.isEmpty())
-                debugPage_->setHandleTypeRows(QStringList{hndErr});
-            }
-            {
-              QStringList tcp;
-              QString tcpErr;
-              if (debugBackend_->buildTcpRowsForDebugPid(&tcp, &tcpErr))
-                debugPage_->setTcpPanelRows(tcp);
-              else
-                debugPage_->setTcpPanelRows(
-                    QStringList{tcpErr.isEmpty() ? QStringLiteral("TCP失败") : tcpErr});
-            }
-            {
-              quint64 tip = 0;
-              if (!debugPage_->currentDisasmAddr(&tip) || tip == 0) tip = debugBackend_->currentCip();
-              QStringList seh;
-              QVector<quint64> sehAddrs;
-              QString sehErr;
-              if (debugBackend_->buildSehRows(tip, &seh, &sehAddrs, &sehErr))
-                debugPage_->setSehPanelRows(seh, sehAddrs);
-              else
-                debugPage_->setSehPanelRows(
-                    QStringList{sehErr.isEmpty() ? QStringLiteral("SEH失败") : sehErr});
-              QStringList strRows;
-              QVector<quint64> strAddrs;
-              QString strErr;
-              if (debugBackend_->buildStringRows(tip, &strRows, &strAddrs, &strErr))
-                debugPage_->setStringsPanelRows(strRows, strAddrs);
-              else
-                debugPage_->setStringsPanelRows(
-                    QStringList{strErr.isEmpty() ? QStringLiteral("字符串失败") : strErr});
-            }
-            debugPage_->setPatchPanelRows(debugBackend_->sessionPatchLogRows());
-            debugPage_->setNotesPanelRows(debugBackend_->sessionNoteRows());
-            debugPage_->setBookmarksPanelRows(debugBackend_->sessionBookmarkRows());
-            debugPage_->setLabelsPanelRows(debugBackend_->sessionLabelRows());
-            debugPage_->setRecentPanelRows(debugBackend_->recentGotoRows());
-            {
-              quint64 tip2 = 0;
-              if (!debugPage_->currentDisasmAddr(&tip2) || tip2 == 0)
-                tip2 = debugBackend_->currentCip();
-              QStringList u16;
-              QVector<quint64> u16a;
-              QString u16e;
-              if (debugBackend_->buildUtf16StringRows(tip2, &u16, &u16a, &u16e))
-                debugPage_->setUtf16PanelRows(u16, u16a);
-              else
-                debugPage_->setUtf16PanelRows(
-                    QStringList{u16e.isEmpty() ? QStringLiteral("UTF16失败") : u16e});
-            }
-            debugPage_->setTracePanelRows(debugBackend_->traceRowsFormatted(
-                debugPage_->traceColModule(), debugPage_->traceColRaw()));
-            debugPage_->setTraceCurrentModuleName(
-                debugBackend_->moduleShortNameFromAddress(debugBackend_->currentCip()));
-            debugPage_->setThreadRows(debugBackend_->buildThreadRows());
-            {
-              QStringList rows;
-              QVector<quint64> addrs;
-              QString err;
-              if (debugBackend_->buildStackSlotRows(&rows, &addrs, &err))
-                debugPage_->setStackSlotRows(rows);
-              else
-                debugPage_->setStackSlotRows(
-                    QStringList{err.isEmpty() ? QStringLiteral("栈槽失败") : err});
-            }
-            {
-              QStringList frames;
-              QVector<quint64> pcs;
-              QString err;
-              if (debugBackend_->buildCallStackFrames(&frames, &pcs, &err))
-                debugPage_->setCallStackPanelRows(frames, debugBackend_->viewThreadId());
-              else
-                debugPage_->setCallStackPanelRows(
-                    QStringList{err.isEmpty() ? QStringLiteral("调用栈失败") : err});
-            }
-            debugPage_->setMemoryMapPanelRows(debugBackend_->buildMemoryMapRows());
-            {
-              QStringList priv;
-              QString perr;
-              if (debugBackend_->buildPrivilegeRows(&priv, &perr))
-                debugPage_->setPrivilegePanelRows(priv);
-              else
-                debugPage_->setPrivilegePanelRows(
-                    QStringList{perr.isEmpty() ? QStringLiteral("特权失败") : perr});
-            }
-            {
-              QString textSrc;
-              quint64 cip = 0;
-              QString err;
-              if (debugBackend_->buildSourceFollow(&textSrc, &cip, &err))
-                debugPage_->setSourcePanelText(
-                    QStringLiteral("CIP=0x%1\n%2").arg(cip, 0, 16).arg(textSrc));
-              else
-                debugPage_->setSourcePanelText(
-                    err.isEmpty() ? QStringLiteral("Source失败") : err);
-            }
-            modes_->setCurrentWidget(debugPage_);
-            followOpenDumpToCip();
-            if (debugPage_->focusCurrentCallStackFrame() == 1) {
-              bottom_->appendLog(QStringLiteral("结论：这一停在这一帧"));
-            }
-            {
-              quint64 cip = 0;
-              if (!DebugModePage::parseCipFromRegsText(regs, &cip) || cip == 0)
-                cip = debugBackend_->currentCip();
-              const int hit = debugPage_->focusStoppedModule(cip);
-              if (hit == 1) {
-                bottom_->appendLog(QStringLiteral("结论：这一停在这个模块"));
-              } else if (hit == 2) {
-                bottom_->setProblem(QStringLiteral("这一条被过滤挡住了"));
-              }
-            }
-            {
-              const int hit = debugPage_->focusStoppedThread(debugBackend_->viewThreadId());
-              if (hit == 1) {
-                bottom_->appendLog(QStringLiteral("结论：这一停在这条线程"));
-              } else if (hit == 2) {
-                bottom_->setProblem(QStringLiteral("这一条被过滤挡住了"));
-              }
-            }
-          });
+  connect(debugBackend_, &DebugBackendClient::debugStopped, this, &MainWindow::onDebugStopped);
+  connect(debugPage_, &DebugModePage::stopContextTabChanged, this, [this](int index) {
+    if (index == DebugModePage::kStopTabExtra) refreshStoppedAuxPanels();
+  });
   connect(debugBackend_, &DebugBackendClient::debugContinued, this, [this]() {
+    ++stopRefreshGen_;
     session_->markDebugRunning();
     debugPage_->setPausedShellEnabled(false);
     bottom_->appendLog(QStringLiteral("结论：已继续 · 写操作灰显"));
   });
   connect(debugBackend_, &DebugBackendClient::debugEnded, this, [this](bool targetAlive) {
+    ++stopRefreshGen_;
     hostBridge_->uninstall();
     debugPage_->setPausedShellEnabled(false);
     debugPage_->setTraceFollowTargetEnabled(false);
@@ -363,13 +194,15 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
           &BottomStatusPanel::setProblem);
 
   refreshSessionChrome();
-  bottom_->appendLog(QStringLiteral("NovusLab 壳启动 · Qt+MSVC · Titan 接壳过渡"));
+  bottom_->appendLog(QStringLiteral("NovusLab 已启动"));
 }
 
 void MainWindow::buildMenus() {
   // FB-Chrome A′.4+P2：分模块顶栏；核心置顶；冷门进「更多」
   auto* fileMenu = menuBar()->addMenu(QStringLiteral("文件"));
-  fileMenu->addAction(QStringLiteral("附加进程…"), this, &MainWindow::onAttach);
+  actAttach_ = fileMenu->addAction(QStringLiteral("附加进程"), this, &MainWindow::onAttach);
+  actOpenFile_ = fileMenu->addAction(QStringLiteral("打开文件"), this, &MainWindow::onOpenFileDebug);
+  fileMenu->addAction(QStringLiteral("打开文件（选项）…"), this, &MainWindow::onOpenFileDebugOptions);
   fileMenu->addAction(QStringLiteral("脱离"), this, &MainWindow::onDetachAnchorOrDebug);
   fileMenu->addAction(QStringLiteral("停止调试"), this, &MainWindow::onStopDebug);
   fileMenu->addSeparator();
@@ -408,7 +241,7 @@ void MainWindow::buildMenus() {
   menuBar()->addMenu(QStringLiteral("检视"));
 
   auto* helpMenu = menuBar()->addMenu(QStringLiteral("帮助"));
-  helpMenu->addAction(QStringLiteral("能力账本 / 未接通…"), this, &MainWindow::showCapabilityLedger);
+  helpMenu->addAction(QStringLiteral("还有哪些没接上…"), this, &MainWindow::showCapabilityLedger);
   // debugPage_ 在 buildUi 末尾 populateTopMenus 灌入断点/调试扩展项
 }
 
@@ -417,10 +250,13 @@ void MainWindow::buildUi() {
   auto* root = new QVBoxLayout(central);
   root->setContentsMargins(6, 6, 6, 6);
 
-  // P2：极薄运行条 — 仅继续/暂停/步过/步入（附加/进入调试在菜单）
   auto* tool = new QToolBar(QStringLiteral("运行"), this);
   tool->setMovable(false);
   addToolBar(tool);
+  if (actAttach_) tool->addAction(actAttach_);
+  if (actOpenFile_) tool->addAction(actOpenFile_);
+  if (actEnterDebug_) tool->addAction(actEnterDebug_);
+  tool->addSeparator();
   if (actContinue_) tool->addAction(actContinue_);
   if (actPause_) tool->addAction(actPause_);
   if (actStep_) tool->addAction(actStep_);
@@ -428,14 +264,14 @@ void MainWindow::buildUi() {
   if (actStepOut_) tool->addAction(actStepOut_);
 
   sessionBar_ = new QLabel(this);
-  sessionBar_->setFrameStyle(QFrame::Panel | QFrame::Sunken);
-  sessionBar_->setMargin(6);
+  sessionBar_->setMargin(2);
+  sessionBar_->setStyleSheet(QStringLiteral("color:#444;"));
   root->addWidget(sessionBar_);
 
   auto* modeBar = new QTabBar(this);
-  modeBar->addTab(QStringLiteral("调试 A"));
-  modeBar->addTab(QStringLiteral("扫描 B"));
-  modeBar->addTab(QStringLiteral("检视 W"));
+  modeBar->addTab(QStringLiteral("调试"));
+  modeBar->addTab(QStringLiteral("扫描"));
+  modeBar->addTab(QStringLiteral("检视"));
   modeBar->setExpanding(false);
   root->addWidget(modeBar);
 
@@ -449,11 +285,15 @@ void MainWindow::buildUi() {
   modes_->addWidget(debugPage_);
   modes_->addWidget(scanPage_);
   modes_->addWidget(inspectPage_);
+  // 栈页 sizeHint 取各页最大；调试页三槽+命令条会把第一页撑超宽
+  debugPage_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+  scanPage_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+  inspectPage_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
   root->addWidget(modes_, 1);
 
   bottom_ = new BottomStatusPanel(this);
-  bottom_->setMinimumHeight(72);
-  bottom_->setMaximumHeight(180);
+  bottom_->setMinimumHeight(40);
+  bottom_->setMaximumHeight(120);
   root->addWidget(bottom_);
   connect(bottom_, &BottomStatusPanel::exportLogRequested, this, &MainWindow::onExportLog);
 
@@ -482,58 +322,7 @@ void MainWindow::buildUi() {
 
   connect(modeBar, &QTabBar::currentChanged, this, &MainWindow::onModeChanged);
   connect(emptyPage_, &AttachEmptyPage::attachRequested, this, &MainWindow::onAttach);
-  connect(emptyPage_, &AttachEmptyPage::openFileRequested, this, [this]() {
-    QSettings s;
-    const QString last = s.value(QStringLiteral("openExe/lastPath")).toString();
-    const QString path = QFileDialog::getOpenFileName(
-        this, QStringLiteral("打开文件调试（【NovusDbg】Init）"), last,
-        QStringLiteral("PE (*.exe *.dll);;Executable (*.exe);;DLL (*.dll);;All (*.*)"));
-    if (path.isEmpty()) return;
-    if (!QFileInfo::exists(path)) {
-      session_->markAttachFailed(QStringLiteral("文件不存在：%1").arg(path));
-      return;
-    }
-    s.setValue(QStringLiteral("openExe/lastPath"), path);
-    const bool dllInit =
-        QFileInfo(path).suffix().compare(QStringLiteral("dll"), Qt::CaseInsensitive) == 0;
-
-    QDialog opts(this);
-    opts.setWindowTitle(dllInit ? QStringLiteral("DLL Init 参数（【NovusDbg】）")
-                                : QStringLiteral("Init 参数（【NovusDbg】）"));
-    auto* form = new QFormLayout(&opts);
-    auto* pathEdit = new QLineEdit(QFileInfo(path).absoluteFilePath(), &opts);
-    pathEdit->setReadOnly(true);
-    auto* cmdEdit = new QLineEdit(&opts);
-    cmdEdit->setPlaceholderText(dllInit ? QStringLiteral("可选 · 传给 DLL loader 的参数")
-                                        : QStringLiteral("可选 · 不含 exe 名的参数"));
-    auto* dirEdit = new QLineEdit(QFileInfo(path).absolutePath(), &opts);
-    dirEdit->setPlaceholderText(QStringLiteral("可选 · 空则用引擎默认"));
-    form->addRow(dllInit ? QStringLiteral("DLL") : QStringLiteral("可执行文件"), pathEdit);
-    form->addRow(QStringLiteral("命令行"), cmdEdit);
-    form->addRow(QStringLiteral("工作目录"), dirEdit);
-    auto* reserveChk = new QCheckBox(QStringLiteral("ReserveModuleBase（保留映像基址）"), &opts);
-    reserveChk->setChecked(false);
-    reserveChk->setVisible(dllInit);
-    if (dllInit) form->addRow(QStringLiteral("选项"), reserveChk);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &opts);
-    form->addRow(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, &opts, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &opts, &QDialog::reject);
-    if (opts.exec() != QDialog::Accepted) return;
-
-    const QString absPath = pathEdit->text();
-    const QString cmd = cmdEdit->text();
-    QString dir = dirEdit->text().trimmed();
-    if (dir.isEmpty()) dir = QFileInfo(absPath).absolutePath();
-    const bool reserve = dllInit && reserveChk->isChecked();
-
-    session_->setPendingDebugPath(absPath);
-    bottom_->setProblem(QString());
-    scanWorker_->clearHits();
-    scanPage_->setResultsStub({});
-    scanPage_->setNextScanEnabled(false);
-    debugBackend_->enterInitDebug(absPath, cmd, dir, reserve);
-  });
+  connect(emptyPage_, &AttachEmptyPage::openFileRequested, this, &MainWindow::onOpenFileDebug);
 
   connect(debugBackend_, &DebugBackendClient::anchored, this,
           [this](const ProcessAnchorInfo& info) {
@@ -594,10 +383,8 @@ void MainWindow::buildUi() {
         QStringLiteral("48 8B ??"), &ok);
     if (!ok) return;
     const QString module = QInputDialog::getText(
-        this, QStringLiteral("AOB 限模块（D89/R-597）"),
-        QStringLiteral(
-            "模块名（空=全进程；填则只扫该模块映像）\n例：kernel32.dll 或 notepad.exe\n"
-            "扫完底栏会给「结论：AOB 命中 N · 限模块/全进程」"),
+        this, QStringLiteral("AOB 限模块"),
+        QStringLiteral("模块名（空=全进程）\n例：kernel32.dll"),
         QLineEdit::Normal, QString(), &ok);
     if (!ok) return;
     bottom_->setProblem(QString());
@@ -609,7 +396,7 @@ void MainWindow::buildUi() {
       return;
     }
     QDialog dlg(this);
-    dlg.setWindowTitle(QStringLiteral("薄 AA（D84 · F-10 子集）"));
+    dlg.setWindowTitle(QStringLiteral("薄 AA"));
     dlg.resize(560, 420);
     auto* lay = new QVBoxLayout(&dlg);
     lay->addWidget(new QLabel(
@@ -742,14 +529,26 @@ void MainWindow::buildUi() {
             bottom_->setProblem(problem);
             if (!logLine.isEmpty()) bottom_->appendLog(logLine);
           });
+  connect(scanPage_, &ScanModePage::bottomNoticeRequested, this,
+          [this](const QString& problem, const QString& logLine) {
+            bottom_->setProblem(problem);
+            if (!logLine.isEmpty()) bottom_->appendLog(logLine);
+          });
   connect(debugPage_, &DebugModePage::setRegisterRequested, this,
           [this](const QString& name, quint64 value) {
             QString err;
             if (!debugBackend_->setRegisterValue(name, value, &err)) {
-              bottom_->setProblem(err);
+              bottom_->setProblem(err.isEmpty() ? QStringLiteral("改寄存器失败") : err);
               return;
             }
+            const quint64 cip = debugBackend_->currentCip();
+            QStringList disasm;
+            QString regs;
+            if (cip != 0 && debugBackend_->viewDisasmAt(cip, &disasm, &regs, &err))
+              debugPage_->applyDisasmView(disasm, regs);
+            followOpenDumpToCip();
             bottom_->setProblem(QString());
+            bottom_->appendLog(QStringLiteral("结论：已改这个寄存器"));
           });
   connect(scanPage_, &ScanModePage::tableSetValueRequested, this,
           [this](int index, quint64 value) { addressTable_->setValueAt(index, value); });
@@ -906,7 +705,7 @@ void MainWindow::buildUi() {
             debugPage_->applyDisasmView(disasm, regs);
             if (modes_) modes_->setCurrentWidget(debugPage_);
             bottom_->setProblem(QString());
-            bottom_->appendLog(QStringLiteral("结论：扫表跟到反汇 0x%1").arg(addr, 0, 16));
+            bottom_->appendLog(QStringLiteral("结论：扫表跟到反汇"));
           });
   connect(scanPage_, &ScanModePage::copyAllResultAddressesRequested, this,
           [this](const QStringList& hexLines) {
@@ -954,7 +753,7 @@ void MainWindow::buildUi() {
       return;
     }
     QDialog dlg(this);
-    dlg.setWindowTitle(QStringLiteral("Dump 此址（D100 · F-08/N-16 子集）"));
+    dlg.setWindowTitle(QStringLiteral("Dump 此址"));
     dlg.resize(720, 480);
     auto* lay = new QVBoxLayout(&dlg);
     auto* text = new QPlainTextEdit(&dlg);
@@ -992,7 +791,7 @@ void MainWindow::buildUi() {
     debugPage_->applyDisasmView(disasm, regs);
     if (modes_) modes_->setCurrentWidget(debugPage_);
     bottom_->setProblem(QString());
-    bottom_->appendLog(QStringLiteral("结论：地址表跟到反汇 0x%1").arg(addr, 0, 16));
+    bottom_->appendLog(QStringLiteral("结论：地址表跟到反汇"));
   });
   connect(debugPage_, &DebugModePage::moduleExportsRequested, this, [this](quint64 moduleBase) {
     if (!isDebugging()) {
@@ -1000,7 +799,7 @@ void MainWindow::buildUi() {
       return;
     }
     QDialog dlg(this);
-    dlg.setWindowTitle(QStringLiteral("模块导出表（D100/D102 · N-09 子集）"));
+    dlg.setWindowTitle(QStringLiteral("模块导出表"));
     dlg.resize(640, 480);
     auto* lay = new QVBoxLayout(&dlg);
     lay->addWidget(new QLabel(QStringLiteral("双击下 Soft 断点。选中后再点「跟到导出」。"), &dlg));
@@ -1019,7 +818,7 @@ void MainWindow::buildUi() {
     });
     lay->addWidget(list);
     auto* goBtn = new QPushButton(QStringLiteral("跟到导出"), &dlg);
-    goBtn->setToolTip(QStringLiteral("G-EXP-GO：反汇跟到选中导出的地址，不下断点"));
+    goBtn->setToolTip(QStringLiteral("反汇跟到选中导出，不下断点"));
     connect(goBtn, &QPushButton::clicked, this, [this, &dlg, list]() {
       const auto* item = list->currentItem();
       if (!item) {
@@ -1056,6 +855,17 @@ void MainWindow::buildUi() {
   });
 
   connect(debugPage_, &DebugModePage::enterDebugRequested, this, &MainWindow::onEnterDebug);
+  connect(debugPage_, &DebugModePage::chromeHintChanged, this, [this](const QString&) {
+    if (!sessionBar_ || !session_) return;
+    QString bar = session_->summaryLine();
+    if (session_->phase() == SessionPhase::Running)
+      bar += QStringLiteral(" · 进入调试");
+    const QString hint = debugPage_->chromeHint();
+    if (!hint.isEmpty() && (session_->phase() == SessionPhase::Paused ||
+                            session_->phase() == SessionPhase::Disconnected))
+      bar += QStringLiteral(" · ") + hint;
+    sessionBar_->setText(bar);
+  });
   connect(debugPage_, &DebugModePage::greyCapabilityClicked, this, &MainWindow::onGreyCapability);
   connect(scanPage_, &ScanModePage::greyCapabilityClicked, this, &MainWindow::onGreyCapability);
   connect(inspectPage_, &InspectModePage::greyCapabilityClicked, this, &MainWindow::onGreyCapability);
@@ -1295,7 +1105,7 @@ void MainWindow::buildUi() {
         debugBackend_->buildFunctionCfgBlocks(0, &blocks, &entries, &header, &err);
 
     QDialog dlg(this);
-    dlg.setWindowTitle(QStringLiteral("Graph（函数窗 CFG · L1）"));
+    dlg.setWindowTitle(QStringLiteral("Graph（函数窗）"));
     dlg.resize(720, 520);
     auto* lay = new QVBoxLayout(&dlg);
     auto* head = new QLabel(ok ? header : (err.isEmpty() ? QStringLiteral("失败") : err), &dlg);
@@ -1340,7 +1150,7 @@ void MainWindow::buildUi() {
       });
       auto* edgeRow = new QHBoxLayout();
       auto* edgeBtn = new QPushButton(QStringLiteral("跟这条边"), &dlg);
-      edgeBtn->setToolTip(QStringLiteral("G-GRAPH-EDGE：跟到选中块边上的地址，不跟块入口"));
+      edgeBtn->setToolTip(QStringLiteral("跟到选中块边上的地址，不跟块入口"));
       connect(edgeBtn, &QPushButton::clicked, this, [this, &dlg, list]() {
         const auto* item = list->currentItem();
         if (!item) {
@@ -1376,7 +1186,7 @@ void MainWindow::buildUi() {
       });
       edgeRow->addWidget(edgeBtn);
       auto* hereBtn = new QPushButton(QStringLiteral("选当前块"), &dlg);
-      hereBtn->setToolTip(QStringLiteral("G-GRAPH-HERE：选中并滚到包住 tip 的那一块，不跟跳"));
+      hereBtn->setToolTip(QStringLiteral("选中并滚到包住当前指令的那一块，不跟跳"));
       connect(hereBtn, &QPushButton::clicked, &dlg, [this, list, header]() {
         const QRegularExpression tipRx(QStringLiteral("tip=0x([0-9A-Fa-f]+)"));
         const auto tm = tipRx.match(header);
@@ -1402,7 +1212,7 @@ void MainWindow::buildUi() {
       });
       edgeRow->addWidget(hereBtn);
       auto* entryBtn = new QPushButton(QStringLiteral("跟到入口"), &dlg);
-      entryBtn->setToolTip(QStringLiteral("G-GRAPH-ENTRY：反汇跟到选中块的入口，不跟边"));
+      entryBtn->setToolTip(QStringLiteral("反汇跟到选中块的入口，不跟边"));
       connect(entryBtn, &QPushButton::clicked, this, [this, &dlg, list]() {
         const auto* item = list->currentItem();
         if (!item) {
@@ -1454,7 +1264,7 @@ void MainWindow::buildUi() {
     QString err;
     const bool ok = debugBackend_->buildSourceFollow(&text, &cip, &err);
     QDialog dlg(this);
-    dlg.setWindowTitle(QStringLiteral("Source（FB-Source L1）"));
+    dlg.setWindowTitle(QStringLiteral("Source（行号提示）"));
     dlg.resize(640, 360);
     auto* lay = new QVBoxLayout(&dlg);
     auto* body = new QPlainTextEdit(&dlg);
@@ -2243,7 +2053,7 @@ void MainWindow::buildUi() {
     const QString start =
         last.isEmpty() ? QStringLiteral("novuslab-source-hint.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Source（D123 · N-10 子集）"), start,
+        this, QStringLiteral("导出 Source"), start,
         QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
@@ -3647,14 +3457,17 @@ QStringList disasm;
       return;
     }
     debugPage_->setPatchPanelRows(debugBackend_->sessionPatchLogRows());
-    quint64 addr = 0;
-    if (debugPage_->currentDisasmAddr(&addr) && addr != 0) {
+    const quint64 cip = debugBackend_->currentCip();
+    quint64 addr = cip;
+    if (addr == 0) debugPage_->currentDisasmAddr(&addr);
+    if (addr != 0) {
       QStringList disasm;
       QString regs;
       if (debugBackend_->viewDisasmAt(addr, &disasm, &regs, &err))
         debugPage_->applyDisasmView(disasm, regs);
     }
-    bottom_->appendLog(QStringLiteral("结论：补丁已回滚 行%1").arg(index + 1));
+    followOpenDumpToCip();
+    bottom_->appendLog(QStringLiteral("结论：补丁已回滚"));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::patchPanelCopyRequested, this, [this]() {
@@ -5850,7 +5663,7 @@ QStringList disasm;
       return;
     }
     QApplication::clipboard()->setText(hint);
-    bottom_->appendLog(QStringLiteral("Source：已复制到剪贴板（D132 ★A）"));
+    bottom_->appendLog(QStringLiteral("Source：已复制到剪贴板"));
     bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::copyDescribedAddressesRequested, this, [this]() {
@@ -6021,11 +5834,12 @@ QStringList disasm;
     bottom_->setProblem(QString());
   });
   connect(scanPage_, &ScanModePage::selectedResultsAdded, this, [this](int count) {
-    bottom_->appendLog(QStringLiteral("结论：选中入表 %1 行").arg(count));
-    if (count <= 0)
-      bottom_->setProblem(QStringLiteral("选中入表：0 行"));
-    else
-      bottom_->setProblem(QString());
+    if (count <= 0) {
+      bottom_->setProblem(QStringLiteral("请先选中结果"));
+      return;
+    }
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：已入表"));
   });
   connect(debugPage_, &DebugModePage::copySoftBreakpointsRequested, this, [this]() {
     const QStringList all = debugBackend_->userBreakpointRows();
@@ -21038,7 +20852,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       return;
     }
     if (target == 0) {
-      bottom_->setProblem(QStringLiteral("当前行无跟跳目标（无 → 0x…）"));
+      bottom_->setProblem(QStringLiteral("当前行无跟跳目标"));
       return;
     }
     QString err;
@@ -21051,7 +20865,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
     debugBackend_->recentGotoPush(target);
     debugPage_->setRecentPanelRows(debugBackend_->recentGotoRows());
     debugPage_->applyDisasmView(disasm, regs);
-    bottom_->appendLog(QStringLiteral("结论：跟跳目标 0x%1").arg(target, 0, 16));
+    bottom_->appendLog(QStringLiteral("结论：跟到跳转目标"));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::runToDisasmLineRequested, this, [this](quint64 addr) {
@@ -21293,7 +21107,7 @@ void MainWindow::showMapDumpWorkspace(quint64 initialDumpAddr) {
   dumpDlg->setWindowModality(Qt::NonModal);
   QDialog& dlg = *dumpDlg;
   mapDumpDlg_ = dumpDlg;
-  dlg.setWindowTitle(QStringLiteral("Memory Map + Dump（FB-MapDump · N-08/N-16）"));
+  dlg.setWindowTitle(QStringLiteral("内存图与 Dump"));
   dlg.resize(1100, 640);
   auto* root = new QVBoxLayout(&dlg);
   root->addWidget(new QLabel(
@@ -21320,55 +21134,55 @@ void MainWindow::showMapDumpWorkspace(quint64 initialDumpAddr) {
   auto* goBtn = new QPushButton(QStringLiteral("跳转"), right);
   auto* cipBtn = new QPushButton(QStringLiteral("CIP"), right);
   cipBtn->setEnabled(isDebugging());
-  cipBtn->setToolTip(QStringLiteral("R-742：调试中 Dump 跟当前 CIP"));
+  cipBtn->setToolTip(QStringLiteral("Dump 跟到正在执行的那一行"));
   auto* cspBtn = new QPushButton(QStringLiteral("CSP"), right);
   cspBtn->setEnabled(isDebugging());
-  cspBtn->setToolTip(QStringLiteral("R-741/742：调试中 Dump 跟当前 CSP"));
+  cspBtn->setToolTip(QStringLiteral("Dump 跟到当前栈顶"));
   auto* raxBtn = new QPushButton(QStringLiteral("RAX"), right);
   raxBtn->setEnabled(isDebugging());
-  raxBtn->setToolTip(QStringLiteral("R-911：调试中 Dump 跟当前 RAX（x86=EAX）"));
+  raxBtn->setToolTip(QStringLiteral("Dump 跟到 RAX（x86 跟 EAX）"));
   auto* rbxBtn = new QPushButton(QStringLiteral("RBX"), right);
   rbxBtn->setEnabled(isDebugging());
-  rbxBtn->setToolTip(QStringLiteral("R-971：调试中 Dump 跟当前 RBX（x86=EBX）"));
+  rbxBtn->setToolTip(QStringLiteral("Dump 跟到 RBX（x86 跟 EBX）"));
   auto* rcxBtn = new QPushButton(QStringLiteral("RCX"), right);
   rcxBtn->setEnabled(isDebugging());
-  rcxBtn->setToolTip(QStringLiteral("R-1051：调试中 Dump 跟当前 RCX（x86=ECX）"));
+  rcxBtn->setToolTip(QStringLiteral("Dump 跟到 RCX（x86 跟 ECX）"));
   auto* rdxBtn = new QPushButton(QStringLiteral("RDX"), right);
   rdxBtn->setEnabled(isDebugging());
-  rdxBtn->setToolTip(QStringLiteral("R-1131：调试中 Dump 跟当前 RDX（x86=EDX）"));
+  rdxBtn->setToolTip(QStringLiteral("Dump 跟到 RDX（x86 跟 EDX）"));
   auto* rsiBtn = new QPushButton(QStringLiteral("RSI"), right);
   rsiBtn->setEnabled(isDebugging());
-  rsiBtn->setToolTip(QStringLiteral("R-1211：调试中 Dump 跟当前 RSI（x86=ESI）"));
+  rsiBtn->setToolTip(QStringLiteral("Dump 跟到 RSI（x86 跟 ESI）"));
   auto* rdiBtn = new QPushButton(QStringLiteral("RDI"), right);
   rdiBtn->setEnabled(isDebugging());
-  rdiBtn->setToolTip(QStringLiteral("R-1221：调试中 Dump 跟当前 RDI（x86=EDI）"));
+  rdiBtn->setToolTip(QStringLiteral("Dump 跟到 RDI（x86 跟 EDI）"));
   auto* rbpBtn = new QPushButton(QStringLiteral("RBP"), right);
   rbpBtn->setEnabled(isDebugging());
-  rbpBtn->setToolTip(QStringLiteral("R-1291：调试中 Dump 跟当前 RBP（x86=EBP）"));
+  rbpBtn->setToolTip(QStringLiteral("Dump 跟到 RBP（x86 跟 EBP）"));
   auto* r8Btn = new QPushButton(QStringLiteral("R8"), right);
   r8Btn->setEnabled(isDebugging());
-  r8Btn->setToolTip(QStringLiteral("R-1301：调试中 Dump 跟当前 R8（仅 x64）"));
+  r8Btn->setToolTip(QStringLiteral("Dump 跟到 R8（仅 x64）"));
   auto* r9Btn = new QPushButton(QStringLiteral("R9"), right);
   r9Btn->setEnabled(isDebugging());
-  r9Btn->setToolTip(QStringLiteral("R-1371：调试中 Dump 跟当前 R9（仅 x64）"));
+  r9Btn->setToolTip(QStringLiteral("Dump 跟到 R9（仅 x64）"));
   auto* r10Btn = new QPushButton(QStringLiteral("R10"), right);
   r10Btn->setEnabled(isDebugging());
-  r10Btn->setToolTip(QStringLiteral("R-1381：调试中 Dump 跟当前 R10（仅 x64）"));
+  r10Btn->setToolTip(QStringLiteral("Dump 跟到 R10（仅 x64）"));
   auto* r11Btn = new QPushButton(QStringLiteral("R11"), right);
   r11Btn->setEnabled(isDebugging());
-  r11Btn->setToolTip(QStringLiteral("R-1451：调试中 Dump 跟当前 R11（仅 x64）"));
+  r11Btn->setToolTip(QStringLiteral("Dump 跟到 R11（仅 x64）"));
   auto* r12Btn = new QPushButton(QStringLiteral("R12"), right);
   r12Btn->setEnabled(isDebugging());
-  r12Btn->setToolTip(QStringLiteral("R-1461：调试中 Dump 跟当前 R12（仅 x64）"));
+  r12Btn->setToolTip(QStringLiteral("Dump 跟到 R12（仅 x64）"));
   auto* r13Btn = new QPushButton(QStringLiteral("R13"), right);
   r13Btn->setEnabled(isDebugging());
-  r13Btn->setToolTip(QStringLiteral("R-1521：调试中 Dump 跟当前 R13（仅 x64）"));
+  r13Btn->setToolTip(QStringLiteral("Dump 跟到 R13（仅 x64）"));
   auto* r14Btn = new QPushButton(QStringLiteral("R14"), right);
   r14Btn->setEnabled(isDebugging());
-  r14Btn->setToolTip(QStringLiteral("R-1531：调试中 Dump 跟当前 R14（仅 x64）"));
+  r14Btn->setToolTip(QStringLiteral("Dump 跟到 R14（仅 x64）"));
   auto* r15Btn = new QPushButton(QStringLiteral("R15"), right);
   r15Btn->setEnabled(isDebugging());
-  r15Btn->setToolTip(QStringLiteral("R-1541：调试中 Dump 跟当前 R15（仅 x64）"));
+  r15Btn->setToolTip(QStringLiteral("Dump 跟到 R15（仅 x64）"));
   addrRow->addWidget(addrEdit, 1);
   addrRow->addWidget(goBtn);
   addrRow->addWidget(cipBtn);
@@ -21395,14 +21209,14 @@ void MainWindow::showMapDumpWorkspace(quint64 initialDumpAddr) {
   rightLay->addWidget(dumpText, 1);
   auto* asciiRunsBox = new QCheckBox(QStringLiteral("ASCII 串旁注"), right);
   asciiRunsBox->setChecked(true);
-  asciiRunsBox->setToolTip(QStringLiteral("R-533：≥4 可打印串 → ; ascii: \"…\""));
+  asciiRunsBox->setToolTip(QStringLiteral("把至少 4 个可打印字符标成 ASCII 旁注"));
   auto* utf16RunsBox = new QCheckBox(QStringLiteral("UTF-16 串旁注"), right);
   utf16RunsBox->setChecked(false);
-  utf16RunsBox->setToolTip(QStringLiteral("R-841：≥4 可打印 → ; u16: \"…\"；可与 ASCII 叠"));
+  utf16RunsBox->setToolTip(QStringLiteral("把至少 4 个可打印字符标成 UTF-16 旁注，可和 ASCII 一起开"));
   auto* insnBox = new QCheckBox(QStringLiteral("按指令看"), right);
   insnBox->setChecked(false);
   insnBox->setToolTip(
-      QStringLiteral("G-MEM-INSN：同一工作台把这块改成反汇；关掉回到字节。未调试不能按指令看"));
+      QStringLiteral("这块改成反汇看；关掉回到字节。未调试不能开"));
   rightLay->addWidget(asciiRunsBox);
   rightLay->addWidget(utf16RunsBox);
   rightLay->addWidget(insnBox);
@@ -21410,27 +21224,27 @@ void MainWindow::showMapDumpWorkspace(quint64 initialDumpAddr) {
   auto* refreshBtn = new QPushButton(QStringLiteral("刷新"), right);
   auto* writeBtn = new QPushButton(QStringLiteral("写字节…"), right);
   writeBtn->setEnabled(isDebugging());
-  writeBtn->setToolTip(QStringLiteral("D96：仅调试中可写 · MemoryWriteSafe"));
+  writeBtn->setToolTip(QStringLiteral("调试中才能往这块写字节"));
   auto* copyDumpBtn = new QPushButton(QStringLiteral("复制 Dump"), right);
   auto* followLineBtn = new QPushButton(QStringLiteral("跟这一行"), right);
   followLineBtn->setToolTip(
-      QStringLiteral("G-MEM-ROW：光标所在行若是地址，同一块跟到该址；没有地址就拒绝"));
+      QStringLiteral("光标这一行有地址就跟过去；没有就拒绝"));
   dumpBtns->addWidget(refreshBtn);
   dumpBtns->addWidget(writeBtn);
   dumpBtns->addWidget(copyDumpBtn);
   dumpBtns->addWidget(followLineBtn);
   auto* followArrowBtn = new QPushButton(QStringLiteral("跟箭头"), right);
   followArrowBtn->setToolTip(
-      QStringLiteral("G-MEM-ARROW：光标所在行若有 → 0x，同一块跟到那个目标；没有就拒绝"));
+      QStringLiteral("光标这一行有箭头目标就跟过去；没有就拒绝"));
   dumpBtns->addWidget(followArrowBtn);
   auto* followPtrBtn = new QPushButton(QStringLiteral("跟指针"), right);
   followPtrBtn->setToolTip(QStringLiteral(
-      "G-MEM-PTR：把这一行开头的指针（小端）在同一块打开；按指令看时拒绝"));
+      "把这一行开头的指针在同一块打开；按指令看时不能用"));
   dumpBtns->addWidget(followPtrBtn);
   auto* pagePrevBtn = new QPushButton(QStringLiteral("上一页"), right);
-  pagePrevBtn->setToolTip(QStringLiteral("G-MEM-PAGE：同一块往回 256 字节；基址不够就拒绝"));
+  pagePrevBtn->setToolTip(QStringLiteral("同一块往回翻 256 字节；不够就拒绝"));
   auto* pageNextBtn = new QPushButton(QStringLiteral("下一页"), right);
-  pageNextBtn->setToolTip(QStringLiteral("G-MEM-PAGE：同一块往下 256 字节；按指令看时也按字节翻"));
+  pageNextBtn->setToolTip(QStringLiteral("同一块往下翻 256 字节"));
   dumpBtns->addWidget(pagePrevBtn);
   dumpBtns->addWidget(pageNextBtn);
   dumpBtns->addStretch(1);
@@ -21978,6 +21792,7 @@ void MainWindow::showMapDumpWorkspace(quint64 initialDumpAddr) {
     }
     const QStringList patchRows = debugBackend_->sessionPatchLogRows();
     debugPage_->setPatchPanelRows(patchRows);
+    debugPage_->focusLastPatchRow();
     bottom_->setProblem(QString());
     const bool canRoll = !patchRows.isEmpty() && patchRows.last().contains(QStringLiteral("was:"));
     bottom_->appendLog(canRoll ? QStringLiteral("结论：已写入，可以回滚")
@@ -22011,6 +21826,200 @@ void MainWindow::showMapDumpWorkspace(quint64 initialDumpAddr) {
   dlg.show();
 }
 
+void MainWindow::onDebugStopped(const QStringList& disasm, const QString& regs,
+                                const QString& reason) {
+  ++stopRefreshGen_;
+  const quint64 gen = stopRefreshGen_;
+  lightFilledGen_ = 0;
+  auxFilledGen_ = 0;
+  session_->markDebugPaused();
+  debugPage_->setStoppedSnapshot(disasm, regs);
+  debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+  debugPage_->setPausedShellEnabled(true);
+  debugPage_->setTraceFollowTargetEnabled(true);
+  debugPage_->setDisasmDumpLineEnabled(true);
+  if (const QString landed = debugBackend_->takeRunToLandingLine(); !landed.isEmpty()) {
+    bottom_->setProblem(QString());
+    bottom_->appendLog(QStringLiteral("结论：%1").arg(landed));
+  } else {
+    quint64 t0cip = 0;
+    if (!DebugModePage::parseCipFromRegsText(regs, &t0cip) || t0cip == 0)
+      t0cip = debugBackend_->currentCip();
+    if (t0cip == 0) {
+      bottom_->setProblem(QStringLiteral("没有当前指令"));
+    } else if (reason.contains(QStringLiteral("断"))) {
+      quint64 cip = 0;
+      const int hit = DebugModePage::parseCipFromRegsText(regs, &cip)
+                          ? debugPage_->focusStoppedBreakpoint(cip)
+                          : 0;
+      if (hit == 1) {
+        bottom_->setProblem(QString());
+        bottom_->appendLog(QStringLiteral("结论：命中这一条断点"));
+      } else if (hit == 2) {
+        bottom_->setProblem(QStringLiteral("这一条被过滤挡住了"));
+      } else {
+        bottom_->setProblem(QString());
+        bottom_->appendLog(QStringLiteral("结论：已停在当前指令"));
+      }
+    } else {
+      bottom_->setProblem(QString());
+      bottom_->appendLog(QStringLiteral("结论：已停在当前指令"));
+    }
+  }
+  debugPage_->setModuleRows(debugBackend_->buildModuleRows());
+  debugPage_->setThreadRows(debugBackend_->buildThreadRows());
+  {
+    QStringList rows;
+    QVector<quint64> addrs;
+    QString err;
+    if (debugBackend_->buildStackSlotRows(&rows, &addrs, &err))
+      debugPage_->setStackSlotRows(rows);
+    else
+      debugPage_->setStackSlotRows(QStringList{err.isEmpty() ? QStringLiteral("栈槽失败") : err});
+  }
+  {
+    QStringList frames;
+    QVector<quint64> pcs;
+    QString err;
+    if (debugBackend_->buildCallStackFrames(&frames, &pcs, &err))
+      debugPage_->setCallStackPanelRows(frames, debugBackend_->viewThreadId());
+    else
+      debugPage_->setCallStackPanelRows(
+          QStringList{err.isEmpty() ? QStringLiteral("调用栈失败") : err});
+  }
+  modes_->setCurrentWidget(debugPage_);
+  followOpenDumpToCip();
+  {
+    const int frameHit = debugPage_->focusCurrentCallStackFrame();
+    quint64 cip = 0;
+    if (!DebugModePage::parseCipFromRegsText(regs, &cip) || cip == 0)
+      cip = debugBackend_->currentCip();
+    const int modHit = debugPage_->focusStoppedModule(cip);
+    const int thrHit = debugPage_->focusStoppedThread(debugBackend_->viewThreadId());
+    if (modHit == 2) {
+      bottom_->setProblem(QStringLiteral("模块列表把这一条挡住了"));
+    } else if (thrHit == 2) {
+      bottom_->setProblem(QStringLiteral("线程列表把这一条挡住了"));
+    } else if (frameHit == 1 || modHit == 1 || thrHit == 1) {
+      bottom_->appendLog(QStringLiteral("结论：这一停对得上"));
+    }
+  }
+  QTimer::singleShot(0, this, [this, gen]() {
+    if (gen != stopRefreshGen_) return;
+    if (session_->phase() != SessionPhase::Paused) return;
+    refreshStoppedLightPanels();
+    if (debugPage_ && debugPage_->stopContextTabIndex() == DebugModePage::kStopTabExtra)
+      refreshStoppedAuxPanels();
+  });
+}
+
+void MainWindow::refreshStoppedLightPanels() {
+  if (session_->phase() != SessionPhase::Paused) return;
+  if (lightFilledGen_ == stopRefreshGen_) return;
+  lightFilledGen_ = stopRefreshGen_;
+  {
+    QStringList teb;
+    QString tebErr;
+    if (debugBackend_->buildTebViewRows(0, &teb, &tebErr))
+      debugPage_->setTebViewRows(teb);
+    else if (!tebErr.isEmpty())
+      debugPage_->setTebViewRows(QStringList{tebErr});
+  }
+  {
+    quint64 tip = 0;
+    if (!debugPage_->currentDisasmAddr(&tip) || tip == 0) tip = debugBackend_->currentCip();
+    QStringList seh;
+    QVector<quint64> sehAddrs;
+    QString sehErr;
+    if (debugBackend_->buildSehRows(tip, &seh, &sehAddrs, &sehErr))
+      debugPage_->setSehPanelRows(seh, sehAddrs);
+    else
+      debugPage_->setSehPanelRows(
+          QStringList{sehErr.isEmpty() ? QStringLiteral("SEH失败") : sehErr});
+  }
+  debugPage_->setPatchPanelRows(debugBackend_->sessionPatchLogRows());
+  debugPage_->setNotesPanelRows(debugBackend_->sessionNoteRows());
+  debugPage_->setBookmarksPanelRows(debugBackend_->sessionBookmarkRows());
+  debugPage_->setLabelsPanelRows(debugBackend_->sessionLabelRows());
+  debugPage_->setRecentPanelRows(debugBackend_->recentGotoRows());
+  debugPage_->setTracePanelRows(debugBackend_->traceRowsFormatted(
+      debugPage_->traceColModule(), debugPage_->traceColRaw()));
+  debugPage_->setTraceCurrentModuleName(
+      debugBackend_->moduleShortNameFromAddress(debugBackend_->currentCip()));
+}
+
+void MainWindow::refreshStoppedAuxPanels() {
+  if (session_->phase() != SessionPhase::Paused) return;
+  if (auxFilledGen_ == stopRefreshGen_) return;
+  auxFilledGen_ = stopRefreshGen_;
+  debugPage_->setSymbolTreeFlat(debugBackend_->symbolTreeText(12));
+  {
+    QStringList ldr;
+    QString ldrErr;
+    if (debugBackend_->buildLdrModuleRows(&ldr, &ldrErr))
+      debugPage_->setLdrModuleRows(ldr);
+    else if (!ldrErr.isEmpty())
+      debugPage_->setLdrModuleRows(QStringList{ldrErr});
+  }
+  {
+    QStringList hnd;
+    QString hndErr;
+    if (debugBackend_->buildHandleTypeSummaryRows(&hnd, &hndErr))
+      debugPage_->setHandleTypeRows(hnd);
+    else if (!hndErr.isEmpty())
+      debugPage_->setHandleTypeRows(QStringList{hndErr});
+  }
+  {
+    QStringList tcp;
+    QString tcpErr;
+    if (debugBackend_->buildTcpRowsForDebugPid(&tcp, &tcpErr))
+      debugPage_->setTcpPanelRows(tcp);
+    else
+      debugPage_->setTcpPanelRows(
+          QStringList{tcpErr.isEmpty() ? QStringLiteral("TCP失败") : tcpErr});
+  }
+  {
+    quint64 tip = 0;
+    if (!debugPage_->currentDisasmAddr(&tip) || tip == 0) tip = debugBackend_->currentCip();
+    QStringList strRows;
+    QVector<quint64> strAddrs;
+    QString strErr;
+    if (debugBackend_->buildStringRows(tip, &strRows, &strAddrs, &strErr))
+      debugPage_->setStringsPanelRows(strRows, strAddrs);
+    else
+      debugPage_->setStringsPanelRows(
+          QStringList{strErr.isEmpty() ? QStringLiteral("字符串失败") : strErr});
+    QStringList u16;
+    QVector<quint64> u16a;
+    QString u16e;
+    if (debugBackend_->buildUtf16StringRows(tip, &u16, &u16a, &u16e))
+      debugPage_->setUtf16PanelRows(u16, u16a);
+    else
+      debugPage_->setUtf16PanelRows(
+          QStringList{u16e.isEmpty() ? QStringLiteral("UTF16失败") : u16e});
+  }
+  debugPage_->setMemoryMapPanelRows(debugBackend_->buildMemoryMapRows());
+  {
+    QStringList priv;
+    QString perr;
+    if (debugBackend_->buildPrivilegeRows(&priv, &perr))
+      debugPage_->setPrivilegePanelRows(priv);
+    else
+      debugPage_->setPrivilegePanelRows(
+          QStringList{perr.isEmpty() ? QStringLiteral("特权失败") : perr});
+  }
+  {
+    QString textSrc;
+    quint64 cip = 0;
+    QString err;
+    if (debugBackend_->buildSourceFollow(&textSrc, &cip, &err))
+      debugPage_->setSourcePanelText(
+          QStringLiteral("CIP=0x%1\n%2").arg(cip, 0, 16).arg(textSrc));
+    else
+      debugPage_->setSourcePanelText(err.isEmpty() ? QStringLiteral("Source失败") : err);
+  }
+}
+
 void MainWindow::tryLoadPeFromSession() {
   QString path = session_->path();
   if (path.isEmpty()) path = session_->pendingDebugPath();
@@ -22022,13 +22031,21 @@ void MainWindow::tryLoadPeFromSession() {
 }
 
 void MainWindow::refreshSessionChrome() {
-  sessionBar_->setText(session_->summaryLine());
   const bool attached = isAttached();
   const bool disconnected = session_->phase() == SessionPhase::Disconnected;
   const bool anchoredOnly = session_->phase() == SessionPhase::Running;
   const bool paused = session_->phase() == SessionPhase::Paused;
   const bool debugging = isDebugging();
 
+  QString bar = session_->summaryLine();
+  if (anchoredOnly) bar += QStringLiteral(" · 进入调试");
+  const QString hint = debugPage_->chromeHint();
+  if (!hint.isEmpty() && (paused || disconnected))
+    bar += QStringLiteral(" · ") + hint;
+  sessionBar_->setText(bar);
+  const bool idleDetached = session_->phase() == SessionPhase::Detached &&
+                            session_->pendingDebugPath().isEmpty();
+  sessionBar_->setVisible(!idleDetached);
   if (attached) {
     addressTable_->setPid(session_->pid());
   } else {
@@ -22043,6 +22060,9 @@ void MainWindow::refreshSessionChrome() {
   }
 
   debugPage_->setEnterDebugEnabled(anchoredOnly);
+  const bool canStartTarget = !debugging;
+  if (actAttach_) actAttach_->setEnabled(canStartTarget);
+  if (actOpenFile_) actOpenFile_->setEnabled(canStartTarget);
   if (actEnterDebug_) actEnterDebug_->setEnabled(anchoredOnly);
   if (actContinue_) actContinue_->setEnabled(paused);
   if (actStep_) actStep_->setEnabled(paused);
@@ -22072,6 +22092,69 @@ void MainWindow::onAttach() {
     return;
   }
   debugBackend_->anchorProcess(dlg.selected().pid);
+}
+
+void MainWindow::onOpenFileDebug() { startInitDebugFromFile(false); }
+
+void MainWindow::onOpenFileDebugOptions() { startInitDebugFromFile(true); }
+
+void MainWindow::startInitDebugFromFile(bool askOptions) {
+  if (isDebugging()) {
+    bottom_->setProblem(QStringLiteral("请先脱离或停止调试"));
+    return;
+  }
+  QSettings s;
+  const QString last = s.value(QStringLiteral("openExe/lastPath")).toString();
+  const QString path = QFileDialog::getOpenFileName(
+      this, QStringLiteral("打开文件调试"), last,
+      QStringLiteral("PE (*.exe *.dll);;Executable (*.exe);;DLL (*.dll);;All (*.*)"));
+  if (path.isEmpty()) return;
+  if (!QFileInfo::exists(path)) {
+    session_->markAttachFailed(QStringLiteral("文件不存在：%1").arg(path));
+    return;
+  }
+  s.setValue(QStringLiteral("openExe/lastPath"), path);
+  const bool dllInit =
+      QFileInfo(path).suffix().compare(QStringLiteral("dll"), Qt::CaseInsensitive) == 0;
+  const QString absPath = QFileInfo(path).absoluteFilePath();
+  QString cmd;
+  QString dir = QFileInfo(absPath).absolutePath();
+  bool reserve = false;
+  if (askOptions) {
+    QDialog opts(this);
+    opts.setWindowTitle(dllInit ? QStringLiteral("DLL 启动参数")
+                                : QStringLiteral("启动参数"));
+    auto* form = new QFormLayout(&opts);
+    auto* pathEdit = new QLineEdit(absPath, &opts);
+    pathEdit->setReadOnly(true);
+    auto* cmdEdit = new QLineEdit(&opts);
+    cmdEdit->setPlaceholderText(dllInit ? QStringLiteral("可选 · 传给 DLL loader 的参数")
+                                        : QStringLiteral("可选 · 不含 exe 名的参数"));
+    auto* dirEdit = new QLineEdit(dir, &opts);
+    form->addRow(dllInit ? QStringLiteral("DLL") : QStringLiteral("可执行文件"), pathEdit);
+    form->addRow(QStringLiteral("命令行"), cmdEdit);
+    form->addRow(QStringLiteral("工作目录"), dirEdit);
+    auto* reserveChk = new QCheckBox(QStringLiteral("ReserveModuleBase（保留映像基址）"), &opts);
+    reserveChk->setChecked(false);
+    reserveChk->setVisible(dllInit);
+    if (dllInit) form->addRow(QStringLiteral("选项"), reserveChk);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &opts);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &opts, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &opts, &QDialog::reject);
+    if (opts.exec() != QDialog::Accepted) return;
+    cmd = cmdEdit->text();
+    dir = dirEdit->text().trimmed();
+    if (dir.isEmpty()) dir = QFileInfo(absPath).absolutePath();
+    reserve = dllInit && reserveChk->isChecked();
+  }
+
+  session_->setPendingDebugPath(absPath);
+  bottom_->setProblem(QString());
+  scanWorker_->clearHits();
+  scanPage_->setResultsStub({});
+  scanPage_->setNextScanEnabled(false);
+  debugBackend_->enterInitDebug(absPath, cmd, dir, reserve);
 }
 
 void MainWindow::onDetachAnchorOrDebug() {
@@ -22181,15 +22264,15 @@ void MainWindow::onModeChanged(int index) {
     modes_->setCurrentWidget(scanPage_);
   } else {
     modes_->setCurrentWidget(inspectPage_);
+    tryLoadPeFromSession();
   }
 }
 
 void MainWindow::onGreyCapability(const QString& ledgerId, const QString& title) {
-  QMessageBox::information(
-      this, QStringLiteral("未接通"),
-      QStringLiteral("「%1」尚未接通。\n账本 ID：%2\n\n见 docs/capability-ledger-*.md（D15）")
-          .arg(title, ledgerId));
-  bottom_->appendLog(QStringLiteral("灰锚：%1 [%2]").arg(title, ledgerId));
+  Q_UNUSED(ledgerId);
+  QMessageBox::information(this, QStringLiteral("还没接通"),
+                           QStringLiteral("「%1」还没接到本壳。").arg(title));
+  bottom_->appendLog(QStringLiteral("还没接通：%1").arg(title));
 }
 
 void MainWindow::onStartScan(const QString& value, int widthIndex, int firstMode) {
@@ -22377,17 +22460,20 @@ void MainWindow::onExportLog() {
 
 void MainWindow::showCapabilityLedger() {
   auto* dlg = new QDialog(this);
-  dlg->setWindowTitle(QStringLiteral("能力账本 · 未接通（只读）"));
-  dlg->resize(640, 480);
+  dlg->setWindowTitle(QStringLiteral("还有哪些没接上"));
+  dlg->resize(480, 320);
   auto* layout = new QVBoxLayout(dlg);
   auto* text = new QPlainTextEdit(dlg);
   text->setReadOnly(true);
   text->setPlainText(QStringLiteral(
-      "A 链：../docs/arch/capability-ledger-A-novus.md\n"
-      "B 链：../docs/arch/capability-ledger-B-forgelab.md\n"
-      "决策：../docs/arch/（已删决策账本）\n"
-      "文档规则：../docs/arch/doc-writing-rules.md\n"
-      "M0：../docs/features/INDEX.md\n"));
+      "这些在本壳还没接通，点了会说明，不会假装能用：\n"
+      "\n"
+      "· Path 追踪\n"
+      "· API 时间线（未进调试时）\n"
+      "· 独立日志窗\n"
+      "· 停靠多文档窗（CPU / 断点 / 内存各一窗）\n"
+      "\n"
+      "已经能走的主路径：附加或打开文件 → 进入调试；扫描页扫值入表。"));
   layout->addWidget(text);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, dlg);
   connect(buttons, &QDialogButtonBox::accepted, dlg, &QDialog::accept);

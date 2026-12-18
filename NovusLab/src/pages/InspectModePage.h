@@ -42,8 +42,10 @@ private:
   void hidePageCommandChrome();
   void setupObjectContextMenus();
   void syncInspectMenuActions();
+  void showPeBody();
 
   QPlainTextEdit* peView_ = nullptr;
+  QWidget* emptyHost_ = nullptr;
   QLabel* status_ = nullptr;
   QLabel* hostBanner_ = nullptr;
   QWidget* hiddenChromeHost_ = nullptr;

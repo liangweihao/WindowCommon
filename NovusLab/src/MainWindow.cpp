@@ -815,7 +815,7 @@ void MainWindow::buildUi() {
       return;
     }
     QDialog dlg(this);
-    dlg.setWindowTitle(QStringLiteral("模块导出表"));
+    dlg.setWindowTitle(QStringLiteral("模块导出表 · 0x%1").arg(moduleBase, 0, 16).toUpper());
     dlg.resize(640, 480);
     auto* lay = new QVBoxLayout(&dlg);
     lay->addWidget(new QLabel(QStringLiteral("双击下 Soft 断点。选中后再点「跟到导出」。"), &dlg));
@@ -919,6 +919,10 @@ void MainWindow::buildUi() {
           &MainWindow::onHardwareBreakpointAddressRequested);
   connect(debugPage_, &DebugModePage::hardwareWriteBreakpointAddressRequested, this,
           &MainWindow::onHardwareWriteBreakpointAddressRequested);
+  connect(debugPage_, &DebugModePage::hardwareAccessBreakpointAddressRequested, this,
+          &MainWindow::onHardwareAccessBreakpointAddressRequested);
+  connect(debugPage_, &DebugModePage::debugEventBreakOptionsRequested, this,
+          &MainWindow::onDebugEventBreakOptionsRequested);
   connect(debugPage_, &DebugModePage::memoryBreakpointRequested, this,
           &MainWindow::onMemoryBreakpointRequested);
   connect(debugPage_, &DebugModePage::deleteBreakpointRequested, this,
@@ -1691,7 +1695,7 @@ void MainWindow::buildUi() {
             debugPage_->setXrefResults(scope, incoming, outgoing, {});
             bottom_->appendLog(QStringLiteral("引用：%1 · 目标 0x%2 · %3 · 命中 %4")
                                    .arg(modeTag)
-                                   .arg(target, 0, 16)
+                                   .arg(QString::number(target, 16).toUpper())
                                    .arg(scope)
                                    .arg(incoming.size()));
           });
@@ -1716,8 +1720,9 @@ void MainWindow::buildUi() {
     }
     debugBackend_->recentGotoPush(addr);
     debugPage_->setRecentPanelRows(debugBackend_->recentGotoRows());
-    debugPage_->applyDisasmView(disasm, regs);
-    bottom_->appendLog(QStringLiteral("反汇：跳到 0x%1（未改正在执行的那一行）").arg(addr, 0, 16));
+    debugPage_->applyDisasmView(disasm, regs, addr);
+    bottom_->appendLog(QStringLiteral("反汇：跳到 0x%1（未改正在执行的那一行）")
+                           .arg(QString::number(addr, 16).toUpper()));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::xrefOutgoingGotoRequested, this, [this](quint64 addr) {
@@ -1741,7 +1746,7 @@ void MainWindow::buildUi() {
     }
     debugBackend_->recentGotoPush(addr);
     debugPage_->setRecentPanelRows(debugBackend_->recentGotoRows());
-    debugPage_->applyDisasmView(disasm, regs);
+    debugPage_->applyDisasmView(disasm, regs, addr);
     bottom_->setProblem(QString());
     bottom_->appendLog(QStringLiteral("结论：跟到出边"));
   });
@@ -1792,7 +1797,7 @@ void MainWindow::buildUi() {
   connect(debugPage_, &DebugModePage::disasmExtendForwardRequested, this, [this](quint64 lastAddr) {
     QStringList lines;
     QString err;
-    if (!debugBackend_->disassembleAfter(lastAddr, 96, &lines, &err)) {
+    if (!debugBackend_->disassembleAfter(lastAddr, 128, &lines, &err)) {
       debugPage_->appendDisasmLines({});
       if (!err.isEmpty()) bottom_->appendLog(QStringLiteral("反汇续解：%1").arg(err));
       return;
@@ -1802,7 +1807,7 @@ void MainWindow::buildUi() {
   connect(debugPage_, &DebugModePage::disasmExtendBackwardRequested, this, [this](quint64 firstAddr) {
     QStringList lines;
     QString err;
-    if (!debugBackend_->disassembleBefore(firstAddr, 96, &lines, &err)) {
+    if (!debugBackend_->disassembleBefore(firstAddr, 128, &lines, &err)) {
       debugPage_->prependDisasmLines({});
       if (!err.isEmpty()) bottom_->appendLog(QStringLiteral("反汇向前：%1").arg(err));
       return;
@@ -4742,6 +4747,8 @@ QStringList disasm;
               }
               debugBackend_->setUserBreakpoint(entry);
               bottom_->appendLog(QStringLiteral("SoftBP 入口 %1").arg(label));
+            } else if (id == QStringLiteral("bp-events")) {
+              onDebugEventBreakOptionsRequested();
             } else if (id == QStringLiteral("pe-checksum")) {
               const QString t = debugBackend_->peChecksumField(tip(), &err);
               if (t.isEmpty()) {
@@ -22656,6 +22663,52 @@ void MainWindow::onHardwareWriteBreakpointAddressRequested(quint64 addr, quint32
     return;
   }
   debugBackend_->setUserHardwareWriteBreakpoint(addr, sizeBytes);
+}
+
+void MainWindow::onHardwareAccessBreakpointAddressRequested(quint64 addr, quint32 sizeBytes) {
+  if (!isDebugging()) {
+    bottom_->setProblem(QStringLiteral("请先进入调试"));
+    return;
+  }
+  debugBackend_->setUserHardwareAccessBreakpoint(addr, sizeBytes);
+}
+
+void MainWindow::onDebugEventBreakOptionsRequested() {
+  using Opt = DebugBackendClient::DebugEventBreakOptions;
+  Opt cur = debugBackend_->debugEventBreakOptions();
+  QDialog dlg(this);
+  dlg.setWindowTitle(QStringLiteral("调试事件"));
+  auto* lay = new QVBoxLayout(&dlg);
+  lay->addWidget(new QLabel(
+      QStringLiteral("勾选后，对应调试事件发生时闸停。系统首停始终开。"), &dlg));
+  auto* cbDllLoad = new QCheckBox(QStringLiteral("DLL 装载"), &dlg);
+  auto* cbDllUnload = new QCheckBox(QStringLiteral("DLL 卸载"), &dlg);
+  auto* cbThrCreate = new QCheckBox(QStringLiteral("线程创建"), &dlg);
+  auto* cbThrExit = new QCheckBox(QStringLiteral("线程退出"), &dlg);
+  auto* cbOds = new QCheckBox(QStringLiteral("OutputDebugString"), &dlg);
+  cbDllLoad->setChecked(cur.dllLoad);
+  cbDllUnload->setChecked(cur.dllUnload);
+  cbThrCreate->setChecked(cur.threadCreate);
+  cbThrExit->setChecked(cur.threadExit);
+  cbOds->setChecked(cur.outputDebugString);
+  lay->addWidget(cbDllLoad);
+  lay->addWidget(cbDllUnload);
+  lay->addWidget(cbThrCreate);
+  lay->addWidget(cbThrExit);
+  lay->addWidget(cbOds);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+  lay->addWidget(buttons);
+  connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+  connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+  if (dlg.exec() != QDialog::Accepted) return;
+  Opt next;
+  next.dllLoad = cbDllLoad->isChecked();
+  next.dllUnload = cbDllUnload->isChecked();
+  next.threadCreate = cbThrCreate->isChecked();
+  next.threadExit = cbThrExit->isChecked();
+  next.outputDebugString = cbOds->isChecked();
+  debugBackend_->setDebugEventBreakOptions(next);
+  bottom_->appendLog(QStringLiteral("结论：已更新调试事件停"));
 }
 
 void MainWindow::onMemoryBreakpointRequested(quint64 base, quint64 sizeBytes, int kind) {

@@ -37,3 +37,4 @@ third_party/pe-parse/.github/
 aqtinstall.log
 tools/_recovered_MainWindow.cpp
 tools/recover_mainwindow.mjs
+.webui_secret_key

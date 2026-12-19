@@ -39,7 +39,9 @@ public:
   void setEnterDebugEnabled(bool on);
   void setStoppedSnapshot(const QStringList& disasmLines, const QString& regsText);
   /** FB-CPU：换反汇窗（不复位跟跳栈；跳转/←→ 用）。 */
-  void applyDisasmView(const QStringList& disasmLines, const QString& regsText);
+  /** focusAddr≠0：视图跳转选中并标「◇」这一行（可与 CIP ▶ 并存）。 */
+  void applyDisasmView(const QStringList& disasmLines, const QString& regsText,
+                       quint64 focusAddr = 0);
   /** G-CPU-FNMARK：地址是否为会话函数起点。反汇刷新时用来标「函」。 */
   void setSessionFunctionStartQuery(std::function<bool(quint64)> query);
   void refreshSessionFunctionMarks();
@@ -165,6 +167,8 @@ signals:
   void hardwareBreakpointAddressRequested(quint64 addr);
   /** D59/D63：地址 + size(1/2/4/8) → 写 HW。 */
   void hardwareWriteBreakpointAddressRequested(quint64 addr, quint32 sizeBytes);
+  void hardwareAccessBreakpointAddressRequested(quint64 addr, quint32 sizeBytes);
+  void debugEventBreakOptionsRequested();
   /**
    * D60/D62：基址+长度+类型 → 内存断。
    * @param kind 0=Write 1=Read 2=Execute
@@ -985,11 +989,14 @@ private:
   bool parseFollowTargetFromDisasmLine(const QString& line, quint64* out) const;
   bool parseAddrFromBpRow(const QString& row, quint64* out) const;
   /** highlightCip=0 → 不高亮；否则匹配该址行为 CIP 行。 */
-  void fillDisasmList(const QStringList& disasmLines, quint64 highlightCip = 0);
+  void fillDisasmList(const QStringList& disasmLines, quint64 highlightCip = 0,
+                      quint64 focusAddr = 0);
   /** R-484：就地滚到 CIP 高亮行；找不到则 emit scrollToCipHighlightRequested。 */
   void scrollToCipHighlight();
   int currentPatchPanelIndex() const;
   void onDisasmScroll(int value);
+  void requestDisasmExtendTop();
+  void requestDisasmExtendBottom();
   quint64 disasmViewportTopAddr() const;
   void keepDisasmViewAtAddr(quint64 visAddr);
   /** FB-CPU 加厚：跟跳栈后退/前进（侧栏箭头）。 */

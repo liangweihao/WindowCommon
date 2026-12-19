@@ -136,7 +136,7 @@
 - 2026-12-18 **手测 OK**：G-MOD-TB。
 - 2026-12-18 **手测 OK**：G-MOD-SL。
 - 2026-12-18 **手测 OK**：G-MOD-CS。
-- 2026-12-18 **待你编译**：G-MOD-HS。
+- 2026-12-19 **手测 OK**：G-MOD-HS。
 
 | ID | 域 | 要点 |
 |----|----|------|
@@ -171,11 +171,13 @@
 | G-MOD-TB | MOD | 【NovusDbg】侧栏 TEB 列表里双击解析不出地址的行（「停住后列出」），底栏写「这一行没有地址」，不跟跳。有地址的行仍跟跳，底栏仍是「反汇：跳到 0x地址（未改正在执行的那一行）」。手测 OK（2026-12-18）。加厚 [fb-modules-ldr.md](fb-modules-ldr.md) |
 | G-MOD-SL | MOD | 【NovusDbg】侧栏栈槽列表里双击解析不出地址的行（「停住后列出」），底栏写「这一行没有地址」，不跟跳。有地址的行仍跟跳，底栏仍是「反汇：跳到 0x地址（未改正在执行的那一行）」。跟到槽值仍是「这一槽没有值」。手测 OK（2026-12-18）。加厚 [fb-modules-ldr.md](fb-modules-ldr.md) |
 | G-MOD-CS | MOD | 【NovusDbg】侧栏调用栈双击解析不出地址的行（「停住后列出」），底栏写「这一行没有地址」，不跟跳。有地址的行仍跟跳，底栏仍是「反汇：跳到 0x地址（未改正在执行的那一行）」。旁观栈共用这一下。手测 OK（2026-12-18）。加厚 [fb-modules-ldr.md](fb-modules-ldr.md) |
-| G-MOD-HS | MOD | 【NovusDbg】侧栏「SEH / .pdata」双击解析不出地址的行（「停住后列出」），底栏写「这一行没有地址」，不跟跳。有地址的行仍跟跳，底栏仍是「SEH Begin：跟跳 0x地址」。补丁日志侧栏不改。待你编译。加厚 [fb-modules-ldr.md](fb-modules-ldr.md) |
+| G-MOD-HS | MOD | 【NovusDbg】侧栏「SEH / .pdata」双击解析不出地址的行（「停住后列出」），底栏写「这一行没有地址」，不跟跳。有地址的行仍跟跳，底栏仍是「SEH Begin：跟跳 0x地址」。手测 OK（2026-12-19）。加厚 [fb-modules-ldr.md](fb-modules-ldr.md) |
 
 ## 待办
 
-（空）
+| ID | 域 | 要点 |
+|----|----|------|
+| G-MOD-XPT-EMPTY | MOD | 【NovusDbg】无导出目录人话 + 基址/路径；仅序号导出列 `#`；窗标题带基址。待你编译。加厚 [fb-modules-ldr.md](fb-modules-ldr.md) |
 
 ## 说明
 

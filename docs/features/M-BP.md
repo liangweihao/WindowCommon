@@ -898,6 +898,7 @@ Soft/HW/Mem、条件红字、双击编辑、筛选/导出、分栏、导入、�
 | G-UX-BP-TYPED | BP | 【自有】Soft/HW/Mem 分型导出与有/无条件址·整行复制悬停人话（含 → txt）；分型有/无条件计数悬停同。条件表达式 / 址\\t 条件墙仍后。编通待手测。加厚 [fb-bp-suite.md](fb-bp-suite.md) |
 | G-UX-BP-COND-IO | BP | 【自有】条件表达式 /「地址+条件」进出与带址统计、可解析整行、多址粘贴悬停人话；对应底栏去「断点：」与 D2xx。D250+ 剪贴板删/对剪贴板行墙仍后。编通待手测。加厚 [fb-bp-suite.md](fb-bp-suite.md) |
 | G-UX-BP-CLIP | BP | 【自有】按剪贴板地址删/复制/导出/统计 Soft·HW·Mem（含读写执行与有无条件）悬停人话；对应底栏去「断点：」与 D250～311。残缺「剪贴板 0x ∩」与纯账本号 D542+ 墙仍后。待你编译。加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| G-BP-EVENT | BP | 【NovusDbg】调试事件停（DLL/线程/ODS）+ HW读（READWRITE）。待你编译。加厚 [fb-bp-suite.md](fb-bp-suite.md) |
 
 ### 挂起（2026-12-16 改口 · 不进当前缺口）
 

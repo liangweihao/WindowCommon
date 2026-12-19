@@ -5,8 +5,8 @@
 
 .DESCRIPTION
   依赖：先跑 scripts/init-env.ps1（写出 .local/env.ps1），或已设 CMAKE_PREFIX_PATH。
-  默认：Visual Studio 2022 生成器 · Release · windeployqt 部署 Qt DLL。
-  编译阶段会打心跳（每几秒一行）+ 滚动最近编译输出，避免「假死感」。
+  默认增量：有 CMakeCache 则跳过 configure；只编 NovusLab 目标；Qt 已部署则跳过 windeployqt。
+  编译阶段心跳轻量（读日志尾，不扫整个 build/）。
 
 .PARAMETER Config
   Release | Debug | RelWithDebInfo。默认 Release。
@@ -14,11 +14,23 @@
 .PARAMETER Clean
   删除 build/ 后重新 configure。
 
+.PARAMETER Configure
+  强制再跑 cmake configure（不删 build/）。换 Qt / 改 CMakeLists 时用。
+
+.PARAMETER All
+  编 ALL_BUILD（含 smoke 等），而不是只编 NovusLab。
+
+.PARAMETER Target
+  指定 cmake --target（默认 NovusLab；-All 时忽略）。
+
 .PARAMETER Smoke
-  编完跑 nl_scan_smoke（及存在则 nl_engine_smoke）。
+  编完跑 nl_scan_smoke（及存在则 nl_engine_smoke）；会一并编对应 smoke 目标。
 
 .PARAMETER NoDeploy
   跳过 windeployqt（只出 exe、不拷 Qt 运行库）。
+
+.PARAMETER ForceDeploy
+  即使旁路已有 Qt DLL 也强制 windeployqt。
 
 .PARAMETER Run
   编完启动 NovusLab.exe。
@@ -32,6 +44,8 @@
 .EXAMPLE
   .\scripts\build.ps1
   .\scripts\build.ps1 -Clean -Smoke
+  .\scripts\build.ps1 -Configure
+  .\scripts\build.ps1 -All
   .\scripts\build.ps1 -Config Debug -Run
   .\scripts\build.ps1 -Verbosity n -HeartbeatSec 3
 #>
@@ -40,8 +54,12 @@ param(
   [ValidateSet("Release", "Debug", "RelWithDebInfo")]
   [string]$Config = "Release",
   [switch]$Clean,
+  [switch]$Configure,
+  [switch]$All,
+  [string]$Target = "NovusLab",
   [switch]$Smoke,
   [switch]$NoDeploy,
+  [switch]$ForceDeploy,
   [switch]$Run,
   [ValidateSet("q", "m", "n", "d", "diag")]
   [string]$Verbosity = "m",
@@ -138,28 +156,66 @@ function Ensure-LibraryLoader {
 Ensure-LibraryLoader
 
 $buildDir = Join-Path $NovusRoot "build"
+
+# 增量前先解开 LNK1104：正在跑的 exe 会锁输出文件
+Get-Process NovusLab -ErrorAction SilentlyContinue | ForEach-Object {
+  Write-Host "结束占用中的 NovusLab PID=$($_.Id)" -ForegroundColor Yellow
+  Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
+  Start-Sleep -Milliseconds 400
+}
+
 if ($Clean -and (Test-Path $buildDir)) {
   Write-Step "clean build/"
-  Get-Process NovusLab -ErrorAction SilentlyContinue | ForEach-Object {
-    Write-Host "结束占用中的 NovusLab PID=$($_.Id)" -ForegroundColor Yellow
-    Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
-  }
-  Start-Sleep -Milliseconds 400
   Remove-Item -Recurse -Force $buildDir
 }
 
-Write-Step "cmake configure (Qt: $prefix)"
-Write-Info "S=$NovusRoot"
-Write-Info "B=$buildDir  Config=$Config  Verbosity=$Verbosity  Heartbeat=${HeartbeatSec}s"
-& cmake -S $NovusRoot -B $buildDir -G "Visual Studio 17 2022" -A x64 "-DCMAKE_PREFIX_PATH=$prefix"
-if ($LASTEXITCODE -ne 0) { throw "cmake configure failed" }
+$cacheFile = Join-Path $buildDir "CMakeCache.txt"
+$needConfigure = $Clean -or $Configure -or -not (Test-Path $cacheFile)
+if (-not $needConfigure -and (Test-Path $cacheFile)) {
+  $cachedPrefix = $null
+  try {
+    $hit = Select-String -Path $cacheFile -Pattern '^CMAKE_PREFIX_PATH:PATH=(.+)$' |
+      Select-Object -First 1
+    if ($hit) { $cachedPrefix = $hit.Matches[0].Groups[1].Value.Trim() }
+  } catch {}
+  if ($cachedPrefix -and ($cachedPrefix -ne $prefix)) {
+    Write-Info "Qt prefix 变了 ($cachedPrefix → $prefix)，强制 configure"
+    $needConfigure = $true
+  }
+}
+
+if ($needConfigure) {
+  Write-Step "cmake configure (Qt: $prefix)"
+  Write-Info "S=$NovusRoot"
+  Write-Info "B=$buildDir  Config=$Config"
+  & cmake -S $NovusRoot -B $buildDir -G "Visual Studio 17 2022" -A x64 "-DCMAKE_PREFIX_PATH=$prefix"
+  if ($LASTEXITCODE -ne 0) { throw "cmake configure failed" }
+} else {
+  Write-Step "skip configure（已有 CMakeCache · 增量）"
+  Write-Info "换 Qt / 改 CMakeLists 请加 -Configure；要全清用 -Clean"
+}
+
+$buildTargets = @()
+if ($All) {
+  $buildTargets = @()  # cmake 默认 ALL_BUILD
+} else {
+  $buildTargets = @($Target)
+  if ($Smoke) {
+    foreach ($t in @("nl_scan_smoke", "nl_engine_smoke")) {
+      if ($buildTargets -notcontains $t) { $buildTargets += $t }
+    }
+  }
+}
+$targetLabel = if ($All -or $buildTargets.Count -eq 0) { "ALL_BUILD" } else { ($buildTargets -join ", ") }
+Write-Info "B=$buildDir  Config=$Config  Target=$targetLabel  Verbosity=$Verbosity  Heartbeat=${HeartbeatSec}s"
 
 function Invoke-CmakeBuildWithHeartbeat {
   param(
     [string]$BuildDir,
     [string]$Configuration,
     [string]$MsbuildVerbosity,
-    [int]$BeatSec
+    [int]$BeatSec,
+    [string[]]$Targets
   )
 
   $logPath = Join-Path $BuildDir "last-build.log"
@@ -170,15 +226,19 @@ function Invoke-CmakeBuildWithHeartbeat {
   Write-Info "若 LNK1104：先关掉正在跑的 NovusLab.exe"
 
   $sw = [System.Diagnostics.Stopwatch]::StartNew()
-  $argList = @(
-    "--build", $BuildDir,
-    "--config", $Configuration,
-    "--parallel",
-    "--",
-    "/nologo",
-    "/v:$MsbuildVerbosity",
-    "/consoleloggerparameters:ShowTimestamp;Summary;PerformanceSummary;ForceNoAlign"
-  )
+  $argList = New-Object System.Collections.Generic.List[string]
+  [void]$argList.Add("--build"); [void]$argList.Add($BuildDir)
+  [void]$argList.Add("--config"); [void]$argList.Add($Configuration)
+  [void]$argList.Add("--parallel")
+  foreach ($t in $Targets) {
+    if ([string]::IsNullOrWhiteSpace($t)) { continue }
+    [void]$argList.Add("--target"); [void]$argList.Add($t)
+  }
+  [void]$argList.Add("--")
+  [void]$argList.Add("/nologo")
+  [void]$argList.Add("/v:$MsbuildVerbosity")
+  [void]$argList.Add("/m")
+  [void]$argList.Add("/consoleloggerparameters:ShowTimestamp;Summary;ForceNoAlign")
 
   $stdoutPath = Join-Path $BuildDir "last-build.stdout.log"
   $stderrPath = Join-Path $BuildDir "last-build.stderr.log"
@@ -187,48 +247,56 @@ function Invoke-CmakeBuildWithHeartbeat {
   }
 
   $proc = Start-Process -FilePath "cmake" `
-    -ArgumentList $argList `
+    -ArgumentList $argList.ToArray() `
     -WorkingDirectory $NovusRoot `
     -NoNewWindow `
     -PassThru `
     -RedirectStandardOutput $stdoutPath `
     -RedirectStandardError $stderrPath
 
-  $lastTailLen = 0
+  # 轻量心跳：只读日志尾，不递归扫整个 build/（扫盘会拖慢增量）
+  $probeDirs = @(
+    (Join-Path $BuildDir "NovusLab.dir\$Configuration"),
+    (Join-Path $BuildDir "$Configuration")
+  )
   $lastObjName = ""
   while (-not $proc.HasExited) {
     Start-Sleep -Seconds $BeatSec
     $elapsed = $sw.Elapsed.ToString("mm\:ss")
 
     $newest = $null
-    try {
-      $newest = Get-ChildItem -Path $BuildDir -Recurse -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.Extension -match '\.(obj|tlog|lib|exe|pdb)$' } |
-        Sort-Object LastWriteTime -Descending |
-        Select-Object -First 1
-    } catch {}
+    foreach ($pd in $probeDirs) {
+      if (-not (Test-Path $pd)) { continue }
+      try {
+        $cand = Get-ChildItem -Path $pd -File -ErrorAction SilentlyContinue |
+          Where-Object { $_.Extension -match '\.(obj|exe|pdb|lib)$' } |
+          Sort-Object LastWriteTime -Descending |
+          Select-Object -First 1
+        if ($cand -and (-not $newest -or $cand.LastWriteTime -gt $newest.LastWriteTime)) {
+          $newest = $cand
+        }
+      } catch {}
+    }
 
-    $objInfo = "(no .obj/.exe touch yet)"
+    $objInfo = "(waiting)"
     if ($newest) {
       $age = [int]((Get-Date) - $newest.LastWriteTime).TotalSeconds
-      $rel = $newest.FullName.Replace($BuildDir, "build").TrimStart('\', '/')
-      $objInfo = "$rel  (+${age}s)"
+      $objInfo = "$($newest.Name)  (+${age}s)"
       if ($newest.Name -ne $lastObjName) {
         $lastObjName = $newest.Name
-        Write-Host "[$elapsed] * 产物更新: $rel" -ForegroundColor Yellow
+        Write-Host "[$elapsed] * 产物更新: $($newest.Name)" -ForegroundColor Yellow
       }
     }
 
-    # 刷出新增日志行
     $tailBits = @()
     foreach ($lf in @($stdoutPath, $stderrPath)) {
       if (-not (Test-Path $lf)) { continue }
       try {
-        $lines = Get-Content -Path $lf -Tail 8 -ErrorAction SilentlyContinue
+        $lines = Get-Content -Path $lf -Tail 6 -ErrorAction SilentlyContinue
         if ($lines) { $tailBits += $lines }
       } catch {}
     }
-    $tailText = ($tailBits | Select-Object -Last 4) -join " | "
+    $tailText = ($tailBits | Select-Object -Last 3) -join " | "
     if ($tailText.Length -gt 160) { $tailText = $tailText.Substring($tailText.Length - 160) }
 
     Write-Host "[$elapsed] ... 仍在编译  last=$objInfo" -ForegroundColor DarkCyan
@@ -306,7 +374,7 @@ function Invoke-CmakeBuildWithHeartbeat {
 }
 
 $buildExit = Invoke-CmakeBuildWithHeartbeat -BuildDir $buildDir -Configuration $Config `
-  -MsbuildVerbosity $Verbosity -BeatSec $HeartbeatSec
+  -MsbuildVerbosity $Verbosity -BeatSec $HeartbeatSec -Targets $buildTargets
 if ($buildExit -ne 0) {
   Write-Host "若 LNK1104 锁文件：先关掉正在跑的 NovusLab.exe 再编。" -ForegroundColor Yellow
   Write-Host "若 RC2135 LibraryLoader：脚本应已预编；检查 third_party/.../LibraryLoader/x64。" -ForegroundColor Yellow
@@ -330,16 +398,24 @@ $exe = Find-Exe "NovusLab.exe"
 if (-not $exe) { throw "NovusLab.exe not found under $buildDir" }
 
 if (-not $NoDeploy) {
-  Write-Step "windeployqt"
-  $windeploy = Join-Path $prefix "bin\windeployqt.exe"
-  if (Test-Path $windeploy) {
-    $wdArgs = @("--no-translations", $exe)
-    if ($Config -eq "Debug") { $wdArgs = @("--debug", "--no-translations", $exe) }
-    else { $wdArgs = @("--release", "--no-translations", $exe) }
-    & $windeploy @wdArgs
-    if ($LASTEXITCODE -ne 0) { Write-Warning "windeployqt returned $LASTEXITCODE" }
+  $exeDir = Split-Path -Parent $exe
+  $qtCoreHint = @(
+    (Join-Path $exeDir "Qt6Core.dll"),
+    (Join-Path $exeDir "Qt5Core.dll")
+  ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+  if ($qtCoreHint -and -not $ForceDeploy) {
+    Write-Step "skip windeployqt（已有 $(Split-Path -Leaf $qtCoreHint)；要强制用 -ForceDeploy）"
   } else {
-    Write-Warning "未找到 windeployqt: $windeploy"
+    Write-Step "windeployqt"
+    $windeploy = Join-Path $prefix "bin\windeployqt.exe"
+    if (Test-Path $windeploy) {
+      if ($Config -eq "Debug") { $wdArgs = @("--debug", "--no-translations", $exe) }
+      else { $wdArgs = @("--release", "--no-translations", $exe) }
+      & $windeploy @wdArgs
+      if ($LASTEXITCODE -ne 0) { Write-Warning "windeployqt returned $LASTEXITCODE" }
+    } else {
+      Write-Warning "未找到 windeployqt: $windeploy"
+    }
   }
 }
 

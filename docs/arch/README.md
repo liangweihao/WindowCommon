@@ -16,4 +16,5 @@
 | [product-shell-wireframe.md](product-shell-wireframe.md) | 壳态线框 |
 | [engine-vendor-copy.md](engine-vendor-copy.md) | 引擎厂商拷贝 / 踩坑 |
 | [cross-machine-novuslab.md](cross-machine-novuslab.md) | 跨机说明 |
+| [mesh-host-compute-vault.md](mesh-host-compute-vault.md) | 【自有】Mesh 算力/Vault **指针** → `mesh-node-runtime` |
 | [doc-writing-rules.md](doc-writing-rules.md) | 文档写法（三类约束） |

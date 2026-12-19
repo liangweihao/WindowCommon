@@ -546,6 +546,7 @@
 - 2026-12-18 **待你编译**：G-UX-TABLE-HINT。
 - 2026-12-18 **待你编译**：G-UX-FILTER-HINT。
 - 2026-12-18 **待你编译**：G-UX-TABLE-LOG。
+- 2026-12-18 **待你编译**：G-UX-DESC-HINT。
 - 2026-12-18 **编通待手测**：G-UX-TABLE-PATH。
 - 2026-12-18 **编通待手测**：G-UX-SCAN-LOG。
 - 2026-12-18 **手测 OK**：G-SCAN-PTRW。
@@ -592,6 +593,7 @@ _另见下方 FB 链接与归档 wave done 行_
 | G-UX-TABLE-HINT | 【自有】地址表列表悬停去 D80；改值/冻/删补人话悬停；复制表行/再加入/粘贴址/设分组及常用冻·统计·折叠主项悬停人话。复合导出墙仍后。待你编译。加厚 [fb-scan-core.md](fb-scan-core.md) |
 | G-UX-FILTER-HINT | 【自有】地址表复合筛勾选悬停人话（冻/组/备注/指针组合），不写 D★；导出日志另存为标题只写「导出日志」。复合导出/复制址墙仍后。待你编译。加厚 [fb-scan-core.md](fb-scan-core.md) · [fb-log-conclusion-filter.md](fb-log-conclusion-filter.md) |
 | G-UX-TABLE-LOG | 【自有】地址表常用批处理底栏人话：删冻/未冻、再加入、反转冻结、全折/全展、清分组/备注、删无备注/无分组、统计、粘贴备注/分组、复制冻/未冻/全表址与常用址、扫描结果计数；去 AddressTable/D★。复合指针筛选与导出墙仍后。待你编译。加厚 [fb-table-suite.md](fb-table-suite.md) |
+| G-UX-DESC-HINT | 【自有】备注/分组址/挂子项/指针基·跟随悬停人话：设备注、粘贴·清备注、复制有无备注址、删无备注行、复制有无分组址、挂子项、指针基、指针跟随；去 D92/D93/D96/D118…。复合导出墙仍后。待你编译。加厚 [fb-table-suite.md](fb-table-suite.md) |
 | G-UX-TABLE-PATH | 【自有】地址表首路径底栏去「AddressTable：」：加入/清空/刷新/写入/冻·解/全冻·全解/挂子项/指针入表·跟随、空表拒绝、存盘/加载；清空扫描结果同。复合筛选成功句顺带去前缀与账本号。导出 .CT/文本与 D255+ 指针标记墙仍后。编通待手测。加厚 [fb-table-suite.md](fb-table-suite.md) |
 | G-UX-SCAN-LOG | 【自有】扫描工人底栏去「ScanWorker：」/novus_scan/widthIdx：首扫·再次·完成·取消·清空·指针/AOB/字符串/薄 AA。导出结果墙仍后。编通待手测。加厚 [fb-scan-core.md](fb-scan-core.md) |
 

@@ -119,6 +119,23 @@ public slots:
   void setUserHardwareWriteBreakpoint(quint64 addr, quint32 sizeBytes = 1);
 
 public:
+  /**
+   * 【NovusDbg】对齐：读/访问 HW（UE_HARDWARE_READWRITE + size 1/2/4/8）；与执行/写共 4 槽。
+   * 须在 public（勿进 slots）：嵌套 struct 会让 moc 报 Not a signal or slot。
+   */
+  void setUserHardwareAccessBreakpoint(quint64 addr, quint32 sizeBytes = 1);
+
+  /** 【NovusDbg】调试事件停：DLL 装/卸、线程建/退、OutputDebugString（系统首停仍始终开）。 */
+  struct DebugEventBreakOptions {
+    bool dllLoad = false;
+    bool dllUnload = false;
+    bool threadCreate = false;
+    bool threadExit = false;
+    bool outputDebugString = false;
+  };
+  void setDebugEventBreakOptions(const DebugEventBreakOptions& opt);
+  DebugEventBreakOptions debugEventBreakOptions() const;
+
   enum class MemKind { Write, Read, Execute };
 
 public slots:
@@ -475,6 +492,13 @@ private:
   static void onUserHwBpCallback(const void* exceptionAddress);
   static void onUserMemBpCallback(const void* accessAddress);
   static void onSystemBreakpoint(const void* exceptionData);
+  static void onDebugEventLoadDll(const void* exceptionData);
+  static void onDebugEventUnloadDll(const void* exceptionData);
+  static void onDebugEventCreateThread(const void* exceptionData);
+  static void onDebugEventExitThread(const void* exceptionData);
+  static void onDebugEventOutputDebugString(const void* exceptionData);
+  void applyDebugEventHandlers();
+  void clearDebugEventHandlers();
   void handleAttachOnWorker();
   /** 工人线程：快照 + 等闸 + 派发（Continue / StepOver / StepInto / Detach / Stop）。 */
   void enterStopGate(const QString& reasonTag);
@@ -500,12 +524,12 @@ private:
     bool logOnly = false;  // G-BP-LOG：命中不闸停
     QString logMessage;    // G-BP-MSG：空=默认命中行
   };
-  enum class HwKind { Execute, Write };
+  enum class HwKind { Execute, Write, Access };
   struct UserHwBp {
     quint64 addr = 0;
     quint32 drIndex = 0;  // Titan UE_DR0..UE_DR3
     HwKind kind = HwKind::Execute;
-    quint32 sizeBytes = 1;  // D63：写断 1/2/4/8；执行型固定 1
+    quint32 sizeBytes = 1;  // 写/访问 1/2/4/8；执行型固定 1
     QString condition;
     quint32 hitCount = 0;
     bool enabled = true;  // R-601：false=表在、DR 已卸
@@ -546,6 +570,9 @@ private:
   std::vector<UserBp> userBps_;
   std::vector<UserHwBp> userHwBps_;
   std::vector<UserMemBp> userMemBps_;
+
+  mutable std::mutex eventBreakMu_;
+  DebugEventBreakOptions eventBreak_{};
 
   /** PDB/符号搜索路径（SymSetSearchPath；空=系统默认）。 */
   QString pdbSearchPath_;

@@ -558,3 +558,15 @@ flowchart LR
 4. 残缺「剪贴板 0x ∩」项本刀可仍旧  
 
 **写入本面，禁新微文。**
+
+## 开搞 · 2026-12-19（G-BP-EVENT · 待你编译）
+
+对齐宿主「事件发生断点」子集：断点条加 **HW读…**（`UE_HARDWARE_READWRITE`）与 **调试事件…**（DLL 装/卸、线程建/退、OutputDebugString）。系统首停始终开。异常过滤全集仍后。
+
+| 宿主 | 取块 | 关系 | 仍欠宿主 |
+|------|------|------|----------|
+| 【NovusDbg】Options→Events + HW Access | `setDebugEventBreakOptions` / `setUserHardwareAccessBreakpoint` | 复刻子集 | 异常过滤表、入口/TLS 事件勾选全集 |
+
+手测：开「DLL 装载」后加载新 dll 应闸停；HW读下在址上、读写命中进闸；未勾选事件不因 ODS 停。
+
+**写入本面，禁新微文。**

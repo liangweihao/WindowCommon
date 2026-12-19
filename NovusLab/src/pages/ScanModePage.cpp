@@ -992,11 +992,11 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   copyGroupsBtn->setToolTip(QStringLiteral("复制表里用过的分组名"));
   connect(copyGroupsBtn, &QPushButton::clicked, this, [this]() { emit copyGroupNamesRequested(); });
   auto* copyGroupedAddrBtn = new QPushButton(QStringLiteral("复制有分组址"), this);
-  copyGroupedAddrBtn->setToolTip(QStringLiteral("D133 ★B：【ForgeLab】F-05 子集 · 有 group 有效址 → 剪贴板"));
+  copyGroupedAddrBtn->setToolTip(QStringLiteral("复制有分组行的有效地址"));
   connect(copyGroupedAddrBtn, &QPushButton::clicked, this,
           [this]() { emit copyGroupedAddressesRequested(); });
   auto* copyUngroupedAddrBtn = new QPushButton(QStringLiteral("复制无分组址"), this);
-  copyUngroupedAddrBtn->setToolTip(QStringLiteral("D141 ★B：【ForgeLab】F-05 子集 · 无 group 有效址 → 剪贴板"));
+  copyUngroupedAddrBtn->setToolTip(QStringLiteral("复制没有分组行的有效地址"));
   connect(copyUngroupedAddrBtn, &QPushButton::clicked, this,
           [this]() { emit copyUngroupedAddressesRequested(); });
   auto* copyBothMarkBtn = new QPushButton(QStringLiteral("复制有组有备注址"), this);
@@ -12213,7 +12213,7 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   addTableMenuBtn(copyUngroupPtrAddrBtn);
   auto* descRow = new QHBoxLayout();
   auto* descBtn = new QPushButton(QStringLiteral("设备注"), this);
-  descBtn->setToolTip(QStringLiteral("D96 ★B：【ForgeLab】F-05 Description 子集；空=清除"));
+  descBtn->setToolTip(QStringLiteral("给选中行写备注；留空则清除"));
   connect(descBtn, &QPushButton::clicked, this, [this]() {
     const int idx = currentTableIndex();
     if (idx < 0) return;
@@ -12225,7 +12225,7 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
     emit tableDescriptionRequested(idx, d);
   });
   auto* pasteDescBtn = new QPushButton(QStringLiteral("粘贴备注"), this);
-  pasteDescBtn->setToolTip(QStringLiteral("D118 ★B：【ForgeLab】F-05 子集 · 剪贴板 → 选中行备注"));
+  pasteDescBtn->setToolTip(QStringLiteral("用剪贴板文字当选中行的备注"));
   connect(pasteDescBtn, &QPushButton::clicked, this, [this]() {
     const int idx = currentTableIndex();
     if (idx < 0) return;
@@ -12234,27 +12234,27 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   addTableMenuBtn(descBtn);
   addTableMenuBtn(pasteDescBtn);
   auto* clearDescBtn = new QPushButton(QStringLiteral("清全部备注"), this);
-  clearDescBtn->setToolTip(QStringLiteral("D123 ★B：【ForgeLab】F-05 子集 · 确认后清 description"));
+  clearDescBtn->setToolTip(QStringLiteral("确认后清除全部行的备注（不删行）"));
   connect(clearDescBtn, &QPushButton::clicked, this,
           [this]() { emit tableClearDescriptionsRequested(); });
   addTableMenuBtn(clearDescBtn);
   auto* copyDescAddrBtn = new QPushButton(QStringLiteral("复制有备注址"), this);
-  copyDescAddrBtn->setToolTip(QStringLiteral("D132 ★B：【ForgeLab】F-05 子集 · 有备注有效址 → 剪贴板"));
+  copyDescAddrBtn->setToolTip(QStringLiteral("复制有备注行的有效地址"));
   connect(copyDescAddrBtn, &QPushButton::clicked, this,
           [this]() { emit copyDescribedAddressesRequested(); });
   addTableMenuBtn(copyDescAddrBtn);
   auto* copyNoDescAddrBtn = new QPushButton(QStringLiteral("复制无备注址"), this);
-  copyNoDescAddrBtn->setToolTip(QStringLiteral("D143 ★B：【ForgeLab】F-05 子集 · 无 description 有效址 → 剪贴板"));
+  copyNoDescAddrBtn->setToolTip(QStringLiteral("复制没有备注行的有效地址"));
   connect(copyNoDescAddrBtn, &QPushButton::clicked, this,
           [this]() { emit copyUndescribedAddressesRequested(); });
   addTableMenuBtn(copyNoDescAddrBtn);
   auto* rmNoDescBtn = new QPushButton(QStringLiteral("删无备注行"), this);
-  rmNoDescBtn->setToolTip(QStringLiteral("D135 ★B：【ForgeLab】F-05 子集 · 确认后删无 description 行"));
+  rmNoDescBtn->setToolTip(QStringLiteral("确认后删除全部没有备注的行"));
   connect(rmNoDescBtn, &QPushButton::clicked, this,
           [this]() { emit tableRemoveUndescribedRequested(); });
   addTableMenuBtn(rmNoDescBtn);
   auto* childBtn = new QPushButton(QStringLiteral("挂子项"), this);
-  childBtn->setToolTip(QStringLiteral("D92 ★A：选中父行 → 输入偏移 → 挂一层子项"));
+  childBtn->setToolTip(QStringLiteral("选中父行，输入偏移，挂一层子项"));
   connect(childBtn, &QPushButton::clicked, this, [this]() {
     const int idx = currentTableIndex();
     if (idx < 0) return;
@@ -12275,14 +12275,14 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
     emit tableChildRequested(idx, off);
   });
   auto* ptrBaseBtn = new QPushButton(QStringLiteral("指针基"), this);
-  ptrBaseBtn->setToolTip(QStringLiteral("D93：切换选中根行为指针基（子项=*[父]+偏移）"));
+  ptrBaseBtn->setToolTip(QStringLiteral("把选中根行标成指针基；子项按 *[父]+偏移"));
   connect(ptrBaseBtn, &QPushButton::clicked, this, [this]() {
     const int idx = currentTableIndex();
     if (idx < 0) return;
     emit tablePointerBaseRequested(idx, true);
   });
   auto* ptrFollowBtn = new QPushButton(QStringLiteral("指针跟随"), this);
-  ptrFollowBtn->setToolTip(QStringLiteral("D93：读 *[父] 并刷新其子项地址"));
+  ptrFollowBtn->setToolTip(QStringLiteral("读指针基，刷新下面子项地址"));
   connect(ptrFollowBtn, &QPushButton::clicked, this, [this]() {
     const int idx = currentTableIndex();
     if (idx < 0) return;

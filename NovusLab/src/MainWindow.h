@@ -49,6 +49,8 @@ private slots:
   void onApplyRememberedLogBreakpointMessageRequested(quint64 addr);
   void onHardwareBreakpointAddressRequested(quint64 addr);
   void onHardwareWriteBreakpointAddressRequested(quint64 addr, quint32 sizeBytes);
+  void onHardwareAccessBreakpointAddressRequested(quint64 addr, quint32 sizeBytes);
+  void onDebugEventBreakOptionsRequested();
   void onMemoryBreakpointRequested(quint64 base, quint64 sizeBytes, int kind);
   void onDeleteBreakpointRequested(quint64 addr);
   void onBreakpointConditionRequested(quint64 addr, const QString& expression);

@@ -13061,8 +13061,9 @@ auto* helpBtn = new QPushButton(QStringLiteral("条件语法帮助"), this);
   regValCopyBtn_ = new QPushButton(QStringLiteral("复制这个值"), this);
   regValCopyBtn_->setEnabled(false);
   regValCopyBtn_->setToolTip(QStringLiteral(
-      "只复制光标所在寄存器的值，不复制整份"));
+      "闸停后只复制光标这一格（RIP/EIP 或通用寄存器），不复制整份"));
   connect(regValCopyBtn_, &QPushButton::clicked, this, [this]() {
+    // G-T5-WALK / G-REG-VAL：行解析在此；闸停与成功句在 MainWindow。
     const QString line = regs_ ? regs_->textCursor().block().text().trimmed() : QString();
     const QRegularExpression valRx(QStringLiteral(
         "^(?:RIP|RSP|EIP|ESP|RAX|RBX|RCX|RDX|RSI|RDI|RBP|EAX|EBX|ECX|EDX|ESI|EDI|EBP|"
@@ -14319,10 +14320,16 @@ void DebugModePage::setupLdrPanel(QVBoxLayout* left) {
     if (!addr) {
       const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
       const auto m = hx.match(item->text());
-      if (!m.hasMatch()) return;
+      if (!m.hasMatch()) {
+        emit stringsGotoRequested(0);
+        return;
+      }
       bool ok = false;
       addr = m.captured(1).toULongLong(&ok, 16);
-      if (!ok || addr == 0) return;
+      if (!ok || addr == 0) {
+        emit stringsGotoRequested(0);
+        return;
+      }
     }
     emit stringsGotoRequested(addr);
   });
@@ -14360,10 +14367,16 @@ void DebugModePage::setupLdrPanel(QVBoxLayout* left) {
     if (!addr) {
       const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
       const auto m = hx.match(item->text());
-      if (!m.hasMatch()) return;
+      if (!m.hasMatch()) {
+        emit utf16GotoRequested(0);
+        return;
+      }
       bool ok = false;
       addr = m.captured(1).toULongLong(&ok, 16);
-      if (!ok || addr == 0) return;
+      if (!ok || addr == 0) {
+        emit utf16GotoRequested(0);
+        return;
+      }
     }
     emit utf16GotoRequested(addr);
   });
@@ -14813,10 +14826,16 @@ void DebugModePage::setupThrPanels(QVBoxLayout* left, QVBoxLayout* sessionLay) {
     if (!addr) {
       const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
       const auto m = hx.match(item->text());
-      if (!m.hasMatch()) return;
+      if (!m.hasMatch()) {
+        emit bottomNoticeRequested(QStringLiteral("这一行没有地址"), QString());
+        return;
+      }
       bool ok = false;
       addr = m.captured(1).toULongLong(&ok, 16);
-      if (!ok || addr == 0) return;
+      if (!ok || addr == 0) {
+        emit bottomNoticeRequested(QStringLiteral("这一行没有地址"), QString());
+        return;
+      }
     }
     emit gotoDisasmRequested(addr);
   });
@@ -14875,10 +14894,16 @@ void DebugModePage::setupThrPanels(QVBoxLayout* left, QVBoxLayout* sessionLay) {
     if (!addr) {
       const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
       const auto m = hx.match(item->text());
-      if (!m.hasMatch()) return;
+      if (!m.hasMatch()) {
+        emit bottomNoticeRequested(QStringLiteral("这一行没有地址"), QString());
+        return;
+      }
       bool ok = false;
       addr = m.captured(1).toULongLong(&ok, 16);
-      if (!ok || addr == 0) return;
+      if (!ok || addr == 0) {
+        emit bottomNoticeRequested(QStringLiteral("这一行没有地址"), QString());
+        return;
+      }
     }
     emit stackSlotGotoRequested(addr);
   });
@@ -14983,10 +15008,16 @@ void DebugModePage::setupThrPanels(QVBoxLayout* left, QVBoxLayout* sessionLay) {
     if (!pc) {
       const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
       const auto m = hx.match(item->text());
-      if (!m.hasMatch()) return;
+      if (!m.hasMatch()) {
+        emit bottomNoticeRequested(QStringLiteral("这一行没有地址"), QString());
+        return;
+      }
       bool ok = false;
       pc = m.captured(1).toULongLong(&ok, 16);
-      if (!ok || pc == 0) return;
+      if (!ok || pc == 0) {
+        emit bottomNoticeRequested(QStringLiteral("这一行没有地址"), QString());
+        return;
+      }
     }
     emit callStackFrameGotoRequested(pc);
   };
@@ -15243,10 +15274,16 @@ void DebugModePage::setupThrPanels(QVBoxLayout* left, QVBoxLayout* sessionLay) {
     if (!addr) {
       const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
       const auto m = hx.match(item->text());
-      if (!m.hasMatch()) return;
+      if (!m.hasMatch()) {
+        emit sehBeginGotoRequested(0);
+        return;
+      }
       bool ok = false;
       addr = m.captured(1).toULongLong(&ok, 16);
-      if (!ok || addr == 0) return;
+      if (!ok || addr == 0) {
+        emit sehBeginGotoRequested(0);
+        return;
+      }
     }
     emit sehBeginGotoRequested(addr);
   });

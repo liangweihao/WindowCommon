@@ -16,7 +16,10 @@ public:
   explicit InspectModePage(QWidget* parent = nullptr);
 
   /** 解析 path 并刷新 PE 概览；失败写 errOut（可空）并更新页内状态。 */
-  bool loadPeFile(const QString& path, QString* errOut = nullptr);
+  bool loadPeFile(const QString& path, QString* errOut = nullptr, int* sectionCount = nullptr,
+                  int* exportCount = nullptr, int* importCount = nullptr);
+  /** 最近一次成功打开的 PE。没有打开过返回 false。 */
+  bool loadedPeEntry(QString* pathOut, quint32* entryRvaOut) const;
 
   void setPeText(const QString& text);
 
@@ -30,6 +33,7 @@ public:
 signals:
   void greyCapabilityClicked(const QString& ledgerId, const QString& title);
   void loadPeRequested();
+  void followPeEntryRequested();
   /** hostReady 时点 Path：壳侧试走 wc_path（预期 I4 诚实失败）。 */
   void pathHostActionRequested();
   /** hostReady 时点 API：壳侧试走或提示 I3。 */
@@ -50,6 +54,10 @@ private:
   QLabel* hostBanner_ = nullptr;
   QWidget* hiddenChromeHost_ = nullptr;
   QPushButton* loadPeBtn_ = nullptr;
+  QPushButton* followEntryBtn_ = nullptr;
+  QString loadedPePath_;
+  quint32 loadedEntryRva_ = 0;
+  bool loadedPeOk_ = false;
   QPushButton* pathBtn_ = nullptr;
   QPushButton* apiBtn_ = nullptr;
   QCheckBox* apiHitStopChk_ = nullptr;

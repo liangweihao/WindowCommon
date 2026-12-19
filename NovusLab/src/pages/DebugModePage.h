@@ -899,7 +899,7 @@ signals:
   void exportPeekCallStackRequested();
   /** D126 ★A：复制寄存器快照到剪贴板。 */
   void copyRegistersRequested();
-  /** G-REG-VAL：只复制光标所在通用寄存器行的值。 */
+  /** G-T5-WALK / G-REG-VAL：只复制光标所在寄存器这一格（闸停校验在壳）。 */
   void copyRegisterValueRequested(const QString& hexText);
   /** G-T3-SCAN / G-T3-WIDTH：用光标所在通用寄存器值做一次精确扫；widthIndex 2=Dword 3=Qword。 */
   void scanRegisterValueRequested(const QString& hexText, int widthIndex);
@@ -1063,7 +1063,7 @@ private:
   QPushButton* setGprBtn_ = nullptr;          // G-CPU-REG
   QPushButton* segBaseDumpBtn_ = nullptr;     // G-CPU-BASE：跟这段
   QPushButton* regValDumpBtn_ = nullptr;      // G-MEM-VAL：跟这个值
-  QPushButton* regValCopyBtn_ = nullptr;      // G-REG-VAL：复制这个值
+  QPushButton* regValCopyBtn_ = nullptr;      // G-T5-WALK：复制这个值
   QPushButton* regValScanBtn_ = nullptr;      // G-T3-SCAN：扫这个值
   QPushButton* disasmNavCopyBtn_ = nullptr;   // G-CPU-NAV
   QPushButton* disasmNavExportBtn_ = nullptr; // G-CPU-NAV

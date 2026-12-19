@@ -24,6 +24,101 @@
 #include <thread>
 #include <vector>
 
+namespace {
+/** 32 / 64；IsWow64Process 失败为 0，调用方不得当成 64 位。 */
+int processCodeBits(HANDLE process) {
+  if (!process) return 0;
+#if !defined(_WIN64)
+  (void)process;
+  return 32;
+#else
+  BOOL wow = FALSE;
+  if (!IsWow64Process(process, &wow)) return 0;
+  return wow ? 32 : 64;
+#endif
+}
+
+bool debuggerSeesWow32(HANDLE process) {
+#if defined(_WIN64)
+  return processCodeBits(process) == 32;
+#else
+  (void)process;
+  return false;
+#endif
+}
+
+bool readWow64Full(HANDLE thread, WOW64_CONTEXT* ctx) {
+  if (!thread || !ctx) return false;
+  ctx->ContextFlags = WOW64_CONTEXT_FULL;
+  if (Wow64GetThreadContext(thread, ctx)) return true;
+  const DWORD prev = SuspendThread(thread);
+  const BOOL ok = Wow64GetThreadContext(thread, ctx);
+  if (prev != static_cast<DWORD>(-1)) ResumeThread(thread);
+  return ok == TRUE;
+}
+
+int stopCodeBits() {
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) return 0;
+  return processCodeBits(pi->hProcess);
+}
+
+bool readStopWow64(quint32 viewTid, WOW64_CONTEXT* w) {
+#if !defined(_WIN64)
+  (void)viewTid;
+  (void)w;
+  return false;
+#else
+  if (!w || stopCodeBits() != 32) return false;
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  HANDLE th = nullptr;
+  bool closeIt = false;
+  if (viewTid != 0) {
+    th = OpenThread(THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION | THREAD_SUSPEND_RESUME, FALSE,
+                    viewTid);
+    closeIt = th != nullptr;
+  }
+  if (!th && pi) th = pi->hThread;
+  const bool ok = th && readWow64Full(th, w);
+  if (closeIt) CloseHandle(th);
+  return ok;
+#endif
+}
+
+bool takeWowGpr(quint32 viewTid, int slot, quint64* out) {
+#if !defined(_WIN64)
+  (void)viewTid;
+  (void)slot;
+  (void)out;
+  return false;
+#else
+  const int bits = stopCodeBits();
+  if (bits == 64) return false;
+  if (!out) return true;
+  if (bits != 32) {
+    *out = 0;
+    return true;
+  }
+  WOW64_CONTEXT w{};
+  if (!readStopWow64(viewTid, &w)) {
+    *out = 0;
+    return true;
+  }
+  switch (slot) {
+    case 0: *out = w.Eax; break;
+    case 1: *out = w.Ebx; break;
+    case 2: *out = w.Ecx; break;
+    case 3: *out = w.Edx; break;
+    case 4: *out = w.Esi; break;
+    case 5: *out = w.Edi; break;
+    case 6: *out = w.Ebp; break;
+    default: *out = 0; break;
+  }
+  return true;
+#endif
+}
+}  // namespace
+
 // Exported by NvEngine; not re-exported in the trimmed public TitanEngine.h.
 extern "C" {
 __declspec(dllimport) bool ThreaderPauseProcess();
@@ -995,8 +1090,15 @@ void DebugBackendClient::emitStoppedSnapshotFromProcess() {
   PROCESS_INFORMATION* pi = TitanGetProcessInformation();
   HANDLE hThread = pi ? pi->hThread : nullptr;
   HANDLE hProcess = pi ? pi->hProcess : nullptr;
-  const quint64 cip =
-      hThread ? static_cast<quint64>(GetContextDataEx(hThread, UE_CIP)) : 0;
+  const int bits = hProcess ? processCodeBits(hProcess) : 0;
+  if (bits == 0) {
+    emit log(QStringLiteral("看不出是 32 位还是 64 位"));
+    emit debugStopped(QStringList(), QStringLiteral("看不出是 32 位还是 64 位"), QString());
+    return;
+  }
+  const quint64 cip = bits == 32
+                          ? currentCip()
+                          : (hThread ? static_cast<quint64>(GetContextDataEx(hThread, UE_CIP)) : 0);
   const auto hp = static_cast<quintptr>(reinterpret_cast<uintptr_t>(hProcess));
   const auto ht = static_cast<quintptr>(reinterpret_cast<uintptr_t>(hThread));
   const QStringList disasm = buildDisasm(hp, cip);
@@ -1767,7 +1869,12 @@ bool disassembleWindowHp(quintptr hProcess, quint64 start, int maxInstr, QString
     out->append(QStringLiteral("; MemoryReadSafe 失败 @ 0x%1").arg(fmtHex(start)));
     return false;
   }
-  Zydis zy;
+  const int bits = processCodeBits(reinterpret_cast<HANDLE>(hProcess));
+  if (bits == 0) {
+    out->append(QStringLiteral("看不出是 32 位还是 64 位"));
+    return false;
+  }
+  Zydis zy(bits == 64);
   quint64 addr = start;
   size_t offset = 0;
   for (int i = 0; i < maxInstr && offset + 1 < got; ++i) {
@@ -1803,7 +1910,9 @@ bool instrSizeAt(quintptr hProcess, quint64 addr, unsigned* sizeOut) {
                       sizeof(buf), &got) ||
       got < 1)
     return false;
-  Zydis zy;
+  const int bits = processCodeBits(reinterpret_cast<HANDLE>(hProcess));
+  if (bits == 0) return false;
+  Zydis zy(bits == 64);
   if (!zy.Disassemble(addr, buf, got) || zy.Size() == 0) return false;
   *sizeOut = static_cast<unsigned>(zy.Size());
   return true;
@@ -1865,24 +1974,44 @@ QString DebugBackendClient::moduleShortNameFromAddress(quint64 addr) const {
   if (!debugging_.load() || addr == 0) return {};
   PROCESS_INFORMATION* pi = TitanGetProcessInformation();
   if (!pi || !pi->hProcess) return {};
+  auto nameIn = [](HANDLE h, HMODULE* mods, unsigned count, quint64 want) -> QString {
+    for (unsigned i = 0; i < count; ++i) {
+      MODULEINFO mi{};
+      if (!GetModuleInformation(h, mods[i], &mi, sizeof(mi))) continue;
+      const quint64 b = reinterpret_cast<quintptr>(mi.lpBaseOfDll);
+      const quint64 s = static_cast<quint64>(mi.SizeOfImage);
+      if (want < b || want >= b + s) continue;
+      wchar_t path[MAX_PATH] = {};
+      if (!GetModuleFileNameExW(h, mods[i], path, MAX_PATH)) return {};
+      QString full = QString::fromWCharArray(path);
+      const int slashBs = full.lastIndexOf(QLatin1Char(0x5c));
+      const int slashFw = full.lastIndexOf(QLatin1Char('/'));
+      const int slash = (slashBs > slashFw) ? slashBs : slashFw;
+      return slash >= 0 ? full.mid(slash + 1) : full;
+    }
+    return {};
+  };
+
   HMODULE mods[1024] = {};
   DWORD needed = 0;
-  if (!EnumProcessModules(pi->hProcess, mods, sizeof(mods), &needed)) return {};
-  const unsigned count = needed / sizeof(HMODULE);
-  for (unsigned i = 0; i < count; ++i) {
-    MODULEINFO mi{};
-    if (!GetModuleInformation(pi->hProcess, mods[i], &mi, sizeof(mi))) continue;
-    const quint64 b = reinterpret_cast<quintptr>(mi.lpBaseOfDll);
-    const quint64 s = static_cast<quint64>(mi.SizeOfImage);
-    if (addr < b || addr >= b + s) continue;
-    wchar_t path[MAX_PATH] = {};
-    if (!GetModuleFileNameExW(pi->hProcess, mods[i], path, MAX_PATH)) return {};
-    QString full = QString::fromWCharArray(path);
-    const int slashBs = full.lastIndexOf(QLatin1Char(0x5c));
-    const int slashFw = full.lastIndexOf(QLatin1Char('/'));
-    const int slash = (slashBs > slashFw) ? slashBs : slashFw;
-    return slash >= 0 ? full.mid(slash + 1) : full;
+  if (EnumProcessModules(pi->hProcess, mods, sizeof(mods), &needed)) {
+    unsigned count = needed / sizeof(HMODULE);
+    if (count > 1024) count = 1024;
+    const QString hit = nameIn(pi->hProcess, mods, count, addr);
+    if (!hit.isEmpty()) return hit;
   }
+#if defined(_WIN64)
+  if (debuggerSeesWow32(pi->hProcess)) {
+    HMODULE wowMods[1024] = {};
+    DWORD wowNeeded = 0;
+    if (EnumProcessModulesEx(pi->hProcess, wowMods, sizeof(wowMods), &wowNeeded,
+                             LIST_MODULES_32BIT)) {
+      unsigned count = wowNeeded / sizeof(HMODULE);
+      if (count > 1024) count = 1024;
+      return nameIn(pi->hProcess, wowMods, count, addr);
+    }
+  }
+#endif
   return {};
 }
 void DebugBackendClient::annotateDisasmLines(QStringList* rows, quint64 preferCip) const {
@@ -2411,7 +2540,9 @@ int DebugBackendClient::fillSessionCodeXrefs(quintptr hProcess, quint64 moduleBa
   quint64 scanSize = moduleSize > kMaxScan ? kMaxScan : moduleSize;
   QHash<quint64, QStringList> map;
   int edges = 0;
-  Zydis zy;
+  const int bits = processCodeBits(h);
+  if (bits == 0) return 0;
+  Zydis zy(bits == 64);
   quint64 addr = moduleBase;
   const quint64 end = moduleBase + scanSize;
   while (addr < end && edges < kMaxEdges) {
@@ -2960,7 +3091,9 @@ bool DebugBackendClient::findXrefsTo(quint64 target, int scopeKind, quint64 cust
     unsigned char buf[MAX_DISASM_BUFFER] = {};
     SIZE_T got = 0;
     if (MemoryReadSafe(h, reinterpret_cast<LPVOID>(target), buf, sizeof(buf), &got) && got > 0) {
-      Zydis zy;
+      const int bits = processCodeBits(h);
+      if (bits == 0) return false;
+      Zydis zy(bits == 64);
       if (zy.Disassemble(target, buf, got)) {
         if (zy.IsJump() || zy.IsCall() || zy.IsLoop()) {
           const quint64 dest = zy.BranchDestination();
@@ -3060,7 +3193,9 @@ bool DebugBackendClient::findXrefsTo(quint64 target, int scopeKind, quint64 cust
     return true;
   }
 
-  Zydis zy;
+  const int bits = processCodeBits(h);
+  if (bits == 0) return false;
+  Zydis zy(bits == 64);
   for (const Range& r : ranges) {
     if (hits >= kMaxHits) break;
     quint64 addr = r.base;
@@ -3263,6 +3398,36 @@ QString formatSegLine(HANDLE th, const QString& name, DWORD sel) {
 #endif
 }
 
+QString formatFlagsBitsLine(quint64 flags);
+
+QString formatWow64Regs(const WOW64_CONTEXT& w, HANDLE th) {
+  const QString segs =
+      QStringLiteral("%1\n%2\n%3\n%4\n%5\n%6")
+          .arg(formatSegLine(th, QStringLiteral("CS"), w.SegCs))
+          .arg(formatSegLine(th, QStringLiteral("DS"), w.SegDs))
+          .arg(formatSegLine(th, QStringLiteral("ES"), w.SegEs))
+          .arg(formatSegLine(th, QStringLiteral("FS"), w.SegFs))
+          .arg(formatSegLine(th, QStringLiteral("GS"), w.SegGs))
+          .arg(formatSegLine(th, QStringLiteral("SS"), w.SegSs));
+  return QStringLiteral(
+             "EIP %1\nESP %2\nEAX %3\nEBX %4\nECX %5\nEDX %6\nESI %7\nEDI %8\nEBP %9\n"
+             "EFLAGS %10\n%11\n"
+             "%12\n"
+             "（32 位目标的寄存器）")
+      .arg(w.Eip, 0, 16)
+      .arg(w.Esp, 0, 16)
+      .arg(w.Eax, 0, 16)
+      .arg(w.Ebx, 0, 16)
+      .arg(w.Ecx, 0, 16)
+      .arg(w.Edx, 0, 16)
+      .arg(w.Esi, 0, 16)
+      .arg(w.Edi, 0, 16)
+      .arg(w.Ebp, 0, 16)
+      .arg(w.EFlags, 0, 16)
+      .arg(formatFlagsBitsLine(w.EFlags))
+      .arg(segs);
+}
+
 QString formatFlagsBitsLine(quint64 flags) {
   auto bit = [&](int n) -> int { return (flags >> n) & 1ULL; };
   return QStringLiteral("  CF=%1 PF=%2 AF=%3 ZF=%4 SF=%5 TF=%6 IF=%7 DF=%8 OF=%9")
@@ -3283,6 +3448,15 @@ QString DebugBackendClient::buildRegs(quintptr hThread) const {
     return QStringLiteral("寄存器：无线程句柄");
   }
   const HANDLE th = reinterpret_cast<HANDLE>(hThread);
+  const int bits = stopCodeBits();
+  if (bits == 0) return QStringLiteral("看不出是 32 位还是 64 位");
+#if defined(_WIN64)
+  if (bits == 32) {
+    WOW64_CONTEXT w{};
+    if (!readWow64Full(th, &w)) return QStringLiteral("看不出是 32 位还是 64 位");
+    return formatWow64Regs(w, th);
+  }
+#endif
   const auto cip = GetContextDataEx(th, UE_CIP);
   const auto csp = GetContextDataEx(th, UE_CSP);
 #ifdef _WIN64
@@ -3385,7 +3559,10 @@ QString DebugBackendClient::buildControlFlowSketch() const {
   if (!debugging_.load()) return QStringLiteral("（未在调试）");
   PROCESS_INFORMATION* pi = TitanGetProcessInformation();
   if (!pi || !pi->hProcess || !pi->hThread) return QStringLiteral("（无进程）");
-  const quint64 cip = static_cast<quint64>(GetContextDataEx(pi->hThread, UE_CIP));
+  const int bits = processCodeBits(pi->hProcess);
+  if (bits == 0) return QStringLiteral("看不出是 32 位还是 64 位");
+  const quint64 cip = bits == 32 ? currentCip()
+                                 : static_cast<quint64>(GetContextDataEx(pi->hThread, UE_CIP));
   if (cip == 0) return QStringLiteral("（CIP=0）");
 
   unsigned char mem[512] = {};
@@ -3399,7 +3576,7 @@ QString DebugBackendClient::buildControlFlowSketch() const {
   out += QStringLiteral("; Graph 草图 · 自当前指令起线性+分支目标\n");
   out += QStringLiteral("; CIP=0x%1\n\n").arg(cip, 0, 16);
 
-  Zydis zy;
+  Zydis zy(bits == 64);
   quint64 addr = cip;
   size_t offset = 0;
   for (int i = 0; i < 32 && offset + 1 < got; ++i) {
@@ -3450,8 +3627,15 @@ bool DebugBackendClient::buildFunctionCfgBlocks(quint64 addrHint, QStringList* b
     if (errorOut) *errorOut = QStringLiteral("无进程");
     return false;
   }
+  const int bits = processCodeBits(pi->hProcess);
+  if (bits == 0) {
+    if (errorOut) *errorOut = QStringLiteral("看不出是 32 位还是 64 位");
+    return false;
+  }
   quint64 tip = addrHint;
-  if (tip == 0) tip = static_cast<quint64>(GetContextDataEx(pi->hThread, UE_CIP));
+  if (tip == 0)
+    tip = bits == 32 ? currentCip()
+                     : static_cast<quint64>(GetContextDataEx(pi->hThread, UE_CIP));
   if (tip == 0) {
     if (errorOut) *errorOut = QStringLiteral("CIP=0 且无选中址");
     return false;
@@ -3505,7 +3689,7 @@ bool DebugBackendClient::buildFunctionCfgBlocks(quint64 addrHint, QStringList* b
   std::vector<Insn> insns;
   insns.reserve(512);
 
-  Zydis zy;
+  Zydis zy(bits == 64);
   quint64 addr = fnStart;
   size_t offset = 0;
   constexpr int kMaxInsn = 4096;
@@ -3660,6 +3844,145 @@ bool nlReadNt64(HANDLE h, quint64 base, IMAGE_NT_HEADERS64* nt) {
   return nt->Signature == IMAGE_NT_SIGNATURE &&
          nt->OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC;
 }
+
+bool moduleExportDir(HANDLE h, quint64 base, DWORD* rva, DWORD* size) {
+  if (rva) *rva = 0;
+  if (size) *size = 0;
+  if (!h || base == 0 || !rva || !size) return false;
+  IMAGE_NT_HEADERS64 nt64{};
+  if (nlReadNt64(h, base, &nt64)) {
+    if (nt64.OptionalHeader.NumberOfRvaAndSizes <= IMAGE_DIRECTORY_ENTRY_EXPORT) return true;
+    const auto& dir = nt64.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+    *rva = dir.VirtualAddress;
+    *size = dir.Size;
+    return true;
+  }
+  IMAGE_DOS_HEADER dos{};
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(base), &dos, sizeof(dos), &got) ||
+      dos.e_magic != IMAGE_DOS_SIGNATURE)
+    return false;
+  IMAGE_NT_HEADERS32 nt32{};
+  if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(base + dos.e_lfanew), &nt32, sizeof(nt32), &got) ||
+      nt32.Signature != IMAGE_NT_SIGNATURE ||
+      nt32.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR32_MAGIC)
+    return false;
+  if (nt32.OptionalHeader.NumberOfRvaAndSizes <= IMAGE_DIRECTORY_ENTRY_EXPORT) return true;
+  const auto& dir = nt32.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+  *rva = dir.VirtualAddress;
+  *size = dir.Size;
+  return true;
+}
+
+bool moduleImportDir(HANDLE h, quint64 base, DWORD* rva, bool* pe32) {
+  if (rva) *rva = 0;
+  if (pe32) *pe32 = false;
+  if (!h || base == 0 || !rva || !pe32) return false;
+  IMAGE_NT_HEADERS64 nt64{};
+  if (nlReadNt64(h, base, &nt64)) {
+    if (nt64.OptionalHeader.NumberOfRvaAndSizes <= IMAGE_DIRECTORY_ENTRY_IMPORT) return true;
+    *rva = nt64.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress;
+    return true;
+  }
+  IMAGE_DOS_HEADER dos{};
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(base), &dos, sizeof(dos), &got) ||
+      dos.e_magic != IMAGE_DOS_SIGNATURE)
+    return false;
+  IMAGE_NT_HEADERS32 nt32{};
+  if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(base + dos.e_lfanew), &nt32, sizeof(nt32), &got) ||
+      nt32.Signature != IMAGE_NT_SIGNATURE ||
+      nt32.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR32_MAGIC)
+    return false;
+  *pe32 = true;
+  if (nt32.OptionalHeader.NumberOfRvaAndSizes <= IMAGE_DIRECTORY_ENTRY_IMPORT) return true;
+  *rva = nt32.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress;
+  return true;
+}
+
+bool moduleTlsDir(HANDLE h, quint64 base, DWORD* rva, bool* pe32) {
+  if (rva) *rva = 0;
+  if (pe32) *pe32 = false;
+  if (!h || base == 0 || !rva || !pe32) return false;
+  IMAGE_NT_HEADERS64 nt64{};
+  if (nlReadNt64(h, base, &nt64)) {
+    if (nt64.OptionalHeader.NumberOfRvaAndSizes <= IMAGE_DIRECTORY_ENTRY_TLS) return true;
+    *rva = nt64.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_TLS].VirtualAddress;
+    return true;
+  }
+  IMAGE_DOS_HEADER dos{};
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(base), &dos, sizeof(dos), &got) ||
+      dos.e_magic != IMAGE_DOS_SIGNATURE)
+    return false;
+  IMAGE_NT_HEADERS32 nt32{};
+  if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(base + dos.e_lfanew), &nt32, sizeof(nt32), &got) ||
+      nt32.Signature != IMAGE_NT_SIGNATURE ||
+      nt32.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR32_MAGIC)
+    return false;
+  *pe32 = true;
+  if (nt32.OptionalHeader.NumberOfRvaAndSizes <= IMAGE_DIRECTORY_ENTRY_TLS) return true;
+  *rva = nt32.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_TLS].VirtualAddress;
+  return true;
+}
+
+bool moduleRelocDir(HANDLE h, quint64 base, DWORD* rva, DWORD* size) {
+  if (rva) *rva = 0;
+  if (size) *size = 0;
+  if (!h || base == 0 || !rva || !size) return false;
+  IMAGE_NT_HEADERS64 nt64{};
+  if (nlReadNt64(h, base, &nt64)) {
+    if (nt64.OptionalHeader.NumberOfRvaAndSizes <= IMAGE_DIRECTORY_ENTRY_BASERELOC) return true;
+    const auto& dir = nt64.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_BASERELOC];
+    *rva = dir.VirtualAddress;
+    *size = dir.Size;
+    return true;
+  }
+  IMAGE_DOS_HEADER dos{};
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(base), &dos, sizeof(dos), &got) ||
+      dos.e_magic != IMAGE_DOS_SIGNATURE)
+    return false;
+  IMAGE_NT_HEADERS32 nt32{};
+  if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(base + dos.e_lfanew), &nt32, sizeof(nt32), &got) ||
+      nt32.Signature != IMAGE_NT_SIGNATURE ||
+      nt32.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR32_MAGIC)
+    return false;
+  if (nt32.OptionalHeader.NumberOfRvaAndSizes <= IMAGE_DIRECTORY_ENTRY_BASERELOC) return true;
+  const auto& dir = nt32.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_BASERELOC];
+  *rva = dir.VirtualAddress;
+  *size = dir.Size;
+  return true;
+}
+
+bool moduleDebugDir(HANDLE h, quint64 base, DWORD* rva, DWORD* size) {
+  if (rva) *rva = 0;
+  if (size) *size = 0;
+  if (!h || base == 0 || !rva || !size) return false;
+  IMAGE_NT_HEADERS64 nt64{};
+  if (nlReadNt64(h, base, &nt64)) {
+    if (nt64.OptionalHeader.NumberOfRvaAndSizes <= IMAGE_DIRECTORY_ENTRY_DEBUG) return true;
+    const auto& dir = nt64.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_DEBUG];
+    *rva = dir.VirtualAddress;
+    *size = dir.Size;
+    return true;
+  }
+  IMAGE_DOS_HEADER dos{};
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(base), &dos, sizeof(dos), &got) ||
+      dos.e_magic != IMAGE_DOS_SIGNATURE)
+    return false;
+  IMAGE_NT_HEADERS32 nt32{};
+  if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(base + dos.e_lfanew), &nt32, sizeof(nt32), &got) ||
+      nt32.Signature != IMAGE_NT_SIGNATURE ||
+      nt32.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR32_MAGIC)
+    return false;
+  if (nt32.OptionalHeader.NumberOfRvaAndSizes <= IMAGE_DIRECTORY_ENTRY_DEBUG) return true;
+  const auto& dir = nt32.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_DEBUG];
+  *rva = dir.VirtualAddress;
+  *size = dir.Size;
+  return true;
+}
 }  // namespace
 
 bool DebugBackendClient::toolModuleBaseForTip(quint64 tip, quint64* baseOut, quint64* sizeOut,
@@ -3708,46 +4031,183 @@ bool DebugBackendClient::buildSehRows(quint64 tip, QStringList* rows, QVector<qu
   if (rows) rows->clear();
   if (addrs) addrs->clear();
   quint64 base = 0, size = 0;
-  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return false;
+  const bool haveMod = toolModuleBaseForTip(tip, &base, &size, errorOut);
   PROCESS_INFORMATION* pi = TitanGetProcessInformation();
-  IMAGE_NT_HEADERS64 nt{};
-  if (!nlReadNt64(pi->hProcess, base, &nt)) {
+  IMAGE_NT_HEADERS64 ntProbe{};
+  if (haveMod && pi && pi->hProcess && nlReadNt64(pi->hProcess, base, &ntProbe)) {
+    const auto& exc = ntProbe.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXCEPTION];
+    if (exc.VirtualAddress == 0 || exc.Size < sizeof(RUNTIME_FUNCTION)) {
+      if (errorOut) *errorOut = QStringLiteral("无 .pdata");
+      return false;
+    }
+    const DWORD nEnt = exc.Size / sizeof(RUNTIME_FUNCTION);
+    const DWORD nMax = nEnt > 2000 ? 2000 : nEnt;
+    SIZE_T got = 0;
+    const QString pdataMod = moduleShortNameFromAddress(base);
+    const QString pdataTail =
+        pdataMod.isEmpty() ? QStringLiteral("（不在模块里）") : pdataMod;
+    for (DWORD i = 0; i < nMax; ++i) {
+      RUNTIME_FUNCTION rf{};
+      if (!MemoryReadSafe(pi->hProcess,
+                          reinterpret_cast<LPVOID>(base + exc.VirtualAddress +
+                                                   i * sizeof(RUNTIME_FUNCTION)),
+                          &rf, sizeof(rf), &got) ||
+          got != sizeof(rf))
+        break;
+      const quint64 begin = base + rf.BeginAddress;
+      const quint64 end = base + rf.EndAddress;
+      const quint64 span = (end > begin) ? (end - begin) : 0;
+      rows->append(QStringLiteral("#%1  0x%2 .. 0x%3  sz=0x%4  %5")
+                       .arg(i)
+                       .arg(begin, 0, 16)
+                       .arg(end, 0, 16)
+                       .arg(span, 0, 16)
+                       .arg(pdataTail));
+      addrs->append(begin);
+    }
+    if (rows->isEmpty()) {
+      if (errorOut) *errorOut = QStringLiteral("0 条 RUNTIME_FUNCTION");
+      return false;
+    }
+    rows->prepend(QStringLiteral("（SEH/UNWIND · 显示 %1 / 共约 %2）").arg(rows->size()).arg(nEnt));
+    addrs->prepend(0);
+    return true;
+  }
+  const bool code32 =
+#if defined(_WIN64)
+      pi && pi->hProcess && debuggerSeesWow32(pi->hProcess);
+#else
+      true;
+#endif
+  if (!code32) {
+    if (!haveMod) return false;
     if (errorOut) *errorOut = QStringLiteral("非 PE64 / 读头失败");
     return false;
   }
-  const auto& exc = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXCEPTION];
-  if (exc.VirtualAddress == 0 || exc.Size < sizeof(RUNTIME_FUNCTION)) {
-    if (errorOut) *errorOut = QStringLiteral("无 .pdata");
+  if (!pi || !pi->hProcess || !pi->hThread) {
+    if (errorOut) *errorOut = QStringLiteral("读不出 32 位异常链");
     return false;
   }
-  const DWORD nEnt = exc.Size / sizeof(RUNTIME_FUNCTION);
-  const DWORD nMax = nEnt > 2000 ? 2000 : nEnt;
-  SIZE_T got = 0;
-  for (DWORD i = 0; i < nMax; ++i) {
-    RUNTIME_FUNCTION rf{};
-    if (!MemoryReadSafe(pi->hProcess,
-                        reinterpret_cast<LPVOID>(base + exc.VirtualAddress +
-                                                 i * sizeof(RUNTIME_FUNCTION)),
-                        &rf, sizeof(rf), &got) ||
-        got != sizeof(rf))
-      break;
-    const quint64 begin = base + rf.BeginAddress;
-    const quint64 end = base + rf.EndAddress;
-    const quint64 span = (end > begin) ? (end - begin) : 0;
-    // R-881：行尾跨度旁注
-    rows->append(QStringLiteral("#%1  0x%2 .. 0x%3  sz=0x%4")
-                     .arg(i)
-                     .arg(begin, 0, 16)
-                     .arg(end, 0, 16)
-                     .arg(span, 0, 16));
-    addrs->append(begin);
+  if (errorOut) errorOut->clear();
+  const DWORD curTid = GetThreadId(pi->hThread);
+  QVector<DWORD> tids;
+  if (curTid != 0) tids.push_back(curTid);
+  HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+  if (snap != INVALID_HANDLE_VALUE) {
+    THREADENTRY32 te{};
+    te.dwSize = sizeof(te);
+    if (Thread32First(snap, &te)) {
+      do {
+        if (te.th32OwnerProcessID != debugPid_) continue;
+        if (te.th32ThreadID == curTid) continue;
+        if (tids.size() >= 32) break;
+        tids.push_back(te.th32ThreadID);
+      } while (Thread32Next(snap, &te));
+    }
+    CloseHandle(snap);
+  }
+  if (tids.isEmpty()) {
+    if (errorOut) *errorOut = QStringLiteral("读不出 32 位异常链");
+    return false;
+  }
+#if !defined(_WIN64)
+  using NtQit = LONG(WINAPI*)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+  auto ntQit = reinterpret_cast<NtQit>(
+      GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationThread"));
+#endif
+  auto readHead = [&](HANDLE th, DWORD* headOut) -> bool {
+    if (!th || !headOut) return false;
+    *headOut = 0;
+#if defined(_WIN64)
+    WOW64_CONTEXT wctx{};
+    if (!readWow64Full(th, &wctx) || wctx.SegFs == 0) return false;
+    WOW64_LDT_ENTRY sel{};
+    if (!Wow64GetThreadSelectorEntry(th, wctx.SegFs, &sel)) return false;
+    const DWORD fsBase = static_cast<DWORD>(sel.BaseLow) |
+                         (static_cast<DWORD>(sel.HighWord.Bytes.BaseMid) << 16) |
+                         (static_cast<DWORD>(sel.HighWord.Bytes.BaseHi) << 24);
+    SIZE_T got = 0;
+    return fsBase != 0 &&
+           MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(static_cast<uintptr_t>(fsBase)),
+                          headOut, sizeof(DWORD), &got);
+#else
+    struct Tbi {
+      LONG ExitStatus;
+      PVOID TebBaseAddress;
+      PVOID UniqueProcess;
+      PVOID UniqueThread;
+      ULONG_PTR AffinityMask;
+      LONG Priority;
+      LONG BasePriority;
+    } tbi{};
+    ULONG ret = 0;
+    SIZE_T got = 0;
+    return ntQit && ntQit(th, 0, &tbi, sizeof(tbi), &ret) >= 0 && tbi.TebBaseAddress &&
+           MemoryReadSafe(pi->hProcess, tbi.TebBaseAddress, headOut, sizeof(DWORD), &got);
+#endif
+  };
+  const bool onlyCurrent = tids.size() == 1;
+  for (DWORD tid : tids) {
+    const bool current = tid == curTid;
+    HANDLE th = current ? pi->hThread
+                        : OpenThread(THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, tid);
+    DWORD head = 0;
+    const bool got = th && readHead(th, &head);
+    if (!current && th) CloseHandle(th);
+    if (onlyCurrent && current && !got) {
+      if (errorOut) *errorOut = QStringLiteral("读不出 32 位异常链");
+      return false;
+    }
+    if (onlyCurrent && current && (head == 0 || head == 0xFFFFFFFFu)) {
+      if (errorOut) *errorOut = QStringLiteral("这一线程没有 SEH 链");
+      return false;
+    }
+    rows->append(current ? QStringLiteral("TID=%1  当前").arg(tid)
+                         : QStringLiteral("TID=%1").arg(tid));
+    addrs->append(0);
+    if (!got) {
+      rows->append(QStringLiteral("读不出 32 位异常链"));
+      addrs->append(0);
+      continue;
+    }
+    if (head == 0 || head == 0xFFFFFFFFu) {
+      rows->append(QStringLiteral("这一线程没有 SEH 链"));
+      addrs->append(0);
+      continue;
+    }
+    DWORD rec = head;
+    int shown = 0;
+    for (int i = 0; i < 64; ++i) {
+      if (rec == 0 || rec == 0xFFFFFFFFu) break;
+      DWORD next = 0;
+      DWORD handler = 0;
+      SIZE_T gotRec = 0;
+      if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(static_cast<uintptr_t>(rec)),
+                          &next, sizeof(next), &gotRec) ||
+          !MemoryReadSafe(pi->hProcess,
+                          reinterpret_cast<LPVOID>(static_cast<uintptr_t>(rec + 4)), &handler,
+                          sizeof(handler), &gotRec))
+        break;
+      const QString mod = moduleShortNameFromAddress(handler);
+      rows->append(QStringLiteral("seh#%1  handler=0x%2  next=0x%3  %4")
+                       .arg(i)
+                       .arg(handler, 0, 16)
+                       .arg(next, 0, 16)
+                       .arg(mod.isEmpty() ? QStringLiteral("（不在模块里）") : mod));
+      addrs->append(handler);
+      ++shown;
+      if (next == 0 || next == 0xFFFFFFFFu || next == rec) break;
+      rec = next;
+    }
+    if (shown == 0) {
+      rows->append(QStringLiteral("这一线程没有 SEH 链"));
+      addrs->append(0);
+    }
   }
   if (rows->isEmpty()) {
-    if (errorOut) *errorOut = QStringLiteral("0 条 RUNTIME_FUNCTION");
+    if (errorOut) *errorOut = QStringLiteral("读不出 32 位异常链");
     return false;
   }
-  rows->prepend(QStringLiteral("（SEH/UNWIND · 显示 %1 / 共约 %2）").arg(rows->size()).arg(nEnt));
-  addrs->prepend(0);
   return true;
 }
 
@@ -3756,8 +4216,43 @@ bool DebugBackendClient::buildSectionRows(quint64 tip, QStringList* rows, QVecto
   if (rows) rows->clear();
   if (addrs) addrs->clear();
   quint64 base = 0, size = 0;
-  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return false;
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) {
+    bool found32 = false;
+#if defined(_WIN64)
+    PROCESS_INFORMATION* wowPi = TitanGetProcessInformation();
+    const quint64 look = tip == 0 ? currentCip() : tip;
+    if (wowPi && wowPi->hProcess && debuggerSeesWow32(wowPi->hProcess) && look != 0 &&
+        errorOut && *errorOut == QStringLiteral("tip 不在已知模块")) {
+      HMODULE wowMods[1024] = {};
+      DWORD wowNeeded = 0;
+      if (EnumProcessModulesEx(wowPi->hProcess, wowMods, sizeof(wowMods), &wowNeeded,
+                               LIST_MODULES_32BIT)) {
+        unsigned n32 = wowNeeded / sizeof(HMODULE);
+        if (n32 > 1024) n32 = 1024;
+        for (unsigned i = 0; i < n32; ++i) {
+          MODULEINFO mi{};
+          if (!GetModuleInformation(wowPi->hProcess, wowMods[i], &mi, sizeof(mi))) continue;
+          const quint64 b = reinterpret_cast<quintptr>(mi.lpBaseOfDll);
+          const quint64 sz = static_cast<quint64>(mi.SizeOfImage);
+          if (look < b || look >= b + sz) continue;
+          base = b;
+          size = sz;
+          found32 = true;
+          errorOut->clear();
+          break;
+        }
+      }
+    }
+#else
+    (void)size;
+#endif
+    if (!found32) return false;
+  }
   PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) {
+    if (errorOut) *errorOut = QStringLiteral("无进程");
+    return false;
+  }
   IMAGE_DOS_HEADER dos{};
   SIZE_T got = 0;
   if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base), &dos, sizeof(dos), &got) ||
@@ -3765,14 +4260,27 @@ bool DebugBackendClient::buildSectionRows(quint64 tip, QStringList* rows, QVecto
     if (errorOut) *errorOut = QStringLiteral("读 DOS 失败");
     return false;
   }
-  IMAGE_NT_HEADERS64 nt{};
-  if (!nlReadNt64(pi->hProcess, base, &nt)) {
-    if (errorOut) *errorOut = QStringLiteral("读 NT 失败（需 PE64）");
-    return false;
+  WORD nSec = 0;
+  WORD optSize = 0;
+  quint64 optOff = offsetof(IMAGE_NT_HEADERS64, OptionalHeader);
+  IMAGE_NT_HEADERS64 nt64{};
+  if (nlReadNt64(pi->hProcess, base, &nt64)) {
+    nSec = nt64.FileHeader.NumberOfSections;
+    optSize = nt64.FileHeader.SizeOfOptionalHeader;
+  } else {
+    IMAGE_NT_HEADERS32 nt32{};
+    if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base + dos.e_lfanew), &nt32,
+                        sizeof(nt32), &got) ||
+        nt32.Signature != IMAGE_NT_SIGNATURE ||
+        nt32.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR32_MAGIC) {
+      if (errorOut) *errorOut = QStringLiteral("读 NT 失败（需 PE64）");
+      return false;
+    }
+    nSec = nt32.FileHeader.NumberOfSections;
+    optSize = nt32.FileHeader.SizeOfOptionalHeader;
+    optOff = offsetof(IMAGE_NT_HEADERS32, OptionalHeader);
   }
-  const quint64 secOff =
-      base + dos.e_lfanew + offsetof(IMAGE_NT_HEADERS64, OptionalHeader) + nt.FileHeader.SizeOfOptionalHeader;
-  const WORD nSec = nt.FileHeader.NumberOfSections;
+  const quint64 secOff = base + dos.e_lfanew + optOff + optSize;
   for (WORD i = 0; i < nSec && i < 96; ++i) {
     IMAGE_SECTION_HEADER sh{};
     if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(secOff + i * sizeof(sh)), &sh,
@@ -3795,19 +4303,66 @@ bool DebugBackendClient::buildEntryAddr(quint64 tip, quint64* entryOut, QString*
                                         QString* errorOut) const {
   if (entryOut) *entryOut = 0;
   quint64 base = 0, size = 0;
-  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return false;
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) {
+    bool found32 = false;
+#if defined(_WIN64)
+    PROCESS_INFORMATION* wowPi = TitanGetProcessInformation();
+    const quint64 look = tip == 0 ? currentCip() : tip;
+    if (wowPi && wowPi->hProcess && debuggerSeesWow32(wowPi->hProcess) && look != 0 &&
+        errorOut && *errorOut == QStringLiteral("tip 不在已知模块")) {
+      HMODULE wowMods[1024] = {};
+      DWORD wowNeeded = 0;
+      if (EnumProcessModulesEx(wowPi->hProcess, wowMods, sizeof(wowMods), &wowNeeded,
+                               LIST_MODULES_32BIT)) {
+        unsigned n32 = wowNeeded / sizeof(HMODULE);
+        if (n32 > 1024) n32 = 1024;
+        for (unsigned i = 0; i < n32; ++i) {
+          MODULEINFO mi{};
+          if (!GetModuleInformation(wowPi->hProcess, wowMods[i], &mi, sizeof(mi))) continue;
+          const quint64 b = reinterpret_cast<quintptr>(mi.lpBaseOfDll);
+          const quint64 sz = static_cast<quint64>(mi.SizeOfImage);
+          if (look < b || look >= b + sz) continue;
+          base = b;
+          size = sz;
+          found32 = true;
+          errorOut->clear();
+          break;
+        }
+      }
+    }
+#else
+    (void)size;
+#endif
+    if (!found32) return false;
+  }
   PROCESS_INFORMATION* pi = TitanGetProcessInformation();
-  IMAGE_NT_HEADERS64 nt{};
-  if (!nlReadNt64(pi->hProcess, base, &nt)) {
-    if (errorOut) *errorOut = QStringLiteral("读 NT 失败");
+  if (!pi || !pi->hProcess) {
+    if (errorOut) *errorOut = QStringLiteral("无进程");
     return false;
   }
-  const quint64 entry = base + nt.OptionalHeader.AddressOfEntryPoint;
+  DWORD entryRva = 0;
+  IMAGE_NT_HEADERS64 nt64{};
+  if (nlReadNt64(pi->hProcess, base, &nt64)) {
+    entryRva = nt64.OptionalHeader.AddressOfEntryPoint;
+  } else {
+    IMAGE_DOS_HEADER dos{};
+    SIZE_T got = 0;
+    IMAGE_NT_HEADERS32 nt32{};
+    if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base), &dos, sizeof(dos), &got) ||
+        dos.e_magic != IMAGE_DOS_SIGNATURE ||
+        !MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base + dos.e_lfanew), &nt32,
+                        sizeof(nt32), &got) ||
+        nt32.Signature != IMAGE_NT_SIGNATURE ||
+        nt32.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR32_MAGIC) {
+      if (errorOut) *errorOut = QStringLiteral("读 NT 失败");
+      return false;
+    }
+    entryRva = nt32.OptionalHeader.AddressOfEntryPoint;
+  }
+  const quint64 entry = base + entryRva;
   if (entryOut) *entryOut = entry;
   if (labelOut)
-    *labelOut = QStringLiteral("Entry 0x%1 (RVA 0x%2)")
-                    .arg(entry, 0, 16)
-                    .arg(nt.OptionalHeader.AddressOfEntryPoint, 0, 16);
+    *labelOut = QStringLiteral("Entry 0x%1 (RVA 0x%2)").arg(entry, 0, 16).arg(entryRva, 0, 16);
   return entry != 0;
 }
 
@@ -3827,12 +4382,34 @@ bool DebugBackendClient::moduleEntryVa(quint64 moduleBase, quint64* entryOut,
     if (errorOut) *errorOut = QStringLiteral("读不到入口");
     return false;
   }
-  IMAGE_NT_HEADERS64 nt{};
-  if (!nlReadNt64(pi->hProcess, moduleBase, &nt) || nt.OptionalHeader.AddressOfEntryPoint == 0) {
+  HANDLE h = pi->hProcess;
+  IMAGE_DOS_HEADER dos{};
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(moduleBase), &dos, sizeof(dos), &got) ||
+      got != sizeof(dos) || dos.e_magic != IMAGE_DOS_SIGNATURE) {
     if (errorOut) *errorOut = QStringLiteral("这一模块没有入口");
     return false;
   }
-  const quint64 entry = moduleBase + nt.OptionalHeader.AddressOfEntryPoint;
+  quint32 rva = 0;
+  IMAGE_NT_HEADERS64 nt64{};
+  if (nlReadNt64(h, moduleBase, &nt64)) {
+    rva = nt64.OptionalHeader.AddressOfEntryPoint;
+  } else {
+    IMAGE_NT_HEADERS32 nt32{};
+    if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(moduleBase + dos.e_lfanew), &nt32, sizeof(nt32),
+                        &got) ||
+        nt32.Signature != IMAGE_NT_SIGNATURE ||
+        nt32.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR32_MAGIC) {
+      if (errorOut) *errorOut = QStringLiteral("这一模块没有入口");
+      return false;
+    }
+    rva = nt32.OptionalHeader.AddressOfEntryPoint;
+  }
+  if (rva == 0) {
+    if (errorOut) *errorOut = QStringLiteral("这一模块没有入口");
+    return false;
+  }
+  const quint64 entry = moduleBase + rva;
   if (entry == 0 || entry == moduleBase) {
     if (errorOut) *errorOut = QStringLiteral("这一模块没有入口");
     return false;
@@ -3846,25 +4423,62 @@ bool DebugBackendClient::buildImportRows(quint64 tip, QStringList* rows, QVector
   if (rows) rows->clear();
   if (addrs) addrs->clear();
   quint64 base = 0, size = 0;
-  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return false;
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) {
+    bool found32 = false;
+#if defined(_WIN64)
+    PROCESS_INFORMATION* wowPi = TitanGetProcessInformation();
+    const quint64 look = tip == 0 ? currentCip() : tip;
+    if (wowPi && wowPi->hProcess && debuggerSeesWow32(wowPi->hProcess) && look != 0 &&
+        errorOut && *errorOut == QStringLiteral("tip 不在已知模块")) {
+      HMODULE wowMods[1024] = {};
+      DWORD wowNeeded = 0;
+      if (EnumProcessModulesEx(wowPi->hProcess, wowMods, sizeof(wowMods), &wowNeeded,
+                               LIST_MODULES_32BIT)) {
+        unsigned n32 = wowNeeded / sizeof(HMODULE);
+        if (n32 > 1024) n32 = 1024;
+        for (unsigned i = 0; i < n32; ++i) {
+          MODULEINFO mi{};
+          if (!GetModuleInformation(wowPi->hProcess, wowMods[i], &mi, sizeof(mi))) continue;
+          const quint64 b = reinterpret_cast<quintptr>(mi.lpBaseOfDll);
+          const quint64 sz = static_cast<quint64>(mi.SizeOfImage);
+          if (look < b || look >= b + sz) continue;
+          base = b;
+          size = sz;
+          found32 = true;
+          errorOut->clear();
+          break;
+        }
+      }
+    }
+#else
+    (void)size;
+#endif
+    if (!found32) return false;
+  }
   PROCESS_INFORMATION* pi = TitanGetProcessInformation();
-  IMAGE_NT_HEADERS64 nt{};
-  if (!nlReadNt64(pi->hProcess, base, &nt)) {
+  if (!pi || !pi->hProcess) {
+    if (errorOut) *errorOut = QStringLiteral("无进程");
+    return false;
+  }
+  DWORD importRva = 0;
+  bool pe32 = false;
+  if (!moduleImportDir(pi->hProcess, base, &importRva, &pe32)) {
     if (errorOut) *errorOut = QStringLiteral("读 NT 失败");
     return false;
   }
-  const auto& dir = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
-  if (dir.VirtualAddress == 0) {
+  if (importRva == 0) {
     if (errorOut) *errorOut = QStringLiteral("无导入目录");
     return false;
   }
+  const int stride = pe32 ? 4 : static_cast<int>(sizeof(ULONGLONG));
+  const quint64 ordFlag = pe32 ? (1ull << 31) : (1ull << 63);
   SIZE_T got = 0;
   int shown = 0;
   for (DWORD di = 0; di < 256 && shown < 800; ++di) {
     IMAGE_IMPORT_DESCRIPTOR desc{};
     if (!MemoryReadSafe(pi->hProcess,
-                        reinterpret_cast<LPVOID>(base + dir.VirtualAddress + di * sizeof(desc)),
-                        &desc, sizeof(desc), &got) ||
+                        reinterpret_cast<LPVOID>(base + importRva + di * sizeof(desc)), &desc,
+                        sizeof(desc), &got) ||
         desc.Name == 0)
       break;
     char dll[128] = {};
@@ -3873,13 +4487,24 @@ bool DebugBackendClient::buildImportRows(quint64 tip, QStringList* rows, QVector
     const QString dllName = QString::fromLatin1(dll);
     quint64 thunk = base + (desc.FirstThunk ? desc.FirstThunk : desc.OriginalFirstThunk);
     for (int ti = 0; ti < 256 && shown < 800; ++ti) {
-      ULONGLONG entry = 0;
-      if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(thunk + ti * sizeof(ULONGLONG)),
-                          &entry, sizeof(entry), &got) ||
-          entry == 0)
-        break;
+      quint64 entry = 0;
+      if (pe32) {
+        DWORD e32 = 0;
+        if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(thunk + ti * stride), &e32,
+                            sizeof(e32), &got) ||
+            e32 == 0)
+          break;
+        entry = e32;
+      } else {
+        ULONGLONG e64 = 0;
+        if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(thunk + ti * stride), &e64,
+                            sizeof(e64), &got) ||
+            e64 == 0)
+          break;
+        entry = e64;
+      }
       QString fn = QStringLiteral("ord?");
-      if ((entry & (1ull << 63)) == 0) {
+      if ((entry & ordFlag) == 0) {
         char name[128] = {};
         // IMAGE_IMPORT_BY_NAME at base+entry, skip Hint
         MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base + static_cast<DWORD>(entry) + 2),
@@ -3888,7 +4513,7 @@ bool DebugBackendClient::buildImportRows(quint64 tip, QStringList* rows, QVector
       } else {
         fn = QStringLiteral("ord#%1").arg(entry & 0xffff);
       }
-      const quint64 iat = base + desc.FirstThunk + ti * sizeof(ULONGLONG);
+      const quint64 iat = base + desc.FirstThunk + static_cast<quint64>(ti) * static_cast<quint64>(stride);
       rows->append(QStringLiteral("%1!%2  IAT=0x%3").arg(dllName).arg(fn).arg(iat, 0, 16));
       addrs->append(iat);
       ++shown;
@@ -3906,9 +4531,44 @@ bool DebugBackendClient::buildStringRows(quint64 tip, QStringList* rows, QVector
   if (rows) rows->clear();
   if (addrs) addrs->clear();
   quint64 base = 0, size = 0;
-  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return false;
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) {
+    bool found32 = false;
+#if defined(_WIN64)
+    PROCESS_INFORMATION* wowPi = TitanGetProcessInformation();
+    const quint64 look = tip == 0 ? currentCip() : tip;
+    if (wowPi && wowPi->hProcess && debuggerSeesWow32(wowPi->hProcess) && look != 0 &&
+        errorOut && *errorOut == QStringLiteral("tip 不在已知模块")) {
+      HMODULE wowMods[1024] = {};
+      DWORD wowNeeded = 0;
+      if (EnumProcessModulesEx(wowPi->hProcess, wowMods, sizeof(wowMods), &wowNeeded,
+                               LIST_MODULES_32BIT)) {
+        unsigned n32 = wowNeeded / sizeof(HMODULE);
+        if (n32 > 1024) n32 = 1024;
+        for (unsigned i = 0; i < n32; ++i) {
+          MODULEINFO mi{};
+          if (!GetModuleInformation(wowPi->hProcess, wowMods[i], &mi, sizeof(mi))) continue;
+          const quint64 b = reinterpret_cast<quintptr>(mi.lpBaseOfDll);
+          const quint64 sz = static_cast<quint64>(mi.SizeOfImage);
+          if (look < b || look >= b + sz) continue;
+          base = b;
+          size = sz;
+          found32 = true;
+          errorOut->clear();
+          break;
+        }
+      }
+    }
+#else
+    (void)size;
+#endif
+    if (!found32) return false;
+  }
   if (size > 8ull * 1024 * 1024) size = 8ull * 1024 * 1024;
   PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) {
+    if (errorOut) *errorOut = QStringLiteral("无进程");
+    return false;
+  }
   std::vector<unsigned char> mem(static_cast<size_t>(size));
   SIZE_T got = 0;
   if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base), mem.data(),
@@ -3948,38 +4608,96 @@ bool DebugBackendClient::buildTlsCallbackRows(quint64 tip, QStringList* rows,
   if (rows) rows->clear();
   if (addrs) addrs->clear();
   quint64 base = 0, size = 0;
-  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return false;
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) {
+    bool found32 = false;
+#if defined(_WIN64)
+    PROCESS_INFORMATION* wowPi = TitanGetProcessInformation();
+    const quint64 look = tip == 0 ? currentCip() : tip;
+    if (wowPi && wowPi->hProcess && debuggerSeesWow32(wowPi->hProcess) && look != 0 &&
+        errorOut && *errorOut == QStringLiteral("tip 不在已知模块")) {
+      HMODULE wowMods[1024] = {};
+      DWORD wowNeeded = 0;
+      if (EnumProcessModulesEx(wowPi->hProcess, wowMods, sizeof(wowMods), &wowNeeded,
+                               LIST_MODULES_32BIT)) {
+        unsigned n32 = wowNeeded / sizeof(HMODULE);
+        if (n32 > 1024) n32 = 1024;
+        for (unsigned i = 0; i < n32; ++i) {
+          MODULEINFO mi{};
+          if (!GetModuleInformation(wowPi->hProcess, wowMods[i], &mi, sizeof(mi))) continue;
+          const quint64 b = reinterpret_cast<quintptr>(mi.lpBaseOfDll);
+          const quint64 sz = static_cast<quint64>(mi.SizeOfImage);
+          if (look < b || look >= b + sz) continue;
+          base = b;
+          size = sz;
+          found32 = true;
+          errorOut->clear();
+          break;
+        }
+      }
+    }
+#else
+    (void)size;
+#endif
+    if (!found32) return false;
+  }
   PROCESS_INFORMATION* pi = TitanGetProcessInformation();
-  IMAGE_NT_HEADERS64 nt{};
-  if (!nlReadNt64(pi->hProcess, base, &nt)) {
+  if (!pi || !pi->hProcess) {
+    if (errorOut) *errorOut = QStringLiteral("无进程");
+    return false;
+  }
+  DWORD tlsRva = 0;
+  bool pe32 = false;
+  if (!moduleTlsDir(pi->hProcess, base, &tlsRva, &pe32)) {
     if (errorOut) *errorOut = QStringLiteral("读 NT 失败");
     return false;
   }
-  const auto& dir = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_TLS];
-  if (dir.VirtualAddress == 0) {
+  if (tlsRva == 0) {
     if (errorOut) *errorOut = QStringLiteral("无 TLS 目录");
     return false;
   }
-  IMAGE_TLS_DIRECTORY64 tls{};
+  quint64 callbacks = 0;
   SIZE_T got = 0;
-  if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base + dir.VirtualAddress), &tls,
-                      sizeof(tls), &got)) {
-    if (errorOut) *errorOut = QStringLiteral("读 TLS 失败");
-    return false;
+  if (pe32) {
+    IMAGE_TLS_DIRECTORY32 tls{};
+    if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base + tlsRva), &tls, sizeof(tls),
+                        &got)) {
+      if (errorOut) *errorOut = QStringLiteral("读 TLS 失败");
+      return false;
+    }
+    callbacks = tls.AddressOfCallBacks;
+  } else {
+    IMAGE_TLS_DIRECTORY64 tls{};
+    if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base + tlsRva), &tls, sizeof(tls),
+                        &got)) {
+      if (errorOut) *errorOut = QStringLiteral("读 TLS 失败");
+      return false;
+    }
+    callbacks = tls.AddressOfCallBacks;
   }
-  if (tls.AddressOfCallBacks == 0) {
+  if (callbacks == 0) {
     if (errorOut) *errorOut = QStringLiteral("无 TLS 回调表");
     return false;
   }
+  const int stride = pe32 ? 4 : static_cast<int>(sizeof(ULONGLONG));
   for (int i = 0; i < 64; ++i) {
-    ULONGLONG cb = 0;
-    if (!MemoryReadSafe(pi->hProcess,
-                        reinterpret_cast<LPVOID>(tls.AddressOfCallBacks + i * sizeof(ULONGLONG)),
-                        &cb, sizeof(cb), &got) ||
-        cb == 0)
-      break;
+    quint64 cb = 0;
+    if (pe32) {
+      DWORD c32 = 0;
+      if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(callbacks + i * stride), &c32,
+                          sizeof(c32), &got) ||
+          c32 == 0)
+        break;
+      cb = c32;
+    } else {
+      ULONGLONG c64 = 0;
+      if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(callbacks + i * stride), &c64,
+                          sizeof(c64), &got) ||
+          c64 == 0)
+        break;
+      cb = c64;
+    }
     rows->append(QStringLiteral("TLS cb#%1  0x%2").arg(i).arg(cb, 0, 16));
-    addrs->append(static_cast<quint64>(cb));
+    addrs->append(cb);
   }
   if (rows->isEmpty()) {
     if (errorOut) *errorOut = QStringLiteral("0 回调");
@@ -3993,25 +4711,59 @@ bool DebugBackendClient::buildRelocHeadRows(quint64 tip, QStringList* rows,
   if (rows) rows->clear();
   if (addrs) addrs->clear();
   quint64 base = 0, size = 0;
-  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return false;
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) {
+    bool found32 = false;
+#if defined(_WIN64)
+    PROCESS_INFORMATION* wowPi = TitanGetProcessInformation();
+    const quint64 look = tip == 0 ? currentCip() : tip;
+    if (wowPi && wowPi->hProcess && debuggerSeesWow32(wowPi->hProcess) && look != 0 &&
+        errorOut && *errorOut == QStringLiteral("tip 不在已知模块")) {
+      HMODULE wowMods[1024] = {};
+      DWORD wowNeeded = 0;
+      if (EnumProcessModulesEx(wowPi->hProcess, wowMods, sizeof(wowMods), &wowNeeded,
+                               LIST_MODULES_32BIT)) {
+        unsigned n32 = wowNeeded / sizeof(HMODULE);
+        if (n32 > 1024) n32 = 1024;
+        for (unsigned i = 0; i < n32; ++i) {
+          MODULEINFO mi{};
+          if (!GetModuleInformation(wowPi->hProcess, wowMods[i], &mi, sizeof(mi))) continue;
+          const quint64 b = reinterpret_cast<quintptr>(mi.lpBaseOfDll);
+          const quint64 sz = static_cast<quint64>(mi.SizeOfImage);
+          if (look < b || look >= b + sz) continue;
+          base = b;
+          size = sz;
+          found32 = true;
+          errorOut->clear();
+          break;
+        }
+      }
+    }
+#else
+    (void)size;
+#endif
+    if (!found32) return false;
+  }
   PROCESS_INFORMATION* pi = TitanGetProcessInformation();
-  IMAGE_NT_HEADERS64 nt{};
-  if (!nlReadNt64(pi->hProcess, base, &nt)) {
+  if (!pi || !pi->hProcess) {
+    if (errorOut) *errorOut = QStringLiteral("无进程");
+    return false;
+  }
+  DWORD relocRva = 0;
+  DWORD relocSize = 0;
+  if (!moduleRelocDir(pi->hProcess, base, &relocRva, &relocSize)) {
     if (errorOut) *errorOut = QStringLiteral("读 NT 失败");
     return false;
   }
-  const auto& dir = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_BASERELOC];
-  if (dir.VirtualAddress == 0) {
+  if (relocRva == 0 || relocSize == 0) {
     if (errorOut) *errorOut = QStringLiteral("无重定位目录");
     return false;
   }
   SIZE_T got = 0;
   DWORD off = 0;
   int n = 0;
-  while (off + sizeof(IMAGE_BASE_RELOCATION) <= dir.Size && n < 200) {
+  while (off + sizeof(IMAGE_BASE_RELOCATION) <= relocSize && n < 200) {
     IMAGE_BASE_RELOCATION blk{};
-    if (!MemoryReadSafe(pi->hProcess,
-                        reinterpret_cast<LPVOID>(base + dir.VirtualAddress + off), &blk,
+    if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base + relocRva + off), &blk,
                         sizeof(blk), &got) ||
         blk.SizeOfBlock < sizeof(IMAGE_BASE_RELOCATION))
       break;
@@ -4032,25 +4784,59 @@ bool DebugBackendClient::buildDebugDirRows(quint64 tip, QStringList* rows,
                                            QString* errorOut) const {
   if (rows) rows->clear();
   quint64 base = 0, size = 0;
-  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return false;
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) {
+    bool found32 = false;
+#if defined(_WIN64)
+    PROCESS_INFORMATION* wowPi = TitanGetProcessInformation();
+    const quint64 look = tip == 0 ? currentCip() : tip;
+    if (wowPi && wowPi->hProcess && debuggerSeesWow32(wowPi->hProcess) && look != 0 &&
+        errorOut && *errorOut == QStringLiteral("tip 不在已知模块")) {
+      HMODULE wowMods[1024] = {};
+      DWORD wowNeeded = 0;
+      if (EnumProcessModulesEx(wowPi->hProcess, wowMods, sizeof(wowMods), &wowNeeded,
+                               LIST_MODULES_32BIT)) {
+        unsigned n32 = wowNeeded / sizeof(HMODULE);
+        if (n32 > 1024) n32 = 1024;
+        for (unsigned i = 0; i < n32; ++i) {
+          MODULEINFO mi{};
+          if (!GetModuleInformation(wowPi->hProcess, wowMods[i], &mi, sizeof(mi))) continue;
+          const quint64 b = reinterpret_cast<quintptr>(mi.lpBaseOfDll);
+          const quint64 sz = static_cast<quint64>(mi.SizeOfImage);
+          if (look < b || look >= b + sz) continue;
+          base = b;
+          size = sz;
+          found32 = true;
+          errorOut->clear();
+          break;
+        }
+      }
+    }
+#else
+    (void)size;
+#endif
+    if (!found32) return false;
+  }
   PROCESS_INFORMATION* pi = TitanGetProcessInformation();
-  IMAGE_NT_HEADERS64 nt{};
-  if (!nlReadNt64(pi->hProcess, base, &nt)) {
+  if (!pi || !pi->hProcess) {
+    if (errorOut) *errorOut = QStringLiteral("无进程");
+    return false;
+  }
+  DWORD debugRva = 0;
+  DWORD debugSize = 0;
+  if (!moduleDebugDir(pi->hProcess, base, &debugRva, &debugSize)) {
     if (errorOut) *errorOut = QStringLiteral("读 NT 失败");
     return false;
   }
-  const auto& dir = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_DEBUG];
-  if (dir.VirtualAddress == 0) {
+  if (debugRva == 0 || debugSize < sizeof(IMAGE_DEBUG_DIRECTORY)) {
     if (errorOut) *errorOut = QStringLiteral("无调试目录");
     return false;
   }
-  const DWORD n = dir.Size / sizeof(IMAGE_DEBUG_DIRECTORY);
+  const DWORD n = debugSize / sizeof(IMAGE_DEBUG_DIRECTORY);
   SIZE_T got = 0;
   for (DWORD i = 0; i < n && i < 32; ++i) {
     IMAGE_DEBUG_DIRECTORY dd{};
-    if (!MemoryReadSafe(pi->hProcess,
-                        reinterpret_cast<LPVOID>(base + dir.VirtualAddress + i * sizeof(dd)), &dd,
-                        sizeof(dd), &got))
+    if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base + debugRva + i * sizeof(dd)),
+                        &dd, sizeof(dd), &got))
       break;
     rows->append(QStringLiteral("#%1 type=%2 addr=0x%3 size=0x%4")
                      .arg(i)
@@ -4063,12 +4849,70 @@ bool DebugBackendClient::buildDebugDirRows(quint64 tip, QStringList* rows,
 
 QString DebugBackendClient::buildPeSummary(quint64 tip, QString* errorOut) const {
   quint64 base = 0, size = 0;
-  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return {};
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) {
+    bool found32 = false;
+#if defined(_WIN64)
+    PROCESS_INFORMATION* wowPi = TitanGetProcessInformation();
+    const quint64 look = tip == 0 ? currentCip() : tip;
+    if (wowPi && wowPi->hProcess && debuggerSeesWow32(wowPi->hProcess) && look != 0 &&
+        errorOut && *errorOut == QStringLiteral("tip 不在已知模块")) {
+      HMODULE wowMods[1024] = {};
+      DWORD wowNeeded = 0;
+      if (EnumProcessModulesEx(wowPi->hProcess, wowMods, sizeof(wowMods), &wowNeeded,
+                               LIST_MODULES_32BIT)) {
+        unsigned n32 = wowNeeded / sizeof(HMODULE);
+        if (n32 > 1024) n32 = 1024;
+        for (unsigned i = 0; i < n32; ++i) {
+          MODULEINFO mi{};
+          if (!GetModuleInformation(wowPi->hProcess, wowMods[i], &mi, sizeof(mi))) continue;
+          const quint64 b = reinterpret_cast<quintptr>(mi.lpBaseOfDll);
+          const quint64 sz = static_cast<quint64>(mi.SizeOfImage);
+          if (look < b || look >= b + sz) continue;
+          base = b;
+          size = sz;
+          found32 = true;
+          errorOut->clear();
+          break;
+        }
+      }
+    }
+#else
+    (void)size;
+#endif
+    if (!found32) return {};
+  }
   PROCESS_INFORMATION* pi = TitanGetProcessInformation();
-  IMAGE_NT_HEADERS64 nt{};
-  if (!nlReadNt64(pi->hProcess, base, &nt)) {
-    if (errorOut) *errorOut = QStringLiteral("读 NT 失败");
+  if (!pi || !pi->hProcess) {
+    if (errorOut) *errorOut = QStringLiteral("无进程");
     return {};
+  }
+  DWORD sizeOfImage = 0;
+  DWORD entryRva = 0;
+  WORD sections = 0;
+  WORD subsystem = 0;
+  IMAGE_NT_HEADERS64 nt64{};
+  if (nlReadNt64(pi->hProcess, base, &nt64)) {
+    sizeOfImage = nt64.OptionalHeader.SizeOfImage;
+    entryRva = nt64.OptionalHeader.AddressOfEntryPoint;
+    sections = nt64.FileHeader.NumberOfSections;
+    subsystem = nt64.OptionalHeader.Subsystem;
+  } else {
+    IMAGE_DOS_HEADER dos{};
+    SIZE_T got = 0;
+    IMAGE_NT_HEADERS32 nt32{};
+    if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base), &dos, sizeof(dos), &got) ||
+        dos.e_magic != IMAGE_DOS_SIGNATURE ||
+        !MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base + dos.e_lfanew), &nt32,
+                        sizeof(nt32), &got) ||
+        nt32.Signature != IMAGE_NT_SIGNATURE ||
+        nt32.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR32_MAGIC) {
+      if (errorOut) *errorOut = QStringLiteral("读 NT 失败");
+      return {};
+    }
+    sizeOfImage = nt32.OptionalHeader.SizeOfImage;
+    entryRva = nt32.OptionalHeader.AddressOfEntryPoint;
+    sections = nt32.FileHeader.NumberOfSections;
+    subsystem = nt32.OptionalHeader.Subsystem;
   }
   wchar_t path[MAX_PATH] = {};
   QString pathStr = QStringLiteral("?");
@@ -4083,15 +4927,32 @@ QString DebugBackendClient::buildPeSummary(quint64 tip, QString* errorOut) const
       }
     }
   }
+#if defined(_WIN64)
+  if (pathStr == QStringLiteral("?") && debuggerSeesWow32(pi->hProcess)) {
+    HMODULE wowMods[1024] = {};
+    DWORD wowNeeded = 0;
+    if (EnumProcessModulesEx(pi->hProcess, wowMods, sizeof(wowMods), &wowNeeded,
+                             LIST_MODULES_32BIT)) {
+      unsigned n32 = wowNeeded / sizeof(HMODULE);
+      if (n32 > 1024) n32 = 1024;
+      for (unsigned i = 0; i < n32; ++i) {
+        if (reinterpret_cast<quintptr>(wowMods[i]) != base) continue;
+        if (GetModuleFileNameExW(pi->hProcess, wowMods[i], path, MAX_PATH))
+          pathStr = QString::fromWCharArray(path);
+        break;
+      }
+    }
+  }
+#endif
   return QStringLiteral(
              "PE 摘要（L1）\n路径：%1\n基址：0x%2\n映像大小：0x%3\n入口 RVA：0x%4\n节数：%5\n"
              "子系统：%6\n")
       .arg(pathStr)
       .arg(base, 0, 16)
-      .arg(nt.OptionalHeader.SizeOfImage, 0, 16)
-      .arg(nt.OptionalHeader.AddressOfEntryPoint, 0, 16)
-      .arg(nt.FileHeader.NumberOfSections)
-      .arg(nt.OptionalHeader.Subsystem);
+      .arg(sizeOfImage, 0, 16)
+      .arg(entryRva, 0, 16)
+      .arg(sections)
+      .arg(subsystem);
 }
 
 bool DebugBackendClient::buildThreadCipRows(QStringList* rows, QVector<quint64>* addrs,
@@ -4241,7 +5102,12 @@ bool DebugBackendClient::readInsnBytesHex(quint64 addr, QString* hexOut, QString
     if (errorOut) *errorOut = QStringLiteral("读失败");
     return false;
   }
-  Zydis zy;
+  const int bits = processCodeBits(pi->hProcess);
+  if (bits == 0) {
+    if (errorOut) *errorOut = QStringLiteral("看不出是 32 位还是 64 位");
+    return false;
+  }
+  Zydis zy(bits == 64);
   if (!zy.Disassemble(addr, buf, got) || zy.Size() == 0) {
     if (errorOut) *errorOut = QStringLiteral("反汇失败");
     return false;
@@ -4643,31 +5509,127 @@ bool DebugBackendClient::resolveSymbolName(const QString& name, quint64* addrOut
 
 QString DebugBackendClient::peTimeDateStamp(quint64 tip, QString* errorOut) const {
   quint64 base = 0, size = 0;
-  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return {};
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) {
+    bool found32 = false;
+#if defined(_WIN64)
+    PROCESS_INFORMATION* wowPi = TitanGetProcessInformation();
+    const quint64 look = tip == 0 ? currentCip() : tip;
+    if (wowPi && wowPi->hProcess && debuggerSeesWow32(wowPi->hProcess) && look != 0 &&
+        errorOut && *errorOut == QStringLiteral("tip 不在已知模块")) {
+      HMODULE wowMods[1024] = {};
+      DWORD wowNeeded = 0;
+      if (EnumProcessModulesEx(wowPi->hProcess, wowMods, sizeof(wowMods), &wowNeeded,
+                               LIST_MODULES_32BIT)) {
+        unsigned n32 = wowNeeded / sizeof(HMODULE);
+        if (n32 > 1024) n32 = 1024;
+        for (unsigned i = 0; i < n32; ++i) {
+          MODULEINFO mi{};
+          if (!GetModuleInformation(wowPi->hProcess, wowMods[i], &mi, sizeof(mi))) continue;
+          const quint64 b = reinterpret_cast<quintptr>(mi.lpBaseOfDll);
+          const quint64 sz = static_cast<quint64>(mi.SizeOfImage);
+          if (look < b || look >= b + sz) continue;
+          base = b;
+          size = sz;
+          found32 = true;
+          errorOut->clear();
+          break;
+        }
+      }
+    }
+#else
+    (void)size;
+#endif
+    if (!found32) return {};
+  }
   PROCESS_INFORMATION* pi = TitanGetProcessInformation();
-  IMAGE_NT_HEADERS64 nt{};
-  if (!nlReadNt64(pi->hProcess, base, &nt)) {
-    if (errorOut) *errorOut = QStringLiteral("读 NT 失败");
+  if (!pi || !pi->hProcess) {
+    if (errorOut) *errorOut = QStringLiteral("无进程");
     return {};
   }
-  const QDateTime dt =
-      QDateTime::fromSecsSinceEpoch(nt.FileHeader.TimeDateStamp, Qt::UTC);
+  DWORD stamp = 0;
+  IMAGE_NT_HEADERS64 nt64{};
+  if (nlReadNt64(pi->hProcess, base, &nt64)) {
+    stamp = nt64.FileHeader.TimeDateStamp;
+  } else {
+    IMAGE_DOS_HEADER dos{};
+    SIZE_T got = 0;
+    IMAGE_NT_HEADERS32 nt32{};
+    if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base), &dos, sizeof(dos), &got) ||
+        dos.e_magic != IMAGE_DOS_SIGNATURE ||
+        !MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base + dos.e_lfanew), &nt32,
+                        sizeof(nt32), &got) ||
+        nt32.Signature != IMAGE_NT_SIGNATURE ||
+        nt32.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR32_MAGIC) {
+      if (errorOut) *errorOut = QStringLiteral("读 NT 失败");
+      return {};
+    }
+    stamp = nt32.FileHeader.TimeDateStamp;
+  }
+  const QDateTime dt = QDateTime::fromSecsSinceEpoch(stamp, Qt::UTC);
   return QStringLiteral("TimeDateStamp=0x%1 (%2 UTC)")
-      .arg(nt.FileHeader.TimeDateStamp, 0, 16)
+      .arg(stamp, 0, 16)
       .arg(dt.toString(Qt::ISODate));
 }
 
 QString DebugBackendClient::peChecksumField(quint64 tip, QString* errorOut) const {
   quint64 base = 0, size = 0;
-  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return {};
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) {
+    bool found32 = false;
+#if defined(_WIN64)
+    PROCESS_INFORMATION* wowPi = TitanGetProcessInformation();
+    const quint64 look = tip == 0 ? currentCip() : tip;
+    if (wowPi && wowPi->hProcess && debuggerSeesWow32(wowPi->hProcess) && look != 0 &&
+        errorOut && *errorOut == QStringLiteral("tip 不在已知模块")) {
+      HMODULE wowMods[1024] = {};
+      DWORD wowNeeded = 0;
+      if (EnumProcessModulesEx(wowPi->hProcess, wowMods, sizeof(wowMods), &wowNeeded,
+                               LIST_MODULES_32BIT)) {
+        unsigned n32 = wowNeeded / sizeof(HMODULE);
+        if (n32 > 1024) n32 = 1024;
+        for (unsigned i = 0; i < n32; ++i) {
+          MODULEINFO mi{};
+          if (!GetModuleInformation(wowPi->hProcess, wowMods[i], &mi, sizeof(mi))) continue;
+          const quint64 b = reinterpret_cast<quintptr>(mi.lpBaseOfDll);
+          const quint64 sz = static_cast<quint64>(mi.SizeOfImage);
+          if (look < b || look >= b + sz) continue;
+          base = b;
+          size = sz;
+          found32 = true;
+          errorOut->clear();
+          break;
+        }
+      }
+    }
+#else
+    (void)size;
+#endif
+    if (!found32) return {};
+  }
   PROCESS_INFORMATION* pi = TitanGetProcessInformation();
-  IMAGE_NT_HEADERS64 nt{};
-  if (!nlReadNt64(pi->hProcess, base, &nt)) {
-    if (errorOut) *errorOut = QStringLiteral("读 NT 失败");
+  if (!pi || !pi->hProcess) {
+    if (errorOut) *errorOut = QStringLiteral("无进程");
     return {};
   }
-  return QStringLiteral("OptionalHeader.CheckSum=0x%1（未重算，只读字段）")
-      .arg(nt.OptionalHeader.CheckSum, 0, 16);
+  DWORD checksum = 0;
+  IMAGE_NT_HEADERS64 nt64{};
+  if (nlReadNt64(pi->hProcess, base, &nt64)) {
+    checksum = nt64.OptionalHeader.CheckSum;
+  } else {
+    IMAGE_DOS_HEADER dos{};
+    SIZE_T got = 0;
+    IMAGE_NT_HEADERS32 nt32{};
+    if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base), &dos, sizeof(dos), &got) ||
+        dos.e_magic != IMAGE_DOS_SIGNATURE ||
+        !MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base + dos.e_lfanew), &nt32,
+                        sizeof(nt32), &got) ||
+        nt32.Signature != IMAGE_NT_SIGNATURE ||
+        nt32.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR32_MAGIC) {
+      if (errorOut) *errorOut = QStringLiteral("读 NT 失败");
+      return {};
+    }
+    checksum = nt32.OptionalHeader.CheckSum;
+  }
+  return QStringLiteral("OptionalHeader.CheckSum=0x%1（未重算，只读字段）").arg(checksum, 0, 16);
 }
 
 bool DebugBackendClient::processHandleCount(quint32* countOut, QString* errorOut) const {
@@ -5248,24 +6210,85 @@ bool DebugBackendClient::buildPrivilegeRows(QStringList* rows, QString* errorOut
 QString DebugBackendClient::peHeaderField(quint64 tip, const QString& which,
                                           QString* errorOut) const {
   quint64 base = 0, size = 0;
-  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return {};
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) {
+    if (which != QStringLiteral("imagebase") && which != QStringLiteral("machine") &&
+        which != QStringLiteral("chars") && which != QStringLiteral("dllchars"))
+      return {};
+    bool found32 = false;
+#if defined(_WIN64)
+    PROCESS_INFORMATION* wowPi = TitanGetProcessInformation();
+    const quint64 look = tip == 0 ? currentCip() : tip;
+    if (wowPi && wowPi->hProcess && debuggerSeesWow32(wowPi->hProcess) && look != 0 &&
+        errorOut && *errorOut == QStringLiteral("tip 不在已知模块")) {
+      HMODULE wowMods[1024] = {};
+      DWORD wowNeeded = 0;
+      if (EnumProcessModulesEx(wowPi->hProcess, wowMods, sizeof(wowMods), &wowNeeded,
+                               LIST_MODULES_32BIT)) {
+        unsigned n32 = wowNeeded / sizeof(HMODULE);
+        if (n32 > 1024) n32 = 1024;
+        for (unsigned i = 0; i < n32; ++i) {
+          MODULEINFO mi{};
+          if (!GetModuleInformation(wowPi->hProcess, wowMods[i], &mi, sizeof(mi))) continue;
+          const quint64 b = reinterpret_cast<quintptr>(mi.lpBaseOfDll);
+          const quint64 sz = static_cast<quint64>(mi.SizeOfImage);
+          if (look < b || look >= b + sz) continue;
+          base = b;
+          size = sz;
+          found32 = true;
+          errorOut->clear();
+          break;
+        }
+      }
+    }
+#else
+    (void)size;
+#endif
+    if (!found32) return {};
+  }
   PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) {
+    if (errorOut) *errorOut = QStringLiteral("无进程");
+    return {};
+  }
   IMAGE_NT_HEADERS64 nt{};
-  if (!nlReadNt64(pi->hProcess, base, &nt)) {
+  if (nlReadNt64(pi->hProcess, base, &nt)) {
+    if (which == QStringLiteral("machine"))
+      return QStringLiteral("Machine=0x%1").arg(nt.FileHeader.Machine, 0, 16);
+    if (which == QStringLiteral("chars"))
+      return QStringLiteral("Characteristics=0x%1").arg(nt.FileHeader.Characteristics, 0, 16);
+    if (which == QStringLiteral("dllchars"))
+      return QStringLiteral("DllCharacteristics=0x%1")
+          .arg(nt.OptionalHeader.DllCharacteristics, 0, 16);
+    if (which == QStringLiteral("imagebase"))
+      return QStringLiteral("ImageBase=0x%1").arg(nt.OptionalHeader.ImageBase, 0, 16);
+    if (errorOut) *errorOut = QStringLiteral("未知字段");
+    return {};
+  }
+  if (which != QStringLiteral("imagebase") && which != QStringLiteral("machine") &&
+      which != QStringLiteral("chars") && which != QStringLiteral("dllchars")) {
+    if (errorOut) *errorOut = QStringLiteral("读 NT 失败");
+    return {};
+  }
+  IMAGE_DOS_HEADER dos{};
+  SIZE_T got = 0;
+  IMAGE_NT_HEADERS32 nt32{};
+  if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base), &dos, sizeof(dos), &got) ||
+      dos.e_magic != IMAGE_DOS_SIGNATURE ||
+      !MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(base + dos.e_lfanew), &nt32,
+                      sizeof(nt32), &got) ||
+      nt32.Signature != IMAGE_NT_SIGNATURE ||
+      nt32.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR32_MAGIC) {
     if (errorOut) *errorOut = QStringLiteral("读 NT 失败");
     return {};
   }
   if (which == QStringLiteral("machine"))
-    return QStringLiteral("Machine=0x%1").arg(nt.FileHeader.Machine, 0, 16);
+    return QStringLiteral("Machine=0x%1").arg(nt32.FileHeader.Machine, 0, 16);
   if (which == QStringLiteral("chars"))
-    return QStringLiteral("Characteristics=0x%1").arg(nt.FileHeader.Characteristics, 0, 16);
+    return QStringLiteral("Characteristics=0x%1").arg(nt32.FileHeader.Characteristics, 0, 16);
   if (which == QStringLiteral("dllchars"))
     return QStringLiteral("DllCharacteristics=0x%1")
-        .arg(nt.OptionalHeader.DllCharacteristics, 0, 16);
-  if (which == QStringLiteral("imagebase"))
-    return QStringLiteral("ImageBase=0x%1").arg(nt.OptionalHeader.ImageBase, 0, 16);
-  if (errorOut) *errorOut = QStringLiteral("未知字段");
-  return {};
+        .arg(nt32.OptionalHeader.DllCharacteristics, 0, 16);
+  return QStringLiteral("ImageBase=0x%1").arg(nt32.OptionalHeader.ImageBase, 0, 16);
 }
 
 bool DebugBackendClient::findBranchInFunction(quint64 tip, bool calls, QStringList* rows,
@@ -5294,7 +6317,12 @@ bool DebugBackendClient::findBranchInFunction(quint64 tip, bool calls, QStringLi
     if (errorOut) *errorOut = QStringLiteral("读失败");
     return false;
   }
-  Zydis zy;
+  const int bits = processCodeBits(pi->hProcess);
+  if (bits == 0) {
+    if (errorOut) *errorOut = QStringLiteral("看不出是 32 位还是 64 位");
+    return false;
+  }
+  Zydis zy(bits == 64);
   quint64 addr = fs;
   size_t off = 0;
   int n = 0;
@@ -5659,16 +6687,17 @@ bool DebugBackendClient::buildStackSlotRows(QStringList* rows, QVector<quint64>*
     if (errorOut) *errorOut = QStringLiteral("无进程");
     return false;
   }
+  const int codeBits = stopCodeBits();
+  if (codeBits == 0) {
+    if (errorOut) *errorOut = QStringLiteral("看不出是 32 位还是 64 位");
+    return false;
+  }
   const quint64 csp = base != 0 ? base : currentCsp();
   if (csp == 0) {
     if (errorOut) *errorOut = QStringLiteral("CSP=0");
     return false;
   }
-#if defined(_WIN64)
-  constexpr int kPtr = 8;
-#else
-  constexpr int kPtr = 4;
-#endif
+  const int kPtr = codeBits == 32 ? 4 : 8;
   constexpr int kSlots = 48;
   unsigned char buf[kSlots * 8] = {};
   SIZE_T got = 0;
@@ -5712,7 +6741,8 @@ QString DebugBackendClient::buildSourceHint() const {
   if (!debugging_.load()) return QStringLiteral("（未在调试）");
   PROCESS_INFORMATION* pi = TitanGetProcessInformation();
   if (!pi || !pi->hProcess || !pi->hThread) return QStringLiteral("（无进程）");
-  const quint64 cip = static_cast<quint64>(GetContextDataEx(pi->hThread, UE_CIP));
+  if (stopCodeBits() == 0) return QStringLiteral("看不出是 32 位还是 64 位");
+  const quint64 cip = currentCip();
   if (cip == 0) return QStringLiteral("（CIP=0）");
 
   // D64 ★F：dbghelp 行号；无 PDB 诚实说明（非假 Source 视图）
@@ -5784,30 +6814,54 @@ QStringList DebugBackendClient::buildModuleRows() const {
     return rows;
   }
 
+  auto appendSide = [&](HMODULE* mods, unsigned count) {
+    for (unsigned i = 0; i < count; ++i) {
+      wchar_t path[MAX_PATH] = {};
+      if (!GetModuleFileNameExW(pi->hProcess, mods[i], path, MAX_PATH)) {
+        rows << QStringLiteral("0x%1  （无名）")
+                    .arg(fmtHex(reinterpret_cast<quintptr>(mods[i])));
+        continue;
+      }
+      MODULEINFO mi{};
+      quint64 size = 0;
+      if (GetModuleInformation(pi->hProcess, mods[i], &mi, sizeof(mi))) {
+        size = static_cast<quint64>(mi.SizeOfImage);
+      }
+      rows << QStringLiteral("0x%1  +0x%2  %3")
+                  .arg(fmtHex(reinterpret_cast<quintptr>(mods[i])))
+                  .arg(fmtHex(size))
+                  .arg(QString::fromWCharArray(path));
+    }
+  };
+
   HMODULE mods[1024] = {};
   DWORD needed = 0;
   if (!EnumProcessModules(pi->hProcess, mods, sizeof(mods), &needed)) {
     rows << QStringLiteral("（EnumProcessModules 失败 err=%1）").arg(GetLastError());
     return rows;
   }
-  const unsigned count = needed / sizeof(HMODULE);
-  for (unsigned i = 0; i < count; ++i) {
-    wchar_t path[MAX_PATH] = {};
-    if (!GetModuleFileNameExW(pi->hProcess, mods[i], path, MAX_PATH)) {
-      rows << QStringLiteral("0x%1  （无名）")
-                  .arg(fmtHex(reinterpret_cast<quintptr>(mods[i])));
-      continue;
+  unsigned count = needed / sizeof(HMODULE);
+  if (count > 1024) count = 1024;
+  appendSide(mods, count);
+#if defined(_WIN64)
+  if (debuggerSeesWow32(pi->hProcess)) {
+    HMODULE wowMods[1024] = {};
+    DWORD wowNeeded = 0;
+    if (!EnumProcessModulesEx(pi->hProcess, wowMods, sizeof(wowMods), &wowNeeded,
+                              LIST_MODULES_32BIT)) {
+      rows << QStringLiteral("32 位模块读不出来");
+    } else {
+      unsigned n32 = wowNeeded / sizeof(HMODULE);
+      if (n32 > 1024) n32 = 1024;
+      if (n32 == 0) {
+        rows << QStringLiteral("这一侧没有 32 位模块");
+      } else {
+        rows << QStringLiteral("（32 位）");
+        appendSide(wowMods, n32);
+      }
     }
-    MODULEINFO mi{};
-    quint64 size = 0;
-    if (GetModuleInformation(pi->hProcess, mods[i], &mi, sizeof(mi))) {
-      size = static_cast<quint64>(mi.SizeOfImage);
-    }
-    rows << QStringLiteral("0x%1  +0x%2  %3")
-                .arg(fmtHex(reinterpret_cast<quintptr>(mods[i])))
-                .arg(fmtHex(size))
-                .arg(QString::fromWCharArray(path));
   }
+#endif
   if (rows.isEmpty()) rows << QStringLiteral("（0 模块）");
   return rows;
 }
@@ -5835,21 +6889,19 @@ QStringList DebugBackendClient::buildModuleExportRows(quint64 moduleBase) const 
     rows << QStringLiteral("（非 PE / 读 DOS 失败）");
     return rows;
   }
-  IMAGE_NT_HEADERS64 nt{};
-  if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(moduleBase + dos.e_lfanew), &nt, sizeof(nt),
-                      &got) ||
-      nt.Signature != IMAGE_NT_SIGNATURE) {
+  DWORD exportRva = 0;
+  DWORD exportSize = 0;
+  if (!moduleExportDir(h, moduleBase, &exportRva, &exportSize)) {
     rows << QStringLiteral("（读 NT 头失败）");
     return rows;
   }
-  const auto& dir = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
-  if (dir.VirtualAddress == 0 || dir.Size == 0) {
+  if (exportRva == 0 || exportSize == 0) {
     rows << QStringLiteral("（无导出目录）");
     return rows;
   }
   IMAGE_EXPORT_DIRECTORY expDir{};
-  if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(moduleBase + dir.VirtualAddress), &expDir,
-                      sizeof(expDir), &got)) {
+  if (!MemoryReadSafe(h, reinterpret_cast<LPVOID>(moduleBase + exportRva), &expDir, sizeof(expDir),
+                      &got)) {
     rows << QStringLiteral("（读导出目录失败）");
     return rows;
   }
@@ -6206,7 +7258,7 @@ bool DebugBackendClient::buildCallStackFrames(QStringList* frameLines, QVector<q
         const DWORD prev = SuspendThread(walkTh);
         const bool ok = GetThreadContext(walkTh, &ctx);
         if (prev != static_cast<DWORD>(-1)) ResumeThread(walkTh);
-        if (!ok) {
+        if (!ok && !debuggerSeesWow32(pi->hProcess)) {
           CloseHandle(walkTh);
           walkTh = nullptr;
         }
@@ -6225,9 +7277,24 @@ bool DebugBackendClient::buildCallStackFrames(QStringList* frameLines, QVector<q
     }
     walkTh = pi->hThread;
     ctx.ContextFlags = CONTEXT_FULL;
-    if (!GetThreadContext(walkTh, &ctx)) {
+    if (!GetThreadContext(walkTh, &ctx) && !debuggerSeesWow32(pi->hProcess)) {
       if (errorOut)
         *errorOut = QStringLiteral("GetThreadContext 失败（err=%1）").arg(GetLastError());
+      return false;
+    }
+  }
+
+  const int codeBits = processCodeBits(pi->hProcess);
+  if (codeBits == 0) {
+    if (closeWalkTh && walkTh) CloseHandle(walkTh);
+    if (errorOut) *errorOut = QStringLiteral("看不出是 32 位还是 64 位");
+    return false;
+  }
+  WOW64_CONTEXT wctx{};
+  if (debuggerSeesWow32(pi->hProcess)) {
+    if (!walkTh || !readWow64Full(walkTh, &wctx)) {
+      if (closeWalkTh && walkTh) CloseHandle(walkTh);
+      if (errorOut) *errorOut = QStringLiteral("看不出是 32 位还是 64 位");
       return false;
     }
   }
@@ -6240,16 +7307,28 @@ bool DebugBackendClient::buildCallStackFrames(QStringList* frameLines, QVector<q
   }
 
   STACKFRAME64 frame{};
+  DWORD machine = IMAGE_FILE_MACHINE_I386;
+  CONTEXT* walkCtx = &ctx;
 #if defined(_M_X64) || defined(__x86_64__)
-  const DWORD machine = IMAGE_FILE_MACHINE_AMD64;
-  frame.AddrPC.Offset = ctx.Rip;
-  frame.AddrPC.Mode = AddrModeFlat;
-  frame.AddrFrame.Offset = ctx.Rbp;
-  frame.AddrFrame.Mode = AddrModeFlat;
-  frame.AddrStack.Offset = ctx.Rsp;
-  frame.AddrStack.Mode = AddrModeFlat;
+  if (codeBits == 32) {
+    machine = IMAGE_FILE_MACHINE_I386;
+    frame.AddrPC.Offset = wctx.Eip;
+    frame.AddrPC.Mode = AddrModeFlat;
+    frame.AddrFrame.Offset = wctx.Ebp;
+    frame.AddrFrame.Mode = AddrModeFlat;
+    frame.AddrStack.Offset = wctx.Esp;
+    frame.AddrStack.Mode = AddrModeFlat;
+    walkCtx = reinterpret_cast<CONTEXT*>(&wctx);
+  } else {
+    machine = IMAGE_FILE_MACHINE_AMD64;
+    frame.AddrPC.Offset = ctx.Rip;
+    frame.AddrPC.Mode = AddrModeFlat;
+    frame.AddrFrame.Offset = ctx.Rbp;
+    frame.AddrFrame.Mode = AddrModeFlat;
+    frame.AddrStack.Offset = ctx.Rsp;
+    frame.AddrStack.Mode = AddrModeFlat;
+  }
 #else
-  const DWORD machine = IMAGE_FILE_MACHINE_I386;
   frame.AddrPC.Offset = ctx.Eip;
   frame.AddrPC.Mode = AddrModeFlat;
   frame.AddrFrame.Offset = ctx.Ebp;
@@ -6259,7 +7338,7 @@ bool DebugBackendClient::buildCallStackFrames(QStringList* frameLines, QVector<q
 #endif
 
   for (int i = 0; i < 32; ++i) {
-    if (!StackWalk64(machine, pi->hProcess, walkTh, &frame, &ctx, nullptr,
+    if (!StackWalk64(machine, pi->hProcess, walkTh, &frame, walkCtx, nullptr,
                      SymFunctionTableAccess64, SymGetModuleBase64, nullptr)) {
       break;
     }
@@ -6471,6 +7550,11 @@ QString DebugBackendClient::currentRegsText() const {
 
 quint64 DebugBackendClient::currentCip() const {
   if (!debugging_.load()) return 0;
+#if defined(_WIN64)
+  WOW64_CONTEXT wow{};
+  if (readStopWow64(viewThreadId_.load(), &wow)) return wow.Eip;
+  if (stopCodeBits() != 64) return 0;
+#endif
   const quint32 viewTid = viewThreadId_.load();
   if (viewTid != 0) {
     HANDLE th = nullptr;
@@ -6493,6 +7577,11 @@ quint64 DebugBackendClient::currentCip() const {
 
 quint64 DebugBackendClient::currentCsp() const {
   if (!debugging_.load()) return 0;
+#if defined(_WIN64)
+  WOW64_CONTEXT wow{};
+  if (readStopWow64(viewThreadId_.load(), &wow)) return wow.Esp;
+  if (stopCodeBits() != 64) return 0;
+#endif
   const quint32 viewTid = viewThreadId_.load();
   if (viewTid != 0) {
     HANDLE th = nullptr;
@@ -6515,6 +7604,8 @@ quint64 DebugBackendClient::currentCsp() const {
 
 quint64 DebugBackendClient::currentRax() const {
   if (!debugging_.load()) return 0;
+  quint64 wowv = 0;
+  if (takeWowGpr(viewThreadId_.load(), 0, &wowv)) return wowv;
   const quint32 viewTid = viewThreadId_.load();
   if (viewTid != 0) {
     HANDLE th = nullptr;
@@ -6537,6 +7628,8 @@ quint64 DebugBackendClient::currentRax() const {
 
 quint64 DebugBackendClient::currentRbx() const {
   if (!debugging_.load()) return 0;
+  quint64 wowv = 0;
+  if (takeWowGpr(viewThreadId_.load(), 1, &wowv)) return wowv;
   const quint32 viewTid = viewThreadId_.load();
   if (viewTid != 0) {
     HANDLE th = nullptr;
@@ -6559,6 +7652,8 @@ quint64 DebugBackendClient::currentRbx() const {
 
 quint64 DebugBackendClient::currentRcx() const {
   if (!debugging_.load()) return 0;
+  quint64 wowv = 0;
+  if (takeWowGpr(viewThreadId_.load(), 2, &wowv)) return wowv;
   const quint32 viewTid = viewThreadId_.load();
   if (viewTid != 0) {
     HANDLE th = nullptr;
@@ -6581,6 +7676,8 @@ quint64 DebugBackendClient::currentRcx() const {
 
 quint64 DebugBackendClient::currentRdx() const {
   if (!debugging_.load()) return 0;
+  quint64 wowv = 0;
+  if (takeWowGpr(viewThreadId_.load(), 3, &wowv)) return wowv;
   const quint32 viewTid = viewThreadId_.load();
   if (viewTid != 0) {
     HANDLE th = nullptr;
@@ -6603,6 +7700,8 @@ quint64 DebugBackendClient::currentRdx() const {
 
 quint64 DebugBackendClient::currentRsi() const {
   if (!debugging_.load()) return 0;
+  quint64 wowv = 0;
+  if (takeWowGpr(viewThreadId_.load(), 4, &wowv)) return wowv;
   const quint32 viewTid = viewThreadId_.load();
   if (viewTid != 0) {
     HANDLE th = nullptr;
@@ -6625,6 +7724,8 @@ quint64 DebugBackendClient::currentRsi() const {
 
 quint64 DebugBackendClient::currentRdi() const {
   if (!debugging_.load()) return 0;
+  quint64 wowv = 0;
+  if (takeWowGpr(viewThreadId_.load(), 5, &wowv)) return wowv;
   const quint32 viewTid = viewThreadId_.load();
   if (viewTid != 0) {
     HANDLE th = nullptr;
@@ -6647,6 +7748,8 @@ quint64 DebugBackendClient::currentRdi() const {
 
 quint64 DebugBackendClient::currentRbp() const {
   if (!debugging_.load()) return 0;
+  quint64 wowv = 0;
+  if (takeWowGpr(viewThreadId_.load(), 6, &wowv)) return wowv;
   const quint32 viewTid = viewThreadId_.load();
   if (viewTid != 0) {
     HANDLE th = nullptr;
@@ -6673,6 +7776,8 @@ quint64 DebugBackendClient::currentR8() const {
   return 0;
 #else
   if (!debugging_.load()) return 0;
+  quint64 wowv = 0;
+  if (takeWowGpr(viewThreadId_.load(), -1, &wowv)) return wowv;
   const quint32 viewTid = viewThreadId_.load();
   if (viewTid != 0) {
     HANDLE th = nullptr;
@@ -6696,6 +7801,8 @@ quint64 DebugBackendClient::currentR9() const {
   return 0;
 #else
   if (!debugging_.load()) return 0;
+  quint64 wowv = 0;
+  if (takeWowGpr(viewThreadId_.load(), -1, &wowv)) return wowv;
   const quint32 viewTid = viewThreadId_.load();
   if (viewTid != 0) {
     HANDLE th = nullptr;
@@ -6719,6 +7826,8 @@ quint64 DebugBackendClient::currentR10() const {
   return 0;
 #else
   if (!debugging_.load()) return 0;
+  quint64 wowv = 0;
+  if (takeWowGpr(viewThreadId_.load(), -1, &wowv)) return wowv;
   const quint32 viewTid = viewThreadId_.load();
   if (viewTid != 0) {
     HANDLE th = nullptr;
@@ -6742,6 +7851,8 @@ quint64 DebugBackendClient::currentR11() const {
   return 0;
 #else
   if (!debugging_.load()) return 0;
+  quint64 wowv = 0;
+  if (takeWowGpr(viewThreadId_.load(), -1, &wowv)) return wowv;
   const quint32 viewTid = viewThreadId_.load();
   if (viewTid != 0) {
     HANDLE th = nullptr;
@@ -6765,6 +7876,8 @@ quint64 DebugBackendClient::currentR12() const {
   return 0;
 #else
   if (!debugging_.load()) return 0;
+  quint64 wowv = 0;
+  if (takeWowGpr(viewThreadId_.load(), -1, &wowv)) return wowv;
   const quint32 viewTid = viewThreadId_.load();
   if (viewTid != 0) {
     HANDLE th = nullptr;
@@ -6788,6 +7901,8 @@ quint64 DebugBackendClient::currentR13() const {
   return 0;
 #else
   if (!debugging_.load()) return 0;
+  quint64 wowv = 0;
+  if (takeWowGpr(viewThreadId_.load(), -1, &wowv)) return wowv;
   const quint32 viewTid = viewThreadId_.load();
   if (viewTid != 0) {
     HANDLE th = nullptr;
@@ -6811,6 +7926,8 @@ quint64 DebugBackendClient::currentR14() const {
   return 0;
 #else
   if (!debugging_.load()) return 0;
+  quint64 wowv = 0;
+  if (takeWowGpr(viewThreadId_.load(), -1, &wowv)) return wowv;
   const quint32 viewTid = viewThreadId_.load();
   if (viewTid != 0) {
     HANDLE th = nullptr;
@@ -6834,6 +7951,8 @@ quint64 DebugBackendClient::currentR15() const {
   return 0;
 #else
   if (!debugging_.load()) return 0;
+  quint64 wowv = 0;
+  if (takeWowGpr(viewThreadId_.load(), -1, &wowv)) return wowv;
   const quint32 viewTid = viewThreadId_.load();
   if (viewTid != 0) {
     HANDLE th = nullptr;
@@ -6874,8 +7993,22 @@ bool DebugBackendClient::selectViewThread(quint32 tid, QStringList* disasmOut, Q
     if (errorOut) *errorOut = err;
     return false;
   }
-#ifdef _WIN64
-  const quint64 cip = ctx.Rip;
+  const int bits = stopCodeBits();
+  if (bits == 0) {
+    CloseHandle(th);
+    if (errorOut) *errorOut = QStringLiteral("看不出是 32 位还是 64 位");
+    return false;
+  }
+#if defined(_WIN64)
+  WOW64_CONTEXT wow{};
+  if (bits == 32) {
+    if (!readWow64Full(th, &wow)) {
+      CloseHandle(th);
+      if (errorOut) *errorOut = QStringLiteral("看不出是 32 位还是 64 位");
+      return false;
+    }
+  }
+  const quint64 cip = bits == 32 ? wow.Eip : ctx.Rip;
 #else
   const quint64 cip = ctx.Eip;
 #endif
@@ -6886,7 +8019,13 @@ bool DebugBackendClient::selectViewThread(quint32 tid, QStringList* disasmOut, Q
       disasmOut->prepend(QStringLiteral("; 视图线程 TID=%1 CIP=0x%2").arg(tid).arg(cip, 0, 16));
     }
   }
-  if (regsOut) *regsOut = formatRegsFromContext(ctx, th);
+  if (regsOut) {
+#if defined(_WIN64)
+    *regsOut = bits == 32 ? formatWow64Regs(wow, th) : formatRegsFromContext(ctx, th);
+#else
+    *regsOut = formatRegsFromContext(ctx, th);
+#endif
+  }
   CloseHandle(th);
   return true;
 }

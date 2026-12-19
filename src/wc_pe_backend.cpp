@@ -195,3 +195,226 @@ extern "C" WC_API int wc_pe_format_summary(const WC_PeInfo *info, char *buf, siz
       (unsigned)info->size_of_headers,
       (unsigned long long)(info->image_base + (uint64_t)info->entry_point_rva));
 }
+
+extern "C" WC_API int wc_pe_format_sections(const char *path, char *buf, size_t buf_size) {
+  if (!path || !buf || buf_size < 32) return -1;
+  buf[0] = '\0';
+
+  peparse::parsed_pe *pe = peparse::ParsePEFromFile(path);
+  if (!pe) {
+    set_err(std::string("pe-parse: ") + peparse::GetPEErrString() + " @ " + peparse::GetPEErrLoc());
+    return -1;
+  }
+
+  struct Lines {
+    char *buf;
+    size_t cap;
+    size_t used;
+    int count;
+    int stopped;
+  } lines{buf, buf_size, 0, 0, 0};
+
+  peparse::IterSec(
+      pe,
+      [](void *N, const peparse::VA &, const std::string &secName,
+         const peparse::image_section_header &s, const peparse::bounded_buffer *) -> int {
+        auto *a = static_cast<Lines *>(N);
+        if (!a || a->stopped) return 1;
+        std::string name = secName;
+        while (!name.empty() && (name.back() == '\0' || name.back() == ' ')) name.pop_back();
+        if (name.empty()) name = "?";
+        for (char &ch : name) {
+          if (ch == '\n' || ch == '\r' || ch == '\t') ch = ' ';
+        }
+        char line[160];
+        const int n = std::snprintf(line, sizeof(line), "%s  RVA 0x%X  虚大小 0x%X  文件 0x%X\n",
+                                    name.c_str(), (unsigned)s.VirtualAddress,
+                                    (unsigned)s.Misc.VirtualSize, (unsigned)s.SizeOfRawData);
+        if (n <= 0) {
+          a->stopped = 1;
+          return 1;
+        }
+        const size_t need = static_cast<size_t>(n);
+        if (a->used + need + 48 >= a->cap) {
+          a->stopped = 1;
+          return 1;
+        }
+        std::memcpy(a->buf + a->used, line, need);
+        a->used += need;
+        a->buf[a->used] = '\0';
+        a->count++;
+        return 0;
+      },
+      &lines);
+
+  peparse::DestructParsedPE(pe);
+
+  if (lines.count == 0) {
+    std::snprintf(buf, buf_size, "这个 PE 没有区段\n");
+    return 0;
+  }
+  if (lines.stopped) {
+    const char *more = "还有区段没列全\n";
+    const size_t moreN = std::strlen(more);
+    if (lines.used + moreN + 1 < lines.cap) {
+      std::memcpy(buf + lines.used, more, moreN + 1);
+    }
+  }
+  return lines.count;
+}
+
+extern "C" WC_API int wc_pe_format_exports(const char *path, char *buf, size_t buf_size) {
+  if (!path || !buf || buf_size < 32) return -1;
+  buf[0] = '\0';
+
+  peparse::parsed_pe *pe = peparse::ParsePEFromFile(path);
+  if (!pe) {
+    set_err(std::string("pe-parse: ") + peparse::GetPEErrString() + " @ " + peparse::GetPEErrLoc());
+    return -1;
+  }
+
+  uint64_t imageBase = 0;
+  const auto magic = pe->peHeader.nt.OptionalMagic;
+  if (magic == 0x20B) imageBase = pe->peHeader.nt.OptionalHeader64.ImageBase;
+  else if (magic == 0x10B) imageBase = pe->peHeader.nt.OptionalHeader.ImageBase;
+
+  struct Lines {
+    char *buf;
+    size_t cap;
+    size_t used;
+    int count;
+    int stopped;
+    uint64_t imageBase;
+  } lines{buf, buf_size, 0, 0, 0, imageBase};
+
+  peparse::IterExpFull(
+      pe,
+      [](void *N, const peparse::VA &addr, std::uint16_t ordinal, const std::string &,
+         const std::string &symbol, const std::string &forward) -> int {
+        auto *a = static_cast<Lines *>(N);
+        if (!a || a->stopped) return 1;
+        std::string name = symbol;
+        while (!name.empty() && (name.back() == '\0' || name.back() == ' ')) name.pop_back();
+        if (name.empty()) name = std::string("序号 ") + std::to_string(ordinal);
+        for (char &ch : name) {
+          if (ch == '\n' || ch == '\r' || ch == '\t') ch = ' ';
+        }
+        char line[256];
+        int n = 0;
+        if (!forward.empty() || addr == 0) {
+          std::string fwd = forward.empty() ? "?" : forward;
+          for (char &ch : fwd) {
+            if (ch == '\n' || ch == '\r' || ch == '\t') ch = ' ';
+          }
+          n = std::snprintf(line, sizeof(line), "%s  转发 %s\n", name.c_str(), fwd.c_str());
+        } else if (a->imageBase != 0 && addr >= a->imageBase) {
+          const auto rva = static_cast<unsigned long long>(addr - a->imageBase);
+          n = std::snprintf(line, sizeof(line), "%s  RVA 0x%llX\n", name.c_str(), rva);
+        } else {
+          n = std::snprintf(line, sizeof(line), "%s  VA 0x%llX\n", name.c_str(),
+                            static_cast<unsigned long long>(addr));
+        }
+        if (n <= 0) {
+          a->stopped = 1;
+          return 1;
+        }
+        const size_t need = static_cast<size_t>(n);
+        if (a->used + need + 48 >= a->cap) {
+          a->stopped = 1;
+          return 1;
+        }
+        std::memcpy(a->buf + a->used, line, need);
+        a->used += need;
+        a->buf[a->used] = '\0';
+        a->count++;
+        return 0;
+      },
+      &lines);
+
+  peparse::DestructParsedPE(pe);
+
+  if (lines.count == 0) {
+    std::snprintf(buf, buf_size, "这个 PE 没有导出\n");
+    return 0;
+  }
+  if (lines.stopped) {
+    const char *more = "还有导出没列全\n";
+    const size_t moreN = std::strlen(more);
+    if (lines.used + moreN + 1 < lines.cap) std::memcpy(buf + lines.used, more, moreN + 1);
+  }
+  return lines.count;
+}
+
+extern "C" WC_API int wc_pe_format_imports(const char *path, char *buf, size_t buf_size) {
+  if (!path || !buf || buf_size < 32) return -1;
+  buf[0] = '\0';
+
+  peparse::parsed_pe *pe = peparse::ParsePEFromFile(path);
+  if (!pe) {
+    set_err(std::string("pe-parse: ") + peparse::GetPEErrString() + " @ " + peparse::GetPEErrLoc());
+    return -1;
+  }
+
+  struct Lines {
+    char *buf;
+    size_t cap;
+    size_t used;
+    int count;
+    int stopped;
+    std::string lastDll;
+  } lines{buf, buf_size, 0, 0, 0, {}};
+
+  peparse::IterImpVAString(
+      pe,
+      [](void *N, const peparse::VA &, const std::string &mod, const std::string &symbol) -> int {
+        auto *a = static_cast<Lines *>(N);
+        if (!a || a->stopped) return 1;
+        auto put = [](Lines *dst, const char *text, int n) -> bool {
+          if (!dst || n <= 0) return false;
+          const size_t need = static_cast<size_t>(n);
+          if (dst->used + need + 48 >= dst->cap) {
+            dst->stopped = 1;
+            return false;
+          }
+          std::memcpy(dst->buf + dst->used, text, need);
+          dst->used += need;
+          dst->buf[dst->used] = '\0';
+          return true;
+        };
+        auto clean = [](std::string s) {
+          while (!s.empty() && (s.back() == '\0' || s.back() == ' ')) s.pop_back();
+          for (char &ch : s) {
+            if (ch == '\n' || ch == '\r' || ch == '\t') ch = ' ';
+          }
+          return s;
+        };
+        std::string dll = clean(mod);
+        if (dll.empty()) dll = "?";
+        std::string name = clean(symbol);
+        if (name.empty()) name = "（序号）";
+        char line[320];
+        if (dll != a->lastDll) {
+          const int n = std::snprintf(line, sizeof(line), "%s\n", dll.c_str());
+          if (!put(a, line, n)) return 1;
+          a->lastDll = dll;
+        }
+        const int n = std::snprintf(line, sizeof(line), "  %s\n", name.c_str());
+        if (!put(a, line, n)) return 1;
+        a->count++;
+        return 0;
+      },
+      &lines);
+
+  peparse::DestructParsedPE(pe);
+
+  if (lines.count == 0 && !lines.stopped) {
+    std::snprintf(buf, buf_size, "这个 PE 没有导入\n");
+    return 0;
+  }
+  if (lines.stopped) {
+    const char *more = "还有导入没列全\n";
+    const size_t moreN = std::strlen(more);
+    if (lines.used + moreN + 1 < lines.cap) std::memcpy(buf + lines.used, more, moreN + 1);
+  }
+  return lines.count;
+}

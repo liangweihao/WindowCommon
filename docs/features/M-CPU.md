@@ -323,6 +323,8 @@ FB-CPU、指令旁注、CIP/跳转、栈槽跟跳入口
 | G-T0-REGS | T0 | 【NovusDbg】闸停、步过、步入、继续后再停，寄存器栏滚到 RIP/EIP 那一行，光标停在这一行，行底与反汇 CIP 同色。没有 RIP/EIP 行就不滚、不另写底栏。变化寄存器的黄底仍在，不盖 RIP 行。Dump 跟 CIP、反汇 ▶、软暂停说话不改。手测 OK（随 G-T0-WALK · 2026-12-17）。仍欠：步进全集。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
 | G-T4-FOLLOW | T4 | 【NovusDbg】点「跟跳目标」时，当前行没有 → 就改跟这一停（CIP 那一行）的目标。当前行有箭头仍跟当前行。CIP 也没有箭头，写「当前行无跟跳目标」。成功写「跟到跳转目标」。双击仍只跟点中的那一行。← →、跑到这里不改。手测 OK（随 G-T4-WALK · 2026-12-17）。仍欠：完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
 | G-T0-WALK | T0 | 【NovusDbg】层包：附加并进入调试后能闸停；反汇在 CIP，寄存器在 RIP/EIP，Dump 开着则跟当前指令。步过、步入、继续后再停，画面仍跟。运行中暂停，反汇停在当前指令；暂停失败写「暂停失败」。没有当前指令写「没有当前指令」。软暂停后再步过仍写「暂停后要先继续，才能单步」。已在闸上再点暂停只刷新画面。底栏总括「已停在当前指令」（跑到这里仍用原来那句）。命中断点选中、跟跳、扫表不改。手测 OK（用户 2026-12-17「T0 能走了」· **子集 / 非宿主步进全集**）。仍欠：步进全集。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-T5-WALK | T5 | 【NovusDbg】层包：T0–T4 已走通。停住后，眼前当前指令这一格能单独带走：光标在 RIP/EIP 行，点「复制这个值」，剪贴板只有这个十六进制，底栏一句「结论：已复制这一格」。不是这种行写「这一行没有寄存器值」。未闸停写「须闸停后才可复制」。值为 0 也复制。复制寄存器整份、复制字节、跟这个值、Dump 不改。不把每张表的每一列做成复制按钮。编通待手测。仍欠：宿主列头随意复制全集。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-X86-STOP | CPU | 【NovusDbg】64 位壳看 32 位或 Wow64：闸停后反汇是 32 位指令，寄存器是 EIP/ESP/EAX…，调用栈按 x86 走，栈槽 4 字节。64 位目标仍是 RIP。认不出位数写「看不出是 32 位还是 64 位」，不当成 64 位。手测 OK（2026-12-18）。模块列表见 G-MOD-WOW。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) · [fb-callstack.md](fb-callstack.md) |
 
 - 2026-12-15 **编通待手测**：工具补丁日志导出同键 R-1501～1508。
 - 2026-12-16 **编通待手测**：G-CPU-FROM。
@@ -359,12 +361,13 @@ FB-CPU、指令旁注、CIP/跳转、栈槽跟跳入口
 - 2026-12-17 **手测 OK**：G-T0-REGS（随层包）。
 - 2026-12-17 **手测 OK**：G-T4-FOLLOW（随 G-T4-WALK）。
 - 2026-12-17 **手测 OK**：G-T0-WALK（用户「T0 能走了」）。
+- 2026-12-18 **编通待手测**：G-T5-WALK（已编译）。
+- 2026-12-18 **手测 OK**：G-X86-STOP。
 
 ## 待办
 
 | ID | 域 | 要点 |
 |----|----|------|
-| G-T5-WALK | T5 | 【NovusDbg】层包：T0–T4 已走通。停住后，眼前当前指令这一格能单独带走：光标在 RIP/EIP 行，点「复制这个值」，剪贴板只有这个十六进制，底栏一句「结论：已复制这一格」。不是这种行写「这一行没有寄存器值」。未闸停写「须闸停后才可复制」。值为 0 也复制。复制寄存器整份、复制字节、跟这个值、Dump 不改。不把每张表的每一列做成复制按钮。仍欠：宿主列头随意复制全集。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
 | G-CPU-HEX | CPU | 【NovusDbg】反汇列址、RIP/寄存器、断点行、模块基址十六进制大写。指令助记符仍小写。待你编译。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
 | G-CPU-SCROLL | CPU | 【NovusDbg】滚上去看 RIP 上面：懒加载上一页不跳页顶。步过/步进跟 ▶：尽量留在你滚过的高度，飞出画面则居中拉回。CIP 浅琥珀底深色字，选中仍能读指令。中槽只留 ← → / 回到 CIP / 填址，其余跟跳进右键。待你编译。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) · [fb-cip-highlight.md](fb-cip-highlight.md) |
 | G-UX-XREF-PANE | CPU | 【自有】引用 Tab：模式+范围+找引用；入边/出边列表。分析模块、复制/导出进右键和「视图 → 引用」。空闲不占教程行；悬停人话。待你编译。加厚 [fb-xref.md](fb-xref.md) |

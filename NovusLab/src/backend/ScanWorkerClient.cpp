@@ -426,10 +426,11 @@ void ScanWorkerClient::startPointerScan(quint32 pid, quint64 target, quint32 max
 
   busy_.store(true);
   lastScanKind_ = QStringLiteral("pointer");
-  emit log(QStringLiteral("指针扫 深度%1 · 目标 0x%2 · 最大偏移 0x%3")
+  emit log(QStringLiteral("%1 · 深度%2 · 目标 0x%3")
+               .arg(pointer64 ? QStringLiteral("按 8 字节扫指针")
+                              : QStringLiteral("按 4 字节扫指针"))
                .arg(depth)
-               .arg(target, 0, 16)
-               .arg(maxOffset, 0, 16));
+               .arg(target, 0, 16));
   emit scanStarted();
 
   std::thread([this, pid, target, maxOffset, pointer64, depth, maxOffsetOuter]() {

@@ -970,7 +970,10 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   groupBtn->setToolTip(QStringLiteral("给选中行设分组名；表按组缩进显示"));
   connect(groupBtn, &QPushButton::clicked, this, [this]() {
     const int idx = currentTableIndex();
-    if (idx < 0) return;
+    if (idx < 0) {
+      emit bottomNoticeRequested(QStringLiteral("请先选中表行"), QString());
+      return;
+    }
     bool ok = false;
     const QString g = QInputDialog::getText(this, QStringLiteral("设分组"),
                                             QStringLiteral("分组名（空=清除）"), QLineEdit::Normal,
@@ -12343,7 +12346,10 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   });
   connect(tableWriteBtn_, &QPushButton::clicked, this, [this]() {
     const int idx = currentTableIndex();
-    if (idx < 0) return;
+    if (idx < 0) {
+      emit bottomNoticeRequested(QStringLiteral("请先选中表行"), QString());
+      return;
+    }
     bool ok = false;
     const QString t = tableValueEdit_->text().trimmed();
     quint64 v = 0;

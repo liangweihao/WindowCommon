@@ -21,6 +21,9 @@ InspectModePage::InspectModePage(QWidget* parent) : QWidget(parent) {
   hostBanner_->hide();
 
   loadPeBtn_ = new QPushButton(QStringLiteral("加载 PE"), this);
+  followEntryBtn_ = new QPushButton(QStringLiteral("跟到入口"), this);
+  followEntryBtn_->setToolTip(QStringLiteral("反汇跟到这份 PE 在当前进程里的入口"));
+  connect(followEntryBtn_, &QPushButton::clicked, this, &InspectModePage::followPeEntryRequested);
   pathBtn_ = new QPushButton(this);
   apiBtn_ = new QPushButton(this);
   apiHitStopChk_ = new QCheckBox(QStringLiteral("命中 API 就停住"), this);
@@ -78,10 +81,12 @@ void InspectModePage::hidePageCommandChrome() {
   hiddenChromeHost_ = new QWidget(this);
   hiddenChromeHost_->hide();
   loadPeBtn_->setParent(hiddenChromeHost_);
+  followEntryBtn_->setParent(hiddenChromeHost_);
   pathBtn_->setParent(hiddenChromeHost_);
   apiBtn_->setParent(hiddenChromeHost_);
   apiHitStopChk_->setParent(hiddenChromeHost_);
   loadPeBtn_->hide();
+  followEntryBtn_->hide();
   pathBtn_->hide();
   apiBtn_->hide();
   apiHitStopChk_->hide();
@@ -93,6 +98,8 @@ void InspectModePage::setupObjectContextMenus() {
   connect(peView_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
     QMenu menu(this);
     auto* load = menu.addAction(QStringLiteral("加载 PE…"));
+    auto* follow = menu.addAction(QStringLiteral("跟到入口"));
+    follow->setToolTip(QStringLiteral("反汇跟到这份 PE 在当前进程里的入口"));
     menu.addSeparator();
     auto* copy = menu.addAction(QStringLiteral("复制全部"));
     auto* copySel = menu.addAction(QStringLiteral("复制选中"));
@@ -101,6 +108,8 @@ void InspectModePage::setupObjectContextMenus() {
     if (!chosen) return;
     if (chosen == load) {
       emit loadPeRequested();
+    } else if (chosen == follow) {
+      emit followPeEntryRequested();
     } else if (chosen == copy) {
       QApplication::clipboard()->setText(peView_->toPlainText());
     } else if (chosen == copySel) {
@@ -129,6 +138,7 @@ void InspectModePage::populateTopMenus(QMenu* inspectMenu) {
   };
 
   addBtn(loadPeBtn_);
+  addBtn(followEntryBtn_);
   inspectMenu->addSeparator();
   addBtn(pathBtn_);
   addBtn(apiBtn_);
@@ -194,7 +204,8 @@ bool InspectModePage::apiHitStopEnabled() const {
   return apiHitStopChk_ && apiHitStopChk_->isChecked();
 }
 
-bool InspectModePage::loadPeFile(const QString& path, QString* errOut) {
+bool InspectModePage::loadPeFile(const QString& path, QString* errOut, int* sectionCount,
+                                 int* exportCount, int* importCount) {
   if (path.isEmpty()) {
     const QString msg = QStringLiteral("路径为空");
     if (errOut) *errOut = msg;
@@ -215,6 +226,9 @@ bool InspectModePage::loadPeFile(const QString& path, QString* errOut) {
     peView_->setPlainText(QStringLiteral("打不开这个 PE\n%1\n%2\n").arg(path, msg));
     showPeBody();
     status_->setText(QStringLiteral("打不开这个 PE"));
+    loadedPeOk_ = false;
+    loadedPePath_.clear();
+    loadedEntryRva_ = 0;
     return false;
   }
 
@@ -223,13 +237,53 @@ bool InspectModePage::loadPeFile(const QString& path, QString* errOut) {
     const QString msg = QStringLiteral("format_summary 失败");
     if (errOut) *errOut = msg;
     status_->setText(QStringLiteral("打不开这个 PE"));
+    loadedPeOk_ = false;
+    loadedPePath_.clear();
+    loadedEntryRva_ = 0;
     return false;
   }
 
-  const QString body = QStringLiteral("%1\n%2").arg(path, QString::fromUtf8(summary));
+  char sections[12288];
+  const int sectionN = wc_pe_format_sections(pathBytes.constData(), sections, sizeof(sections));
+  if (sectionCount) *sectionCount = sectionN;
+  QString body = QStringLiteral("%1\n%2\n").arg(path, QString::fromUtf8(summary));
+  if (sectionN < 0) {
+    body += QStringLiteral("区段读不出来\n");
+  } else {
+    body += QString::fromUtf8(sections);
+  }
+  char exports[16384];
+  const int exportN = wc_pe_format_exports(pathBytes.constData(), exports, sizeof(exports));
+  if (exportCount) *exportCount = exportN;
+  body += QStringLiteral("\n导出\n");
+  if (exportN < 0) {
+    body += QStringLiteral("导出读不出来\n");
+  } else {
+    body += QString::fromUtf8(exports);
+  }
+  char imports[16384];
+  const int importN = wc_pe_format_imports(pathBytes.constData(), imports, sizeof(imports));
+  if (importCount) *importCount = importN;
+  body += QStringLiteral("\n导入\n");
+  if (importN < 0) {
+    body += QStringLiteral("导入读不出来\n");
+  } else {
+    body += QString::fromUtf8(imports);
+  }
   setPeText(body);
-  status_->setText(QStringLiteral("已加载 PE"));
+  status_->setText(sectionN == 0 ? QStringLiteral("这个 PE 没有区段")
+                                 : QStringLiteral("已列出区段"));
+  loadedPePath_ = path;
+  loadedEntryRva_ = info.entry_point_rva;
+  loadedPeOk_ = true;
   if (errOut) errOut->clear();
+  return true;
+}
+
+bool InspectModePage::loadedPeEntry(QString* pathOut, quint32* entryRvaOut) const {
+  if (!loadedPeOk_) return false;
+  if (pathOut) *pathOut = loadedPePath_;
+  if (entryRvaOut) *entryRvaOut = loadedEntryRva_;
   return true;
 }
 

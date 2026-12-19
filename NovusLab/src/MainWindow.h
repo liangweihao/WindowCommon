@@ -119,5 +119,6 @@ private:
   quint64 lightFilledGen_ = 0;
 
   QPointer<QDialog> mapDumpDlg_;
+  QPointer<QDialog> mapDumpDlg2_;
   std::function<void(quint64)> mapDumpFill_;
 };

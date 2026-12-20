@@ -21783,8 +21783,9 @@ void DebugModePage::populateTopMenus(QMenu* debugMenu, QMenu* breakpointMenu, QM
         });
       }
       if (stackSlotCmdRow_) {
-        auto* slots = stk->addMenu(QStringLiteral("栈槽"));
-        fillPrimaryMore(slots, stackSlotCmdRow_, [](const QString& t) {
+        // 勿用标识符 slots：Qt 宏 #define slots 会把赋值拆成语法错误
+        auto* stackSlotMenu = stk->addMenu(QStringLiteral("栈槽"));
+        fillPrimaryMore(stackSlotMenu, stackSlotCmdRow_, [](const QString& t) {
           return t == QStringLiteral("刷新栈槽") || t == QStringLiteral("复制") ||
                  t == QStringLiteral("导出") || t == QStringLiteral("Dump选中");
         });

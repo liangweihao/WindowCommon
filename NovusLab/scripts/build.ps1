@@ -107,6 +107,57 @@ if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) {
   exit 1
 }
 
+function Import-MsVcEnv {
+  # 普通 PowerShell 没有 INCLUDE/LIB；Ninja 直接调 cl 会 C1083 Windows.h / stddef.h
+  if ($env:INCLUDE -and ($env:INCLUDE -match 'Windows Kits|MSVC')) {
+    Write-Info "MSVC env 已就绪（INCLUDE 含 Windows Kits/MSVC）"
+    return
+  }
+  $vcvars = $env:VCVARS64
+  if (-not $vcvars -or -not (Test-Path $vcvars)) {
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+    $vsPath = $null
+    if (Test-Path $vswhere) {
+      $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    }
+    $candidates = @()
+    if ($vsPath) { $candidates += (Join-Path $vsPath "VC\Auxiliary\Build\vcvars64.bat") }
+    $candidates += @(
+      "${env:ProgramFiles(x86)}\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat",
+      "${env:ProgramFiles}\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat",
+      "${env:ProgramFiles(x86)}\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat",
+      "${env:ProgramFiles}\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat",
+      "E:\VS\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+    )
+    foreach ($c in $candidates) {
+      if ($c -and (Test-Path $c)) { $vcvars = $c; break }
+    }
+  }
+  if (-not $vcvars -or -not (Test-Path $vcvars)) {
+    throw "找不到 vcvars64.bat。请装 VS 2022 C++ 工具集，或设 VCVARS64=完整路径。"
+  }
+  Write-Step "import MSVC env: $vcvars"
+  $tmp = [System.IO.Path]::GetTempFileName()
+  cmd.exe /c "`"$vcvars`" >nul && set > `"$tmp`""
+  if (-not (Test-Path $tmp)) { throw "vcvars64 未能写出环境变量" }
+  Get-Content $tmp | ForEach-Object {
+    if ($_ -match '^(.*?)=(.*)$') {
+      $name = $Matches[1]
+      $val = $Matches[2]
+      if ($name -and ($name -notmatch '^\(')) {
+        Set-Item -Path "Env:$name" -Value $val
+      }
+    }
+  }
+  Remove-Item -Force $tmp -ErrorAction SilentlyContinue
+  if (-not $env:INCLUDE) {
+    throw "vcvars64 导入后仍无 INCLUDE。检查 C++ 工作负载是否完整。"
+  }
+  Write-Ok "MSVC INCLUDE 已导入"
+}
+
+Import-MsVcEnv
+
 # TitanEngine.rc 嵌入 LibraryLoader.exe；缺 x64 会导致 RC2135。
 function Ensure-LibraryLoader {
   $llRoot = Join-Path $NovusRoot "..\third_party\novus_engine\TitanEngine\TitanEngineLoaders\LibraryLoader"
@@ -234,11 +285,24 @@ function Invoke-CmakeBuildWithHeartbeat {
     if ([string]::IsNullOrWhiteSpace($t)) { continue }
     [void]$argList.Add("--target"); [void]$argList.Add($t)
   }
-  [void]$argList.Add("--")
-  [void]$argList.Add("/nologo")
-  [void]$argList.Add("/v:$MsbuildVerbosity")
-  [void]$argList.Add("/m")
-  [void]$argList.Add("/consoleloggerparameters:ShowTimestamp;Summary;ForceNoAlign")
+  # MSBuild 专用开关；Ninja/NMake 传 /nologo 会变成 unknown target
+  $gen = ""
+  $cacheFile = Join-Path $BuildDir "CMakeCache.txt"
+  if (Test-Path $cacheFile) {
+    $genLine = Select-String -Path $cacheFile -Pattern '^CMAKE_GENERATOR:INTERNAL=(.+)$' |
+      Select-Object -First 1
+    if ($genLine) { $gen = $genLine.Matches[0].Groups[1].Value }
+  }
+  $isMsbuild = $gen -match 'Visual Studio|MSBuild'
+  if ($isMsbuild) {
+    [void]$argList.Add("--")
+    [void]$argList.Add("/nologo")
+    [void]$argList.Add("/v:$MsbuildVerbosity")
+    [void]$argList.Add("/m")
+    [void]$argList.Add("/consoleloggerparameters:ShowTimestamp;Summary;ForceNoAlign")
+  } elseif ($gen) {
+    Write-Info "generator=$gen · 跳过 MSBuild /nologo 等透传参数"
+  }
 
   $stdoutPath = Join-Path $BuildDir "last-build.stdout.log"
   $stderrPath = Join-Path $BuildDir "last-build.stderr.log"
@@ -333,8 +397,12 @@ function Invoke-CmakeBuildWithHeartbeat {
     if (Test-Path $stdoutPath) {
       $logText = Get-Content $stdoutPath -Raw -ErrorAction SilentlyContinue
     }
+    $errText = $logText
+    if (Test-Path $stderrPath) {
+      $errText += "`n" + (Get-Content $stderrPath -Raw -ErrorAction SilentlyContinue)
+    }
     $hasError = $false
-    if ($logText -match '(?i)\berror\s+C\d{4}\b|\berror\s+LNK\d{4}\b|:\s*error\s') {
+    if ($errText -match '(?i)\berror\s+C\d{4}\b|\berror\s+LNK\d{4}\b|:\s*error\s|ninja:\s*error:') {
       $hasError = $true
     }
     if ($hasError) {

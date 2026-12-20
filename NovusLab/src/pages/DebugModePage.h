@@ -7,6 +7,7 @@
 #include <QSet>
 #include <QString>
 #include <QStringList>
+#include <QByteArray>
 #include <QVector>
 #include <QPoint>
 #include <QWidget>
@@ -14,18 +15,21 @@
 class QCheckBox;
 class QComboBox;
 class QDockWidget;
+class IdeSideRail;
 class QLabel;
 class QLineEdit;
 class QListWidget;
 class QMenu;
 class QPlainTextEdit;
 class QPushButton;
+class QScrollBar;
 class QTabBar;
 class QTabWidget;
 class QTableWidget;
 class QSplitter;
 class QVBoxLayout;
 class QTreeWidget;
+class QTreeWidgetItem;
 
 /** 模式 A：调试子集；D54 Soft；D58/59/63 HW；D60/62 Mem。 */
 class DebugModePage : public QWidget {
@@ -46,11 +50,17 @@ public:
   void focusNavHistoryPanel();
   void showDisconnectedReadonly(bool on);
   void setEnterDebugEnabled(bool on);
-  void setStoppedSnapshot(const QStringList& disasmLines, const QString& regsText);
+  /**
+   * 闸停刷反汇。resetNavHistory=true：切线程等重开跟跳栈。
+   * false（默认）：步进/断点停保留栈，并把上一 CIP 记成来处（G-CPU-STEFROM）。
+   */
+  void setStoppedSnapshot(const QStringList& disasmLines, const QString& regsText,
+                          bool resetNavHistory = false, quint64 explicitCip = 0);
   /** FB-CPU：换反汇窗（不复位跟跳栈；跳转/←→ 用）。 */
   /** focusAddr≠0：视图跳转选中并标「◇」这一行（可与 CIP ▶ 并存）。 */
+  /** explicitCip≠0：强制用该址标 ▶（regs 解析失败或「回到 CIP」时用）。 */
   void applyDisasmView(const QStringList& disasmLines, const QString& regsText,
-                       quint64 focusAddr = 0);
+                       quint64 focusAddr = 0, quint64 explicitCip = 0);
   /**
    * 选中反汇行的寄存器涉及标记（读/写高亮）；数值仍为闸停快照。
    * err 非空时只清标记并写帮助行。
@@ -59,7 +69,25 @@ public:
                                const QStringList& writes, const QString& err = QString());
   /** G-CPU-FNMARK：地址是否为会话函数起点。反汇刷新时用来标「函」。 */
   void setSessionFunctionStartQuery(std::function<bool(quint64)> query);
+  /**
+   * G-CPU-FNENDMARK：查会话函数范围；可选 isExclusiveEnd=址是否开区间结尾。
+   * 反汇标「函」(起点) / 「尾」(段内最后一条或开区间结尾落点)。
+   */
+  void setSessionFunctionRangeQuery(
+      std::function<bool(quint64 addr, quint64* start, quint64* end)> rangeQuery,
+      std::function<bool(quint64 addr)> exclusiveEndQuery = {});
+  /** G-CPU-COLS：备注列查/提交（持久化由壳侧落盘）。 */
+  void setSessionNoteHooks(std::function<QString(quint64)> query,
+                           std::function<void(quint64, const QString&)> commit);
   void refreshSessionFunctionMarks();
+  /**
+   * G-CPU-VIRT（路线 C）：反汇按模块虚拟滚。base/size=映像；size=0 关闭虚拟滚回滑动袋。
+   * 滚条单位 16B RVA；发 disasmVirtPageRequested 抽视口页。
+   */
+  void setDisasmVirtRange(quint64 moduleBase, quint64 moduleSize);
+  void syncDisasmVirtScrollToVa(quint64 va);
+  void applyVirtDisasmPage(const QStringList& disasmLines, quint64 pageVa, quint64 highlightCip);
+  bool disasmVirtEnabled() const { return disasmVirtEnabled_ && disasmVirtSize_ > 0; }
   void setXrefBusy(const QString& status);
   /** 找引用 / 分析模块 loading（页内闸；与后端 isXrefJobBusy 双闸）。 */
   bool isXrefLoading() const { return xrefBusy_; }
@@ -97,12 +125,16 @@ public:
   /** G-T1-HIT：0 没有可停的断点，1 已选中，2 在表里但被过滤挡住。 */
   int focusStoppedBreakpoint(quint64 cip);
   void setBreakpointUiEnabled(bool on);
-  /** M-META：闸停才可写/刷；未停住灰显交互钮（R-326/R-327）。 */
+  /** 闸停才可写寄存器/补丁/跑到行等；与断点/分析分离（运行中仍可下断）。 */
+  void setPauseSensitiveUiEnabled(bool on);
+  /** M-META：闸停开写面；继续跑只关写面，不断点/分析。结束调试另调 setBreakpointUiEnabled(false)。 */
   void setPausedShellEnabled(bool on);
   void setTraceFollowTargetEnabled(bool on);
   void setDisasmDumpLineEnabled(bool on);
   /** D67 ★A/★B：闸停刷新模块/线程。 */
   void setModuleRows(const QStringList& rows);
+  /** 解析 `0xBASE  +0xSIZE  PATH` 模块行（侧栏索引 / 函数包标题共用）。 */
+  static bool parseModuleListRow(const QString& row, quint64* base, quint64* size, QString* path);
   /** G-T4-MOD：0 没有覆盖当前指令的模块，1 已选中，2 在表里但被过滤挡住。 */
   int focusStoppedModule(quint64 cip);
   /** 从寄存器栏解析 CIP；失败返回 false。 */
@@ -112,6 +144,23 @@ public:
   void setTracePanelRows(const QStringList& rows);
   void setTebViewRows(const QStringList& rows);
   void setHandleTypeRows(const QStringList& rows);
+  /** G-HND-FILEIO：文件读写监控事件行（系统页短列表）。 */
+  void setFileIoRows(const QStringList& rows);
+  /** G-HND-FILEIO-DOCK：深监控事件（表+缓冲预览）。 */
+  struct FileIoEventUi {
+    quint32 seq = 0;
+    QString api;
+    QString path;
+    quint64 handle = 0;
+    quint32 byteN = 0;
+    QByteArray preview;
+    QString fromMod;
+    quint64 ret = 0;
+  };
+  void setFileIoEvents(const QVector<FileIoEventUi>& events);
+  void openOrRaiseFileIoDock();
+  /** 文件列表当前可见行（已按「藏 DLL / 仅路径」过滤）。 */
+  QVector<FileIoEventUi> visibleFileIoEvents() const;
   void setSourcePanelText(const QString& text);
   void setStackSlotRows(const QStringList& rows);
   QString pdbSearchPathText() const;
@@ -206,7 +255,7 @@ public:
 
 signals:
   void chromeHintChanged(const QString& hint);
-  /** D100 ★A：模块基址 → 导出表。 */
+  /** D100 ★A：模块基址 → 独立「模块函数包」窗（导入/导出）。 */
   void moduleExportsRequested(quint64 moduleBase);
   void greyCapabilityClicked(const QString& ledgerId, const QString& title);
   void enterDebugRequested();
@@ -744,6 +793,10 @@ signals:
   void handleTypesPanelExportRequested();
   /** R-801：句柄类型汇总行双击 → 短说明。 */
   void handleTypeExplainRequested(const QString& typeLabel);
+  /** G-HND-FILEIO：开/停/清文件读写监控。 */
+  void fileIoMonitorStartRequested();
+  void fileIoMonitorStopRequested();
+  void fileIoMonitorClearRequested();
   void privilegePanelCopyRequested();
   /** G-PRIV-NAME：只复制选中特权的名字，不带 ON/off。 */
   void copyPrivilegeNameRequested(const QString& name);
@@ -946,6 +999,8 @@ signals:
                         int matchMode);
   /** L1：分析当前模块 → 会话函数表（addrHint 定位映像）。 */
   void analyzeModuleRequested(quint64 addrHint);
+  /** G-CPU-FNANALYZE：按选中行分析当前函数 → 会话表 + 标函/尾。 */
+  void analyzeFunctionRequested(quint64 addr);
   /** D116 ★A：导出寄存器快照。 */
   void exportRegistersRequested();
   /** D117 ★A：视图回到真 CIP。 */
@@ -997,6 +1052,8 @@ signals:
   /** FB-CPU：列表近底 → 续解 known 行之后；近顶 → 向前补。 */
   void disasmExtendForwardRequested(quint64 lastInstrAddr);
   void disasmExtendBackwardRequested(quint64 firstInstrAddr);
+  /** G-CPU-VIRT：虚拟滚请求以 pageVa 为锚的一页反汇（壳侧 disassembleBefore+Window）。 */
+  void disasmVirtPageRequested(quint64 pageVa);
   /** 选中反汇行 → 分析该指令涉及的寄存器（读/写标记）。 */
   void disasmSelectionAnalyzeRequested(quint64 addr);
   void cpuDockExtendForwardRequested(quint64 lastInstrAddr);
@@ -1069,7 +1126,10 @@ private:
   bool parseAddrFromBpRow(const QString& row, quint64* out) const;
   /** highlightCip=0 → 不高亮；否则匹配该址行为 CIP 行。 */
   void fillDisasmList(const QStringList& disasmLines, quint64 highlightCip = 0,
-                      quint64 focusAddr = 0);
+                      quint64 focusAddr = 0, bool forcePinCip = false);
+  /** G-CPU-STEPSTABLE：CIP 已在当前窗内则只挪 ▶，不 clear 整表（步过防闪）。
+   *  控制流落地（行距>1）时仍把 ▶ 滚到视口上约 1/3（G-CPU-CIPTHIRD）。 */
+  bool tryMoveCipHighlightInPlace(quint64 newCip);
   /** R-484：就地滚到 CIP 高亮行；找不到则 emit scrollToCipHighlightRequested。 */
   void scrollToCipHighlight();
   int currentPatchPanelIndex() const;
@@ -1088,8 +1148,11 @@ private:
   void refreshLogBpHitSummary();
   void refreshLogBpHitBar();
   bool selectedLogBreakpointAddr(quint64* out);
-  /** D106 ★A：按 moduleFilterEdit_ 重刷模块列表。 */
+  /** D106 ★A：按 moduleFilterEdit_ 重刷模块索引。 */
   void applyModuleFilter();
+  QTreeWidgetItem* moduleItemFromSelection() const;
+  QTreeWidgetItem* findModuleItem(quint64 base) const;
+  quint64 moduleBaseFromItem(const QTreeWidgetItem* item) const;
   /** D108 ★A：按 threadFilterEdit_ 重刷线程列表。 */
   void applyThreadFilter();
   void setupTracePanel(QVBoxLayout* left);
@@ -1119,6 +1182,11 @@ private:
   void hidePageCommandChrome();
   void showStopContextTab(QWidget* page);
   void setupObjectContextMenus();
+  /** G-REG-CTX：解析 `RIP DEADBEEF` / 通用寄存器行。 */
+  bool parseRegLine(const QString& line, QString* nameOut, quint64* valueOut) const;
+  void applyRegsChromeTheme();
+  void followCurrentRegToDisasm();
+  void editCurrentRegValue();
   static void addMenuActionForButton(QMenu* menu, QPushButton* btn);
 
   QTabWidget* stopContextTabs_ = nullptr;
@@ -1163,7 +1231,7 @@ private:
   QPushButton* hwWriteBpBtn_ = nullptr;
   QPushButton* memBpBtn_ = nullptr;
   QLineEdit* moduleFilterEdit_ = nullptr;
-  QListWidget* modules_ = nullptr;
+  QTreeWidget* modules_ = nullptr;  // G-MOD-TREE：DLL 名优先 + 导入/导出子树
   QLineEdit* symbolFilterEdit_ = nullptr;
   QTreeWidget* symbolTree_ = nullptr;
   QStringList allSymbolFlatRows_;
@@ -1187,6 +1255,19 @@ private:
   QListWidget* tebList_ = nullptr;
   QLineEdit* handleTypeFilterEdit_ = nullptr;
   QListWidget* handleTypeList_ = nullptr;
+  QListWidget* fileIoList_ = nullptr;
+  QWidget* fileIoCmdRow_ = nullptr;  // 开/停监控行；禁 park
+  QPushButton* fileIoStartBtn_ = nullptr;
+  QPushButton* fileIoStopBtn_ = nullptr;
+  QCheckBox* fileIoHideModulesBox_ = nullptr;  // 默认藏 DLL/EXE 装载
+  QCheckBox* fileIoPathOnlyBox_ = nullptr;     // 默认只看带路径（藏纯 h=）
+  /** G-HND-FILEIO-DOCK */
+  QDockWidget* fileIoDock_ = nullptr;
+  QTableWidget* fileIoDockTable_ = nullptr;
+  QPlainTextEdit* fileIoDockPreview_ = nullptr;
+  QLabel* fileIoDockTitle_ = nullptr;
+  QVector<FileIoEventUi> fileIoEvents_;  // 原始环快照
+  QVector<FileIoEventUi> fileIoVisible_;
   QStringList allHandleTypeRows_;
   QLineEdit* pdbPathEdit_ = nullptr;
   QPlainTextEdit* sourcePanel_ = nullptr;
@@ -1297,26 +1378,47 @@ private:
   QListWidget* breakpoints_ = nullptr;
   QLabel* bpHitSummary_ = nullptr;
   QListWidget* bpHitBar_ = nullptr;
-  /** 断点内容宿主（进 Dock，不进主舞台）。 */
+  /** 断点等内容宿主（进左右竖条侧栏，不进主舞台）。 */
   QWidget* bpPane_ = nullptr;
   QWidget* regsHost_ = nullptr;
   QWidget* navHost_ = nullptr;
   QWidget* disasmHost_ = nullptr;
-  /** AS 式工具窗：挂在 MainWindow。 */
+  /** JetBrains/AS 式左右竖条侧栏（二级面）。 */
+  IdeSideRail* leftRail_ = nullptr;
+  IdeSideRail* rightRail_ = nullptr;
+  QSplitter* debugBodySplit_ = nullptr;  // G-UX-SPLIT-DISASM：左 | 反汇 | 右
+  /** 旧 Dock 槽位保留指针（旁观/反汇 Dock 仍用 QDockWidget；主二级面改竖条）。 */
   QDockWidget* bpDock_ = nullptr;
   QDockWidget* regsDock_ = nullptr;
   QDockWidget* ctxDock_ = nullptr;
   QDockWidget* navDock_ = nullptr;
   bool debugDocksActive_ = false;
-  bool bpDockWanted_ = false;
+  bool bpDockWanted_ = true;
   bool regsDockWanted_ = true;
-  bool ctxDockWanted_ = true;
+  bool ctxDockWanted_ = false;
   bool navDockWanted_ = false;
   void ensureDebugToolDocks();
+  void ensureDebugSideRails();
+  /** G-UX-SPLIT-DISASM：按左右栏展开态同步 Splitter 宽。 */
+  void syncDebugBodySplit();
   void wireDebugDockToggle(QDockWidget* dock, const QString& settingsKey, bool* wantedOut);
   bool bpRowsUpdating_ = false;
   QStringList allBreakpointRows_;  // D104：过滤源
-  QListWidget* disasm_ = nullptr;  // FB-CPU：虚拟续解列表（非固定文本窗）
+  /** 反汇状态列断点标记：址集合（禁用另记 ○）。 */
+  QSet<quint64> disasmBpAddrs_;
+  QSet<quint64> disasmBpDisabledAddrs_;
+  void rebuildDisasmBpAddrSets();
+  /** G-CPU-COLS：状态 | 地址 | 反汇 | 备注（备注持久化）。 */
+  QTableWidget* disasm_ = nullptr;
+  enum DisasmCol { kDisasmColStatus = 0, kDisasmColAddr = 1, kDisasmColInsn = 2, kDisasmColNote = 3 };
+  QString disasmCombinedLine(int row) const;
+  quint64 disasmAddrAtRow(int row) const;
+  int disasmFindRowByAddr(quint64 addr) const;
+  void disasmSetRowStatus(int row, const QString& status);
+  void disasmStyleCipRow(int row, bool on);
+  void disasmStyleFocusRow(int row, bool on);
+  std::function<QString(quint64)> sessionNoteQuery_;
+  std::function<void(quint64, const QString&)> sessionNoteCommit_;
   /** G-CPU-DOCK：反汇独立停靠窗（闸停同步主列表）。 */
   QDockWidget* cpuDisasmDock_ = nullptr;
   QListWidget* cpuDisasmDockList_ = nullptr;
@@ -1331,6 +1433,11 @@ private:
   QStringList cpuXmodLastEdges_;  // G-CPU-XMOD-REOPEN
   void openOrRaiseCpuDisasmDock();
   void syncCpuDisasmDock();
+  void refreshFileIoDockTable();
+  void onFileIoDockSelectionChanged();
+  void applyFileIoFilter();
+  static bool fileIoPathLooksLikeModule(const QString& path);
+  static QString formatFileIoHexPreview(const QByteArray& bytes);
   void refreshCpuDockXmodFromList();
   void refreshCpuDockCipHighlight();  // G-CPU-DOCK-CIP / FOCUS
   void scrollCpuDockToCip();          // G-CPU-DOCK-CIP
@@ -1340,6 +1447,8 @@ private:
   void requestCpuDockExtendBottom();
   QString moduleShortNameAt(quint64 addr) const;
   std::function<bool(quint64)> sessionFnStartQuery_;  // G-CPU-FNMARK
+  std::function<bool(quint64, quint64*, quint64*)> sessionFnRangeQuery_;  // G-CPU-FNENDMARK
+  std::function<bool(quint64)> sessionFnExclusiveEndQuery_;
   QPushButton* disasmNavBackBtn_ = nullptr;  // FB-CPU 加厚：←
   QPushButton* disasmNavFwdBtn_ = nullptr;   // FB-CPU 加厚：→
   QPushButton* disasmFollowBtn_ = nullptr;   // R-672：跟跳目标
@@ -1355,6 +1464,17 @@ private:
   QLabel* insnHelpLabel_ = nullptr;          // R-443：当前行助记符帮助
   QLabel* cipBannerLabel_ = nullptr;         // R-483：CIP 行号（进底栏，不占中槽）
   quint64 lastHighlightCip_ = 0;
+  /** 主列表跟跳焦点（◇）；refreshSessionFunctionMarks 用，勿仅靠 Dock 脱钩址。 */
+  quint64 lastDisasmFocusAddr_ = 0;
+  /** G-CPU-VIRT：模块虚拟滚（对标 NovusDbg tableOffset）。 */
+  bool disasmVirtEnabled_ = true;
+  quint64 disasmVirtBase_ = 0;
+  quint64 disasmVirtSize_ = 0;
+  bool disasmVirtScrollGuard_ = false;
+  quint64 disasmVirtLastPageVa_ = 0;
+  QScrollBar* disasmVirtBar_ = nullptr;  // 模块 RVA 条（与表内行滚分离）
+  static constexpr quint64 kDisasmVirtUnit = 16;  // 滚条一格 = 16 字节 RVA
+  void configureDisasmVirtScrollBar(quint64 firstVa);
   int disasmFontPt_ = 12;
   QVector<quint64> disasmNavHistory_;
   QVector<QString> disasmNavInsn_;
@@ -1391,9 +1511,14 @@ private:
   QLabel* status_ = nullptr;
   QString chromeHint_;
   void setChromeHint(const QString& hint);
+  /** 已进「断开·最后一帧只读」；防 setPausedShellEnabled 与标题刷新互刷死循环 */
+  bool disconnectedReadonly_ = false;
   bool bpUiEnabled_ = false;
+  bool pauseUiEnabled_ = false;
   bool disasmLoading_ = false;
   bool disasmBottomLatch_ = false;
   bool disasmTopLatch_ = false;
+  /** G-CPU-STEPCENTER：用户滚过反汇后，下次 CIP 刷新居中（不钉旧高度）。 */
+  bool disasmUserScrolled_ = false;
   quint64 disasmExtendJobId_ = 0;
 };

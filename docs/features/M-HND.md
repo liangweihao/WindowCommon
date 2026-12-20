@@ -188,6 +188,12 @@
 
 | ID | 域 | 要点 |
 |----|----|------|
+| G-HND-FILEIO | FILE | 【自有】运行中文件读写监控：其余→系统→开监控；CreateFile/Read/Write 列表（Create 带路径）；默认不停闸。待你编译。仍欠：句柄↔路径表、NtCreateFile。加厚 [fb-handles.md](fb-handles.md) |
+| G-HND-FILEIO-DOCK | FILE | 【自有】文件深监控独立窗：表+hex/ASCII 预览（入口≤96B）；视图→工具→系统 / 深窗。待你编译。仍欠：出口长度、句柄↔路径、网络收发窗。加厚 [fb-handles.md](fb-handles.md) |
+
+- 2026-12-22 **待你编译**：G-HND-FILEIO。
+- 2026-12-22 **待你编译**：G-HND-FILEIO-DOCK。
+- 2026-12-22 **待你编译**：G-HND-FILEIO 命中丢事件（事件线程 CIP + Wow64 解析）。
 
 ## 说明
 

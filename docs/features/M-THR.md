@@ -367,6 +367,8 @@ TEB 字段、调用栈常驻、线程切换
 | G-SEH-BEG | SEH | 【NovusDbg】复制开始：选中一条 .pdata 行，点「复制开始」，剪贴板只有开始地址。没选中或是提示行，写「请先选中 SEH 行」。没有开始地址写「这一行没有开始地址」。复制仍是整表。跟结束仍跟结束。双击仍跟 Begin。待你编译。仍欠：完整异常链、x86 SEH。加厚 [fb-seh.md](fb-seh.md) |
 | G-THR-FRAME | CALL | 【NovusDbg】复制这一帧：选中调用栈、旁观或再钉里的一帧，点「复制这一帧」，剪贴板只有这一行。没选中写「请先选中一帧」。复制、导出仍是整列视图栈。待你编译。仍欠：任意多列、完整调用栈 GUI、参数解码。加厚 [fb-callstack.md](fb-callstack.md) |
 | G-THR-CIP | THR | 【NovusDbg】跟这条指令：选中线程行，点「跟这条指令」，反汇跟到这一行写下的 CIP。没选中写「请先选中线程」。CIP 是问号或 0，写「这条线程的指令读不到」。不切换视图线程。双击仍切线程。待你编译。仍欠：完整挂起态列 GUI。加厚 [fb-thread-suspend-batch.md](fb-thread-suspend-batch.md) |
+| G-THR-MAIN | THR | 【自有】线程行标 `[主线程]`（Titan 入口线程）；表头说明；挂起口语去 engine。待你编译。加厚 [fb-thread-suspend-batch.md](fb-thread-suspend-batch.md) |
+| G-THR-STEP | THR | 【自有】步进跟视图线程（临时挂起其它）；闸停跟事件 TID；线程行 RIP/EIP 大写。待你编译。加厚 [fb-thread-suspend-batch.md](fb-thread-suspend-batch.md) |
 | G-THR-TIDCOPY | THR | 【NovusDbg】复制线程号：选中一条线程，点「复制线程号」，剪贴板只有这个十进制 TID。没选中或是表头，写「请先选中线程」。跟这条指令、双击、挂起不改。待你编译。仍欠：完整挂起态列 GUI。加厚 [fb-thread-suspend-batch.md](fb-thread-suspend-batch.md) |
 | G-THR-RETCOPY | CALL | 【NovusDbg】复制返回：选中调用栈、旁观或再钉里的一帧，点「复制返回」，剪贴板只有返回地址。没选中写「请先选中一帧」。没有返回地址写「这一帧没有返回地址」。跟返回仍去反汇。复制这一帧仍是整行。待你编译。仍欠：任意多列、完整调用栈 GUI、参数解码。加厚 [fb-callstack.md](fb-callstack.md) |
 | G-THR-SYM | CALL | 【NovusDbg】复制符号：选中调用栈、旁观或再钉里的一帧，点「复制符号」，剪贴板是「模块!符号」，可带位移，不带地址。没选中写「请先选中一帧」。符号是问号或没有，写「这一帧没有符号」。复制这一帧仍是整行。复制返回仍是返回地址。跟返回不改。待你编译。仍欠：任意多列、完整调用栈 GUI、参数解码。加厚 [fb-callstack.md](fb-callstack.md) |
@@ -407,6 +409,7 @@ flowchart LR
 | G-CALL-NAMED | CALL | 【NovusDbg】有 PDB 形参名时「参」写成 名=值（最多 4）；无则仍纯十六进制。待你编译。仍欠：结构体展开。加厚 [fb-callstack.md](fb-callstack.md) |
 | G-CALL-TYPE | CALL | 【NovusDbg】有 PDB 时「参」尽量 名:类型=值（指针/基类型短名）；跟参仍吃 0x。待你编译。仍欠：结构体展开。加厚 [fb-callstack.md](fb-callstack.md) |
 | G-CALL-GUI | CALL | 【NovusDbg】调用栈多列表格（# / 地址 / 模块!符号 / 返回 / 栈 / 参）；双击与旁观列不改。待你编译。仍欠：停靠拖拽。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-THEME | CALL | 【自有】调用栈弹窗+侧栏：CoderNight、Ctrl+滚轮缩字、人话列说明；无符号/`|详`。待你编译。加厚 [fb-callstack.md](fb-callstack.md) |
 | G-CALL-COLS | CALL | 【NovusDbg】按线程横排：视图 / 旁观 / 再钉左右分列；收回旁观收起旁列。待你编译。仍欠：停靠拖拽。加厚 [fb-callstack.md](fb-callstack.md) |
 | G-CALL-FOLLOWARG | CALL | 【NovusDbg】双击「参」列或「跟参」→ Dump 跟第一个非零参值。待你编译。仍欠：结构体展开。加厚 [fb-callstack.md](fb-callstack.md) |
 | G-CALL-ARGN | CALL | 【NovusDbg】参1～参4 按序号 Dump 跟第 N 个非零参值；跟参=参1。待你编译。仍欠：结构体展开。加厚 [fb-callstack.md](fb-callstack.md) |

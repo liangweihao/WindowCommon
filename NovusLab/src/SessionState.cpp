@@ -22,7 +22,7 @@ QString SessionState::phaseLabel() const {
     case SessionPhase::Running:
       return QStringLiteral("已附加");
     case SessionPhase::DebugRunning:
-      return QStringLiteral("调试中");
+      return QStringLiteral("运行中");
     case SessionPhase::Paused:
       return QStringLiteral("已暂停");
     case SessionPhase::Disconnected:

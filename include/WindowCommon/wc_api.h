@@ -27,6 +27,7 @@ extern "C" {
 #define WC_API_MAX_EVENTS 512
 #define WC_API_NAME_LEN 80
 #define WC_API_HINT_LEN 256
+#define WC_API_PREVIEW_LEN 96
 
 typedef enum WC_ApiStatus {
   WC_API_OK = 0,
@@ -49,6 +50,11 @@ typedef struct WC_ApiEvent {
   uint64_t ret_addr;
   char api[WC_API_NAME_LEN];      /* e.g. kernel32.CreateFileW */
   char from_mod[WC_API_NAME_LEN]; /* caller module basename */
+  char path[WC_API_HINT_LEN];     /* CreateFile 路径等旁注；可空 */
+  uint64_t handle;                /* Read/Write 句柄；Create 为 0 */
+  uint32_t byte_n;                /* 请求读写字节数（入口） */
+  uint32_t preview_n;             /* preview 有效长度 */
+  unsigned char preview[WC_API_PREVIEW_LEN]; /* 缓冲前缀（入口时可读） */
 } WC_ApiEvent;
 
 /** One whitelist entry: module + export name (ASCII). */
@@ -87,19 +93,35 @@ WC_API void wc_api_set_host(const WC_ApiHostOps *ops);
 
 /** Default classroom whitelist (static table). count out optional. */
 WC_API const WC_ApiProbe *wc_api_default_probes(int *count_out);
+/** 文件读写监控白名单：CreateFile/Read/Write/Delete（kernel32+kernelbase）。 */
+WC_API const WC_ApiProbe *wc_api_file_io_probes(int *count_out);
 
 WC_API WC_ApiStatus wc_api_start(void);
+/** 只挂文件类探针；接受任意模块调用（不过滤主模块）；供运行中文件监控。 */
+WC_API WC_ApiStatus wc_api_start_file_io(void);
 WC_API WC_ApiStatus wc_api_stop(void);
 WC_API void wc_api_clear_events(void);
 WC_API void wc_api_snapshot(WC_ApiSnapshot *out);
+/** 当前是否文件监控模式（start_file_io）。 */
+WC_API int wc_api_is_file_io_mode(void);
 
 /**
  * Host calls on CB_BREAKPOINT when addr matches an armed probe.
  * Software only_from_app: pass from_is_main nonzero to accept; 0 = skip+resume.
+ * 文件监控模式忽略 from_is_main。
  * Returns nonzero if event accepted into the ring.
  */
 WC_API int wc_api_on_hit(const char *api_name, uint64_t ret_addr, const char *from_mod,
                          int from_is_main);
+/** 同 on_hit，可附路径旁注（CreateFileW 解码结果）。path 可空。 */
+WC_API int wc_api_on_hit_ex(const char *api_name, uint64_t ret_addr, const char *from_mod,
+                            int from_is_main, const char *path);
+/**
+ * 文件深监控：路径/句柄 + 请求长度 + 缓冲预览（preview 可空；preview_n 上限 WC_API_PREVIEW_LEN）。
+ */
+WC_API int wc_api_on_hit_detail(const char *api_name, uint64_t ret_addr, const char *from_mod,
+                                int from_is_main, const char *path, uint64_t handle,
+                                uint32_t byte_n, const unsigned char *preview, uint32_t preview_n);
 
 /** Index 0 = oldest in ring, ring_count-1 = newest. */
 WC_API int wc_api_event_at(int index, WC_ApiEvent *out);

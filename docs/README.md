@@ -8,4 +8,6 @@
 
 入口：[`features/INDEX.md`](features/INDEX.md) · 书写规则 [`arch/doc-writing-rules.md`](arch/doc-writing-rules.md)（§6～§7：**禁文档零散**）。
 
+皮·核·多客户端（Qt / MCP / 统一服务）：[`arch/skin-core-multiclient.md`](arch/skin-core-multiclient.md)。
+
 其余文档已清零删除。同类加厚进同一 `M-*` / 父 `fb-*`，禁止一薄刀一文件。

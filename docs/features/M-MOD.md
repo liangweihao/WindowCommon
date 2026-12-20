@@ -107,6 +107,7 @@
 - 2026-12-15 **编通待手测**：模块/LDR 导出路径 R-1001～1008 · 串导出路径 R-1031～1038。
 - 2026-12-17 **手测 OK**：G-T4-MOD（随 G-T4-WALK）。
 - 2026-12-18 **手测 OK**：G-MOD-WOW。
+- 2026-12-21 **待你编译**：G-MOD-UNION（Enum∪LDR 补漏）。
 - 2026-12-18 **手测 OK**：G-MOD-E32。
 - 2026-12-18 **手测 OK**：G-MOD-X32。
 - 2026-12-18 **手测 OK**：G-MOD-I32。
@@ -142,6 +143,7 @@
 |----|----|------|
 | G-T4-MOD | T4 | 【NovusDbg】停住后，模块列表选中包含当前指令的那一条。这一条被过滤挡住时写「模块列表把这一条挡住了」，不选别的行。当前指令不在已枚举的模块里，不选中。双击、复制模块路径、Dump基址不改。手测 OK（随 G-T4-WALK · 2026-12-17）。仍欠：完整模块浏览器。加厚 [fb-modules-ldr.md](fb-modules-ldr.md) |
 | G-MOD-WOW | MOD | 【NovusDbg】Wow64 停住后，模块列表在原 64 位行后面列出 32 位模块，前面一行「（32 位）」。双击、跟到基址仍认这一行的基址。这一侧没有时写「这一侧没有 32 位模块」。读失败写「32 位模块读不出来」。纯 64 位列表不改。手测 OK（2026-12-18）。加厚 [fb-modules-ldr.md](fb-modules-ldr.md) |
+| G-MOD-UNION | MOD | 【NovusDbg】模块列表 Enum∪LDR：动态扩容 + PEB InLoadOrder 补漏（WebView 等）。待你编译。加厚 [fb-modules-ldr.md](fb-modules-ldr.md) |
 | G-MOD-E32 | MOD | 【NovusDbg】选中 32 位模块点「跟到入口」，反汇跟到加载基址加 PE32 入口。底栏仍是「结论：跟到模块入口」。64 位模块仍走原来的 PE32+。入口是 0 或读不出头，仍写「这一模块没有入口」。没选中、未调试的拒绝句不改。手测 OK（2026-12-18）。加厚 [fb-modules-ldr.md](fb-modules-ldr.md) |
 | G-MOD-X32 | MOD | 【NovusDbg】双击 32 位模块，导出表按 PE32 的导出目录列出「地址 名字」。地址是加载基址加 RVA。64 位模块仍按 PE32+。没有导出仍「（无导出目录）」。头读不出仍「（读 NT 头失败）」。跟到入口不改。手测 OK（2026-12-18）。加厚 [fb-modules-ldr.md](fb-modules-ldr.md) |
 | G-MOD-I32 | MOD | 【NovusDbg】停在 32 位模块上点「导入表」，列出「DLL!函数  IAT=地址」。地址按 4 字节槽。序号导入仍写 ord#。64 位模块仍按 8 字节槽。没有导入仍「无导入目录」。头读不出仍「读 NT 失败」。停点不在模块里仍「tip 不在已知模块」。导出表不改。手测 OK（2026-12-18）。加厚 [fb-modules-ldr.md](fb-modules-ldr.md) |
@@ -174,10 +176,14 @@
 | G-MOD-HS | MOD | 【NovusDbg】侧栏「SEH / .pdata」双击解析不出地址的行（「停住后列出」），底栏写「这一行没有地址」，不跟跳。有地址的行仍跟跳，底栏仍是「SEH Begin：跟跳 0x地址」。手测 OK（2026-12-19）。加厚 [fb-modules-ldr.md](fb-modules-ldr.md) |
 
 - 2026-12-19 **手测 OK**：G-MOD-XPT-EMPTY。
+- 2026-12-21 **待你编译**：G-MOD-XPT-DLG · G-MOD-XPT-PKG · G-MOD-TREE。
 
 | ID | 域 | 要点 |
 |----|----|------|
 | G-MOD-XPT-EMPTY | MOD | 【NovusDbg】无导出目录人话 + 基址/路径；仅序号导出列 `#`；窗标题带基址。手测 OK（2026-12-19）。加厚 [fb-modules-ldr.md](fb-modules-ldr.md) |
+| G-MOD-XPT-DLG | MOD | 【自有】模块导出表独立浮动窗；同批地址列表族亦 `show()` 禁 `exec()`。待你编译。加厚 [fb-modules-ldr.md](fb-modules-ldr.md) |
+| G-MOD-XPT-PKG | MOD | 【自有】模块函数包：同窗导出+导入，`[导出]`/`[导入]` 着色标记；双击跟跳（非 SoftBP）；Soft 断点另钮；过滤；coder_night + Ctrl+滚轮字号。待你编译。加厚 [fb-modules-ldr.md](fb-modules-ldr.md) |
+| G-MOD-TREE | MOD | 【自有】侧栏=DLL 索引；导入/导出进独立函数包宽窗（可折叠）；**不开**检视后第四模式页（与磁盘 PE 检视分界）。待你编译。加厚 [fb-modules-ldr.md](fb-modules-ldr.md) |
 
 ## 待办
 

@@ -301,6 +301,8 @@ FB-CPU、指令旁注、CIP/跳转、栈槽跟跳入口
 | G-GRAPH-HERE | CPU | 【NovusDbg】选当前块：Graph 有基本块时，点「选当前块」，选中并滚到包住 tip 的那一块。tip 不在任何块里就拒绝，窗口不关。双击、跟这条边不改。待你编译。仍欠：全模块巨图、可拖动画布。加厚 [fb-graph.md](fb-graph.md) |
 | G-CPU-FN | CPU | 【NovusDbg】记成函数：反汇里选中连续多行，点「记成函数」，这段进会话函数表。只选一行、中间断了、或窗底看不清结尾，就拒绝。已整段在函数里也拒绝。起点已在函数里则并进去。分析当前模块、Graph、找引用不改。待你编译。仍欠：无预算全进程、落盘分析库。加厚 [fb-xref.md](fb-xref.md) |
 | G-CPU-FNMARK | CPU | 【NovusDbg】函数起点标「函」：会话函数表的起点落在当前反汇窗时，行首写「函」。CIP、跟跳箭头还在。不是起点不加。记成函数和分析当前模块后，当前窗马上更新。跟跳历史的指令文本不带「函」。待你编译。仍欠：完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-CPU-FNENDMARK | CPU | 【NovusDbg】函数结尾标「尾」：会话函数段内最后一条（或开区间结尾落点）行首写「尾」；单指令函数写「函尾」。记成函数 / 分析当前函数·模块后当前窗马上更新。跟跳历史不带「尾」。待你编译。仍欠：完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-CPU-FNANALYZE | CPU | 【NovusDbg】分析当前函数：反汇选中一行，右键「分析 → 分析当前函数」，按本行解析边界（会话表 / .pdata / 符号）写入会话函数表并标函/尾。无地址 / 未调试 / 解不出边界 → 底栏诚实失败。分析当前模块、记成函数不改。待你编译。仍欠：无预算全进程、落盘分析库。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
 | G-CPU-FNGO | CPU | 【NovusDbg】跟到起点：光标在会话函数里的一行，点「跟到起点」，反汇跟到该函数起点，来处记下这一行。没有函数、已经在起点、或这一行没有地址，就拒绝。记成函数、行首「函」、双击跟跳不改。待你编译。仍欠：完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
 | G-CPU-FNEND | CPU | 【NovusDbg】跟到结尾：光标在会话函数里的一行，点「跟到结尾」，反汇跟到这段的开区间结尾，来处记下这一行。没有函数或这一行没有地址就拒绝。跟到起点、行首「函」、记成函数不改。待你编译。仍欠：完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
 | G-CPU-DROP | CPU | 【NovusDbg】去掉这条：选中一条跟跳历史，点「去掉这条」，只删这一条，反汇不动。历史是空的写「跟跳历史为空」。没选中写「请先选中历史」。清空历史仍清空全部。待你编译。仍欠：完整跟跳栈 GUI。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
@@ -326,8 +328,17 @@ FB-CPU、指令旁注、CIP/跳转、栈槽跟跳入口
 | G-T0-WALK | T0 | 【NovusDbg】层包：附加并进入调试后能闸停；反汇在 CIP，寄存器在 RIP/EIP，Dump 开着则跟当前指令。步过、步入、继续后再停，画面仍跟。运行中暂停，反汇停在当前指令；暂停失败写「暂停失败」。没有当前指令写「没有当前指令」。软暂停后再步过仍写「暂停后要先继续，才能单步」。已在闸上再点暂停只刷新画面。底栏总括「已停在当前指令」（跑到这里仍用原来那句）。命中断点选中、跟跳、扫表不改。手测 OK（用户 2026-12-17「T0 能走了」· **子集 / 非宿主步进全集**）。仍欠：步进全集。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
 | G-T5-WALK | T5 | 【NovusDbg】层包：T0–T4 已走通。停住后，眼前当前指令这一格能单独带走：光标在 RIP/EIP 行，点「复制这个值」，剪贴板只有这个十六进制，底栏一句「结论：已复制这一格」。不是这种行写「这一行没有寄存器值」。未闸停写「须闸停后才可复制」。值为 0 也复制。复制寄存器整份、复制字节、跟这个值、Dump 不改。不把每张表的每一列做成复制按钮。手测 OK（2026-12-19）。仍欠：宿主列头随意复制全集。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
 | G-X86-STOP | CPU | 【NovusDbg】64 位壳看 32 位或 Wow64：闸停后反汇是 32 位指令，寄存器是 EIP/ESP/EAX…，调用栈按 x86 走，栈槽 4 字节。64 位目标仍是 RIP。认不出位数写「看不出是 32 位还是 64 位」，不当成 64 位。手测 OK（2026-12-18）。模块列表见 G-MOD-WOW。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) · [fb-callstack.md](fb-callstack.md) |
-| G-CPU-HEX | CPU | 【NovusDbg】反汇列址、RIP/寄存器、断点行、模块基址十六进制大写。指令助记符仍小写。手测 OK（2026-12-19）。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
-| G-CPU-SCROLL | CPU | 【NovusDbg】滚上去看 RIP 上面：懒加载上一页不跳页顶。步过/步进跟 ▶：尽量留在你滚过的高度，飞出画面则居中拉回。CIP 浅琥珀底深色字，选中仍能读指令。中槽只留 ← → / 回到 CIP / 填址，其余跟跳进右键。手测 OK（2026-12-19）。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) · [fb-cip-highlight.md](fb-cpu-virtual-disasm.md) |
+| G-CPU-HEX | CPU | 【NovusDbg】反汇列址、RIP/寄存器、断点行、模块基址十六进制大写。指令助记符仍小写。手测 OK（2026-12-19）。**校准 G-REG-HEX（2026-12-21）**：切线程寄存器小写回归已修。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-REG-HEX | REG | 【自有】切视图线程 / `formatRegsFromContext` 统一 `fmtHex` 大写。待你编译。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-REG-DBL | REG | 【NovusDbg】双击 RIP/EIP/通用寄存器 → 反汇跟跳（不改 CIP）。待你编译。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-REG-CTX | REG | 【NovusDbg】寄存器右键子集：跟反汇/Dump/复制/扫/改这一格/FLAGS/导出/帮助 + coder_night 主题。待你编译。仍欠：宿主完整寄存器窗。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-REG-ALIAS | REG | 【自有】指令操作数 eax/ax/al… 归并亮 RAX（x86 亮 EAX）；改寄存器收 e* 与 r*；助记符 leave/串/cpuid 等按位数说明。待你编译。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-CPU-SCROLL | CPU | 【NovusDbg】滚上去看 RIP 上面：懒加载上一页不跳页顶。CIP 浅琥珀底深色字，选中仍能读指令。中槽只留 ← → / 回到 CIP / 填址，其余跟跳进右键。手测 OK（2026-12-19）。**校准（2026-12-21）**：步进不再跟 ▶ 滚视口，见 G-CPU-STEPCENTER。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) · [fb-cip-highlight.md](fb-cpu-virtual-disasm.md) |
+| G-CPU-STEPCENTER | CPU | 【自有】**推翻居中刀**：步进/闸停不自动滚到 CIP；钉当前视口顶址。要看 CIP →「回到 CIP」/ 跟跳 / 首次空窗。待你编译。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-CPU-STEPSTABLE | CPU | 【自有】步过 CIP 仍在窗内只挪 ▶，禁止 `clear()` 整表闪屏；走出窗才重建。待你编译。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-CPU-CIPTHIRD | CPU | 【自有】CIP/跟跳默认钉视口上约 1/3；ret/jmp/call 落地（行距>1 或出窗）强制钉点。待你编译。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-CPU-COLS | CPU | 【自有】反汇四列：状态(▶/◇/→/函/尾) · 地址 · 反汇编 · 备注（按目标 JSON 持久化）。待你编译。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-CPU-STEFROM | CPU | 【NovusDbg】步过/步入停到别处后，历史带来处=离开前 CIP；跟来处能回去。真停住不再整清栈（切线程仍清）。待你编译。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
 | G-CPU-UP | CPU | 【NovusDbg】反汇已在列表顶时，滚轮上滚仍向前续解一页，不必先下滚再上滚。已在底时下滚同理。空页失败会开口，顶/底闩会松开。步过钉住高度不改。手测 OK（2026-12-19）。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
 | G-UX-XREF-PANE | CPU | 【自有】引用 Tab：模式+范围+找引用；入边/出边列表。分析模块、复制/导出进右键和「视图 → 引用」。空闲不占教程行；悬停人话。手测 OK（2026-12-19）。加厚 [fb-xref.md](fb-xref.md) |
 
@@ -342,6 +353,14 @@ FB-CPU、指令旁注、CIP/跳转、栈槽跟跳入口
 - 2026-12-17 **待你编译**：G-GRAPH-HERE。
 - 2026-12-17 **待你编译**：G-CPU-FN。
 - 2026-12-17 **待你编译**：G-CPU-FNMARK。
+- 2026-12-21 **待你编译**：G-CPU-FNENDMARK。
+- 2026-12-21 **待你编译**：G-CPU-FNANALYZE。
+- 2026-12-21 **待你编译**：G-CPU-STEPCENTER。
+- 2026-12-21 **待你编译**：G-CPU-STEPSTABLE。
+- 2026-12-21 **待你编译**：G-CPU-CIPTHIRD。
+- 2026-12-22 **待你编译**：G-CPU-COLS。
+- 2026-12-21 **待你编译**：G-REG-DBL / G-REG-CTX。
+- 2026-12-21 **待你编译**：G-CPU-STEFROM。
 - 2026-12-17 **待你编译**：G-CPU-FNGO。
 - 2026-12-17 **待你编译**：G-CPU-FNEND。
 - 2026-12-17 **待你编译**：G-CPU-DROP。
@@ -629,7 +648,7 @@ FB-CPU、指令旁注、CIP/跳转、栈槽跟跳入口
 | ID | 域 | 要点 |
 |----|----|------|
 | G-UX-VIEW-MENU | CPU | 【自有】顶栏「视图」按模块分层；前 10 挂语义根，超出才 `续·11–20`。手测 OK（2026-12-19）。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
-| G-CPU-PAGE | CPU | 【NovusDbg】首窗 64+128；近边约 1/5 预加载续 128。手测 OK（2026-12-19）。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
+| G-CPU-PAGE | CPU | 【自有】首窗上 512 + CIP 起 1024；近边预加载续 512（有意加厚；**非** NovusDbg 整模块虚拟表）。步过 CIP 出窗重建钉住；仍在窗内就地挪 >>，出视口也 EnsureVisible。待你编译。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
 
 ## 待办
 
@@ -637,6 +656,8 @@ FB-CPU、指令旁注、CIP/跳转、栈槽跟跳入口
 
 | ID | 域 | 要点 |
 |----|----|------|
+| G-CPU-VIRT | CPU | 【砍·换主场】原路线 C 第一层（Lab 虚拟滚试验）。2026-12-22：调试 GUI 改 **NovusDbg 原树扩展**，本项不进对齐完成。见 [novusdbg-ux-1to1.md](../arch/novusdbg-ux-1to1.md) |
+| G-UX-CPU-PANE | CPU | 【砍·换主场】Lab 四分格仿宿主。同日降级，不开。见 [novusdbg-ux-1to1.md](../arch/novusdbg-ux-1to1.md) |
 | G-NAV-PANEL | CPU | 【NovusDbg】跟跳历史常驻反汇上方（三列）。待你编译。已加厚见 G-CPU-DOCK。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
 | G-NAV-TREE | CPU | 【NovusDbg】跟跳树：来处对上更早窗址则嵌套；双击/←→ 不改。待你编译。仍欠：跨模块图。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |
 | G-CPU-DOCK | CPU | 【NovusDbg】反汇「窗」→ QDockWidget；闸停同步主列表；双击跟址。待你编译。已加厚见 SCROLL/MOD。加厚 [fb-cpu-virtual-disasm.md](fb-cpu-virtual-disasm.md) |

@@ -1,5 +1,7 @@
 #include "widgets/BottomStatusPanel.h"
 
+#include "theme/CoderNightTheme.h"
+
 #include <QAction>
 #include <QCheckBox>
 #include <QHBoxLayout>
@@ -77,7 +79,7 @@ BottomStatusPanel::BottomStatusPanel(QWidget* parent) : QWidget(parent) {
   onlyWarnErrorBox_->hide();
   connect(onlyWarnErrorBox_, &QCheckBox::toggled, this, [this](bool) { applyLogFilter(); });
   logMatchLabel_ = new QLabel(this);
-  logMatchLabel_->setStyleSheet(QStringLiteral("color: palette(mid);"));
+  CoderNight::applyTipStyle(logMatchLabel_);
   logMatchLabel_->hide();
   auto* filterMore = new QToolButton(this);
   filterMore->setText(QStringLiteral("筛选"));

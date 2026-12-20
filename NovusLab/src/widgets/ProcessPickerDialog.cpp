@@ -10,7 +10,12 @@
 #include <QTableWidgetItem>
 #include <QVBoxLayout>
 
-ProcessPickerDialog::ProcessPickerDialog(QWidget* parent) : QDialog(parent) {
+ProcessPickerDialog::ProcessPickerDialog(QWidget* parent)
+    : QDialog(parent ? parent->window() : nullptr) {
+  // 与 makeIndependentDialog 同族：非模态独立浮动窗，禁 exec() 挡主窗。
+  setAttribute(Qt::WA_DeleteOnClose);
+  setWindowModality(Qt::NonModal);
+  setWindowFlags(Qt::Window | Qt::WindowCloseButtonHint | Qt::WindowMinMaxButtonsHint);
   setWindowTitle(QStringLiteral("附加进程"));
   resize(720, 480);
 

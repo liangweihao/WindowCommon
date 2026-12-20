@@ -38,20 +38,20 @@
 ## 3. NovusLab 切开
 
 ```text
-                    ┌─────────────────────────────────────┐
-                    │  NovusLab 壳 (Qt)                    │
-                    │  会话条 · A/B/W · 灰锚 · 任务态      │
-                    └──────────────┬──────────────────────┘
-                                   │ 协议 (D28 parked)
-              ┌────────────────────┼────────────────────┐
-              ▼                    ▼                    ▼
-        调试后端(P1)         扫描 worker(P3)         WC 库
-        Titan/Zydis…         memscan 等价            wc_pe/path/api
-              │                    │
-              └──────────┬─────────┘
-                         ▼
-                   同一目标进程 (pid)
+        Qt 皮 · MCP ·（后）其它皮
+                    │ 协议 (D28；见 skin-core-multiclient)
+                    ▼
+              ┌── NovusCore / 过渡工人 ──┐
+              ▼              ▼           ▼
+        调试后端(P1)   扫描 worker(P3)  WC 库
+        Titan/Zydis…   memscan 等价     wc_pe/path/api
+              │              │
+              └──────┬───────┘
+                     ▼
+               同一目标进程 (pid)
 ```
+
+**加厚 2026-12-21**：多客户端同核 → [skin-core-multiclient.md](skin-core-multiclient.md)。MCP 终态直连核，不经 GUI。
 
 | 裁决场景 | 怎么判 |
 |----------|--------|

@@ -13,13 +13,14 @@ class AttachEmptyPage;
 class DebugModePage;
 class ScanModePage;
 class InspectModePage;
+class SettingsModePage;
 class InspectHostBridge;
 class DebugBackendClient;
 class ScanWorkerClient;
 class AddressTableClient;
 class McpBridge;
-class QLabel;
 class QStackedWidget;
+class QTabBar;
 class QAction;
 
 class QCloseEvent;
@@ -66,8 +67,10 @@ private slots:
   void onDeleteBreakpointRequested(quint64 addr);
   void onBreakpointConditionRequested(quint64 addr, const QString& expression);
   void showCapabilityLedger();
+  void openSettingsDialog();
   void onExportLog();
-  void onDebugStopped(const QStringList& disasm, const QString& regs, const QString& reason);
+  void onDebugStopped(const QStringList& disasm, const QString& regs, const QString& reason,
+                     quint64 cip = 0);
 
 private:
   void buildUi();
@@ -112,11 +115,12 @@ private:
   bool tryToolActionBatch2415(const QString& id);
   void showToolTextDialog(const QString& title, const QString& body);
   /**
-   * 迷你汇编两项编辑：十六进制 + 汇编指令；选「用…写回」后 textOut 为对应文本。
-   * 取消或空输入返回 false。
+   * 迷你汇编两项编辑（独立浮动窗）：十六进制 + 汇编指令；
+   * 选「用…写回」后回调 onChosen（取消或空输入不回调）。
    */
-  bool promptAssembleTwoFields(quint64 addr, int slot, const QString& curInsn,
-                               const QString& curHex, QString* textOut);
+  void promptAssembleTwoFields(quint64 addr, int slot, const QString& curInsn,
+                               const QString& curHex,
+                               const std::function<void(const QString&)>& onChosen);
   quint64 toolTipAddr() const;
   bool toolJumpViewAt(quint64 addr, const QString& tag);
 
@@ -127,12 +131,13 @@ private:
   AddressTableClient* addressTable_ = nullptr;
   McpBridge* mcpBridge_ = nullptr;
 
-  QLabel* sessionBar_ = nullptr;
+  QTabBar* modeBar_ = nullptr;
   QStackedWidget* modes_ = nullptr;
   AttachEmptyPage* emptyPage_ = nullptr;
   DebugModePage* debugPage_ = nullptr;
   ScanModePage* scanPage_ = nullptr;
   InspectModePage* inspectPage_ = nullptr;
+  SettingsModePage* settingsPage_ = nullptr;
   InspectHostBridge* hostBridge_ = nullptr;
   BottomStatusPanel* bottom_ = nullptr;
 

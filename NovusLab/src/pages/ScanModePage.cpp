@@ -1,5 +1,8 @@
 #include "pages/ScanModePage.h"
 
+#include "theme/CoderNightTheme.h"
+#include "widgets/ToolDialog.h"
+
 #include <functional>
 #include <QAbstractItemView>
 #include <QCheckBox>
@@ -41,6 +44,57 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   bl->addWidget(bannerAttach_);
   connect(bannerAttach_, &QPushButton::clicked, this, &ScanModePage::attachRequested);
   root->addWidget(banner_);
+
+  // G-UX-SCAN-BAR：专项扫 + 结果主操作常驻页顶，不藏进「扫描 → 专项扫描 → …」
+  scanActionBar_ = new QWidget(this);
+  auto* scanBarLay = new QHBoxLayout(scanActionBar_);
+  scanBarLay->setContentsMargins(0, 0, 0, 4);
+  scanBarLay->setSpacing(6);
+  auto styleScanBarBtn = [](QPushButton* btn) {
+    if (!btn) return;
+    btn->setMaximumHeight(28);
+  };
+  pointerScanBtn_ = new QPushButton(QStringLiteral("指针扫描"), scanActionBar_);
+  pointerScanBtn_->setToolTip(QStringLiteral("按目标地址扫指针，深度 1–4"));
+  connect(pointerScanBtn_, &QPushButton::clicked, this, [this]() { emit pointerScanRequested(); });
+  aobScanBtn_ = new QPushButton(QStringLiteral("AOB 扫描"), scanActionBar_);
+  aobScanBtn_->setToolTip(QStringLiteral("按字节模式扫，?? 为通配，可限模块"));
+  connect(aobScanBtn_, &QPushButton::clicked, this, [this]() { emit aobScanRequested(); });
+  stringScanBtn_ = new QPushButton(QStringLiteral("字符串扫描"), scanActionBar_);
+  stringScanBtn_->setToolTip(QStringLiteral("扫 ASCII 或 UTF-16 字符串"));
+  connect(stringScanBtn_, &QPushButton::clicked, this, [this]() { emit stringScanRequested(); });
+  thinAaBtn_ = new QPushButton(QStringLiteral("AA（薄）"), scanActionBar_);
+  thinAaBtn_->setToolTip(QStringLiteral("薄脚本：alloc / fill / db"));
+  connect(thinAaBtn_, &QPushButton::clicked, this, [this]() { emit thinAaRequested(); });
+  styleScanBarBtn(pointerScanBtn_);
+  styleScanBarBtn(aobScanBtn_);
+  styleScanBarBtn(stringScanBtn_);
+  styleScanBarBtn(thinAaBtn_);
+  scanBarLay->addWidget(pointerScanBtn_);
+  scanBarLay->addWidget(aobScanBtn_);
+  scanBarLay->addWidget(stringScanBtn_);
+  scanBarLay->addWidget(thinAaBtn_);
+  scanBarLay->addSpacing(12);
+  clearResultsBtn_ = new QPushButton(QStringLiteral("清空结果"), scanActionBar_);
+  clearResultsBtn_->setToolTip(QStringLiteral("清空扫描结果"));
+  connect(clearResultsBtn_, &QPushButton::clicked, this, [this]() { emit clearResultsRequested(); });
+  exportResultsBtn_ = new QPushButton(QStringLiteral("导出结果"), scanActionBar_);
+  exportResultsBtn_->setToolTip(QStringLiteral("把扫描结果存成文本"));
+  connect(exportResultsBtn_, &QPushButton::clicked, this, [this]() {
+    emit exportResultsRequested(allResultRows_);
+  });
+  resultStatsBtn_ = new QPushButton(QStringLiteral("结果统计"), scanActionBar_);
+  resultStatsBtn_->setToolTip(QStringLiteral("看有多少条扫描结果"));
+  connect(resultStatsBtn_, &QPushButton::clicked, this,
+          [this]() { emit resultStatsRequested(allResultRows_.size()); });
+  styleScanBarBtn(clearResultsBtn_);
+  styleScanBarBtn(exportResultsBtn_);
+  styleScanBarBtn(resultStatsBtn_);
+  scanBarLay->addWidget(clearResultsBtn_);
+  scanBarLay->addWidget(exportResultsBtn_);
+  scanBarLay->addWidget(resultStatsBtn_);
+  scanBarLay->addStretch(1);
+  root->addWidget(scanActionBar_);
 
   auto* body = new QHBoxLayout();
 
@@ -130,19 +184,7 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
             refreshValuePlaceholder();
           });
   refreshFloatRoundChrome();
-  // 次要扫描进顶栏「扫描」菜单（FB-Chrome）；不占左栏
-  auto* ptrBtn = new QPushButton(QStringLiteral("指针扫描"), this);
-  ptrBtn->setToolTip(QStringLiteral("按目标地址扫指针，深度 1–4"));
-  connect(ptrBtn, &QPushButton::clicked, this, [this]() { emit pointerScanRequested(); });
-  auto* aobBtn = new QPushButton(QStringLiteral("AOB 扫描"), this);
-  aobBtn->setToolTip(QStringLiteral("按字节模式扫，?? 为通配，可限模块"));
-  connect(aobBtn, &QPushButton::clicked, this, [this]() { emit aobScanRequested(); });
-  auto* strBtn = new QPushButton(QStringLiteral("字符串扫描"), this);
-  strBtn->setToolTip(QStringLiteral("扫 ASCII 或 UTF-16 字符串"));
-  connect(strBtn, &QPushButton::clicked, this, [this]() { emit stringScanRequested(); });
-  auto* aaBtn = new QPushButton(QStringLiteral("AA（薄）"), this);
-  aaBtn->setToolTip(QStringLiteral("薄脚本：alloc / fill / db"));
-  connect(aaBtn, &QPushButton::clicked, this, [this]() { emit thinAaRequested(); });
+  // 专项扫在页顶 scanActionBar_（G-UX-SCAN-BAR）；左栏只留类型/值/开始·再次
   left->addStretch(1);
 
   auto* mid = new QVBoxLayout();
@@ -157,7 +199,7 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   resultsInvertFilterBox_->setToolTip(QStringLiteral("勾上后只留下过滤框对不上的行"));
   connect(resultsInvertFilterBox_, &QCheckBox::toggled, this, [this](bool) { applyResultsFilter(); });
   resultsCountLabel_ = new QLabel(this);
-  resultsCountLabel_->setStyleSheet(QStringLiteral("color: palette(mid);"));
+  CoderNight::applyTipStyle(resultsCountLabel_);
   resultsCountLabel_->hide();
   {
     auto* fr = new QHBoxLayout();
@@ -170,8 +212,11 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   results_->setSelectionMode(QAbstractItemView::ExtendedSelection);
   results_->setToolTip(QStringLiteral("双击加入地址表，可多选"));
   mid->addWidget(results_, 1);
-  auto* copyResRow = new QHBoxLayout();
-  auto* copyResBtn = new QPushButton(QStringLiteral("复制址"), this);
+  resultActionBar_ = new QWidget(this);
+  auto* copyResRow = new QHBoxLayout(resultActionBar_);
+  copyResRow->setContentsMargins(0, 2, 0, 0);
+  copyResRow->setSpacing(4);
+  auto* copyResBtn = new QPushButton(QStringLiteral("复制址"), resultActionBar_);
   copyResBtn->setToolTip(QStringLiteral("复制选中结果的地址"));
   connect(copyResBtn, &QPushButton::clicked, this, [this]() {
     const auto* item = results_->currentItem();
@@ -188,7 +233,7 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
     if (!parseResultLine(item->text(), &addr, &val) || addr == 0) return;
     emit copyAddressRequested(addr);
   });
-  auto* valBtn = new QPushButton(QStringLiteral("复制这个值"), this);
+  auto* valBtn = new QPushButton(QStringLiteral("复制这个值"), resultActionBar_);
   valBtn->setToolTip(QStringLiteral("只复制等号后面的值，不复制地址"));
   connect(valBtn, &QPushButton::clicked, this, [this]() {
     const auto* item = results_ ? results_->currentItem() : nullptr;
@@ -246,11 +291,8 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
     }
     emit copyAllResultAddressesRequested(lines);
   });
-  copyResRow->addWidget(copyResBtn);
-  copyResRow->addWidget(valBtn);
-  copyResRow->addWidget(copyAllResBtn);
-  auto* goDisasmBtn = new QPushButton(QStringLiteral("跟到反汇"), this);
-  goDisasmBtn->setToolTip(QStringLiteral("反汇跟到选中结果，不加入地址表"));
+  auto* goDisasmBtn = new QPushButton(QStringLiteral("跟到反汇"), resultActionBar_);
+  goDisasmBtn->setToolTip(QStringLiteral("切到调试页，反汇跟到选中结果（不加入地址表）"));
   connect(goDisasmBtn, &QPushButton::clicked, this, [this]() {
     const auto* item = results_ ? results_->currentItem() : nullptr;
     if (!item) {
@@ -276,11 +318,7 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
     }
     emit scanResultDisasmRequested(follow, true);
   });
-  copyResRow->addWidget(goDisasmBtn);
-  auto* resCmdPark = new QWidget(this);
-  resCmdPark->hide();
-  resCmdPark->setLayout(copyResRow);
-  auto* addSelectedBtn = new QPushButton(QStringLiteral("选中入表"), this);
+  auto* addSelectedBtn = new QPushButton(QStringLiteral("选中入表"), resultActionBar_);
   addSelectedBtn->setToolTip(QStringLiteral("把选中的结果加入地址表"));
   connect(addSelectedBtn, &QPushButton::clicked, this, [this]() {
     if (!results_) return;
@@ -336,6 +374,13 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
     if (status_) status_->setText(QStringLiteral("已入表 %1 行").arg(n));
     emit selectedResultsAdded(n);
   });
+  // 结果栏主操作常驻；全部入表/复制全部址走右键与菜单镜像
+  copyResRow->addWidget(addSelectedBtn);
+  copyResRow->addWidget(copyResBtn);
+  copyResRow->addWidget(valBtn);
+  copyResRow->addWidget(goDisasmBtn);
+  copyResRow->addStretch(1);
+  mid->addWidget(resultActionBar_);
   auto* addAllBtn = new QPushButton(QStringLiteral("全部入表"), this);
   addAllBtn->setToolTip(QStringLiteral("把过滤后看得见的结果全部加入地址表"));
   connect(addAllBtn, &QPushButton::clicked, this, [this]() {
@@ -380,31 +425,13 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
       emit addResultToTableRequested(addr, val, w);
     }
   });
-  // 全部入表：结果右键；不占列表底下
-  auto* resIoRow = new QHBoxLayout();
-  auto* clearResBtn = new QPushButton(QStringLiteral("清空结果"), this);
-  clearResBtn->setToolTip(QStringLiteral("清空扫描结果"));
-  connect(clearResBtn, &QPushButton::clicked, this, [this]() { emit clearResultsRequested(); });
-  auto* exportResBtn = new QPushButton(QStringLiteral("导出结果"), this);
-  exportResBtn->setToolTip(QStringLiteral("把扫描结果存成文本"));
-  connect(exportResBtn, &QPushButton::clicked, this, [this]() {
-    emit exportResultsRequested(allResultRows_);
-  });
-  auto* resultStatsBtn = new QPushButton(QStringLiteral("结果统计"), this);
-  resultStatsBtn->setToolTip(QStringLiteral("看有多少条扫描结果"));
-  connect(resultStatsBtn, &QPushButton::clicked, this,
-          [this]() { emit resultStatsRequested(allResultRows_.size()); });
-  resIoRow->addWidget(clearResBtn);
-  resIoRow->addWidget(exportResBtn);
-  resIoRow->addWidget(resultStatsBtn);
-  // 清空/导出/统计：结果右键与「扫描」菜单，不占中栏
 
   auto* right = new QVBoxLayout();
   right->addWidget(new QLabel(QStringLiteral("地址表"), this));
   {
     auto* goRow = new QHBoxLayout();
     auto* goBtn = new QPushButton(QStringLiteral("跟表行"), this);
-    goBtn->setToolTip(QStringLiteral("反汇跟到选中表行，不打开 Dump"));
+    goBtn->setToolTip(QStringLiteral("切到调试页，反汇跟到选中表行（不打开 Dump）"));
     connect(goBtn, &QPushButton::clicked, this, [this]() {
       emit tableDisasmRequested(currentTableIndex());
     });
@@ -633,7 +660,7 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   connect(refreshBtn, &QPushButton::clicked, this, [this]() { emit tableRefreshRequested(); });
   tableBtns->addWidget(refreshBtn);
   tableRefreshStatusLabel_ = new QLabel(QStringLiteral("刷值：—"), this);
-  tableRefreshStatusLabel_->setStyleSheet(QStringLiteral("color: palette(mid);"));
+  CoderNight::applyTipStyle(tableRefreshStatusLabel_);
   tableRefreshStatusLabel_->setToolTip(QStringLiteral("最近一次刷值的结果"));
   tableBtns->addWidget(tableRefreshStatusLabel_);
   auto* dumpHereBtn = new QPushButton(QStringLiteral("Dump此址"), this);
@@ -12522,6 +12549,13 @@ void ScanModePage::beginExactHexScan(const QString& hexText, int widthIndex) {
 void ScanModePage::setAttached(bool attached) {
   banner_->setVisible(!attached);
   scanBtn_->setEnabled(attached);
+  if (pointerScanBtn_) pointerScanBtn_->setEnabled(attached);
+  if (aobScanBtn_) aobScanBtn_->setEnabled(attached);
+  if (stringScanBtn_) stringScanBtn_->setEnabled(attached);
+  if (thinAaBtn_) thinAaBtn_->setEnabled(attached);
+  if (clearResultsBtn_) clearResultsBtn_->setEnabled(attached);
+  if (exportResultsBtn_) exportResultsBtn_->setEnabled(attached);
+  if (resultStatsBtn_) resultStatsBtn_->setEnabled(attached);
   refreshNextScanButton();
   status_->setText(attached ? QStringLiteral("已附加 · 可开始扫描")
                             : QStringLiteral("请先附加进程"));
@@ -13055,10 +13089,15 @@ void ScanModePage::hidePageCommandChrome() {
     tableSuiteBar_->hide();
   }
 
-  // 页内命令钮收纳；FB-Scan-Core 保留「开始/再次」在左栏主路径
+  // 页内命令钮收纳；保留左栏开始/再次 + 页顶专项栏 + 结果主操作栏
+  auto keepVisibleBar = [this](QWidget* w, QPushButton* btn) -> bool {
+    if (!w || !btn) return false;
+    return w == btn->parent() || w->isAncestorOf(btn);
+  };
   for (QPushButton* btn : findChildren<QPushButton*>()) {
     if (!btn || btn == bannerAttach_) continue;
     if (btn == scanBtn_ || btn == nextScanBtn_) continue;
+    if (keepVisibleBar(scanActionBar_, btn) || keepVisibleBar(resultActionBar_, btn)) continue;
     if (btn->parent() == hiddenChromeHost_ || btn->parent() == tableSuiteBar_) continue;
     if (tableSuiteBar_ && tableSuiteBar_->isAncestorOf(btn)) continue;
     btn->setParent(hiddenChromeHost_);
@@ -13075,8 +13114,8 @@ void ScanModePage::hidePageCommandChrome() {
 
 void ScanModePage::showTableFilterDialog() {
   if (!tableFilterHost_) return;
-  QDialog dlg(this);
-  dlg.setWindowTitle(QStringLiteral("地址表过滤"));
+  auto* dlgHeap = makeIndependentDialog(this, QStringLiteral("地址表过滤"));
+  QDialog& dlg = *dlgHeap;
   dlg.resize(360, 480);
   auto* lay = new QVBoxLayout(&dlg);
   auto* scroll = new QScrollArea(&dlg);
@@ -13084,17 +13123,27 @@ void ScanModePage::showTableFilterDialog() {
   scroll->setWidget(tableFilterHost_);
   tableFilterHost_->show();
   lay->addWidget(scroll, 1);
-  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dlg);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
+  if (auto* c = buttons->button(QDialogButtonBox::Close))
+    c->setText(QStringLiteral("关闭"));
   lay->addWidget(buttons);
-  QObject::connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-  dlg.exec();
-  scroll->takeWidget();
-  tableFilterHost_->setParent(hiddenChromeHost_);
-  tableFilterHost_->hide();
+  auto reclaim = [this, scroll]() {
+    if (!tableFilterHost_) return;
+    if (scroll) scroll->takeWidget();
+    tableFilterHost_->setParent(hiddenChromeHost_);
+    tableFilterHost_->hide();
+  };
+  QObject::connect(buttons, &QDialogButtonBox::rejected, dlgHeap, &QDialog::close);
+  if (auto* c = buttons->button(QDialogButtonBox::Close))
+    QObject::connect(c, &QPushButton::clicked, dlgHeap, &QDialog::close);
+  QObject::connect(dlgHeap, &QDialog::finished, this, [reclaim](int) { reclaim(); });
+  dlg.show();
+  dlg.raise();
+  dlg.activateWindow();
 }
 
 void ScanModePage::populateTopMenus(QMenu* scanMenu, QMenu* tableMenu) {
-  // G-UX-SCAN/TABLE-MENU：更多勿扁平倾倒；语义子组 + 前 10 挂根，超出「续·11–20」
+  // G-UX-SCAN/TABLE-MENU：语义子组 + 前 10 挂根，超出进「更多」（禁 续·N–M）
   struct CapLeaf {
     enum { kMax = 10 };
     QMenu* root = nullptr;
@@ -13103,16 +13152,8 @@ void ScanModePage::populateTopMenus(QMenu* scanMenu, QMenu* tableMenu) {
     int pageNo = 0;
     QMenu* leaf() {
       if (!root) return nullptr;
-      if (pageNo == 0 && n < kMax) return root;
-      if (!page || n >= kMax) {
-        if (pageNo == 0)
-          pageNo = 1;
-        else
-          ++pageNo;
-        n = 0;
-        page = root->addMenu(
-            QStringLiteral("续·%1–%2").arg(pageNo * kMax + 1).arg((pageNo + 1) * kMax));
-      }
+      if (n < kMax) return root;
+      if (!page) page = root->addMenu(QStringLiteral("更多"));
       return page;
     }
   };
@@ -13127,32 +13168,45 @@ void ScanModePage::populateTopMenus(QMenu* scanMenu, QMenu* tableMenu) {
     addMenuActionForButton(scanMenu, scanBtn_);
     addMenuActionForButton(scanMenu, nextScanBtn_);
     scanMenu->addSeparator();
-    auto* kind = scanMenu->addMenu(QStringLiteral("专项扫描"));
-    for (QPushButton* btn : hiddenChromeHost_ ? hiddenChromeHost_->findChildren<QPushButton*>()
-                                              : findChildren<QPushButton*>()) {
-      if (!btn) continue;
-      const QString t = btn->text();
-      if (t == QStringLiteral("指针扫描") || t == QStringLiteral("AOB 扫描") ||
-          t == QStringLiteral("字符串扫描") || t == QStringLiteral("AA（薄）"))
-        addMenuActionForButton(kind, btn);
-    }
+    // G-UX-SCAN-BAR：专项扫平铺在根菜单，镜像页顶栏（不嵌「专项扫描」子菜单）
+    addMenuActionForButton(scanMenu, pointerScanBtn_);
+    addMenuActionForButton(scanMenu, aobScanBtn_);
+    addMenuActionForButton(scanMenu, stringScanBtn_);
+    addMenuActionForButton(scanMenu, thinAaBtn_);
+    scanMenu->addSeparator();
+    addMenuActionForButton(scanMenu, clearResultsBtn_);
+    addMenuActionForButton(scanMenu, exportResultsBtn_);
+    addMenuActionForButton(scanMenu, resultStatsBtn_);
     scanMenu->addSeparator();
     auto* more = scanMenu->addMenu(QStringLiteral("更多（结果）"));
     CapLeaf resCopy = makeCap(more, QStringLiteral("复制"));
     CapLeaf resAdd = makeCap(more, QStringLiteral("入表"));
-    CapLeaf resIo = makeCap(more, QStringLiteral("清空·导出"));
-    CapLeaf resStat = makeCap(more, QStringLiteral("统计"));
+    // 页内结果栏主操作也镜像进「更多」，避免只认按钮
+    for (QPushButton* btn : resultActionBar_ ? resultActionBar_->findChildren<QPushButton*>()
+                                             : QList<QPushButton*>()) {
+      if (!btn) continue;
+      const QString t = btn->text();
+      CapLeaf* bucket = nullptr;
+      if (t.contains(QStringLiteral("入表")))
+        bucket = &resAdd;
+      else if (t.contains(QStringLiteral("复制")))
+        bucket = &resCopy;
+      else if (t.contains(QStringLiteral("跟到反汇")))
+        bucket = &resCopy;
+      else
+        continue;
+      QMenu* m = bucket->leaf();
+      if (!m) continue;
+      addMenuActionForButton(m, btn);
+      ++bucket->n;
+    }
     for (QPushButton* btn : hiddenChromeHost_ ? hiddenChromeHost_->findChildren<QPushButton*>()
                                               : QList<QPushButton*>()) {
       if (!btn) continue;
       const QString t = btn->text();
       CapLeaf* bucket = nullptr;
-      if (t.contains(QStringLiteral("结果统计")))
-        bucket = &resStat;
-      else if (t.contains(QStringLiteral("入表")))
+      if (t.contains(QStringLiteral("入表")))
         bucket = &resAdd;
-      else if (t.contains(QStringLiteral("清空结果")) || t.contains(QStringLiteral("导出结果")))
-        bucket = &resIo;
       else if (t.contains(QStringLiteral("复制")))
         bucket = &resCopy;
       else
@@ -13282,7 +13336,8 @@ void ScanModePage::setupObjectContextMenus() {
     results_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(results_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
       QMenu menu(this);
-      auto* go = menu.addAction(QStringLiteral("跟到反汇"));
+      auto* go = menu.addAction(QStringLiteral("反汇编"));
+      go->setToolTip(QStringLiteral("切到调试页并跟到这一行"));
       auto* copyVal = menu.addAction(QStringLiteral("复制这个值"));
       menu.addSeparator();
       auto* add = menu.addAction(QStringLiteral("加入地址表"));
@@ -13365,7 +13420,8 @@ void ScanModePage::setupObjectContextMenus() {
     addressTable_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(addressTable_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
       QMenu menu(this);
-      auto* go = menu.addAction(QStringLiteral("跟到反汇"));
+      auto* go = menu.addAction(QStringLiteral("反汇编"));
+      go->setToolTip(QStringLiteral("切到调试页并跟到这一行"));
       auto* copyDesc = menu.addAction(QStringLiteral("复制描述"));
       menu.addSeparator();
       auto* write = menu.addAction(QStringLiteral("写入值"));

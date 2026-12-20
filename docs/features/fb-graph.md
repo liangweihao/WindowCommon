@@ -135,3 +135,4 @@ flowchart LR
 | 2026-12-14 | 用户口令：手测通过（Graph L1） |
 | 2026-12-15 | Graph 导出记路径 R-1271～R-1278 · 编通待手测 |
 | 2026-12-18 | G-UX-VIEW-HINT：视图 Graph 悬停 / 窗标题人话（见 [fb-meta-shell.md](fb-meta-shell.md)） |
+| 2026-12-21 | CFG 块行/边/头 tip 地址一律 `fmtHex` 大写；草图同 |

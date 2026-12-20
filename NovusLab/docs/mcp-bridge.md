@@ -10,14 +10,16 @@ Cursor Agent  ──stdio MCP──►  mcp/novuslab_mcp.py
                                    │
                                    │ TCP 一行命令 / 一行 JSON
                                    ▼
-                            NovusLab.exe  McpBridge
+                            NovusLab.exe  McpBridge   ← 过渡：经 GUI
                             127.0.0.1:52774
                                    │
                                    ▼ GUI 线程
                      DebugBackendClient + ScanWorker + AddressTable
 ```
 
-原则：本机回环、命令白名单、写操作要 `confirm=1` / `confirm=true`、调试/扫表 API 走 GUI 线程。
+原则：本机回环、命令白名单、写操作要 `confirm=1` / `confirm=true`；**现况**调试/扫表 API 走 GUI 线程。
+
+**终态（已拍板方向 · 未落地）**：MCP Adapter **直连 NovusCore**，与 Qt 皮并列客户端；皮可关、Agent 仍可用。见 [skin-core-multiclient.md](../../docs/arch/skin-core-multiclient.md) · 层包 G-CORE-SVC / G-MCP-CORE。
 
 ## Wave A 工具
 

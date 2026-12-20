@@ -293,7 +293,9 @@
 | G-PE-SEC | PE | 【自有】检视里打开 PE：概览下面每个区段一行（名字、RVA、虚大小、文件大小）。底栏「已列出 N 个区段」。没有区段写「这个 PE 没有区段」。区段读失败仍留概览，写「概览已开，区段读不出来」。打不开文件仍是原来的失败句。进入调试时自动灌 PE 的旧日志不改。编通待手测。仍欠：跟到入口。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
 | G-PE-EXP | PE | 【自有】同一份 PE 文本在区段后面列出导出：名字 + RVA，转发导出写「转发」。底栏再写「已列出 N 个导出」。没有导出写「这个 PE 没有导出」。读失败写「导出读不出来」，区段句仍在。不跟到反汇。待你编译。仍欠：跟到入口。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
 | G-PE-IMP | PE | 【自有】导出块后面列出导入：DLL 一行，下面是函数名。没有导入写「这个 PE 没有导入」。读失败写「导入读不出来」，区段和导出句仍在。底栏「已列出 N 个导入」。不跟跳。手测 OK（2026-12-18）。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
-| G-PE-GO | PE | 【NovusDbg】检视里已加载的 PE，点「跟到入口」：已在调试且路径对得上当前进程某个模块时，反汇跟到该模块加载基址加入口 RVA，底栏「结论：跟到入口」。文件没加载进进程写「这个文件没在当前进程里」。入口 RVA 为 0 写「这个 PE 没有入口」。未调试写「请先进入调试」。还没打开 PE 写「请先加载 PE」。不自动附加，不用文件里的首选基址。手测 OK（2026-12-18）。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
+| G-PE-GO | PE | 【NovusDbg】检视「跟到入口」：反汇跟到模块基址+入口 RVA，并切回顶栏 **调试** Tab。文件没在进程写「这个文件没在当前进程里」。入口 0 / 未调试 / 未加载 PE 诚实失败。**校准（2026-12-21）**：须切 modeBar，不能只改 modes_。手测 OK（2026-12-18）。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
+| G-PE-BROWSER | PE | 【自有】检视 PE：基础信息表 + 区段/导出/导入分类树（导入 DLL→函数二级，DLL 名小写）+ 搜索过滤。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
+| G-PE-MAP | PE | 【自有】检视横向映像色块：区段按颜色区分用途，点块看详情+同步树；竖线标入口。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
 
 - 2026-12-15 **编通待手测**：打开 exe/PE 记路径 R-1561～1578。
 - 2026-12-17 **待你编译**：G-LOG-GO。
@@ -334,7 +336,20 @@
 
 | ID | 要点 |
 |----|------|
-| G-UX-DEBUG-PANE | 【自有】三槽 + 运行条主路径；左栏断点 Tab+列表；Tab 名调试/扫描/检视；会话条一行含 CIP；无页内「A · 调试」；底栏更矮。空页/扫描横幅/检视条/打开文件对话框去掉账本号与 Init。附加进程窗标题不再写锚定/Titan；可按名称/PID/路径过滤；确定钮写「附加」。「其余」内分 符号/字符串/Trace/会话/系统/内存。会话条：已附加/调试中/已暂停，文件名不写全路径。其余页内按钮进「视图 → 其余」。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
+| G-UX-MENU-SINK | 【自有】顶栏按功能分层：禁 `续·N–M`；场景操作下沉右键；配置进 **设置** 页 Tab（调试/断点/扫表/显示/高级）；未接能力出顶栏。工具窗独立（看参/伪代码/CFG/MapDump/Source/旁观默认浮动）。编通待手测。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
+| G-UX-DEBUG-PANE | 【自有】三槽 + 运行条主路径；左栏断点 Tab+列表；Tab 名调试/扫描/检视；会话摘要含 CIP（**G-UX-TITLE-SESSION**：进窗口标题，不占内容行）；无页内「A · 调试」；底栏更矮。空页/扫描横幅/检视条/打开文件对话框去掉账本号与 Init。附加进程窗标题不再写锚定/Titan；可按名称/PID/路径过滤；确定钮写「附加」。「其余」内分 符号/字符串/Trace/会话/系统/内存。其余页内按钮进「视图 → 其余」。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
+| G-UX-SIDE-RAIL | 【自有】调试二级面左右竖条（断点/栈/线程/模块/其余/跟跳 · 寄存器/引用）；点开收起切换；底栏不占半屏。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) · [product-shell-wireframe.md](../arch/product-shell-wireframe.md) |
+| G-UX-SPLIT-DISASM | 【自有】反汇左右栏可拖调宽（QSplitter）；收起只留竖条；宽记忆。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
+| G-UX-SETTINGS-DLG | 【自有】设置=**独立浮动窗**（`makeIndependentDialog`+`show()`，禁 `exec()`/模式 Tab）；暗色 tipStyle；显示 Tab 真可调。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) · [product-shell-wireframe.md](../arch/product-shell-wireframe.md) · [doc-writing-rules.md](../arch/doc-writing-rules.md) §9 |
+| G-UX-ALL-DLG | 【自有】内容工具窗全改独立浮动（禁 `exec()`）；系统 File/Input/Message 除外。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) · [doc-writing-rules.md](../arch/doc-writing-rules.md) §9 |
+| G-UX-TITLE-SESSION | 【自有】会话摘要进系统窗口标题（`NovusLab — …`）；内容区不再占会话行。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) · [product-shell-wireframe.md](../arch/product-shell-wireframe.md) |
+| G-UX-TITLE-TID | 【自有】标题带视图 `TID`；完全跑起来写「运行中」不再「调试中」；暂停跟 CIP。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
+| G-UX-RUN-BP | 【自有】运行中右键断点/分析可点；补丁与改寄存器须闸停。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
+| G-UX-SCAN-BAR | 【自有】扫描页顶功能栏露专项扫+结果主操作；菜单降级镜像（见 M-SCAN）。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) · [fb-scan-core.md](fb-scan-core.md) |
+| G-UX-ZOOM-MEM | 【自有】Ctrl+滚轮字号与画布缩放写 QSettings 记忆（反汇/栈/寄存器/伪代码/Dump/CFG/跨模）。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
+| G-CORE-SVC | 【自有】皮·统一核·多客户端：Qt/MCP 同协议连 NovusCore；跨端=多客户端+可远程连核（非手机本地 Attach）。**层包**；先文档已落 [skin-core-multiclient.md](../arch/skin-core-multiclient.md)。写码另说开搞。仍欠：真外进程 · MCP 直连核 |
+| G-MODAL-APK | 【自有】第二模态：APK/设备进程（Frida/JDWP/ceserver 旁路择一）；皮协议同骨架、引擎另挂。**挂起**：唤醒条件 = G-CORE-SVC 核外置主路径可用。加厚 [skin-core-multiclient.md](../arch/skin-core-multiclient.md) §5b |
+| G-EDGE-LLM | 【自有】端侧主场：压缩阶梯 + 按场景动态选档/换块；叠 mesh 快/准分档。**挂起**：唤醒 = mesh/Ollama 稳 + 核可喂验真上下文。加厚 [skin-core-multiclient.md](../arch/skin-core-multiclient.md) §6c · [mesh-host-compute-vault.md](../arch/mesh-host-compute-vault.md) |
 | G-UX-LOG-HUMAN | 【自有】底栏日志：启动「NovusLab 已启动」；显示去掉账本号/宿主方括号；头栏只留任务+清空；导出/复制/跟这一行在日志右键；过滤框写「过滤日志」。待你编译。加厚 [fb-log-conclusion-filter.md](fb-log-conclusion-filter.md) |
 | G-UX-DEBUG-FAST | 【自有】打开 exe 进入调试：第一帧只出反汇/寄存器/断点/模块/线程/栈。句柄、扫串、内存图、符号树、灌 PE 等点「其余」或检视页再刷。Init 工人线程不再 BlockingQueued 等主线程。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
 | G-UX-INSPECT-HOME | 【自有】检视空页居中加载 PE，不再写「用顶栏」。菜单 Path/API 不写未接通/I3。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |

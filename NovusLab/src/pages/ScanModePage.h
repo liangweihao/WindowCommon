@@ -22,8 +22,8 @@ public:
   void beginExactHexScan(const QString& hexText, int widthIndex);
 
   /**
-   * FB-Chrome：扫描/地址表命令进顶栏；页内命令墙与过滤复选已隐藏。
-   * 不 clear 菜单（MainWindow 可先放占位）。
+   * G-UX-SCAN-BAR：页顶功能栏露专项扫+结果主操作；顶栏「扫描」菜单为镜像（不嵌套专项子菜单）。
+   * 地址表细命令仍走顶栏/右键；过滤复选进对话框。
    */
   void populateTopMenus(QMenu* scanMenu, QMenu* tableMenu);
 
@@ -1371,10 +1371,19 @@ private:
 
   QWidget* banner_ = nullptr;
   QPushButton* bannerAttach_ = nullptr;
+  QWidget* scanActionBar_ = nullptr;     // G-UX-SCAN-BAR：专项扫 + 结果主操作
+  QWidget* resultActionBar_ = nullptr;   // 结果列表下：入表 / 复制 / 跟到反汇
   QWidget* hiddenChromeHost_ = nullptr;
   QWidget* tableFilterHost_ = nullptr;
   QWidget* tableSuiteBar_ = nullptr;
   QMenu* tableArchiveMenu_ = nullptr;
+  QPushButton* pointerScanBtn_ = nullptr;
+  QPushButton* aobScanBtn_ = nullptr;
+  QPushButton* stringScanBtn_ = nullptr;
+  QPushButton* thinAaBtn_ = nullptr;
+  QPushButton* clearResultsBtn_ = nullptr;
+  QPushButton* exportResultsBtn_ = nullptr;
+  QPushButton* resultStatsBtn_ = nullptr;
   QComboBox* widthBox_ = nullptr;
   QComboBox* firstModeBox_ = nullptr;
   QComboBox* nextModeBox_ = nullptr;

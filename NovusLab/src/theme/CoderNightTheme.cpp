@@ -1,12 +1,17 @@
 #include "theme/CoderNightTheme.h"
 
+#include <QAbstractScrollArea>
 #include <QApplication>
+#include <QEvent>
 #include <QFont>
 #include <QFontDatabase>
+#include <QGraphicsView>
 #include <QPalette>
 #include <QRegularExpression>
+#include <QSettings>
 #include <QStyle>
 #include <QStyleFactory>
+#include <QWheelEvent>
 #include <QWidget>
 
 namespace CoderNight {
@@ -146,10 +151,25 @@ QColor dimAddr() { return hex("#A0A0A0"); }
 QColor dimNop() { return hex("#9A9A9A"); }
 QColor separator() { return hex("#A8B0BA"); }
 
-QColor regRead() { return hex("#6A8759"); }
-QColor regWrite() { return hex("#F4005D"); }
-QColor regReadWrite() { return hex("#9077FC"); }
+// 寄存器高亮：暗底 + 亮字（语法色当底会糊；字色略抬亮保证暗主题对比）
+QColor regRead() { return hex("#8FBF6A"); }
+QColor regWrite() { return hex("#FF6B9D"); }
+QColor regReadWrite() { return hex("#B39DFF"); }
 QColor regChanged() { return hex("#FFC66D"); }
+QColor regReadBg() { return hex("#1B2E1F"); }
+QColor regWriteBg() { return hex("#3D1224"); }
+QColor regReadWriteBg() { return hex("#241C3A"); }
+QColor regChangedBg() { return hex("#3D3210"); }
+
+QColor memoryMapProtectFg(const QString& row) {
+  if (row.contains(QStringLiteral("RWX")) || row.contains(QStringLiteral("--X")) ||
+      row.contains(QStringLiteral("R-X")))
+    return jccBlue();
+  if (row.contains(QStringLiteral("RW-")) || row.contains(QStringLiteral("RWC")))
+    return functionWarm();
+  if (row.contains(QStringLiteral("R--"))) return stringGreen();
+  return fgDim();
+}
 
 void applyMonoFont(QWidget* w, int pointSize) {
   if (!w) return;
@@ -159,6 +179,90 @@ void applyMonoFont(QWidget* w, int pointSize) {
   f.setPointSize(pointSize > 0 ? pointSize : 12);
   f.setStyleHint(QFont::Monospace);
   w->setFont(f);
+}
+
+int loadFontPt(const QString& key, int defaultPt) {
+  const int def = defaultPt > 0 ? defaultPt : 11;
+  return qBound(8, QSettings().value(key, def).toInt(), 28);
+}
+
+void saveFontPt(const QString& key, int pointSize) {
+  if (key.isEmpty()) return;
+  QSettings().setValue(key, qBound(8, pointSize, 28));
+}
+
+namespace {
+
+class CtrlWheelFontZoomFilter : public QObject {
+ public:
+  QAbstractScrollArea* area = nullptr;
+  QString key;
+  int pt = 11;
+  explicit CtrlWheelFontZoomFilter(QObject* parent = nullptr) : QObject(parent) {}
+
+ protected:
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    if (!area || !area->viewport() || watched != area->viewport())
+      return QObject::eventFilter(watched, event);
+    if (event->type() != QEvent::Wheel) return QObject::eventFilter(watched, event);
+    const auto* we = static_cast<const QWheelEvent*>(event);
+    if (!(we->modifiers() & Qt::ControlModifier)) return QObject::eventFilter(watched, event);
+    const int dy = we->angleDelta().y();
+    if (dy != 0) {
+      pt = qBound(8, pt + (dy > 0 ? 1 : -1), 28);
+      applyMonoFont(area, pt);
+      saveFontPt(key, pt);
+    }
+    return true;
+  }
+};
+
+}  // namespace
+
+void installCtrlWheelFontZoom(QAbstractScrollArea* area, const QString& settingsKey,
+                              int defaultPt) {
+  if (!area || !area->viewport() || settingsKey.isEmpty()) return;
+  const int pt = loadFontPt(settingsKey, defaultPt);
+  applyMonoFont(area, pt);
+  auto* zoom = new CtrlWheelFontZoomFilter(area);
+  zoom->area = area;
+  zoom->key = settingsKey;
+  zoom->pt = pt;
+  area->viewport()->installEventFilter(zoom);
+  const QString tip = area->toolTip();
+  if (!tip.contains(QStringLiteral("Ctrl+滚轮"))) {
+    area->setToolTip(tip.isEmpty()
+                         ? QStringLiteral("Ctrl+滚轮：缩放字号（会记住）")
+                         : tip + QStringLiteral("\nCtrl+滚轮：缩放字号（会记住）"));
+  }
+}
+
+qreal loadViewScale(const QString& key, qreal defaultScale) {
+  const qreal def = defaultScale > 0.05 ? defaultScale : 1.0;
+  const qreal s = QSettings().value(key, def).toDouble();
+  return qBound(0.15, s, 8.0);
+}
+
+void saveViewScale(const QString& key, qreal scale) {
+  if (key.isEmpty()) return;
+  QSettings().setValue(key, qBound(0.15, scale, 8.0));
+}
+
+void applyViewScale(QGraphicsView* view, qreal scale) {
+  if (!view) return;
+  const qreal s = qBound(0.15, scale, 8.0);
+  view->resetTransform();
+  view->scale(s, s);
+}
+
+QString tipLabelStyleSheet() {
+  // fieldCyan：暗底可读；勿用 palette(mid)=#505050
+  return QStringLiteral("color: %1;").arg(fieldCyan().name());
+}
+
+void applyTipStyle(QWidget* w) {
+  if (!w) return;
+  w->setStyleSheet(tipLabelStyleSheet());
 }
 
 void applyToApplication(QApplication* app) {
@@ -211,14 +315,34 @@ void applyToApplication(QApplication* app) {
 
 QColor mnemonicColorForDisasmLine(const QString& displayLine) {
   QString s = displayLine.trimmed();
-  while (s.startsWith(QStringLiteral("函")) || s.startsWith(QStringLiteral("▶")) ||
-         s.startsWith(QStringLiteral("→")) || s.startsWith(QStringLiteral("◇"))) {
-    s = s.mid(1).trimmed();
+  // 状态前缀：函/尾/▶/>>/→/◇（四列后指令列通常已无址，首词即助记符）
+  while (true) {
+    if (s.startsWith(QStringLiteral(">>"))) {
+      s = s.mid(2).trimmed();
+      continue;
+    }
+    if (s.startsWith(QStringLiteral("函")) || s.startsWith(QStringLiteral("尾")) ||
+        s.startsWith(QStringLiteral("▶")) || s.startsWith(QStringLiteral("→")) ||
+        s.startsWith(QStringLiteral("◇"))) {
+      s = s.mid(1).trimmed();
+      continue;
+    }
+    break;
   }
   if (s.startsWith(QLatin1Char(';'))) return stringGreen();
-  // 跳过地址 token
-  const QString afterAddr = s.section(QRegularExpression(QStringLiteral("\\s+")), 1);
-  QString mnem = afterAddr.section(QRegularExpression(QStringLiteral("[\\s,]")), 0, 0).toLower();
+  const QRegularExpression ws(QStringLiteral("\\s+"));
+  const QString first = s.section(ws, 0, 0);
+  QString mnemSrc = s;
+  // 兼容旧整行「ADDR  insn」：首 token 像地址才跳过；已剥址时首词就是助记符
+  if (!first.isEmpty()) {
+    QString t = first;
+    if (t.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) t = t.mid(2);
+    bool ok = false;
+    const quint64 lead = t.toULongLong(&ok, 16);
+    Q_UNUSED(lead);
+    if (ok && t.size() >= 4 && t.size() <= 16) mnemSrc = s.section(ws, 1);
+  }
+  QString mnem = mnemSrc.section(QRegularExpression(QStringLiteral("[\\s,]")), 0, 0).toLower();
   if (mnem.isEmpty()) return fg();
   if (mnem == QStringLiteral("db") || mnem == QStringLiteral("???") || mnem == QStringLiteral("??"))
     return annotationYellow();

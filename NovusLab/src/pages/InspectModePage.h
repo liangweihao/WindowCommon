@@ -1,13 +1,19 @@
 #pragma once
 
 #include <QWidget>
+#include <QVector>
 
 class QAction;
 class QCheckBox;
+class QFormLayout;
 class QLabel;
+class QLineEdit;
 class QMenu;
-class QPlainTextEdit;
 class QPushButton;
+class QTreeWidget;
+class QTreeWidgetItem;
+class PeLayoutStrip;
+struct WC_PeInfo;
 
 /** 模式 W：PE / Path / API（WC）。 */
 class InspectModePage : public QWidget {
@@ -21,6 +27,7 @@ public:
   /** 最近一次成功打开的 PE。没有打开过返回 false。 */
   bool loadedPeEntry(QString* pathOut, quint32* entryRvaOut) const;
 
+  /** 兼容：把原文塞进树「原文」节点（调试/旧调用）。 */
   void setPeText(const QString& text);
 
   /** I2.3：随 InspectHostBridge::hostReady 刷新横幅与 Path/API 钮。 */
@@ -47,8 +54,33 @@ private:
   void setupObjectContextMenus();
   void syncInspectMenuActions();
   void showPeBody();
+  void clearPeUi();
+  void fillBasicInfo(const struct WC_PeInfo& info, const QString& path);
+  void fillBasicInfoError(const QString& path, const QString& msg);
+  void rebuildTreeFromBuffers(const QString& sectionsText, int sectionN,
+                              const QString& exportsText, int exportN,
+                              const QString& importsText, int importN);
+  void fillPeLayoutMap(const struct WC_PeInfo& info, const QString& sectionsText);
+  void clearPeLayoutMap();
+  void applySearchFilter();
+  QString dumpPlainText() const;
+  static void setItemMatchVisible(QTreeWidgetItem* item, const QString& needle, bool* anyShown);
 
-  QPlainTextEdit* peView_ = nullptr;
+  QWidget* peBody_ = nullptr;
+  QLabel* pathLabel_ = nullptr;
+  QLineEdit* searchEdit_ = nullptr;
+  QLabel* filterHint_ = nullptr;
+  QWidget* infoHost_ = nullptr;
+  QFormLayout* infoForm_ = nullptr;
+  PeLayoutStrip* peMapStrip_ = nullptr;
+  QLabel* peMapTitle_ = nullptr;
+  QLabel* peMapLegend_ = nullptr;
+  QLabel* peMapDetail_ = nullptr;
+  QTreeWidget* peTree_ = nullptr;
+  QTreeWidgetItem* secRoot_ = nullptr;
+  QTreeWidgetItem* expRoot_ = nullptr;
+  QTreeWidgetItem* impRoot_ = nullptr;
+
   QWidget* emptyHost_ = nullptr;
   QLabel* status_ = nullptr;
   QLabel* hostBanner_ = nullptr;
@@ -64,4 +96,5 @@ private:
   QAction* apiHitStopAct_ = nullptr;
   QMenu* inspectMenu_ = nullptr;
   bool hostReady_ = false;
+  QVector<QLabel*> infoValueLabels_;
 };

@@ -80,6 +80,10 @@
 
 迁外进程后：工人线程换成独立进程；**壳 API / 消息名尽量不动**。
 
+### 多客户端（2026-12-21）
+
+同一 `backend-v0` 服务可被 **Qt 皮**、**MCP Adapter**、将来 CLI 同时连接（读可多、写默认单写者）。拓扑与开源对照见 [skin-core-multiclient.md](../../docs/arch/skin-core-multiclient.md)。MCP **不应**长期以 GUI `McpBridge` 为唯一入口。
+
 ---
 
 ## 扫描 worker（P3 · 核心 = ForgeLab 语义）

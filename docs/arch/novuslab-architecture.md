@@ -18,20 +18,24 @@
 ## 2. 运行时分层（落点契约）
 
 ```text
-UI (pages/widgets)
+多客户端皮（Qt · MCP · 将来 CLI）
+  → 协议 backend-v0（终态连统一核服务）
   → SessionState（单一 pid / 相位）
-  → Backend clients（协议形，可同进程工人线程）
+  → Backend clients（协议形；过渡=同进程工人线程 D40）
   → Engine（vendor Titan/Zydis · novus_scan · 将来 wc_*）
 ```
 
 | 层 | 目录 / 符号 | 允许 | 禁止 |
 |----|-------------|------|------|
-| **壳 UI** | `NovusLab/src/pages/*` · `widgets/*` · `MainWindow` | 交互、列表、工具栏；发 signal | DebugLoop / ReadProcessMemory / 冻循环 |
+| **壳 UI（皮）** | `NovusLab/src/pages/*` · `widgets/*` · `MainWindow` | 交互、列表、工具栏；发 signal | DebugLoop / ReadProcessMemory / 冻循环 |
+| **MCP 客户端** | `mcp/novuslab_mcp.py` · `McpBridge`（过渡经 GUI） | Agent 工具面；终态直连核 | 另立业务真理 |
 | **会话** | `SessionState` · `ProcessAnchor` | 相位、pid、摘要条 | 宿主引擎细节 |
 | **调试后端** | `backend/DebugBackendClient` | Attach/Init/步进/断点/反汇窗；工人线程 | 扫表写冻；第二套反汇真理在 B |
 | **扫描/表后端** | `backend/ScanWorkerClient` · `AddressTableClient` | first/next、写 dword、冻服务接线 | Titan DebugLoop |
 | **检视** | `inspect/InspectHostBridge` · Inspect 页 | PE/Path/API 桥 | 抢调试主场 |
-| **引擎** | `third_party/novus_engine` · `novus_scan` | C++ 核、smoke | Qt / 账本 D 号文件 |
+| **引擎 / 统一核** | `third_party/novus_engine` · `novus_scan` · 将来 NovusCore | C++ 核、smoke、外进程服务 | Qt / 账本 D 号文件 |
+
+**皮核多客户端 SSOT**：[skin-core-multiclient.md](skin-core-multiclient.md)（G-CORE-SVC）。
 
 **新功能落点规则**：先选层 → 在对应 **`M-*.md` 待办**写条目 → 加厚写入**已有父** `fb-*.md`（无父面才新开）→ 再改对应目录。禁止「新 API = 新 `d*-batch.md` / 新微 `fb-*.md`」。
 
@@ -88,3 +92,5 @@ UI (pages/widgets)
 | 2026-12-17 | 磨合确认 A（细交互）：中槽薄条跟 RIP；命令进右键/顶栏；历史在「其余」 |
 | 2026-12-17 | 磨合确认 A（主路径）：运行条附加/打开/进入调试；打开文件默认不弹窗 |
 | 2026-12-17 | 磨合确认 A（壳字）：Tab 去字母；会话条一行；CIP 进会话条；底栏变矮 |
+| 2026-12-21 | 皮·统一核·多客户端（Qt/MCP）；跨端=多客户端+可远程连核；见 skin-core-multiclient |
+| 2026-12-21 | **设置=独立浮动窗**（`makeIndependentDialog`+`show()`，禁 `exec()`/模式 Tab）；见 product-shell · fb-meta-shell · doc-writing-rules §9 |

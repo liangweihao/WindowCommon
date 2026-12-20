@@ -335,7 +335,7 @@ public slots:
   bool isSoftPaused() const { return softPaused_.load(); }
   /**
    * D101 ★A：闸上改寄存器（【NovusDbg】N-12 子集）。
-   * name：rax/rbx/…/rip/rsp/rflags（大小写不敏感）；成功后刷新停住快照。
+   * name：rax/eax · rip/eip · rflags（大小写不敏感）；成功后刷新停住快照。
    */
   bool setRegisterValue(const QString& name, quint64 value, QString* errorOut = nullptr);
   /**
@@ -389,15 +389,27 @@ public slots:
   int sessionFunctionCount() const;
   bool sessionFunctionGet(quint64 addr, quint64* start, quint64* end) const;
   void sessionFunctionAdd(quint64 start, quint64 end) const;
+  /** 址是否正好等于某会话函数的开区间结尾（跟到结尾落点）。 */
+  bool sessionFunctionIsExclusiveEnd(quint64 addr) const;
+  /**
+   * 分析当前函数：按选中址解析边界（会话表 / .pdata / 符号）→ 写入会话函数表。
+   * 成功时 startOut/endOut 为 [start, end)。
+   */
+  bool analyzeFunctionAt(quint64 addr, quint64* startOut = nullptr, quint64* endOut = nullptr,
+                         QString* howOut = nullptr, QString* errorOut = nullptr);
   int sessionXrefEdgeCount() const;
   /** FB-Graph：CFG 文本（导出/复制用；失败回退 CIP 草图）。 */
   QString buildFunctionCfgText(quint64 addrHint = 0) const;
   /** FB-Stack L1：CSP 起指针槽（行+址）。base 非 0 时从该栈址起读，不改当前 CSP。 */
   bool buildStackSlotRows(QStringList* rows, QVector<quint64>* addrs,
                           QString* errorOut = nullptr, quint64 base = 0) const;
-  /** 会话笔记 / 书签 / 标签 / 最近跟跳（不落盘）。 */
+  /** 会话笔记 / 书签 / 标签 / 最近跟跳。笔记可按目标映像落盘（G-CPU-COLS）。 */
   void sessionNoteSet(quint64 addr, const QString& text);
+  QString sessionNoteGet(quint64 addr) const;
   QStringList sessionNoteRows() const;
+  /** 按当前调试目标路径加载/保存备注 JSON（无目标则 no-op）。 */
+  void loadPersistedNotesForTarget(const QString& targetPath);
+  void savePersistedNotesForTarget(const QString& targetPath) const;
   void sessionBookmarkToggle(quint64 addr);
   /** G-BM-DROP：从书签表去掉这一址。没有这条就返回 false。 */
   bool sessionBookmarkDrop(quint64 addr);
@@ -474,7 +486,7 @@ public:
   /** R-446：寄存器帮助短文。 */
   static QString registerHelpBrief();
   /**
-   * 选中反汇址 → Zydis RegInfo/FlagInfo：面板里会出现的读/写寄存器名。
+   * 选中反汇址 → Zydis RegInfo/FlagInfo：面板读/写寄存器名（含 CF/ZF 等位，不只整颗 RFLAGS）。
    * 数值仍是闸停快照；本接口只给涉及标记，不伪造历史值。
    */
   bool analyzeInsnRegAccess(quint64 addr, QString* insnOut, QStringList* readsOut,
@@ -575,7 +587,9 @@ signals:
   void debugStarted();
   /** D55：InitDebugW 已成功，进程已创建（DebugLoop 前）。 */
   void debugProcessReady(quint32 pid, const QString& path);
-  void debugStopped(const QStringList& disasmLines, const QString& regsText, const QString& reason);
+  /** cip：这一停的指令指针（UI 直接标 ▶，不单靠 regs 文本解析）。 */
+  void debugStopped(const QStringList& disasmLines, const QString& regsText, const QString& reason,
+                    quint64 cip = 0);
   void debugContinued();
   void debugEnded(bool targetAlive);
   void debugFailed(const QString& reason);
@@ -630,6 +644,10 @@ private:
   void discardRunTo();
   void emitBreakpointsChanged();
   void finishDebugWorker(bool ok, bool targetAliveHint);
+  /** G-THR-STEP：步进/步过前把 Titan 当前事件线程切到视图 TID，并临时挂起其它线程。 */
+  void prepareStepOnViewThread();
+  /** 解开 prepareStep 挂起的线程（Continue / 下次闸停前）。 */
+  void thawStepFrozenThreads();
   QStringList buildDisasm(quintptr hProcess, quint64 cip) const;
   QString buildRegs(quintptr hThread) const;
   /** 工人线程：求值 breakCondition；true=应进闸。 */
@@ -711,6 +729,9 @@ private:
 
   /** D72：视图线程（0=跟随 Titan 当前调试线程）。 */
   mutable std::atomic<quint32> viewThreadId_{0};
+  /** G-THR-STEP：为「步进跟视图线程」临时挂起的 TID（不含视图本身）。 */
+  std::mutex stepFreezeMu_;
+  QVector<quint32> stepFreezeTids_;
 
   /** Fn3 / D10 子集：会话函数表（非完整 N-26 落盘分析库）。 */
   struct SessionFunc {

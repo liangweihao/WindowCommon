@@ -26,6 +26,8 @@ set(NL_SOURCES
   src/platform/ProcessAnchor.h
   src/widgets/BottomStatusPanel.cpp
   src/widgets/BottomStatusPanel.h
+  src/widgets/IdeSideRail.cpp
+  src/widgets/IdeSideRail.h
   src/widgets/ProcessPickerDialog.cpp
   src/widgets/ProcessPickerDialog.h
   src/pages/AttachEmptyPage.cpp
@@ -36,6 +38,9 @@ set(NL_SOURCES
   src/pages/ScanModePage.h
   src/pages/InspectModePage.cpp
   src/pages/InspectModePage.h
+  src/pages/SettingsModePage.cpp
+  src/pages/SettingsModePage.h
+  src/widgets/ToolDialog.h
   src/inspect/InspectHostBridge.cpp
   src/inspect/InspectHostBridge.h
   src/backend/DebugBackendClient.cpp
@@ -47,6 +52,10 @@ set(NL_SOURCES
   src/backend/AddressTableClient.h
   src/theme/CoderNightTheme.cpp
   src/theme/CoderNightTheme.h
+  src/theme/PseudoCodeHighlighter.cpp
+  src/theme/PseudoCodeHighlighter.h
+  src/theme/DumpHighlighter.cpp
+  src/theme/DumpHighlighter.h
   src/mcp/McpBridge.cpp
   src/mcp/McpBridge.h
   resources/novuslab.qrc

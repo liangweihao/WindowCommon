@@ -122,7 +122,19 @@
 | 2026-12-17 | **执行空转与同构**：待办空则「执行下个待办」同回合切+写；同层禁停住选中连切；堆积待你编译则请用户先编；底栏成功句本刀一句 |
 | 2026-12-17 | **层包（拍板 A）**：空队切「走完是什么」整句；点名/报错才条件刀；一层一编译 |
 | 2026-12-19 | **对齐活页** [host-align-matrix.md](host-align-matrix.md)；M 待办分「宿主对齐 / 挂起·壳面」；再并回 19 个薄 fb |
+| 2026-12-21 | **§9 壳面硬规则**：设置=独立浮动窗（`makeIndependentDialog`+`show()`）；禁模式 Tab、禁 `exec()` |
 
+## 9. 壳面硬规则（独立工具窗 · 2026-12-21）
+
+写码/改壳时 **一切内容工具窗**（设置 / 伪代码 / CFG / 调用栈 / MapDump / Source / 旁观 / 模块导出表 / Trace / Notes·书签·标签·Watches / 地址列表族 / SEH / 技巧 / 附加进程 / 薄 AA / 汇编 / 调试事件 / 启动参数 / 地址表过滤 / Dump 此址 …）必须满足：
+
+1. **入口**：各自菜单/按钮；模式条只有调试/扫描/检视（设置不进模式 Tab）。  
+2. **形态**：`makeIndependentDialog`（或同族旗标）+ **`show()`/`raise()`** 独立浮动窗；堆上 `WA_DeleteOnClose`。  
+3. **禁止**：内容窗 `exec()` 模态挡主窗；塞进 `QStackedWidget`；模式 Tab「设置」。  
+4. **例外**：系统 `QFileDialog` / `QInputDialog` / `QMessageBox` 仍可模态。  
+5. **文档落点**：[product-shell-wireframe.md](product-shell-wireframe.md) · [fb-meta-shell.md](../features/fb-meta-shell.md) G-UX-ALL-DLG · `NovusLab/src/widgets/ToolDialog.h`。
+
+曾误用 `exec()` 被用户判「不是独立窗口」→ 已纠偏；再犯按本条拒收。
 
 ---
 

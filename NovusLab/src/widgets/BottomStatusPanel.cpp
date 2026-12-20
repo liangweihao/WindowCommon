@@ -60,7 +60,8 @@ BottomStatusPanel::BottomStatusPanel(QWidget* parent) : QWidget(parent) {
   followLogBtn_->hide();
 
   problem_ = new QLabel(this);
-  problem_->setStyleSheet(QStringLiteral("color: #a33;"));
+  // 偏亮红：亮/暗底都能认；勿用 #a33（暗色下发黑）
+  problem_->setStyleSheet(QStringLiteral("color: #e53935;"));
   problem_->setWordWrap(true);
   problem_->hide();
 
@@ -76,7 +77,7 @@ BottomStatusPanel::BottomStatusPanel(QWidget* parent) : QWidget(parent) {
   onlyWarnErrorBox_->hide();
   connect(onlyWarnErrorBox_, &QCheckBox::toggled, this, [this](bool) { applyLogFilter(); });
   logMatchLabel_ = new QLabel(this);
-  logMatchLabel_->setStyleSheet(QStringLiteral("color:#555;"));
+  logMatchLabel_->setStyleSheet(QStringLiteral("color: palette(mid);"));
   logMatchLabel_->hide();
   auto* filterMore = new QToolButton(this);
   filterMore->setText(QStringLiteral("筛选"));

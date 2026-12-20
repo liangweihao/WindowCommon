@@ -4,6 +4,9 @@
 
 #include <QList>
 #include <QPair>
+#include <QSet>
+#include <QString>
+#include <QStringList>
 #include <QVector>
 #include <QPoint>
 #include <QWidget>
@@ -48,6 +51,12 @@ public:
   /** focusAddr≠0：视图跳转选中并标「◇」这一行（可与 CIP ▶ 并存）。 */
   void applyDisasmView(const QStringList& disasmLines, const QString& regsText,
                        quint64 focusAddr = 0);
+  /**
+   * 选中反汇行的寄存器涉及标记（读/写高亮）；数值仍为闸停快照。
+   * err 非空时只清标记并写帮助行。
+   */
+  void applyInsnRegAccessMarks(quint64 addr, const QString& insn, const QStringList& reads,
+                               const QStringList& writes, const QString& err = QString());
   /** G-CPU-FNMARK：地址是否为会话函数起点。反汇刷新时用来标「函」。 */
   void setSessionFunctionStartQuery(std::function<bool(quint64)> query);
   void refreshSessionFunctionMarks();
@@ -63,6 +72,8 @@ public:
   /** FB-CPU：滚底/滚顶续解追加/前置行。 */
   void appendDisasmLines(const QStringList& disasmLines);
   void prependDisasmLines(const QStringList& disasmLines);
+  /** 续页异步任务世代：满窗重填会递增，过期结果丢弃。 */
+  quint64 disasmExtendJobId() const { return disasmExtendJobId_; }
   /** G-CPU-DOCK-PAGE：只往反汇 Dock 续页，不动主列表。 */
   void appendCpuDockLines(const QStringList& disasmLines);
   void prependCpuDockLines(const QStringList& disasmLines);
@@ -176,6 +187,8 @@ public:
    * 页内命令钮墙已隐藏；归档类进 breakpointMenu 下段「更多」。
    */
   void populateTopMenus(QMenu* debugMenu, QMenu* breakpointMenu, QMenu* viewMenu);
+  /** 非调试页时隐藏工具窗；回到调试页按用户偏好恢复。 */
+  void setDebugToolDocksActive(bool on);
   bool breakpointUiEnabled() const { return bpUiEnabled_; }
   /** 反汇当前行地址；失败返回 false。 */
   bool currentDisasmAddr(quint64* out) const;
@@ -183,6 +196,13 @@ public:
   bool currentDisasmInsnSpan(quint64* addrOut, int* lenOut) const;
   /** 当前反汇行全文（帮助用；可能空）。 */
   QString currentDisasmLineText() const;
+  /** CapLeaf / 菜单共用：弹出 SEH 工作台。 */
+  void requestSehWorkspace() { emit sehWorkspaceRequested(); }
+  void requestGraph() { emit graphRequested(); }
+  void requestPseudocode() { emit pseudocodeRequested(); }
+  void requestConditionHelp() { emit conditionHelpRequested(); }
+  void requestAssembleAt() { emit assembleAtRequested(); }
+  void requestDebugTips() { emit debugTipsRequested(); }
 
 signals:
   void chromeHintChanged(const QString& hint);
@@ -655,8 +675,9 @@ signals:
   void breakpointConditionRequested(quint64 addr, const QString& expression);
   /** D64 ★C：条件语法帮助。 */
   void conditionHelpRequested();
-  /** D64 ★F：Graph / Source。 */
+  /** D64 ★F：Graph / Source / 伪代码。 */
   void graphRequested();
+  void pseudocodeRequested();
   void sourceRequested();
   /** D66 ★C：薄 Trace。 */
   void traceRequested();
@@ -676,8 +697,12 @@ signals:
   void recentGotosRequested();
   void patchHexRequested();
   void patchNopRequested();
+  /** 回滚当前反汇行最近一次可恢复补丁（含误 NOP）。 */
+  void patchRestoreHereRequested();
   /** R-351：当前反汇行/CIP 迷你汇编写回。 */
   void assembleAtRequested();
+  /** 双击 ret：按栈顶返回址跟到调用方。 */
+  void followStackReturnRequested();
   void mnemonicHelpRequested();
   void registerHelpRequested();
   void moduleGotoBaseRequested(quint64 moduleBase);
@@ -730,6 +755,10 @@ signals:
   /** G-TCP-LOCAL：只复制选中连接的本端地址和端口。 */
   void copyTcpLocalRequested(const QString& local);
   void tcpPanelExportRequested();
+  /** SEH 进菜单工作台（小白：做什么 / 怎么用 / 定位当前函数）。 */
+  void sehWorkspaceRequested();
+  /** 可更新调试技巧卡工作台。 */
+  void debugTipsRequested();
   void sehPanelRefreshRequested();
   void sehPanelCopyRequested();
   void sehPanelExportRequested();
@@ -968,6 +997,8 @@ signals:
   /** FB-CPU：列表近底 → 续解 known 行之后；近顶 → 向前补。 */
   void disasmExtendForwardRequested(quint64 lastInstrAddr);
   void disasmExtendBackwardRequested(quint64 firstInstrAddr);
+  /** 选中反汇行 → 分析该指令涉及的寄存器（读/写标记）。 */
+  void disasmSelectionAnalyzeRequested(quint64 addr);
   void cpuDockExtendForwardRequested(quint64 lastInstrAddr);
   void cpuDockExtendBackwardRequested(quint64 firstInstrAddr);
   /** G-CPU-XMOD-PROC：按模块表抽样反汇扫跨模边。 */
@@ -1031,6 +1062,10 @@ private:
   bool parseAddrFromDisasmLine(const QString& line, quint64* out) const;
   /** R-671：解析行内 `→ 0xDEST` 跟跳目标。 */
   bool parseFollowTargetFromDisasmLine(const QString& line, quint64* out) const;
+  /** 行助记符是否为 ret/retn/retf。 */
+  bool isRetDisasmLine(const QString& line) const;
+  /** Ctrl+滚轮：反汇字号（8–28），持久化。 */
+  void applyDisasmFontSize(int pointSize);
   bool parseAddrFromBpRow(const QString& row, quint64* out) const;
   /** highlightCip=0 → 不高亮；否则匹配该址行为 CIP 行。 */
   void fillDisasmList(const QStringList& disasmLines, quint64 highlightCip = 0,
@@ -1041,6 +1076,8 @@ private:
   void onDisasmScroll(int value);
   void requestDisasmExtendTop();
   void requestDisasmExtendBottom();
+  void maybeKickDisasmExtend();
+  void maybeKickCpuDockExtend();
   quint64 disasmViewportTopAddr() const;
   void keepDisasmViewAtAddr(quint64 visAddr);
   /** FB-CPU 加厚：跟跳栈后退/前进（侧栏箭头）。 */
@@ -1260,6 +1297,23 @@ private:
   QListWidget* breakpoints_ = nullptr;
   QLabel* bpHitSummary_ = nullptr;
   QListWidget* bpHitBar_ = nullptr;
+  /** 断点内容宿主（进 Dock，不进主舞台）。 */
+  QWidget* bpPane_ = nullptr;
+  QWidget* regsHost_ = nullptr;
+  QWidget* navHost_ = nullptr;
+  QWidget* disasmHost_ = nullptr;
+  /** AS 式工具窗：挂在 MainWindow。 */
+  QDockWidget* bpDock_ = nullptr;
+  QDockWidget* regsDock_ = nullptr;
+  QDockWidget* ctxDock_ = nullptr;
+  QDockWidget* navDock_ = nullptr;
+  bool debugDocksActive_ = false;
+  bool bpDockWanted_ = false;
+  bool regsDockWanted_ = true;
+  bool ctxDockWanted_ = true;
+  bool navDockWanted_ = false;
+  void ensureDebugToolDocks();
+  void wireDebugDockToggle(QDockWidget* dock, const QString& settingsKey, bool* wantedOut);
   bool bpRowsUpdating_ = false;
   QStringList allBreakpointRows_;  // D104：过滤源
   QListWidget* disasm_ = nullptr;  // FB-CPU：虚拟续解列表（非固定文本窗）
@@ -1301,6 +1355,7 @@ private:
   QLabel* insnHelpLabel_ = nullptr;          // R-443：当前行助记符帮助
   QLabel* cipBannerLabel_ = nullptr;         // R-483：CIP 行号（进底栏，不占中槽）
   quint64 lastHighlightCip_ = 0;
+  int disasmFontPt_ = 12;
   QVector<quint64> disasmNavHistory_;
   QVector<QString> disasmNavInsn_;
   QVector<quint64> disasmNavFrom_;  // G-CPU-FROM：0 = 这一跳没有来处
@@ -1316,7 +1371,11 @@ private:
   QString currentWindowFirstInsn() const;
   QPlainTextEdit* regs_ = nullptr;
   QString lastRegsText_;  // R-571：变化高亮基线
+  QSet<QString> regsChangedKeys_;
+  QSet<QString> selectedRegReads_;
+  QSet<QString> selectedRegWrites_;
   void applyRegsTextWithChangeHighlight(const QString& regsText);
+  void refreshRegsExtraSelections(bool scrollToCip = false);
   QComboBox* xrefMatchModeCombo_ = nullptr;  // 代码入边 / 数据引用 / 字符串 / 裸指针
   QComboBox* xrefScopeCombo_ = nullptr;
   QPushButton* xrefFindBtn_ = nullptr;
@@ -1336,4 +1395,5 @@ private:
   bool disasmLoading_ = false;
   bool disasmBottomLatch_ = false;
   bool disasmTopLatch_ = false;
+  quint64 disasmExtendJobId_ = 0;
 };

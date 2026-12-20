@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "novuslab": {
+      "command": "E:\\code\\WindowCommon\\.tooling\\python312\\python.exe",
+      "args": [
+        "-u",
+        "E:\\code\\WindowCommon\\NovusLab\\mcp\\novuslab_mcp.py"
+      ],
+      "env": {
+        "PYTHONUNBUFFERED": "1",
+        "PYTHONIOENCODING": "utf-8"
+      }
+    }
+  }
+}

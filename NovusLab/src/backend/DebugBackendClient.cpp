@@ -5,7 +5,10 @@
 #include "zydis_wrapper.h"
 #include <QVector>
 #include <QHash>
+#include <QSet>
+#include <QStringList>
 
+#include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
 #include <QMetaObject>
@@ -24,6 +27,10 @@
 #include <functional>
 #include <thread>
 #include <vector>
+
+#if defined(NOVUSLAB_HAS_GHIDRA_DECOMP)
+#include "decompile/GhidraDecompileService.h"
+#endif
 
 namespace {
 /** 32 / 64；IsWow64Process 失败为 0，调用方不得当成 64 位。 */
@@ -1613,6 +1620,10 @@ void DebugBackendClient::enterStopGate(const QString& reasonTag) {
       this,
       [this, disasm, regs, cip, reasonTag]() {
         emit log(QStringLiteral("%1 CIP=0x%2").arg(reasonTag).arg(cip, 0, 16));
+        if (reasonTag.contains(QStringLiteral("异常"))) {
+          emit log(QStringLiteral(
+              "提示：异常停 → 视图「SEH / 函数范围」可定位当前函数或跟 handler"));
+        }
         emit debugStopped(disasm, regs, reasonTag);
       },
       Qt::QueuedConnection);
@@ -1908,8 +1919,12 @@ void DebugBackendClient::onAnyDebugEvent(const void* debugEvent) {
   if (!g_dbgClient || !debugEvent) return;
   const auto* ev = static_cast<const DEBUG_EVENT*>(debugEvent);
   if (ev->dwDebugEventCode != EXCEPTION_DEBUG_EVENT) return;
-  g_dbgClient->lastExceptionFirstChance_.store(ev->u.Exception.dwFirstChance != 0,
-                                               std::memory_order_relaxed);
+  const EXCEPTION_DEBUG_INFO& ex = ev->u.Exception;
+  g_dbgClient->lastExceptionFirstChance_.store(ex.dwFirstChance != 0, std::memory_order_relaxed);
+  g_dbgClient->lastExceptionCode_.store(ex.ExceptionRecord.ExceptionCode, std::memory_order_relaxed);
+  g_dbgClient->lastExceptionAddress_.store(
+      static_cast<quint64>(reinterpret_cast<uintptr_t>(ex.ExceptionRecord.ExceptionAddress)),
+      std::memory_order_relaxed);
 }
 
 namespace {
@@ -2407,6 +2422,53 @@ void DebugBackendClient::finishDebugWorker(bool ok, bool targetAliveHint) {
 }
 
 namespace {
+// 窗首对齐：若 start 落在某条指令中间，回退到该指令头（最多看前 15 字节）
+quint64 alignDisasmStartHp(HANDLE hProcess, quint64 start, int bits, QString* noteOut) {
+  if (!hProcess || start == 0 || bits == 0) return start;
+  const quint64 back = (start > 15) ? 15 : (start - 0);
+  if (back == 0) return start;
+  unsigned char probe[48] = {};
+  SIZE_T got = 0;
+  const quint64 base = start - back;
+  if (!MemoryReadSafe(hProcess, reinterpret_cast<LPVOID>(base), probe, sizeof(probe), &got) ||
+      got <= back)
+    return start;
+  Zydis zy(bits == 64);
+  // 已是指令头则不动
+  if (zy.Disassemble(start, probe + back, got - back) && zy.Size() > 0) return start;
+  // 找「包含 start」的指令头
+  for (quint64 c = base; c < start; ++c) {
+    const size_t off = static_cast<size_t>(c - base);
+    if (off >= got) break;
+    if (!zy.Disassemble(c, probe + off, got - off) || zy.Size() == 0) continue;
+    const quint64 end = c + zy.Size();
+    if (c < start && start < end) {
+      if (noteOut)
+        *noteOut = QStringLiteral("; 落点在指令中，已对齐到 0x%1（原 0x%2）")
+                       .arg(fmtHex(c))
+                       .arg(fmtHex(start));
+      return c;
+    }
+  }
+  // 找能线性解到 start 边界的更早起点（流对齐）
+  for (quint64 c = base; c < start; ++c) {
+    size_t o = static_cast<size_t>(c - base);
+    quint64 a = c;
+    for (int n = 0; n < 16 && o < got; ++n) {
+      if (!zy.Disassemble(a, probe + o, got - o) || zy.Size() == 0) break;
+      if (a == start) {
+        if (noteOut)
+          *noteOut = QStringLiteral("; 已按指令流对齐到 0x%1").arg(fmtHex(start));
+        return start;
+      }
+      if (a > start) break;
+      o += zy.Size();
+      a += zy.Size();
+    }
+  }
+  return start;
+}
+
 bool disassembleWindowHp(quintptr hProcess, quint64 start, int maxInstr, QStringList* out) {
   if (!out) return false;
   out->clear();
@@ -2414,28 +2476,57 @@ bool disassembleWindowHp(quintptr hProcess, quint64 start, int maxInstr, QString
     out->append(QStringLiteral("; 无有效反汇窗口"));
     return false;
   }
-  // 页越大读越多；x86 单条 ≤15B，给余量
-  const size_t kReadBytes = static_cast<size_t>(maxInstr) * 16u + 64u;
-  std::vector<unsigned char> mem(kReadBytes, 0);
-  SIZE_T got = 0;
-  if (!MemoryReadSafe(reinterpret_cast<HANDLE>(hProcess), reinterpret_cast<LPVOID>(start), mem.data(),
-                      mem.size(), &got) ||
-      got < 1) {
-    out->append(QStringLiteral("; MemoryReadSafe 失败 @ 0x%1").arg(fmtHex(start)));
-    return false;
-  }
   const int bits = processCodeBits(reinterpret_cast<HANDLE>(hProcess));
   if (bits == 0) {
     out->append(QStringLiteral("看不出是 32 位还是 64 位"));
     return false;
   }
+  QString alignNote;
+  const quint64 aligned =
+      alignDisasmStartHp(reinterpret_cast<HANDLE>(hProcess), start, bits, &alignNote);
+  if (!alignNote.isEmpty()) out->append(alignNote);
+
+  // 页越大读越多；x86 单条 ≤15B，给余量
+  const size_t kReadBytes = static_cast<size_t>(maxInstr) * 16u + 64u;
+  std::vector<unsigned char> mem(kReadBytes, 0);
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(reinterpret_cast<HANDLE>(hProcess), reinterpret_cast<LPVOID>(aligned),
+                      mem.data(), mem.size(), &got) ||
+      got < 1) {
+    out->append(QStringLiteral("; MemoryReadSafe 失败 @ 0x%1").arg(fmtHex(aligned)));
+    return false;
+  }
   Zydis zy(bits == 64);
-  quint64 addr = start;
+  quint64 addr = aligned;
   size_t offset = 0;
-  for (int i = 0; i < maxInstr && offset + 1 < got; ++i) {
-    if (!zy.Disassemble(addr, mem.data() + offset, got - offset)) {
-      out->append(QStringLiteral("%1  ???").arg(fmtHex(addr, 16)));
-      break;
+  auto hexByte = [](unsigned char b) {
+    return QStringLiteral("%1").arg(b, 2, 16, QLatin1Char('0')).toUpper();
+  };
+  while (static_cast<int>(out->size()) < maxInstr && offset < got) {
+    // 非法/截断：db 合并一行 + 向前最多 15B 再对齐，勿整窗停死
+    if (!zy.Disassemble(addr, mem.data() + offset, got - offset) || zy.Size() == 0) {
+      size_t synced = 0;
+      constexpr size_t kMaxSkip = 15;
+      for (size_t skip = 1; skip <= kMaxSkip && offset + skip < got; ++skip) {
+        if (zy.Disassemble(addr + skip, mem.data() + offset + skip, got - offset - skip) &&
+            zy.Size() > 0) {
+          synced = skip;
+          break;
+        }
+      }
+      const size_t dumpN = synced > 0 ? synced : 1;
+      QString bytes;
+      for (size_t s = 0; s < dumpN && offset + s < got; ++s) {
+        if (s) bytes += QLatin1Char(' ');
+        bytes += hexByte(mem[offset + s]);
+      }
+      out->append(QStringLiteral("%1  db %2  ; 解不出指令（已跳过 %3 字节）")
+                      .arg(fmtHex(addr, 16))
+                      .arg(bytes)
+                      .arg(dumpN));
+      offset += dumpN;
+      addr += dumpN;
+      continue;
     }
     QString edge;
     if (zy.IsJump() || zy.IsCall() || zy.IsLoop()) {
@@ -2450,7 +2541,11 @@ bool disassembleWindowHp(quintptr hProcess, quint64 start, int maxInstr, QString
                     .arg(QString::fromStdString(zy.InstructionText()))
                     .arg(edge));
     const auto sz = zy.Size();
-    if (sz == 0) break;
+    if (sz == 0) {
+      offset += 1;
+      addr += 1;
+      continue;
+    }
     offset += sz;
     addr += sz;
   }
@@ -2475,11 +2570,12 @@ bool instrSizeAt(quintptr hProcess, quint64 addr, unsigned* sizeOut) {
 }  // namespace
 
 QStringList DebugBackendClient::buildDisasm(quintptr hProcess, quint64 cip) const {
-  // 首窗：上 64 + 自 CIP 起 128 ≈ 192 行；滚近边再各续 128（见 MainWindow extend）
+  // 首窗/跟跳：上 128 + 自目标起 128；滚近边再各续 128（见 MainWindow extend）
+  // 任意跳转都先预载上下，避免窗落在目标却无上文、向上一滚像「换页」。
   QStringList lines;
   QStringList before;
   QString beforeErr;
-  disassembleBefore(cip, 64, &before, &beforeErr);
+  disassembleBefore(cip, 128, &before, &beforeErr);
   QStringList atCip;
   if (!disassembleWindowHp(hProcess, cip, 128, &atCip)) {
     if (atCip.isEmpty()) atCip << QStringLiteral("; 无有效 CIP");
@@ -2524,6 +2620,153 @@ QString DebugBackendClient::symbolNameFromAddress(quint64 addr) const {
   QString name = QString::fromLocal8Bit(sym->Name);
   if (disp) name += QStringLiteral("+0x%1").arg(disp, 0, 16);
   return name;
+}
+
+QString DebugBackendClient::functionPrototypeAt(quint64 addr) const {
+  if (!debugging_.load() || addr == 0) return {};
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) return {};
+  nlEnsureSym(pi->hProcess, pdbSearchPath_);
+  char buf[sizeof(SYMBOL_INFO) + 512] = {};
+  auto* sym = reinterpret_cast<PSYMBOL_INFO>(buf);
+  sym->SizeOfStruct = sizeof(SYMBOL_INFO);
+  sym->MaxNameLen = 512;
+  DWORD64 disp = 0;
+  if (!SymFromAddr(pi->hProcess, addr, &disp, sym)) return {};
+  // 偏移太大不像函数入口，原型意义弱
+  if (disp > 0x40) return {};
+  const QString fname = QString::fromLocal8Bit(sym->Name).trimmed();
+  if (fname.isEmpty()) return {};
+
+  constexpr DWORD kSymTagPointerType = 14;
+  constexpr DWORD kSymTagArrayType = 15;
+  constexpr DWORD kSymTagData = 7;
+  constexpr DWORD kDataIsParam = 1;
+
+  auto sanitize = [](QString s, int maxLen) {
+    s = s.trimmed();
+    if (s.size() > maxLen) s = s.left(maxLen - 1) + QChar(0x2026);
+    return s;
+  };
+  auto baseTypeLabel = [](DWORD bt, ULONG64 len) -> QString {
+    switch (bt) {
+      case 1:
+        return QStringLiteral("void");
+      case 2:
+        return QStringLiteral("char");
+      case 3:
+        return QStringLiteral("wchar");
+      case 6:
+        return (len == 1)   ? QStringLiteral("i8")
+               : (len == 2) ? QStringLiteral("i16")
+               : (len == 8) ? QStringLiteral("i64")
+                            : QStringLiteral("int");
+      case 7:
+        return (len == 1)   ? QStringLiteral("u8")
+               : (len == 2) ? QStringLiteral("u16")
+               : (len == 8) ? QStringLiteral("u64")
+                            : QStringLiteral("uint");
+      case 8:
+        return (len == 4) ? QStringLiteral("float") : QStringLiteral("double");
+      case 10:
+        return QStringLiteral("bool");
+      default:
+        return {};
+    }
+  };
+  std::function<QString(DWORD64, DWORD, int)> typeNameOf;
+  typeNameOf = [&](DWORD64 modBase, DWORD typeIndex, int depth) -> QString {
+    if (!typeIndex || modBase == 0 || depth > 3) return {};
+    WCHAR* wname = nullptr;
+    if (SymGetTypeInfo(pi->hProcess, modBase, typeIndex, TI_GET_SYMNAME, &wname) && wname) {
+      QString n = sanitize(QString::fromWCharArray(wname), 20);
+      LocalFree(wname);
+      if (!n.isEmpty()) return n;
+    }
+    DWORD tag = 0;
+    if (SymGetTypeInfo(pi->hProcess, modBase, typeIndex, TI_GET_SYMTAG, &tag)) {
+      if (tag == kSymTagPointerType) {
+        DWORD pointee = 0;
+        if (SymGetTypeInfo(pi->hProcess, modBase, typeIndex, TI_GET_TYPE, &pointee) && pointee) {
+          const QString inner = typeNameOf(modBase, pointee, depth + 1);
+          return inner.isEmpty() ? QStringLiteral("ptr") : (inner + QLatin1Char('*'));
+        }
+        return QStringLiteral("ptr");
+      }
+      if (tag == kSymTagArrayType) {
+        DWORD count = 0;
+        SymGetTypeInfo(pi->hProcess, modBase, typeIndex, TI_GET_COUNT, &count);
+        DWORD elem = 0;
+        SymGetTypeInfo(pi->hProcess, modBase, typeIndex, TI_GET_TYPE, &elem);
+        const QString inner = elem ? typeNameOf(modBase, elem, depth + 1) : QString();
+        const QString base = inner.isEmpty() ? QStringLiteral("T") : inner;
+        return count > 0 ? QStringLiteral("%1[%2]").arg(base).arg(count)
+                         : (base + QStringLiteral("[]"));
+      }
+    }
+    DWORD bt = 0;
+    ULONG64 len = 0;
+    if (SymGetTypeInfo(pi->hProcess, modBase, typeIndex, TI_GET_BASETYPE, &bt)) {
+      SymGetTypeInfo(pi->hProcess, modBase, typeIndex, TI_GET_LENGTH, &len);
+      return baseTypeLabel(bt, len);
+    }
+    return {};
+  };
+
+  auto collectParams = [&](DWORD64 modBase, DWORD typeOrIndex, QStringList* parts) {
+    if (!parts || modBase == 0 || typeOrIndex == 0) return;
+    DWORD count = 0;
+    if (!SymGetTypeInfo(pi->hProcess, modBase, typeOrIndex, TI_GET_CHILDRENCOUNT, &count) ||
+        count == 0)
+      return;
+    if (count > 32) count = 32;
+    const size_t bytes =
+        sizeof(TI_FINDCHILDREN_PARAMS) + static_cast<size_t>(count) * sizeof(ULONG);
+    std::vector<char> raw(bytes, 0);
+    auto* find = reinterpret_cast<TI_FINDCHILDREN_PARAMS*>(raw.data());
+    find->Count = count;
+    if (!SymGetTypeInfo(pi->hProcess, modBase, typeOrIndex, TI_FINDCHILDREN, find)) return;
+    for (DWORD ci = 0; ci < find->Count && parts->size() < 6; ++ci) {
+      const DWORD child = find->ChildId[ci];
+      DWORD tag = 0;
+      if (!SymGetTypeInfo(pi->hProcess, modBase, child, TI_GET_SYMTAG, &tag)) continue;
+      if (tag != kSymTagData) continue;
+      DWORD kind = 0;
+      if (!SymGetTypeInfo(pi->hProcess, modBase, child, TI_GET_DATAKIND, &kind)) continue;
+      if (kind != kDataIsParam) continue;
+      QString n;
+      WCHAR* wname = nullptr;
+      if (SymGetTypeInfo(pi->hProcess, modBase, child, TI_GET_SYMNAME, &wname) && wname) {
+        n = sanitize(QString::fromWCharArray(wname), 16);
+        LocalFree(wname);
+      }
+      QString ty;
+      DWORD tyIdx = 0;
+      if (SymGetTypeInfo(pi->hProcess, modBase, child, TI_GET_TYPE, &tyIdx) && tyIdx)
+        ty = typeNameOf(modBase, tyIdx, 0);
+      if (n.isEmpty() && parts->isEmpty() && !ty.isEmpty() &&
+          (ty.endsWith(QLatin1Char('*')) || ty == QStringLiteral("ptr")))
+        n = QStringLiteral("this");
+      if (ty.isEmpty() && n.isEmpty()) continue;
+      if (!ty.isEmpty() && !n.isEmpty())
+        parts->append(QStringLiteral("%1 %2").arg(ty, n));
+      else if (!ty.isEmpty())
+        parts->append(ty);
+      else
+        parts->append(n);
+    }
+  };
+
+  QStringList params;
+  if (sym->TypeIndex != 0) collectParams(sym->ModBase, sym->TypeIndex, &params);
+  if (params.isEmpty() && sym->Index != 0) collectParams(sym->ModBase, sym->Index, &params);
+  if (params.isEmpty()) {
+    // 无类型信息：不硬编假原型，交给符号旁注
+    return {};
+  }
+  QString proto = QStringLiteral("%1(%2)").arg(sanitize(fname, 40), params.join(QStringLiteral(", ")));
+  if (proto.size() > 96) proto = proto.left(95) + QChar(0x2026);
+  return proto;
 }
 
 QString DebugBackendClient::moduleShortNameFromAddress(quint64 addr) const {
@@ -2576,8 +2819,10 @@ void DebugBackendClient::annotateDisasmLines(QStringList* rows, quint64 preferCi
   // 性能上限：每窗最多旁注行数 / SymFromAddr 次数（避免大窗卡顿）
   constexpr int kMaxAnnotateRows = 96;
   constexpr int kMaxSymLookups = 48;
+  constexpr int kMaxProtoLookups = 16;
   int annotated = 0;
   int symLookups = 0;
+  int protoLookups = 0;
 
   auto looksBranch = [](const QString& line) {
     const QString l = line.toLower();
@@ -2591,11 +2836,19 @@ void DebugBackendClient::annotateDisasmLines(QStringList* rows, quint64 preferCi
            l.contains(QStringLiteral("jo ")) || l.contains(QStringLiteral("js ")) ||
            l.contains(QStringLiteral("jno")) || l.contains(QStringLiteral("jns"));
   };
+  auto looksCall = [](const QString& line) {
+    return line.toLower().contains(QStringLiteral("call"));
+  };
 
   auto resolveSym = [&](quint64 a) -> QString {
     if (a == 0 || symLookups >= kMaxSymLookups) return {};
     ++symLookups;
     return symbolNameFromAddress(a);
+  };
+  auto resolveProto = [&](quint64 a) -> QString {
+    if (a == 0 || protoLookups >= kMaxProtoLookups) return {};
+    ++protoLookups;
+    return functionPrototypeAt(a);
   };
 
   // 先旁注 CIP 行（对齐 CIP），再扫其余
@@ -2669,7 +2922,37 @@ void DebugBackendClient::annotateDisasmLines(QStringList* rows, quint64 preferCi
             if (!note.isEmpty()) note += QLatin1Char(' ');
             note += QStringLiteral("->%1").arg(arrow);
           }
+          // call 目标：有 PDB 类型时叠函数原型（代码原型备注）
+          if (looksCall(line)) {
+            const QString proto = resolveProto(tgt);
+            if (!proto.isEmpty()) {
+              if (!note.isEmpty()) note += QLatin1Char(' ');
+              note += proto;
+            }
+          }
         }
+      }
+    }
+
+    // CIP 所在行：若是函数入口附近，旁注本函数原型
+    if (preferCip != 0 && addr == preferCip) {
+      const QString selfProto = resolveProto(addr);
+      if (!selfProto.isEmpty() && !note.contains(selfProto)) {
+        if (!note.isEmpty()) note += QLatin1Char(' ');
+        note += selfProto;
+      }
+    }
+
+    // 用户笔记（会话）
+    {
+      QString userNote;
+      {
+        std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+        userNote = sessionNotes_.value(addr);
+      }
+      if (!userNote.isEmpty()) {
+        if (!note.isEmpty()) note += QLatin1Char(' ');
+        note += QStringLiteral("// %1").arg(userNote);
       }
     }
 
@@ -2731,32 +3014,55 @@ bool DebugBackendClient::disassembleBefore(quint64 firstVisibleAddr, int maxInst
   PROCESS_INFORMATION* pi = TitanGetProcessInformation();
   if (!pi || !pi->hProcess) return fail(QStringLiteral("无进程句柄"));
   const auto hp = static_cast<quintptr>(reinterpret_cast<uintptr_t>(pi->hProcess));
-  // x86 向前：从更低探测点线性解到 firstVisible，取末尾 maxInstr 条
-  constexpr quint64 kProbe = 1024;
-  const quint64 probe =
-      (firstVisibleAddr > kProbe) ? (firstVisibleAddr - kProbe) : 0;
-  QStringList all;
-  if (!disassembleWindowHp(hp, probe == 0 ? firstVisibleAddr : probe, 512, &all)) {
-    return fail(QStringLiteral("向前反汇失败"));
-  }
-  QStringList kept;
-  for (const QString& line : all) {
-    quint64 a = 0;
+
+  auto parseLineAddr = [](const QString& line, quint64* aOut) -> bool {
+    if (!aOut) return false;
+    *aOut = 0;
     const QString token = line.trimmed().section(QLatin1Char(' '), 0, 0, QString::SectionSkipEmpty);
     QString t = token;
     if (t.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) t = t.mid(2);
     bool ok = false;
-    a = t.toULongLong(&ok, 16);
-    if (!ok) continue;
-    if (a >= firstVisibleAddr) break;
-    kept.append(line);
+    *aOut = t.toULongLong(&ok, 16);
+    return ok && *aOut != 0;
+  };
+
+  // x86 向前：多档探测，优先保留「下一条正好接到 firstVisible」的链，避免向上一页不衔接。
+  const quint64 probes[] = {256, 512, 1024, 2048, 4096};
+  QStringList bestKept;
+  bool bestAbuts = false;
+  for (quint64 kProbe : probes) {
+    const quint64 probe =
+        (firstVisibleAddr > kProbe) ? (firstVisibleAddr - kProbe) : 0;
+    if (probe == 0 && firstVisibleAddr == 0) continue;
+    QStringList all;
+    if (!disassembleWindowHp(hp, probe == 0 ? firstVisibleAddr : probe, 768, &all)) continue;
+    QStringList kept;
+    quint64 last = 0;
+    unsigned lastSz = 0;
+    for (const QString& line : all) {
+      quint64 a = 0;
+      if (!parseLineAddr(line, &a)) continue;
+      if (a >= firstVisibleAddr) break;
+      kept.append(line);
+      last = a;
+      lastSz = 0;
+      instrSizeAt(hp, a, &lastSz);
+    }
+    if (kept.isEmpty()) continue;
+    const bool abuts = last != 0 && lastSz != 0 && (last + lastSz) == firstVisibleAddr;
+    if (abuts) {
+      bestKept = kept;
+      bestAbuts = true;
+      break;
+    }
+    if (!bestAbuts && kept.size() > bestKept.size()) bestKept = kept;
   }
-  if (kept.isEmpty()) {
+  if (bestKept.isEmpty()) {
     if (errorOut) *errorOut = QStringLiteral("无可向前指令");
     return false;
   }
-  if (kept.size() > maxInstr) kept = kept.mid(kept.size() - maxInstr);
-  *out = kept;
+  if (bestKept.size() > maxInstr) bestKept = bestKept.mid(bestKept.size() - maxInstr);
+  *out = bestKept;
   if (errorOut) errorOut->clear();
   return true;
 }
@@ -2806,6 +3112,40 @@ bool DebugBackendClient::sessionPatchCanRollbackAt(int index) const {
   if (index < 0 || index >= sessionPatches_.size()) return false;
   const auto& r = sessionPatches_.at(index);
   return !r.rolled && r.addr != 0 && !r.before.isEmpty();
+}
+
+int DebugBackendClient::sessionPatchLatestRollbackIndexAt(quint64 addr) const {
+  if (addr == 0) return -1;
+  std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+  for (int i = sessionPatches_.size() - 1; i >= 0; --i) {
+    const auto& r = sessionPatches_.at(i);
+    if (r.rolled || r.addr != addr || r.before.isEmpty()) continue;
+    return i;
+  }
+  return -1;
+}
+
+bool DebugBackendClient::peekStackReturnAddress(quint64* out, QString* errorOut) const {
+  if (out) *out = 0;
+  if (errorOut) errorOut->clear();
+  if (!out) {
+    if (errorOut) *errorOut = QStringLiteral("内部：输出空");
+    return false;
+  }
+  QStringList rows;
+  QVector<quint64> addrs;
+  QString err;
+  if (!buildStackSlotRows(&rows, &addrs, &err) || addrs.isEmpty()) {
+    if (errorOut) *errorOut = err.isEmpty() ? QStringLiteral("读不到栈顶返回址") : err;
+    return false;
+  }
+  const quint64 ret = addrs.first();
+  if (ret == 0) {
+    if (errorOut) *errorOut = QStringLiteral("栈顶返回址为 0");
+    return false;
+  }
+  *out = ret;
+  return true;
 }
 
 bool DebugBackendClient::sessionPatchRollbackAt(int index, QString* errorOut) {
@@ -4179,10 +4519,15 @@ QString DebugBackendClient::buildControlFlowSketch() const {
   Zydis zy(bits == 64);
   quint64 addr = cip;
   size_t offset = 0;
-  for (int i = 0; i < 32 && offset + 1 < got; ++i) {
-    if (!zy.Disassemble(addr, mem + offset, got - offset)) {
-      out += QStringLiteral("%1  ???\n").arg(addr, 16, 16, QLatin1Char('0'));
-      break;
+  for (int i = 0; i < 32 && offset < got; ++i) {
+    if (!zy.Disassemble(addr, mem + offset, got - offset) || zy.Size() == 0) {
+      const unsigned char b = mem[offset];
+      out += QStringLiteral("%1  db %2  ; 解不出指令（按字节跳过）\n")
+                 .arg(addr, 16, 16, QLatin1Char('0'))
+                 .arg(QStringLiteral("%1").arg(b, 2, 16, QLatin1Char('0')).toUpper());
+      offset += 1;
+      addr += 1;
+      continue;
     }
     QString edge;
     if (zy.IsJump() || zy.IsCall() || zy.IsLoop()) {
@@ -4431,6 +4776,521 @@ QString DebugBackendClient::buildFunctionCfgText(quint64 addrHint) const {
   return header + QLatin1Char('\n') + blocks.join(QLatin1Char('\n')) + QLatin1Char('\n');
 }
 
+bool DebugBackendClient::buildFunctionPseudocode(quint64 addrHint, QString* textOut,
+                                                 QString* errorOut) const {
+  if (textOut) textOut->clear();
+  if (errorOut) errorOut->clear();
+  if (!textOut) {
+    if (errorOut) *errorOut = QStringLiteral("内部：输出空");
+    return false;
+  }
+  if (!debugging_.load()) {
+    if (errorOut) *errorOut = QStringLiteral("未在调试");
+    return false;
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess || !pi->hThread) {
+    if (errorOut) *errorOut = QStringLiteral("无进程");
+    return false;
+  }
+  const int bits = processCodeBits(pi->hProcess);
+  if (bits == 0) {
+    if (errorOut) *errorOut = QStringLiteral("看不出是 32 位还是 64 位");
+    return false;
+  }
+  quint64 tip = addrHint;
+  if (tip == 0) {
+    tip = bits == 32 ? currentCip()
+                     : static_cast<quint64>(GetContextDataEx(pi->hThread, UE_CIP));
+  }
+  if (tip == 0) {
+    if (errorOut) *errorOut = QStringLiteral("CIP=0 且无选中址");
+    return false;
+  }
+
+  quint64 fnStart = 0;
+  quint64 fnEnd = 0;
+  QString how;
+  if (!resolveFunctionBoundsRemote(reinterpret_cast<quintptr>(pi->hProcess), tip, &fnStart, &fnEnd,
+                                   &how) ||
+      fnStart == 0 || fnEnd <= fnStart) {
+    if (errorOut)
+      *errorOut = how.isEmpty()
+                      ? QStringLiteral("无法解析函数边界（先「分析当前模块」或需 .pdata/符号）")
+                      : how;
+    return false;
+  }
+
+#if defined(NOVUSLAB_HAS_GHIDRA_DECOMP)
+  {
+    const QString specDir =
+        QCoreApplication::applicationDirPath() + QStringLiteral("/decompiler");
+    std::string libErr;
+    if (!GhidraDecompileService::isReady())
+      GhidraDecompileService::ensureLibrary(specDir.toStdString(), &libErr);
+
+    if (GhidraDecompileService::isReady()) {
+      GhidraLiveHooks hooks;
+      hooks.bits = bits;
+      hooks.loadFill = [this](uint64_t a, uint8_t* buf, size_t n) {
+        if (!buf || n == 0 || n > static_cast<size_t>(16 * 1024 * 1024)) return;
+        QByteArray tmp;
+        if (readMemoryFill(static_cast<quint64>(a), static_cast<int>(n), &tmp) &&
+            tmp.size() == static_cast<int>(n)) {
+          std::memcpy(buf, tmp.constData(), n);
+        } else if (tmp.size() > 0) {
+          std::memcpy(buf, tmp.constData(),
+                      qMin(n, static_cast<size_t>(tmp.size())));
+        }
+      };
+      hooks.collectReadonly = [this](std::vector<std::pair<uint64_t, uint64_t>>* o) {
+        if (!o) return;
+        QVector<QPair<quint64, quint64>> ranges;
+        enumerateReadonlyRanges(&ranges);
+        o->reserve(static_cast<size_t>(ranges.size()));
+        for (const auto& p : ranges) o->emplace_back(p.first, p.second);
+      };
+      hooks.nameAt = [this](uint64_t a) { return cIdentifierAt(static_cast<quint64>(a)).toStdString(); };
+      hooks.stringAt = [this](uint64_t a) -> std::string {
+        QByteArray data;
+        if (!readMemoryBytes(static_cast<quint64>(a), 160, &data) || data.size() < 2) return {};
+        auto printable = [](unsigned c) {
+          return (c >= 0x20 && c < 0x7F) || c == '\n' || c == '\r' || c == '\t';
+        };
+        auto escape = [](unsigned c) -> std::string {
+          if (c == '\n') return "\\n";
+          if (c == '\r') return "\\r";
+          if (c == '\t') return "\\t";
+          if (c == '"' || c == '\\') return std::string("\\") + static_cast<char>(c);
+          return std::string(1, static_cast<char>(c));
+        };
+        size_t n = 0;
+        while (n < static_cast<size_t>(data.size()) && printable(static_cast<unsigned char>(data[static_cast<int>(n)])))
+          ++n;
+        if (n >= 2 && n < static_cast<size_t>(data.size()) && data[static_cast<int>(n)] == 0) {
+          std::string text = "\"";
+          for (size_t i = 0; i < n && i < 80; ++i) text += escape(static_cast<unsigned char>(data[static_cast<int>(i)]));
+          text += n > 80 ? "...\"" : "\"";
+          return text;
+        }
+        size_t w = 0;
+        while (w * 2 + 1 < static_cast<size_t>(data.size()) && data[static_cast<int>(w * 2 + 1)] == 0 &&
+               printable(static_cast<unsigned char>(data[static_cast<int>(w * 2)])))
+          ++w;
+        if (w >= 2 && w * 2 + 1 < static_cast<size_t>(data.size()) &&
+            data[static_cast<int>(w * 2)] == 0 && data[static_cast<int>(w * 2 + 1)] == 0) {
+          std::string text = "L\"";
+          for (size_t i = 0; i < w && i < 80; ++i)
+            text += escape(static_cast<unsigned char>(data[static_cast<int>(i * 2)]));
+          text += w > 80 ? "...\"" : "\"";
+          return text;
+        }
+        return {};
+      };
+
+      std::string text;
+      std::string name;
+      std::string err;
+      if (GhidraDecompileService::decompile(fnStart, hooks, &text, &name, &err) && !text.empty()) {
+        QString header =
+            QStringLiteral("// decompiler: ghidra (live memory) · %1 @ 0x%2 · bounds=%3\n")
+                .arg(QString::fromStdString(name))
+                .arg(fnStart, 0, 16)
+                .arg(how);
+        *textOut = header + QString::fromStdString(text);
+        return true;
+      }
+    }
+  }
+#endif
+
+  constexpr quint64 kMaxFnBytes = 24ull * 1024;
+  quint64 span = fnEnd - fnStart;
+  if (span > kMaxFnBytes) {
+    fnEnd = fnStart + kMaxFnBytes;
+    span = kMaxFnBytes;
+  }
+
+  std::vector<unsigned char> mem(static_cast<size_t>(span));
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(fnStart), mem.data(),
+                      static_cast<SIZE_T>(span), &got) ||
+      got < 1) {
+    if (errorOut)
+      *errorOut = QStringLiteral("读函数字节失败 @ 0x%1").arg(fnStart, 0, 16);
+    return false;
+  }
+  mem.resize(got);
+  fnEnd = fnStart + got;
+
+  struct Insn {
+    quint64 addr = 0;
+    quint64 next = 0;
+    quint64 dest = 0;
+    bool hasDest = false;
+    bool endsBlock = false;
+    bool fallThrough = true;
+    bool isRet = false;
+    bool isCall = false;
+    bool condJmp = false;
+    bool uncondJmp = false;
+    QString mnem;
+    QString text;
+    QString op0;
+    QString op1;
+  };
+  std::vector<Insn> insns;
+  std::vector<quint64> leaders;
+  leaders.push_back(fnStart);
+
+  Zydis zy(bits == 64);
+  quint64 addr = fnStart;
+  size_t offset = 0;
+  constexpr int kMaxInsn = 3072;
+  for (int n = 0; n < kMaxInsn && offset < mem.size(); ++n) {
+    if (!zy.Disassemble(addr, mem.data() + offset, mem.size() - offset)) break;
+    const auto sz = zy.Size();
+    if (sz == 0) break;
+    Insn in;
+    in.addr = addr;
+    in.next = addr + sz;
+    in.mnem = QString::fromStdString(zy.Mnemonic()).toLower();
+    in.text = QString::fromStdString(zy.InstructionText());
+    if (zy.OpCount() > 0) in.op0 = QString::fromStdString(zy.OperandText(0));
+    if (zy.OpCount() > 1) in.op1 = QString::fromStdString(zy.OperandText(1));
+    in.condJmp = zy.IsBranchType(Zydis::BTCondJmp | Zydis::BTLoop);
+    in.uncondJmp = zy.IsBranchType(Zydis::BTUncondJmpSem);
+    in.isCall = zy.IsCall();
+    in.isRet = zy.IsRet();
+    if (zy.IsJump() || zy.IsLoop() || in.isCall) {
+      const quint64 dest = zy.BranchDestination();
+      if (dest != 0) {
+        in.hasDest = true;
+        in.dest = dest;
+        if (dest >= fnStart && dest < fnEnd) leaders.push_back(dest);
+      } else if (zy.IsJump() || zy.IsLoop()) {
+        in.endsBlock = true;
+        in.fallThrough = false;
+      }
+    }
+    if (in.isRet || in.uncondJmp) {
+      in.endsBlock = true;
+      in.fallThrough = false;
+    } else if (in.condJmp) {
+      in.endsBlock = true;
+      in.fallThrough = true;
+      if (in.next < fnEnd) leaders.push_back(in.next);
+    }
+    if (in.hasDest && (in.uncondJmp || in.condJmp || zy.IsLoop())) in.endsBlock = true;
+    if (zy.IsNop() || in.mnem == QStringLiteral("int3")) {
+      // keep as filler marker later
+    }
+    insns.push_back(in);
+    offset += sz;
+    addr += sz;
+    if (addr >= fnEnd) break;
+  }
+
+  if (insns.empty()) {
+    if (errorOut) *errorOut = QStringLiteral("函数窗内解不出指令");
+    return false;
+  }
+
+  std::sort(leaders.begin(), leaders.end());
+  leaders.erase(std::unique(leaders.begin(), leaders.end()), leaders.end());
+
+  auto isLeader = [&](quint64 a) {
+    return std::binary_search(leaders.begin(), leaders.end(), a);
+  };
+  auto locName = [](quint64 a) {
+    return QStringLiteral("loc_%1").arg(a, 0, 16);
+  };
+  auto relOf = [](const QString& m) -> QString {
+    if (m == QStringLiteral("je") || m == QStringLiteral("jz")) return QStringLiteral("==");
+    if (m == QStringLiteral("jne") || m == QStringLiteral("jnz")) return QStringLiteral("!=");
+    if (m == QStringLiteral("ja") || m == QStringLiteral("jnbe")) return QStringLiteral(">");
+    if (m == QStringLiteral("jae") || m == QStringLiteral("jnb") || m == QStringLiteral("jnc"))
+      return QStringLiteral(">=");
+    if (m == QStringLiteral("jb") || m == QStringLiteral("jnae") || m == QStringLiteral("jc"))
+      return QStringLiteral("<");
+    if (m == QStringLiteral("jbe") || m == QStringLiteral("jna")) return QStringLiteral("<=");
+    if (m == QStringLiteral("jg") || m == QStringLiteral("jnle")) return QStringLiteral(">");
+    if (m == QStringLiteral("jge") || m == QStringLiteral("jnl")) return QStringLiteral(">=");
+    if (m == QStringLiteral("jl") || m == QStringLiteral("jnge")) return QStringLiteral("<");
+    if (m == QStringLiteral("jle") || m == QStringLiteral("jng")) return QStringLiteral("<=");
+    if (m == QStringLiteral("js")) return QStringLiteral("< 0 /*SF*/");
+    if (m == QStringLiteral("jns")) return QStringLiteral(">= 0 /*SF*/");
+    return QString();
+  };
+  auto signedJcc = [](const QString& m) {
+    return m == QStringLiteral("jg") || m == QStringLiteral("jnle") || m == QStringLiteral("jge") ||
+           m == QStringLiteral("jnl") || m == QStringLiteral("jl") || m == QStringLiteral("jnge") ||
+           m == QStringLiteral("jle") || m == QStringLiteral("jng");
+  };
+
+  auto cppExpr = [](QString op) -> QString {
+    op = op.trimmed();
+    if (op.isEmpty()) return QStringLiteral("/*?*/");
+    QRegularExpression mem(
+        QStringLiteral(R"((?:byte|word|dword|qword|xmmword)\s+ptr\s*\[(.+)\])"),
+        QRegularExpression::CaseInsensitiveOption);
+    const auto mm = mem.match(op);
+    if (mm.hasMatch()) {
+      QString inner = mm.captured(1).trimmed();
+      QString ty = QStringLiteral("uint64_t");
+      const QString low = op.toLower();
+      if (low.startsWith(QStringLiteral("byte"))) ty = QStringLiteral("uint8_t");
+      else if (low.startsWith(QStringLiteral("word"))) ty = QStringLiteral("uint16_t");
+      else if (low.startsWith(QStringLiteral("dword"))) ty = QStringLiteral("uint32_t");
+      else if (low.startsWith(QStringLiteral("qword"))) ty = QStringLiteral("uint64_t");
+      // rip-relative keep readable
+      return QStringLiteral("*reinterpret_cast<%1*>(%2)").arg(ty, inner);
+    }
+    // strip ptr decorators without []
+    op.replace(QRegularExpression(QStringLiteral(R"((?i)\b(byte|word|dword|qword)\s+ptr\s*)")),
+               QString());
+    return op;
+  };
+
+  auto sameReg = [](QString a, QString b) {
+    a = a.trimmed().toLower();
+    b = b.trimmed().toLower();
+    if (a == b) return true;
+    // eax/rax family rough
+    if (a.size() >= 2 && b.size() >= 2 && a.right(2) == b.right(2) &&
+        (a.startsWith(QLatin1Char('r')) || a.startsWith(QLatin1Char('e'))) &&
+        (b.startsWith(QLatin1Char('r')) || b.startsWith(QLatin1Char('e'))))
+      return true;
+    return false;
+  };
+
+  auto lift = [&](const Insn& in, const Insn* nextOpt) -> QString {
+    if (in.mnem == QStringLiteral("nop") || in.mnem == QStringLiteral("int3")) return {};
+    if (in.isRet) {
+      return bits == 64 ? QStringLiteral("return reinterpret_cast</*ret*/ uintptr_t>(rax);")
+                        : QStringLiteral("return reinterpret_cast</*ret*/ uintptr_t>(eax);");
+    }
+    // cmp/test + jcc → C++ if
+    if (nextOpt && nextOpt->condJmp &&
+        (in.mnem == QStringLiteral("cmp") || in.mnem == QStringLiteral("test")) &&
+        !in.op0.isEmpty() && !in.op1.isEmpty()) {
+      const QString rel = relOf(nextOpt->mnem);
+      QString cond;
+      if (in.mnem == QStringLiteral("test") && sameReg(in.op0, in.op1)) {
+        cond = QStringLiteral("(%1 != 0)").arg(cppExpr(in.op0));
+        if (nextOpt->mnem == QStringLiteral("je") || nextOpt->mnem == QStringLiteral("jz"))
+          cond = QStringLiteral("(%1 == 0)").arg(cppExpr(in.op0));
+        else if (nextOpt->mnem == QStringLiteral("jne") || nextOpt->mnem == QStringLiteral("jnz"))
+          cond = QStringLiteral("(%1 != 0)").arg(cppExpr(in.op0));
+        else if (!rel.isEmpty() && rel.contains(QStringLiteral("0")))
+          cond = QStringLiteral("(%1 %2)").arg(cppExpr(in.op0), rel);
+      } else if (!rel.isEmpty() && !rel.contains(QStringLiteral("0"))) {
+        const QString cast = signedJcc(nextOpt->mnem) ? QStringLiteral("int64_t")
+                                                      : QStringLiteral("uint64_t");
+        cond = QStringLiteral("(static_cast<%1>(%2) %3 static_cast<%1>(%4))")
+                   .arg(cast, cppExpr(in.op0), rel, cppExpr(in.op1));
+      } else {
+        cond = QStringLiteral("/*%1 %2,%3*/").arg(nextOpt->mnem, in.op0, in.op1);
+      }
+      QString dest;
+      if (nextOpt->hasDest && nextOpt->dest >= fnStart && nextOpt->dest < fnEnd)
+        dest = locName(nextOpt->dest);
+      else if (nextOpt->hasDest)
+        dest = QStringLiteral("0x%1").arg(nextOpt->dest, 0, 16);
+      else
+        dest = QStringLiteral("/*indirect*/");
+      return QStringLiteral("if (%1) goto %2;").arg(cond, dest);
+    }
+    if (in.isCall) {
+      if (in.hasDest) {
+        QString callees = functionPrototypeAt(in.dest);
+        if (callees.isEmpty()) {
+          const QString sn = symbolNameFromAddress(in.dest);
+          callees = sn.isEmpty() ? QStringLiteral("sub_%1").arg(in.dest, 0, 16) : sn;
+          const int plus = callees.indexOf(QLatin1Char('+'));
+          if (plus > 0) callees = callees.left(plus);
+        }
+        // strip existing (...)
+        const int paren = callees.indexOf(QLatin1Char('('));
+        if (paren > 0) callees = callees.left(paren);
+        if (bits == 64)
+          return QStringLiteral("%1(rcx, rdx, r8, r9); // x64 fastcall-ish")
+              .arg(callees);
+        return QStringLiteral("%1(/*stack args*/);").arg(callees);
+      }
+      return QStringLiteral("((void(*)())(%1))();")
+          .arg(cppExpr(in.op0.isEmpty() ? in.text : in.op0));
+    }
+    if (in.uncondJmp) {
+      if (in.hasDest && in.dest >= fnStart && in.dest < fnEnd)
+        return QStringLiteral("goto %1;").arg(locName(in.dest));
+      if (in.hasDest)
+        return QStringLiteral("goto *reinterpret_cast<void*>(0x%1); // outside fn")
+            .arg(in.dest, 0, 16);
+      return QStringLiteral("goto *%1; // indirect")
+          .arg(cppExpr(in.op0.isEmpty() ? QStringLiteral("?") : in.op0));
+    }
+    if (in.condJmp) {
+      // orphan jcc (cmp already consumed or flags from earlier)
+      const QString rel = relOf(in.mnem);
+      QString dest = in.hasDest && in.dest >= fnStart && in.dest < fnEnd
+                         ? locName(in.dest)
+                         : (in.hasDest ? QStringLiteral("0x%1").arg(in.dest, 0, 16)
+                                       : QStringLiteral("?"));
+      if (!rel.isEmpty())
+        return QStringLiteral("if (/*flags*/ %1) goto %2; // %3").arg(rel, dest, in.mnem);
+      return QStringLiteral("if (/*%1*/) goto %2;").arg(in.mnem, dest);
+    }
+    if (in.mnem == QStringLiteral("xor") && !in.op0.isEmpty() && sameReg(in.op0, in.op1))
+      return QStringLiteral("%1 = 0;").arg(cppExpr(in.op0));
+    if (in.mnem == QStringLiteral("sub") && !in.op0.isEmpty() && sameReg(in.op0, in.op1))
+      return QStringLiteral("%1 = 0;").arg(cppExpr(in.op0));
+    if (in.mnem == QStringLiteral("mov") || in.mnem == QStringLiteral("movzx") ||
+        in.mnem == QStringLiteral("movsx") || in.mnem == QStringLiteral("movsxd") ||
+        in.mnem == QStringLiteral("movaps") || in.mnem == QStringLiteral("movdqa") ||
+        in.mnem == QStringLiteral("movd") || in.mnem == QStringLiteral("movq")) {
+      if (!in.op0.isEmpty() && !in.op1.isEmpty())
+        return QStringLiteral("%1 = %2;").arg(cppExpr(in.op0), cppExpr(in.op1));
+    }
+    if (in.mnem == QStringLiteral("lea") && !in.op0.isEmpty() && !in.op1.isEmpty()) {
+      QString rhs = in.op1.trimmed();
+      if (rhs.startsWith(QLatin1Char('[')) && rhs.endsWith(QLatin1Char(']')))
+        rhs = rhs.mid(1, rhs.size() - 2);
+      return QStringLiteral("%1 = reinterpret_cast<uintptr_t>(%2);")
+          .arg(cppExpr(in.op0), rhs);
+    }
+    if ((in.mnem == QStringLiteral("add") || in.mnem == QStringLiteral("sub") ||
+         in.mnem == QStringLiteral("xor") || in.mnem == QStringLiteral("and") ||
+         in.mnem == QStringLiteral("or") || in.mnem == QStringLiteral("shl") ||
+         in.mnem == QStringLiteral("shr") || in.mnem == QStringLiteral("sal") ||
+         in.mnem == QStringLiteral("sar") || in.mnem == QStringLiteral("imul")) &&
+        !in.op0.isEmpty() && !in.op1.isEmpty()) {
+      QString op = in.mnem;
+      if (op == QStringLiteral("shl") || op == QStringLiteral("sal")) op = QStringLiteral("<<");
+      else if (op == QStringLiteral("shr") || op == QStringLiteral("sar")) op = QStringLiteral(">>");
+      else if (op == QStringLiteral("imul")) op = QStringLiteral("*");
+      else if (op == QStringLiteral("add")) op = QStringLiteral("+");
+      else if (op == QStringLiteral("sub")) op = QStringLiteral("-");
+      else if (op == QStringLiteral("xor")) op = QStringLiteral("^");
+      else if (op == QStringLiteral("and")) op = QStringLiteral("&");
+      else if (op == QStringLiteral("or")) op = QStringLiteral("|");
+      return QStringLiteral("%1 %2= %3;").arg(cppExpr(in.op0), op, cppExpr(in.op1));
+    }
+    if (in.mnem == QStringLiteral("inc") && !in.op0.isEmpty())
+      return QStringLiteral("++%1;").arg(cppExpr(in.op0));
+    if (in.mnem == QStringLiteral("dec") && !in.op0.isEmpty())
+      return QStringLiteral("--%1;").arg(cppExpr(in.op0));
+    if (in.mnem == QStringLiteral("neg") && !in.op0.isEmpty())
+      return QStringLiteral("%1 = -%1;").arg(cppExpr(in.op0));
+    if (in.mnem == QStringLiteral("not") && !in.op0.isEmpty())
+      return QStringLiteral("%1 = ~%1;").arg(cppExpr(in.op0));
+    if (in.mnem == QStringLiteral("cmp") || in.mnem == QStringLiteral("test"))
+      return {};  // usually folded into following jcc
+    if (in.mnem == QStringLiteral("push") && !in.op0.isEmpty())
+      return QStringLiteral("// stack: push %1").arg(cppExpr(in.op0));
+    if (in.mnem == QStringLiteral("pop") && !in.op0.isEmpty())
+      return QStringLiteral("%1 = /*pop*/;");
+    if ((in.mnem == QStringLiteral("push") || in.mnem == QStringLiteral("pop")) &&
+        (in.op0.contains(QStringLiteral("rbp"), Qt::CaseInsensitive) ||
+         in.op0.contains(QStringLiteral("ebp"), Qt::CaseInsensitive)))
+      return QStringLiteral("// prologue/epilogue");
+    return QStringLiteral("// %1").arg(in.text);
+  };
+
+  QStringList out;
+  const QString proto = functionPrototypeAt(fnStart);
+  const QString sym = symbolNameFromAddress(fnStart);
+  QString title = proto;
+  if (title.isEmpty()) {
+    if (!sym.isEmpty()) {
+      title = sym;
+      const int plus = title.indexOf(QLatin1Char('+'));
+      if (plus > 0) title = title.left(plus);
+      title += bits == 64 ? QStringLiteral("(/*rcx,rdx,r8,r9*/)")
+                          : QStringLiteral("(/*stdcall args*/)");
+    } else {
+      title = QStringLiteral("sub_%1(%2)")
+                  .arg(fnStart, 0, 16)
+                  .arg(bits == 64 ? QStringLiteral("/*x64*/") : QStringLiteral("/*x86*/"));
+    }
+  }
+  out << QStringLiteral("// decompiler: cfg-lift (fallback) · %1").arg(how);
+  out << QStringLiteral("// range 0x%1 .. 0x%2 · tip=0x%3 · %4-bit")
+             .arg(fnStart, 0, 16)
+             .arg(fnEnd, 0, 16)
+             .arg(tip, 0, 16)
+             .arg(bits);
+  out << QStringLiteral("#include <cstdint>");
+  out << QStringLiteral("// machine regs kept as identifiers (rax/rcx/…)");
+  if (!title.contains(QLatin1Char('('))) title += QStringLiteral("()");
+  out << title + QStringLiteral(" {");
+  out << QString();
+
+  constexpr int kMaxBlocks = 400;
+  int bb = 0;
+  for (quint64 leader : leaders) {
+    if (bb >= kMaxBlocks) {
+      out << QStringLiteral("  // …块数截断");
+      break;
+    }
+    if (leader < fnStart || leader >= fnEnd) continue;
+    int startIdx = -1;
+    for (int i = 0; i < static_cast<int>(insns.size()); ++i) {
+      if (insns[static_cast<size_t>(i)].addr == leader) {
+        startIdx = i;
+        break;
+      }
+    }
+    if (startIdx < 0) continue;
+
+    if (leader != fnStart || bb > 0) {
+      out << QStringLiteral("%1:").arg(locName(leader));
+    }
+    out << QStringLiteral("  // basic block %1 @ 0x%2").arg(bb).arg(leader, 0, 16);
+
+    for (int i = startIdx; i < static_cast<int>(insns.size()); ++i) {
+      const Insn& in = insns[static_cast<size_t>(i)];
+      if (i > startIdx && isLeader(in.addr)) break;
+      const Insn* nextPtr = nullptr;
+      if (i + 1 < static_cast<int>(insns.size())) {
+        const Insn& nxt = insns[static_cast<size_t>(i + 1)];
+        if (!(i + 1 > startIdx && isLeader(nxt.addr))) nextPtr = &nxt;
+      }
+      const QString stmt = lift(in, nextPtr);
+      // cmp/test folded with following jcc → skip the jcc
+      if (!stmt.isEmpty() && nextPtr && nextPtr->condJmp &&
+          (in.mnem == QStringLiteral("cmp") || in.mnem == QStringLiteral("test")) &&
+          stmt.startsWith(QStringLiteral("if ("))) {
+        out << QStringLiteral("  ") + stmt;
+        ++i;  // consume jcc
+        const Insn& jc = *nextPtr;
+        if (jc.endsBlock || i + 1 >= static_cast<int>(insns.size())) {
+          break;
+        }
+        continue;
+      }
+      if (!stmt.isEmpty()) out << QStringLiteral("  ") + stmt;
+      if (in.endsBlock || i + 1 >= static_cast<int>(insns.size())) {
+        if (in.fallThrough && in.next < fnEnd && isLeader(in.next) && !in.condJmp &&
+            !in.uncondJmp && !in.isRet) {
+          out << QStringLiteral("  goto %1;").arg(locName(in.next));
+        }
+        break;
+      }
+    }
+    out << QString();
+    ++bb;
+  }
+
+  out << QStringLiteral("}");
+  out << QString();
+  out << QStringLiteral("// Notes: memory ops → reinterpret_cast; cmp+jcc → if; call uses fastcall hint.");
+  out << QStringLiteral("// Follow 0x / loc_ from the tool window without blocking the main UI.");
+
+  *textOut = out.join(QLatin1Char('\n'));
+  return true;
+}
+
 namespace {
 bool nlReadNt64(HANDLE h, quint64 base, IMAGE_NT_HEADERS64* nt) {
   if (!h || !nt || base == 0) return false;
@@ -4626,6 +5486,218 @@ bool DebugBackendClient::toolModuleBaseForTip(quint64 tip, quint64* baseOut, qui
   return false;
 }
 
+QString DebugBackendClient::lastExceptionBrief() const {
+  const quint32 code = lastExceptionCode_.load();
+  const quint64 addr = lastExceptionAddress_.load();
+  if (code == 0 && addr == 0) return QStringLiteral("（本会话还没有异常事件）");
+  const bool first = lastExceptionFirstChance_.load();
+  return QStringLiteral("%1异常  code=0x%2  @0x%3")
+      .arg(first ? QStringLiteral("一次") : QStringLiteral("二次"))
+      .arg(fmtHex(code, 8))
+      .arg(fmtHex(addr));
+}
+
+bool DebugBackendClient::resolveSehCovering(quint64 tip, SehCoveringInfo* out,
+                                            QString* errorOut) const {
+  if (out) *out = {};
+  if (errorOut) errorOut->clear();
+  if (!out) {
+    if (errorOut) *errorOut = QStringLiteral("内部：输出指针空");
+    return false;
+  }
+  if (!debugging_.load()) {
+    if (errorOut) *errorOut = QStringLiteral("未在调试");
+    return false;
+  }
+  if (tip == 0) tip = currentCip();
+  if (tip == 0) {
+    if (errorOut) *errorOut = QStringLiteral("无 tip/CIP");
+    return false;
+  }
+  quint64 base = 0, size = 0;
+  if (!toolModuleBaseForTip(tip, &base, &size, errorOut)) return false;
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) {
+    if (errorOut) *errorOut = QStringLiteral("无进程");
+    return false;
+  }
+  IMAGE_NT_HEADERS64 nt{};
+  const bool pe64 = nlReadNt64(pi->hProcess, base, &nt);
+  if (pe64) {
+    const auto& exc = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXCEPTION];
+    if (exc.VirtualAddress != 0 && exc.Size >= sizeof(RUNTIME_FUNCTION)) {
+      const DWORD nEnt = exc.Size / sizeof(RUNTIME_FUNCTION);
+      const DWORD nMax = nEnt > 8000 ? 8000 : nEnt;
+      const quint64 tipRva = tip - base;
+      RUNTIME_FUNCTION hit{};
+      bool found = false;
+      SIZE_T got = 0;
+      for (DWORD i = 0; i < nMax; ++i) {
+        RUNTIME_FUNCTION rf{};
+        if (!MemoryReadSafe(pi->hProcess,
+                            reinterpret_cast<LPVOID>(base + exc.VirtualAddress +
+                                                     i * sizeof(RUNTIME_FUNCTION)),
+                            &rf, sizeof(rf), &got) ||
+            got != sizeof(rf))
+          break;
+        if (tipRva < rf.BeginAddress || tipRva >= rf.EndAddress) continue;
+        hit = rf;
+        found = true;
+        break;
+      }
+      if (found) {
+        out->found = true;
+        out->begin = base + hit.BeginAddress;
+        out->end = base + hit.EndAddress;
+        out->unwindInfo = hit.UnwindData ? (base + hit.UnwindData) : 0;
+
+        // 解 UNWIND_INFO → ExceptionHandler；遇 CHAININFO 沿链跟（常见于 MSVC）
+        quint64 unwindVa = out->unwindInfo;
+        for (int depth = 0; depth < 16 && unwindVa != 0; ++depth) {
+          unsigned char hdr[4] = {};
+          SIZE_T hg = 0;
+          if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(unwindVa), hdr, sizeof(hdr),
+                              &hg) ||
+              hg != sizeof(hdr))
+            break;
+          const unsigned flags = static_cast<unsigned>(hdr[0] >> 3);
+          const unsigned countCodes = hdr[2];
+          constexpr unsigned kEhandler = 0x1;
+          constexpr unsigned kUhandler = 0x2;
+          constexpr unsigned kChain = 0x4;
+          const unsigned codeBytes = ((countCodes + 1u) & ~1u) * 2u;
+          const quint64 afterCodes = unwindVa + 4ull + codeBytes;
+          if ((flags & kChain) != 0) {
+            RUNTIME_FUNCTION chained{};
+            SIZE_T cg = 0;
+            if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(afterCodes), &chained,
+                                sizeof(chained), &cg) ||
+                cg != sizeof(chained) || chained.UnwindData == 0)
+              break;
+            unwindVa = base + chained.UnwindData;
+            continue;
+          }
+          if ((flags & (kEhandler | kUhandler)) != 0) {
+            DWORD handlerRva = 0;
+            SIZE_T rg = 0;
+            if (MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(afterCodes), &handlerRva,
+                               sizeof(handlerRva), &rg) &&
+                rg == sizeof(handlerRva) && handlerRva != 0) {
+              out->handler = base + handlerRva;
+            }
+          }
+          break;
+        }
+
+        const QString mod = moduleShortNameFromAddress(out->begin);
+        const QString sym = symbolNameFromAddress(out->begin);
+        QStringList parts;
+        parts << QStringLiteral("函数 0x%1 .. 0x%2")
+                     .arg(fmtHex(out->begin))
+                     .arg(fmtHex(out->end));
+        if (tip >= out->begin && tip < out->end) {
+          parts << QStringLiteral("tip=+0x%1/%2")
+                       .arg(fmtHex(tip - out->begin))
+                       .arg(fmtHex(out->end - out->begin));
+        }
+        if (!mod.isEmpty()) parts << mod;
+        if (!sym.isEmpty()) parts << sym;
+        if (out->handler != 0)
+          parts << QStringLiteral("handler=0x%1").arg(fmtHex(out->handler));
+        else
+          parts << QStringLiteral("无异常 handler 标志");
+        out->summary = parts.join(QStringLiteral(" · "));
+        return true;
+      }
+    }
+  }
+
+  // x86 / Wow64：TEB ExceptionList 链头 + 首 handler（与列表 ★当前 对读）
+  const bool code32 =
+#if defined(_WIN64)
+      debuggerSeesWow32(pi->hProcess);
+#else
+      true;
+#endif
+  if (!code32) {
+    if (errorOut)
+      *errorOut = pe64 ? QStringLiteral("tip 不在任何 RUNTIME_FUNCTION 里")
+                       : QStringLiteral("读 PE 头失败且非 32 位目标");
+    return false;
+  }
+  if (!pi->hThread) {
+    if (errorOut) *errorOut = QStringLiteral("无当前线程");
+    return false;
+  }
+  DWORD head = 0;
+  SIZE_T gotHead = 0;
+#if defined(_WIN64)
+  WOW64_CONTEXT wctx{};
+  if (!readWow64Full(pi->hThread, &wctx) || wctx.SegFs == 0) {
+    if (errorOut) *errorOut = QStringLiteral("读不出 Wow64 FS/ExceptionList");
+    return false;
+  }
+  WOW64_LDT_ENTRY sel{};
+  if (!Wow64GetThreadSelectorEntry(pi->hThread, wctx.SegFs, &sel)) {
+    if (errorOut) *errorOut = QStringLiteral("读不出 Wow64 选择子");
+    return false;
+  }
+  const DWORD fsBase = static_cast<DWORD>(sel.BaseLow) |
+                       (static_cast<DWORD>(sel.HighWord.Bytes.BaseMid) << 16) |
+                       (static_cast<DWORD>(sel.HighWord.Bytes.BaseHi) << 24);
+  if (fsBase == 0 ||
+      !MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(static_cast<uintptr_t>(fsBase)), &head,
+                      sizeof(head), &gotHead)) {
+    if (errorOut) *errorOut = QStringLiteral("读不出 ExceptionList");
+    return false;
+  }
+#else
+  using NtQit = LONG(WINAPI*)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+  auto ntQit = reinterpret_cast<NtQit>(
+      GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationThread"));
+  struct Tbi {
+    LONG ExitStatus;
+    PVOID TebBaseAddress;
+    PVOID UniqueProcess;
+    PVOID UniqueThread;
+    ULONG_PTR AffinityMask;
+    LONG Priority;
+    LONG BasePriority;
+  } tbi{};
+  ULONG ret = 0;
+  if (!ntQit || ntQit(pi->hThread, 0, &tbi, sizeof(tbi), &ret) < 0 || !tbi.TebBaseAddress ||
+      !MemoryReadSafe(pi->hProcess, tbi.TebBaseAddress, &head, sizeof(head), &gotHead)) {
+    if (errorOut) *errorOut = QStringLiteral("读不出 ExceptionList");
+    return false;
+  }
+#endif
+  if (head == 0 || head == 0xFFFFFFFFu) {
+    if (errorOut) *errorOut = QStringLiteral("这一线程没有 SEH 链");
+    return false;
+  }
+  DWORD next = 0;
+  DWORD handler = 0;
+  SIZE_T gotRec = 0;
+  if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(static_cast<uintptr_t>(head)), &next,
+                      sizeof(next), &gotRec) ||
+      !MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(static_cast<uintptr_t>(head + 4)),
+                      &handler, sizeof(handler), &gotRec)) {
+    if (errorOut) *errorOut = QStringLiteral("读不出链头记录");
+    return false;
+  }
+  out->found = true;
+  out->begin = head;  // 链头 EXCEPTION_REGISTRATION_RECORD*
+  out->end = 0;
+  out->handler = handler;
+  out->unwindInfo = 0;
+  const QString mod = moduleShortNameFromAddress(handler);
+  out->summary = QStringLiteral("ExceptionList=0x%1 · 首 handler=0x%2%3")
+                     .arg(fmtHex(head))
+                     .arg(fmtHex(handler))
+                     .arg(mod.isEmpty() ? QString() : QStringLiteral(" · ") + mod);
+  return true;
+}
+
 bool DebugBackendClient::buildSehRows(quint64 tip, QStringList* rows, QVector<quint64>* addrs,
                                       QString* errorOut) const {
   if (rows) rows->clear();
@@ -4646,6 +5718,10 @@ bool DebugBackendClient::buildSehRows(quint64 tip, QStringList* rows, QVector<qu
     const QString pdataMod = moduleShortNameFromAddress(base);
     const QString pdataTail =
         pdataMod.isEmpty() ? QStringLiteral("（不在模块里）") : pdataMod;
+    SehCoveringInfo coverInfo;
+    resolveSehCovering(tip, &coverInfo, nullptr);
+    QString coverRow;
+    quint64 coverBegin = 0;
     for (DWORD i = 0; i < nMax; ++i) {
       RUNTIME_FUNCTION rf{};
       if (!MemoryReadSafe(pi->hProcess,
@@ -4657,19 +5733,50 @@ bool DebugBackendClient::buildSehRows(quint64 tip, QStringList* rows, QVector<qu
       const quint64 begin = base + rf.BeginAddress;
       const quint64 end = base + rf.EndAddress;
       const quint64 span = (end > begin) ? (end - begin) : 0;
-      rows->append(QStringLiteral("#%1  0x%2 .. 0x%3  sz=0x%4  %5")
-                       .arg(i)
-                       .arg(begin, 0, 16)
-                       .arg(end, 0, 16)
-                       .arg(span, 0, 16)
-                       .arg(pdataTail));
+      QString row = QStringLiteral("#%1  0x%2 .. 0x%3  sz=0x%4  %5")
+                        .arg(i)
+                        .arg(fmtHex(begin))
+                        .arg(fmtHex(end))
+                        .arg(fmtHex(span))
+                        .arg(pdataTail);
+      const bool covers = tip != 0 && tip >= begin && tip < end;
+      if (covers) {
+        row += QStringLiteral("  tip=+0x%1").arg(fmtHex(tip - begin));
+        if (coverInfo.handler != 0 && coverInfo.begin == begin)
+          row += QStringLiteral("  handler=0x%1").arg(fmtHex(coverInfo.handler));
+        row = QStringLiteral("★当前 ") + row;
+        if (coverBegin == 0) {
+          coverRow = row;
+          coverBegin = begin;
+        }
+      }
+      rows->append(row);
       addrs->append(begin);
     }
     if (rows->isEmpty()) {
       if (errorOut) *errorOut = QStringLiteral("0 条 RUNTIME_FUNCTION");
       return false;
     }
-    rows->prepend(QStringLiteral("（SEH/UNWIND · 显示 %1 / 共约 %2）").arg(rows->size()).arg(nEnt));
+    // 表头 + 当前命中置顶：小白一眼看到「我该跟哪条」
+    if (coverBegin != 0) {
+      for (int i = 0; i < rows->size(); ++i) {
+        if (rows->at(i) == coverRow) {
+          rows->removeAt(i);
+          addrs->removeAt(i);
+          break;
+        }
+      }
+      rows->prepend(coverRow);
+      addrs->prepend(coverBegin);
+      rows->prepend(QStringLiteral(
+          "（小白）当前指令落在下面 ★当前 那条函数范围 · 双击跟函数头 · 共约 %1 条")
+                        .arg(nEnt));
+    } else {
+      rows->prepend(QStringLiteral(
+          "（小白）.pdata 函数范围表 · 双击跟函数头 · 显示 %1 / 共约 %2 · tip 未命中条目")
+                        .arg(rows->size())
+                        .arg(nEnt));
+    }
     addrs->prepend(0);
     return true;
   }
@@ -4747,6 +5854,8 @@ bool DebugBackendClient::buildSehRows(quint64 tip, QStringList* rows, QVector<qu
 #endif
   };
   const bool onlyCurrent = tids.size() == 1;
+  QString curHeadLine;
+  quint64 curFirstHandler = 0;
   for (DWORD tid : tids) {
     const bool current = tid == curTid;
     HANDLE th = current ? pi->hThread
@@ -4762,7 +5871,9 @@ bool DebugBackendClient::buildSehRows(quint64 tip, QStringList* rows, QVector<qu
       if (errorOut) *errorOut = QStringLiteral("这一线程没有 SEH 链");
       return false;
     }
-    rows->append(current ? QStringLiteral("TID=%1  当前").arg(tid)
+    rows->append(current ? QStringLiteral("TID=%1  当前 · ExceptionList=0x%2")
+                               .arg(tid)
+                               .arg(fmtHex(head))
                          : QStringLiteral("TID=%1").arg(tid));
     addrs->append(0);
     if (!got) {
@@ -4789,11 +5900,17 @@ bool DebugBackendClient::buildSehRows(quint64 tip, QStringList* rows, QVector<qu
                           sizeof(handler), &gotRec))
         break;
       const QString mod = moduleShortNameFromAddress(handler);
-      rows->append(QStringLiteral("seh#%1  handler=0x%2  next=0x%3  %4")
-                       .arg(i)
-                       .arg(handler, 0, 16)
-                       .arg(next, 0, 16)
-                       .arg(mod.isEmpty() ? QStringLiteral("（不在模块里）") : mod));
+      QString row = QStringLiteral("seh#%1  handler=0x%2  next=0x%3  %4")
+                        .arg(i)
+                        .arg(fmtHex(handler))
+                        .arg(fmtHex(next))
+                        .arg(mod.isEmpty() ? QStringLiteral("（不在模块里）") : mod);
+      if (current && i == 0) {
+        row = QStringLiteral("★当前 ") + row;
+        curHeadLine = row;
+        curFirstHandler = handler;
+      }
+      rows->append(row);
       addrs->append(handler);
       ++shown;
       if (next == 0 || next == 0xFFFFFFFFu || next == rec) break;
@@ -4807,6 +5924,24 @@ bool DebugBackendClient::buildSehRows(quint64 tip, QStringList* rows, QVector<qu
   if (rows->isEmpty()) {
     if (errorOut) *errorOut = QStringLiteral("读不出 32 位异常链");
     return false;
+  }
+  if (curFirstHandler != 0 && !curHeadLine.isEmpty()) {
+    for (int i = 0; i < rows->size(); ++i) {
+      if (rows->at(i) == curHeadLine) {
+        rows->removeAt(i);
+        addrs->removeAt(i);
+        break;
+      }
+    }
+    rows->prepend(curHeadLine);
+    addrs->prepend(curFirstHandler);
+    rows->prepend(
+        QStringLiteral("（小白）x86 SEH 链 · ★当前=当前线程链头 handler · 与 TEB ExceptionList 同头 · "
+                       "双击跟 handler"));
+    addrs->prepend(0);
+  } else {
+    rows->prepend(QStringLiteral("（小白）x86 SEH 链 · 双击 handler 跟跳"));
+    addrs->prepend(0);
   }
   return true;
 }
@@ -5714,7 +6849,7 @@ bool DebugBackendClient::readInsnBytesHex(quint64 addr, QString* hexOut, QString
   }
   QStringList parts;
   for (uint8_t i = 0; i < zy.Size(); ++i)
-    parts << QStringLiteral("%1").arg(buf[i], 2, 16, QLatin1Char('0'));
+    parts << QStringLiteral("%1").arg(buf[i], 2, 16, QLatin1Char('0')).toUpper();
   if (hexOut) *hexOut = parts.join(QLatin1Char(' '));
   return true;
 }
@@ -5807,6 +6942,108 @@ bool DebugBackendClient::assembleMini(const QString& text, QByteArray* out,
     return false;
   }
   if (out) *out = data;
+  return true;
+}
+
+bool DebugBackendClient::analyzeInsnRegAccess(quint64 addr, QString* insnOut, QStringList* readsOut,
+                                              QStringList* writesOut, QString* errorOut) const {
+  if (insnOut) insnOut->clear();
+  if (readsOut) readsOut->clear();
+  if (writesOut) writesOut->clear();
+  if (errorOut) errorOut->clear();
+  if (!debugging_.load()) {
+    if (errorOut) *errorOut = QStringLiteral("未在调试");
+    return false;
+  }
+  if (addr == 0) {
+    if (errorOut) *errorOut = QStringLiteral("地址无效");
+    return false;
+  }
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) {
+    if (errorOut) *errorOut = QStringLiteral("无进程");
+    return false;
+  }
+  const int bits = processCodeBits(pi->hProcess);
+  if (bits == 0) {
+    if (errorOut) *errorOut = QStringLiteral("看不出是 32 位还是 64 位");
+    return false;
+  }
+
+  unsigned char buf[MAX_DISASM_BUFFER] = {};
+  SIZE_T got = 0;
+  if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(addr), buf, sizeof(buf), &got) ||
+      got < 1) {
+    if (errorOut) *errorOut = QStringLiteral("MemoryReadSafe 失败 @ 0x%1").arg(addr, 0, 16);
+    return false;
+  }
+
+  Zydis zy(bits == 64);
+  if (!zy.Disassemble(addr, buf, got) || !zy.Success()) {
+    if (errorOut) *errorOut = QStringLiteral("解不出指令");
+    return false;
+  }
+  if (insnOut) *insnOut = QString::fromStdString(zy.InstructionText());
+
+  QSet<QString> panelKeys;
+  if (bits == 64) {
+    for (const char* k :
+         {"RIP", "RSP", "RAX", "RBX", "RCX", "RDX", "RSI", "RDI", "RBP", "R8", "R9", "R10", "R11",
+          "R12", "R13", "R14", "R15", "RFLAGS", "CS", "DS", "ES", "FS", "GS", "SS"}) {
+      panelKeys.insert(QString::fromLatin1(k));
+    }
+  } else {
+    for (const char* k : {"EIP", "ESP", "EAX", "EBX", "ECX", "EDX", "ESI", "EDI", "EBP", "EFLAGS",
+                          "CS", "DS", "ES", "FS", "GS", "SS"}) {
+      panelKeys.insert(QString::fromLatin1(k));
+    }
+  }
+
+  const ZydisMachineMode mode =
+      bits == 64 ? ZYDIS_MACHINE_MODE_LONG_64 : ZYDIS_MACHINE_MODE_LONG_COMPAT_32;
+  auto panelName = [&](ZydisRegister reg) -> QString {
+    if (reg == ZYDIS_REGISTER_NONE) return {};
+    ZydisRegister enc = ZydisRegisterGetLargestEnclosing(mode, reg);
+    if (enc == ZYDIS_REGISTER_NONE) enc = reg;
+    const char* n = ZydisRegisterGetString(enc);
+    if (!n) n = ZydisRegisterGetString(reg);
+    if (!n) return {};
+    return QString::fromLatin1(n).toUpper();
+  };
+
+  uint8_t info[ZYDIS_REGISTER_MAX_VALUE + 1] = {};
+  zy.RegInfo(info);
+
+  QSet<QString> readSet;
+  QSet<QString> writeSet;
+  for (int r = 0; r <= static_cast<int>(ZYDIS_REGISTER_MAX_VALUE); ++r) {
+    const uint8_t a = info[r];
+    if ((a & (Zydis::RAIRead | Zydis::RAIWrite)) == 0) continue;
+    const QString name = panelName(static_cast<ZydisRegister>(r));
+    if (name.isEmpty() || !panelKeys.contains(name)) continue;
+    if (a & Zydis::RAIRead) readSet.insert(name);
+    if (a & Zydis::RAIWrite) writeSet.insert(name);
+  }
+
+  uint8_t flagInfo[32] = {};
+  zy.FlagInfo(flagInfo);
+  bool flagRead = false;
+  bool flagWrite = false;
+  for (int i = 0; i < 32; ++i) {
+    if (flagInfo[i] & Zydis::RAIRead) flagRead = true;
+    if (flagInfo[i] & Zydis::RAIWrite) flagWrite = true;
+  }
+  const QString flagsKey = bits == 64 ? QStringLiteral("RFLAGS") : QStringLiteral("EFLAGS");
+  if (flagRead) readSet.insert(flagsKey);
+  if (flagWrite) writeSet.insert(flagsKey);
+
+  auto sorted = [](const QSet<QString>& set) {
+    QStringList list = set.values();
+    list.sort(Qt::CaseInsensitive);
+    return list;
+  };
+  if (readsOut) *readsOut = sorted(readSet);
+  if (writesOut) *writesOut = sorted(writeSet);
   return true;
 }
 
@@ -6440,21 +7677,23 @@ bool DebugBackendClient::buildTebViewRows(quint32 tid, QStringList* rows, QStrin
   quint64 v = 0;
   if (rows) {
     rows->append(QStringLiteral("TID=%1").arg(tid));
-    rows->append(QStringLiteral("TEB=0x%1").arg(teb, 0, 16));
-    if (rd(offExceptionList, &v)) rows->append(QStringLiteral("ExceptionList=0x%1").arg(v, 0, 16));
-    if (rd(offStackBase, &v)) rows->append(QStringLiteral("StackBase=0x%1").arg(v, 0, 16));
-    if (rd(offStackLimit, &v)) rows->append(QStringLiteral("StackLimit=0x%1").arg(v, 0, 16));
-    if (rd(offSelf, &v)) rows->append(QStringLiteral("Self=0x%1").arg(v, 0, 16));
-    if (rd(offClientId, &v)) rows->append(QStringLiteral("ClientId.Process=0x%1").arg(v, 0, 16));
+    rows->append(QStringLiteral("TEB=0x%1").arg(fmtHex(teb)));
+    if (rd(offExceptionList, &v))
+      rows->append(QStringLiteral("ExceptionList=0x%1").arg(fmtHex(v)));
+    if (rd(offStackBase, &v)) rows->append(QStringLiteral("StackBase=0x%1").arg(fmtHex(v)));
+    if (rd(offStackLimit, &v)) rows->append(QStringLiteral("StackLimit=0x%1").arg(fmtHex(v)));
+    if (rd(offSelf, &v)) rows->append(QStringLiteral("Self=0x%1").arg(fmtHex(v)));
+    if (rd(offClientId, &v))
+      rows->append(QStringLiteral("ClientId.Process=0x%1").arg(fmtHex(v)));
     if (rd(offClientId + sizeof(void*), &v))
-      rows->append(QStringLiteral("ClientId.Thread=0x%1").arg(v, 0, 16));
-    if (rd(offPeb, &v)) rows->append(QStringLiteral("PEB*=0x%1").arg(v, 0, 16));
+      rows->append(QStringLiteral("ClientId.Thread=0x%1").arg(fmtHex(v)));
+    if (rd(offPeb, &v)) rows->append(QStringLiteral("PEB*=0x%1").arg(fmtHex(v)));
 #if defined(_WIN64)
     const quint64 offEnv = 0x20;           // EnvironmentPointer historically varies; also try LastError
     const quint64 offLastError = 0x68;     // LastErrorValue
     const quint64 offTlsSlots = 0x1480;    // ThreadLocalStoragePointer region (Win10 x64 approx)
     quint64 env = 0, lastErrPtr = 0;
-    if (rd(offEnv, &env)) rows->append(QStringLiteral("EnvPtr?=0x%1").arg(env, 0, 16));
+    if (rd(offEnv, &env)) rows->append(QStringLiteral("EnvPtr?=0x%1").arg(fmtHex(env)));
     // LastErrorValue is ULONG at TEB+0x68
     {
       PROCESS_INFORMATION* pi2 = TitanGetProcessInformation();
@@ -6468,7 +7707,7 @@ bool DebugBackendClient::buildTebViewRows(quint32 tid, QStringList* rows, QStrin
         }
         quint64 tls = 0;
         if (readPointerAt(teb + 0x58, &tls, nullptr))  // ThreadLocalStoragePointer
-          rows->append(QStringLiteral("TlsPtr=0x%1").arg(tls, 0, 16));
+          rows->append(QStringLiteral("TlsPtr=0x%1").arg(fmtHex(tls)));
       }
     }
     Q_UNUSED(offTlsSlots);
@@ -7355,7 +8594,7 @@ bool DebugBackendClient::buildStackSlotRows(QStringList* rows, QVector<quint64>*
   SIZE_T got = 0;
   if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(csp), buf, kSlots * kPtr, &got) ||
       got < static_cast<SIZE_T>(kPtr)) {
-    if (errorOut) *errorOut = QStringLiteral("读栈失败 @ 0x%1").arg(csp, 0, 16);
+    if (errorOut) *errorOut = QStringLiteral("读栈失败 @ 0x%1").arg(fmtHex(csp));
     return false;
   }
   const int n = static_cast<int>(got / kPtr);
@@ -7367,8 +8606,8 @@ bool DebugBackendClient::buildStackSlotRows(QStringList* rows, QVector<quint64>*
     const quint64 slot = csp + static_cast<quint64>(i * kPtr);
     QString row = QStringLiteral("[sp+%1]  @0x%2  = 0x%3")
                       .arg(i * kPtr, 3, 10, QLatin1Char(' '))
-                      .arg(slot, 0, 16)
-                      .arg(val, 0, 16);
+                      .arg(fmtHex(slot))
+                      .arg(fmtHex(val));
     if (val != 0 && symUsed < kMaxSym) {
       QString note;
       const QString mod = moduleShortNameFromAddress(val);
@@ -9811,6 +11050,151 @@ bool DebugBackendClient::readMemoryBytes(quint64 addr, int nbytes, QByteArray* o
   *out = buf;
   if (errorOut) errorOut->clear();
   return true;
+}
+
+bool DebugBackendClient::readMemoryFill(quint64 addr, int nbytes, QByteArray* out,
+                                        QString* errorOut) const {
+  auto fail = [&](const QString& msg) {
+    if (errorOut) *errorOut = msg;
+    return false;
+  };
+  if (!out) return fail(QStringLiteral("内部：输出空"));
+  out->clear();
+  if (!debugging_.load()) return fail(QStringLiteral("未在调试"));
+  if (addr == 0) return fail(QStringLiteral("地址为空"));
+  if (nbytes <= 0) return fail(QStringLiteral("字节数无效"));
+  if (nbytes > 16 * 1024 * 1024) return fail(QStringLiteral("一次最多填 16MiB"));
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) return fail(QStringLiteral("无进程句柄"));
+
+  QByteArray buf(nbytes, '\0');
+  int gotAny = 0;
+  quint64 cur = addr;
+  int left = nbytes;
+  int off = 0;
+  while (left > 0) {
+    const quint64 pageEnd = (cur + 0x1000) & ~quint64{0xFFF};
+    const int chunk = static_cast<int>(
+        qMin(static_cast<quint64>(left), pageEnd > cur ? pageEnd - cur : quint64{0x1000}));
+    SIZE_T got = 0;
+    if (MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(cur), buf.data() + off,
+                       static_cast<SIZE_T>(chunk), &got) &&
+        got > 0) {
+      gotAny += static_cast<int>(got);
+    }
+    off += chunk;
+    cur += static_cast<quint64>(chunk);
+    left -= chunk;
+  }
+  *out = buf;
+  if (errorOut) errorOut->clear();
+  return gotAny > 0;
+}
+
+int DebugBackendClient::enumerateReadonlyRanges(QVector<QPair<quint64, quint64>>* out) const {
+  if (!out) return 0;
+  out->clear();
+  if (!debugging_.load()) return 0;
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) return 0;
+
+  quint64 cursor = 0;
+  for (;;) {
+    MEMORY_BASIC_INFORMATION mbi{};
+    const SIZE_T q =
+        VirtualQueryEx(pi->hProcess, reinterpret_cast<LPCVOID>(cursor), &mbi, sizeof(mbi));
+    if (q != sizeof(mbi) || mbi.RegionSize == 0) break;
+    const quint64 base = reinterpret_cast<quint64>(mbi.BaseAddress);
+    const quint64 last = base + static_cast<quint64>(mbi.RegionSize) - 1;
+    if (mbi.State == MEM_COMMIT && !(mbi.Protect & PAGE_GUARD)) {
+      const DWORD protect = mbi.Protect & 0xFF;
+      const bool readOnly = protect == PAGE_READONLY || protect == PAGE_EXECUTE_READ ||
+                            protect == PAGE_EXECUTE;
+      if (readOnly) out->append(qMakePair(base, last));
+    }
+    const quint64 next = base + static_cast<quint64>(mbi.RegionSize);
+    if (next <= cursor) break;
+    cursor = next;
+    if (cursor == 0) break;
+  }
+  return out->size();
+}
+
+QString DebugBackendClient::cIdentifierAt(quint64 addr) const {
+  if (addr == 0) return {};
+  {
+    std::lock_guard<std::mutex> lock(sessionAnnoMu_);
+    const auto it = sessionLabels_.constFind(addr);
+    if (it != sessionLabels_.constEnd() && !it.value().isEmpty()) {
+      // 会话标签也过短则带址，避免 Ghidra 抬头变成单独的 L / N
+      if (it.value().size() >= 3) return it.value();
+      return QStringLiteral("%1_%2").arg(it.value()).arg(addr, 0, 16);
+    }
+  }
+  QString sym = symbolNameFromAddress(addr);
+  if (sym.isEmpty()) {
+    // 无 PDB 时用模块茎 + 址，总比 void L(void) 可读
+    QString mod = moduleShortLabel(addr);
+    if (mod.endsWith(QLatin1String(".dll"), Qt::CaseInsensitive) ||
+        mod.endsWith(QLatin1String(".exe"), Qt::CaseInsensitive))
+      mod.chop(4);
+    QString stem;
+    for (QChar c : mod) {
+      if (c.isLetterOrNumber() || c == QLatin1Char('_'))
+        stem += c;
+      else if (!stem.isEmpty() && !stem.endsWith(QLatin1Char('_')))
+        stem += QLatin1Char('_');
+    }
+    if (stem.isEmpty() || stem == QLatin1Char('?'))
+      return QStringLiteral("sub_%1").arg(addr, 0, 16);
+    return QStringLiteral("%1_%2").arg(stem).arg(addr, 0, 16);
+  }
+  const int plus = sym.indexOf(QLatin1Char('+'));
+  if (plus > 0) sym = sym.left(plus);
+  const int bang = sym.lastIndexOf(QLatin1Char('!'));
+  if (bang >= 0 && bang + 1 < sym.size()) sym = sym.mid(bang + 1);
+
+  // MSVC 修饰名 → 可读短名
+  if (sym.startsWith(QLatin1Char('?'))) {
+    char und[512] = {};
+    if (UnDecorateSymbolName(sym.toLocal8Bit().constData(), und, sizeof(und),
+                             UNDNAME_NAME_ONLY) != 0 &&
+        und[0]) {
+      sym = QString::fromLocal8Bit(und);
+    }
+  }
+
+  QString clean;
+  for (QChar c : sym) {
+    if (c.isLetterOrNumber() || c == QLatin1Char('_'))
+      clean += c;
+    else if (!clean.isEmpty() && !clean.endsWith(QLatin1Char('_')))
+      clean += QLatin1Char('_');
+  }
+  while (clean.endsWith(QLatin1Char('_'))) clean.chop(1);
+  if (!clean.isEmpty() && clean[0].isDigit()) clean.prepend(QLatin1Char('_'));
+
+  // 实战：SymFromAddr 偶发单字母（L/N），Ghidra 抬头会废；短名强制带模块或址
+  if (clean.size() < 3) {
+    QString mod = moduleShortLabel(addr);
+    if (mod.endsWith(QLatin1String(".dll"), Qt::CaseInsensitive) ||
+        mod.endsWith(QLatin1String(".exe"), Qt::CaseInsensitive))
+      mod.chop(4);
+    QString stem;
+    for (QChar c : mod) {
+      if (c.isLetterOrNumber() || c == QLatin1Char('_'))
+        stem += c;
+      else if (!stem.isEmpty() && !stem.endsWith(QLatin1Char('_')))
+        stem += QLatin1Char('_');
+    }
+    if (!stem.isEmpty() && stem != QLatin1Char('?')) {
+      if (clean.isEmpty()) return QStringLiteral("%1_%2").arg(stem).arg(addr, 0, 16);
+      return QStringLiteral("%1_%2_%3").arg(stem, clean).arg(addr, 0, 16);
+    }
+    if (clean.isEmpty()) return QStringLiteral("sub_%1").arg(addr, 0, 16);
+    return QStringLiteral("%1_%2").arg(clean).arg(addr, 0, 16);
+  }
+  return clean;
 }
 
 bool DebugBackendClient::writeMemoryBytes(quint64 addr, const QByteArray& data, QString* errorOut) {

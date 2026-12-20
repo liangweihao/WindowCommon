@@ -16,6 +16,7 @@
 | [novuslab-session-contract.md](novuslab-session-contract.md) | 会话契约 |
 | [product-shell-wireframe.md](product-shell-wireframe.md) | 壳态线框 |
 | [engine-vendor-copy.md](engine-vendor-copy.md) | 引擎厂商拷贝 / 踩坑 |
+| [novuslab-ghidra-decompiler-gap.md](novuslab-ghidra-decompiler-gap.md) | Fathom/Ghidra 活内存反编译 ↔ Lab 接入差距（只读摸底） |
 | [cross-machine-novuslab.md](cross-machine-novuslab.md) | 跨机说明 |
 | [mesh-host-compute-vault.md](mesh-host-compute-vault.md) | 【自有】Mesh 算力/Vault **指针** → `mesh-node-runtime` |
 | [doc-writing-rules.md](doc-writing-rules.md) | 文档写法（三类约束） |

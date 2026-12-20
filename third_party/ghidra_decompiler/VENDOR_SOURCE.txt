@@ -1,0 +1,6 @@
+﻿source=https://github.com/EGKrb/Fathom
+path=decompiler/third_party/ghidra
+commit=0709a20843a53a6e427e516ef6a8fdd468046974
+date=2026-12-20
+note=Apache-2.0 Ghidra decompiler+zlib+x86 languages subset (FATHOM.md). Lab keeps own adapter; does NOT vendor Fathom GPL plugin.cpp.
+msvc_fix=slghscan stoull (documented in FATHOM.md)

@@ -1,5 +1,6 @@
 #include "pages/ScanModePage.h"
 
+#include <functional>
 #include <QAbstractItemView>
 #include <QCheckBox>
 #include <QHBoxLayout>
@@ -156,7 +157,7 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   resultsInvertFilterBox_->setToolTip(QStringLiteral("勾上后只留下过滤框对不上的行"));
   connect(resultsInvertFilterBox_, &QCheckBox::toggled, this, [this](bool) { applyResultsFilter(); });
   resultsCountLabel_ = new QLabel(this);
-  resultsCountLabel_->setStyleSheet(QStringLiteral("color:#555;"));
+  resultsCountLabel_->setStyleSheet(QStringLiteral("color: palette(mid);"));
   resultsCountLabel_->hide();
   {
     auto* fr = new QHBoxLayout();
@@ -632,7 +633,7 @@ ScanModePage::ScanModePage(QWidget* parent) : QWidget(parent) {
   connect(refreshBtn, &QPushButton::clicked, this, [this]() { emit tableRefreshRequested(); });
   tableBtns->addWidget(refreshBtn);
   tableRefreshStatusLabel_ = new QLabel(QStringLiteral("刷值：—"), this);
-  tableRefreshStatusLabel_->setStyleSheet(QStringLiteral("color:#555;"));
+  tableRefreshStatusLabel_->setStyleSheet(QStringLiteral("color: palette(mid);"));
   tableRefreshStatusLabel_->setToolTip(QStringLiteral("最近一次刷值的结果"));
   tableBtns->addWidget(tableRefreshStatusLabel_);
   auto* dumpHereBtn = new QPushButton(QStringLiteral("Dump此址"), this);
@@ -13093,30 +13094,73 @@ void ScanModePage::showTableFilterDialog() {
 }
 
 void ScanModePage::populateTopMenus(QMenu* scanMenu, QMenu* tableMenu) {
+  // G-UX-SCAN/TABLE-MENU：更多勿扁平倾倒；语义子组 + 前 10 挂根，超出「续·11–20」
+  struct CapLeaf {
+    enum { kMax = 10 };
+    QMenu* root = nullptr;
+    QMenu* page = nullptr;
+    int n = 0;
+    int pageNo = 0;
+    QMenu* leaf() {
+      if (!root) return nullptr;
+      if (pageNo == 0 && n < kMax) return root;
+      if (!page || n >= kMax) {
+        if (pageNo == 0)
+          pageNo = 1;
+        else
+          ++pageNo;
+        n = 0;
+        page = root->addMenu(
+            QStringLiteral("续·%1–%2").arg(pageNo * kMax + 1).arg((pageNo + 1) * kMax));
+      }
+      return page;
+    }
+  };
+  auto makeCap = [](QMenu* parent, const QString& name) -> CapLeaf {
+    CapLeaf c;
+    c.root = parent ? parent->addMenu(name) : nullptr;
+    return c;
+  };
+
   if (scanMenu) {
     scanMenu->clear();
     addMenuActionForButton(scanMenu, scanBtn_);
     addMenuActionForButton(scanMenu, nextScanBtn_);
     scanMenu->addSeparator();
-    // 次要扫描入口
+    auto* kind = scanMenu->addMenu(QStringLiteral("专项扫描"));
     for (QPushButton* btn : hiddenChromeHost_ ? hiddenChromeHost_->findChildren<QPushButton*>()
                                               : findChildren<QPushButton*>()) {
       if (!btn) continue;
       const QString t = btn->text();
       if (t == QStringLiteral("指针扫描") || t == QStringLiteral("AOB 扫描") ||
           t == QStringLiteral("字符串扫描") || t == QStringLiteral("AA（薄）"))
-        addMenuActionForButton(scanMenu, btn);
+        addMenuActionForButton(kind, btn);
     }
     scanMenu->addSeparator();
     auto* more = scanMenu->addMenu(QStringLiteral("更多（结果）"));
+    CapLeaf resCopy = makeCap(more, QStringLiteral("复制"));
+    CapLeaf resAdd = makeCap(more, QStringLiteral("入表"));
+    CapLeaf resIo = makeCap(more, QStringLiteral("清空·导出"));
+    CapLeaf resStat = makeCap(more, QStringLiteral("统计"));
     for (QPushButton* btn : hiddenChromeHost_ ? hiddenChromeHost_->findChildren<QPushButton*>()
                                               : QList<QPushButton*>()) {
       if (!btn) continue;
       const QString t = btn->text();
-      if (t.contains(QStringLiteral("复制")) || t.contains(QStringLiteral("入表")) ||
-          t.contains(QStringLiteral("清空结果")) || t.contains(QStringLiteral("导出结果")) ||
-          t.contains(QStringLiteral("结果统计")))
-        addMenuActionForButton(more, btn);
+      CapLeaf* bucket = nullptr;
+      if (t.contains(QStringLiteral("结果统计")))
+        bucket = &resStat;
+      else if (t.contains(QStringLiteral("入表")))
+        bucket = &resAdd;
+      else if (t.contains(QStringLiteral("清空结果")) || t.contains(QStringLiteral("导出结果")))
+        bucket = &resIo;
+      else if (t.contains(QStringLiteral("复制")))
+        bucket = &resCopy;
+      else
+        continue;
+      QMenu* m = bucket->leaf();
+      if (!m) continue;
+      addMenuActionForButton(m, btn);
+      ++bucket->n;
     }
     QObject::connect(scanMenu, &QMenu::aboutToShow, scanMenu,
                      [scanMenu]() { syncScanMenuActionsEnabled(scanMenu); });
@@ -13124,22 +13168,77 @@ void ScanModePage::populateTopMenus(QMenu* scanMenu, QMenu* tableMenu) {
 
   if (tableMenu) {
     tableMenu->clear();
+    CapLeaf tblFreeze = makeCap(tableMenu, QStringLiteral("冻结"));
+    CapLeaf tblFile = makeCap(tableMenu, QStringLiteral("存取"));
+    CapLeaf tblRow = makeCap(tableMenu, QStringLiteral("行操作"));
+    CapLeaf tblOtherSuite = makeCap(tableMenu, QStringLiteral("其它"));
+    auto placeSuite = [&](QPushButton* b) {
+      if (!b) return;
+      const QString t = b->text();
+      CapLeaf* bucket = &tblOtherSuite;
+      if (t.contains(QStringLiteral("冻")))
+        bucket = &tblFreeze;
+      else if (t.contains(QStringLiteral("保存")) || t.contains(QStringLiteral("加载")))
+        bucket = &tblFile;
+      else if (t.contains(QStringLiteral("清空")))
+        bucket = &tblFile;
+      QMenu* m = bucket->leaf();
+      if (!m) return;
+      addMenuActionForButton(m, b);
+      ++bucket->n;
+    };
     if (tableSuiteBar_) {
-      for (QPushButton* b : tableSuiteBar_->findChildren<QPushButton*>())
-        addMenuActionForButton(tableMenu, b);
+      for (QPushButton* b : tableSuiteBar_->findChildren<QPushButton*>()) placeSuite(b);
     }
-    // 行级核心也放上段（改值/冻/删走右键为主，菜单仍给一份）
-    addMenuActionForButton(tableMenu, tableWriteBtn_);
-    addMenuActionForButton(tableMenu, tableFreezeBtn_);
-    addMenuActionForButton(tableMenu, tableRemoveBtn_);
+    // 行级核心
+    {
+      QMenu* m = tblRow.leaf();
+      if (m) {
+        addMenuActionForButton(m, tableWriteBtn_);
+        ++tblRow.n;
+        addMenuActionForButton(m, tableFreezeBtn_);
+        ++tblRow.n;
+        addMenuActionForButton(m, tableRemoveBtn_);
+        ++tblRow.n;
+      }
+    }
     tableMenu->addSeparator();
     QAction* filterAct = tableMenu->addAction(QStringLiteral("表过滤…"));
     QObject::connect(filterAct, &QAction::triggered, this, &ScanModePage::showTableFilterDialog);
     tableMenu->addSeparator();
     auto* more = tableMenu->addMenu(QStringLiteral("更多（归档）"));
+    CapLeaf arCopy = makeCap(more, QStringLiteral("复制"));
+    CapLeaf arExport = makeCap(more, QStringLiteral("导出"));
+    CapLeaf arImport = makeCap(more, QStringLiteral("导入·加载"));
+    CapLeaf arClear = makeCap(more, QStringLiteral("清空"));
+    CapLeaf arGroup = makeCap(more, QStringLiteral("分组·备注"));
+    CapLeaf arOther = makeCap(more, QStringLiteral("其它"));
+    auto placeArchiveText = [&](const QString& t, const std::function<void(QMenu*)>& addTo) {
+      CapLeaf* bucket = &arOther;
+      if (t.contains(QStringLiteral("分组")) || t.contains(QStringLiteral("备注")) ||
+          t.contains(QStringLiteral("描述")))
+        bucket = &arGroup;
+      else if (t.contains(QStringLiteral("导出")))
+        bucket = &arExport;
+      else if (t.contains(QStringLiteral("导入")) || t.contains(QStringLiteral("加载")))
+        bucket = &arImport;
+      else if (t.contains(QStringLiteral("清空")) || t.contains(QStringLiteral("删除")))
+        bucket = &arClear;
+      else if (t.contains(QStringLiteral("复制")))
+        bucket = &arCopy;
+      QMenu* m = bucket->leaf();
+      if (!m) return;
+      addTo(m);
+      ++bucket->n;
+    };
     if (tableArchiveMenu_) {
       for (QAction* a : tableArchiveMenu_->actions()) {
-        if (a) more->addAction(a);
+        if (!a || a->isSeparator()) continue;
+        placeArchiveText(a->text(), [a](QMenu* m) {
+          QAction* copy = m->addAction(a->text());
+          copy->setToolTip(a->toolTip());
+          QObject::connect(copy, &QAction::triggered, a, &QAction::trigger);
+        });
       }
     }
     // 其余仍挂在 hidden 里的表侧按钮
@@ -13160,7 +13259,6 @@ void ScanModePage::populateTopMenus(QMenu* scanMenu, QMenu* tableMenu) {
             t.contains(QStringLiteral("导出结果")) || t.contains(QStringLiteral("结果统计")) ||
             t.contains(QStringLiteral("全部入表")))
           continue;
-        // 已在归档菜单的不重复加（按文案粗去重）
         bool inArchive = false;
         if (tableArchiveMenu_) {
           for (QAction* a : tableArchiveMenu_->actions()) {
@@ -13170,7 +13268,8 @@ void ScanModePage::populateTopMenus(QMenu* scanMenu, QMenu* tableMenu) {
             }
           }
         }
-        if (!inArchive) addMenuActionForButton(more, btn);
+        if (inArchive) continue;
+        placeArchiveText(t, [this, btn](QMenu* m) { addMenuActionForButton(m, btn); });
       }
     }
     QObject::connect(tableMenu, &QMenu::aboutToShow, tableMenu,

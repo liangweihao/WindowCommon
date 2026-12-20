@@ -10,6 +10,8 @@
 #include "pages/InspectModePage.h"
 #include "pages/ScanModePage.h"
 #include "platform/ProcessAnchor.h"
+#include "mcp/McpBridge.h"
+#include "theme/CoderNightTheme.h"
 #include "widgets/BottomStatusPanel.h"
 #include "widgets/ProcessPickerDialog.h"
 
@@ -28,19 +30,30 @@
 #include <QTextStream>
 #include <QFormLayout>
 #include <QFrame>
+#include <QGraphicsLineItem>
+#include <QGraphicsRectItem>
+#include <QGraphicsScene>
+#include <QGraphicsSimpleTextItem>
+#include <QGraphicsView>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QPainter>
+#include <QScrollBar>
 #include <QMenuBar>
 #include <QVector>
 #include <QMessageBox>
 #include <QEvent>
 #include <QMouseEvent>
 #include <QPlainTextEdit>
+#include <QTextCursor>
 #include <QTextBlock>
 #include <QPushButton>
+#include <QToolButton>
+#include <QAbstractButton>
+#include <QButtonGroup>
 
 #include <functional>
 #include <QRegularExpression>
@@ -53,8 +66,17 @@
 #include <QTabBar>
 #include <QTimer>
 #include <QToolBar>
+#include <QCoreApplication>
+#include <QHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QPen>
+#include <QStandardPaths>
 #include <QVariant>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 #include <QWidget>
 #include <QDesktopServices>
 #include <QUrl>
@@ -64,6 +86,9 @@
 #include <QDir>
 #include <QCloseEvent>
 #include <QSettings>
+#include <QMetaObject>
+#include <QPointer>
+#include <thread>
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   session_ = new SessionState(this);
@@ -78,6 +103,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   resize(1280, 800);
   buildMenus();
   buildUi();
+  // Wave A：本机 MCP 桥（Cursor → mcp/novuslab_mcp.py → 127.0.0.1:52774）
+  mcpBridge_ = new McpBridge(debugBackend_, scanWorker_, addressTable_, this);
+  connect(mcpBridge_, &McpBridge::log, bottom_, &BottomStatusPanel::appendLog);
+  mcpBridge_->start(McpBridge::kDefaultPort);
   // G-CALL-DOCK-DRAG：允许标签拖拽换序 / 分组拖
   setDockOptions(dockOptions() | QMainWindow::AllowTabbedDocks |
                  QMainWindow::GroupedDragging);
@@ -254,6 +283,7 @@ void MainWindow::buildMenus() {
   menuBar()->addMenu(QStringLiteral("检视"));
 
   auto* helpMenu = menuBar()->addMenu(QStringLiteral("帮助"));
+  helpMenu->addAction(QStringLiteral("调试技巧…"), this, [this]() { openDebugTipsWorkspace(); });
   helpMenu->addAction(QStringLiteral("还有哪些没接上…"), this, &MainWindow::showCapabilityLedger);
   // debugPage_ 在 buildUi 末尾 populateTopMenus 灌入断点/调试扩展项
 }
@@ -278,7 +308,8 @@ void MainWindow::buildUi() {
 
   sessionBar_ = new QLabel(this);
   sessionBar_->setMargin(2);
-  sessionBar_->setStyleSheet(QStringLiteral("color:#444;"));
+  // 勿写死 #444：暗色主题下会变成深黑字贴深底
+  sessionBar_->setStyleSheet(QStringLiteral("color: palette(mid);"));
   root->addWidget(sessionBar_);
 
   auto* modeBar = new QTabBar(this);
@@ -1129,9 +1160,13 @@ void MainWindow::buildUi() {
     lay->addWidget(buttons);
     dlg.exec();
   });
+  connect(debugPage_, &DebugModePage::pseudocodeRequested, this,
+          &MainWindow::openPseudocodeWorkspace);
+  connect(debugPage_, &DebugModePage::graphRequested, this, &MainWindow::openGraphWorkspace);
+#if 0  // body archived — logic lives in MainWindow::openGraphWorkspace
   connect(debugPage_, &DebugModePage::graphRequested, this, [this]() {
     if (!isDebugging()) {
-      bottom_->setProblem(QStringLiteral("请先进入调试再看 Graph"));
+      bottom_->setProblem(QStringLiteral("请先进入调试再看控制流图"));
       return;
     }
     QStringList blocks;
@@ -1142,63 +1177,338 @@ void MainWindow::buildUi() {
         debugBackend_->buildFunctionCfgBlocks(0, &blocks, &entries, &header, &err);
 
     QDialog dlg(this);
-    dlg.setWindowTitle(QStringLiteral("Graph（函数窗）"));
-    dlg.resize(720, 520);
+    dlg.setWindowTitle(QStringLiteral("控制流图（函数怎么走）"));
+    dlg.resize(960, 640);
     auto* lay = new QVBoxLayout(&dlg);
+    auto* how = new QLabel(
+        QStringLiteral(
+            "<b>做什么</b>：把当前函数切成「基本块」，画出块之间怎么跳（分叉 / 下落 / 出函数）。<br>"
+            "<b>什么时候用</b>：想搞清「从这里会走到哪」、找 if/循环合流，而不是一行行滚反汇。<br>"
+            "<b>怎么用</b>：①看蓝底 = 当前指令所在块 ②双击块（或列表）→ 反汇跟到入口 "
+            "③「跟这条边」跟跳转目标 ④拖动画布 · 滚轮缩放。<br>"
+            "<span style='color:#8B999F'>进阶视图；闸停日常不必每次打开。需能解析函数边界"
+            "（.pdata / 符号 / 先分析模块）。</span>"),
+        &dlg);
+    how->setWordWrap(true);
+    how->setTextFormat(Qt::RichText);
+    lay->addWidget(how);
+
     auto* head = new QLabel(ok ? header : (err.isEmpty() ? QStringLiteral("失败") : err), &dlg);
     head->setWordWrap(true);
     lay->addWidget(head);
 
+    auto followEntry = [this, &dlg](quint64 addr, const QString& tag) {
+      if (addr == 0) {
+        bottom_->setProblem(QStringLiteral("这一块没有入口"));
+        return;
+      }
+      QStringList disasm;
+      QString regs;
+      QString jumpErr;
+      if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &jumpErr)) {
+        bottom_->setProblem(jumpErr.isEmpty() ? QStringLiteral("反汇跳转失败") : jumpErr);
+        return;
+      }
+      dlg.accept();
+      debugPage_->applyDisasmView(disasm, regs);
+      bottom_->appendLog(QStringLiteral("控制流图：%1 0x%2")
+                             .arg(tag)
+                             .arg(QString::number(addr, 16).toUpper()));
+      bottom_->setProblem(QString());
+    };
+
     if (ok) {
-      auto* list = new QListWidget(&dlg);
-      list->setUniformItemSizes(true);
-      list->setToolTip(QStringLiteral("双击块 → 反汇跟跳到块入口"));
+      const QRegularExpression tipRx(QStringLiteral("tip=0x([0-9A-Fa-f]+)"));
+      const auto tm = tipRx.match(header);
+      bool tipOk = false;
+      const quint64 tip = tm.hasMatch() ? tm.captured(1).toULongLong(&tipOk, 16) : 0;
+
       const QRegularExpression rangeRx(
           QStringLiteral("0x([0-9A-Fa-f]+)\\s+\\.\\.\\s+0x([0-9A-Fa-f]+)"));
+      const QRegularExpression edgeRx(QStringLiteral("(?:→BB@|↘)0x([0-9A-Fa-f]+)"));
+
+      struct CfgNode {
+        int idx = 0;
+        quint64 entry = 0;
+        quint64 end = 0;
+        QString line;
+        QVector<quint64> outs;
+        bool hasTip = false;
+        QGraphicsRectItem* rect = nullptr;
+      };
+      QVector<CfgNode> nodes;
+      nodes.reserve(blocks.size());
+      QHash<quint64, int> entryToIdx;
       for (int i = 0; i < blocks.size(); ++i) {
-        auto* item = new QListWidgetItem(blocks.at(i), list);
-        if (i < entries.size()) item->setData(Qt::UserRole, QVariant::fromValue(entries.at(i)));
-        const int bar = blocks.at(i).indexOf(QChar(0x2502));
-        const QString head = bar >= 0 ? blocks.at(i).left(bar) : blocks.at(i);
-        const auto rm = rangeRx.match(head);
+        CfgNode n;
+        n.idx = i;
+        n.line = blocks.at(i);
+        if (i < entries.size()) n.entry = entries.at(i);
+        const int bar = n.line.indexOf(QChar(0x2502));
+        const QString left = bar >= 0 ? n.line.left(bar) : n.line;
+        const auto rm = rangeRx.match(left);
         if (rm.hasMatch()) {
           bool endOk = false;
-          const quint64 end = rm.captured(2).toULongLong(&endOk, 16);
-          if (endOk && end != 0) item->setData(Qt::UserRole + 1, QVariant::fromValue(end));
+          n.end = rm.captured(2).toULongLong(&endOk, 16);
+          if (!endOk) n.end = 0;
+        }
+        QRegularExpressionMatchIterator it = edgeRx.globalMatch(left);
+        while (it.hasNext()) {
+          const auto m = it.next();
+          bool p = false;
+          const quint64 t = m.captured(1).toULongLong(&p, 16);
+          if (p && t != 0) n.outs.push_back(t);
+        }
+        n.hasTip = tipOk && tip != 0 && n.entry != 0 && n.end > n.entry && tip >= n.entry &&
+                   tip < n.end;
+        if (n.entry != 0) entryToIdx.insert(n.entry, nodes.size());
+        nodes.push_back(n);
+      }
+
+      auto* split = new QSplitter(Qt::Horizontal, &dlg);
+      auto* scene = new QGraphicsScene(&dlg);
+      auto* view = new QGraphicsView(scene, &dlg);
+      view->setRenderHint(QPainter::Antialiasing, true);
+      view->setDragMode(QGraphicsView::ScrollHandDrag);
+      view->setTransformationAnchor(QGraphicsView::AnchorUnderMouse);
+      view->setBackgroundBrush(CoderNight::editorBg());
+      view->setToolTip(QStringLiteral("画布：每个框是一块连续指令；线=跳转/下落。\n"
+                                     "单击选中 · 双击跟入口 · 拖动平移 · 滚轮缩放"));
+
+      constexpr qreal kW = 168;
+      constexpr qreal kH = 56;
+      constexpr qreal kGapX = 36;
+      constexpr qreal kGapY = 28;
+      QVector<int> level(nodes.size(), 0);
+      QVector<int> colInLevel(nodes.size(), 0);
+      QVector<int> levelCounts;
+      if (!nodes.isEmpty()) {
+        QVector<int> indeg(nodes.size(), 0);
+        for (const CfgNode& n : nodes) {
+          for (quint64 t : n.outs) {
+            const auto it = entryToIdx.constFind(t);
+            if (it != entryToIdx.cend()) ++indeg[*it];
+          }
+        }
+        QList<int> q;
+        for (int i = 0; i < nodes.size(); ++i) {
+          if (indeg.at(i) == 0) q.push_back(i);
+        }
+        if (q.isEmpty()) q.push_back(0);
+        QVector<bool> seen(nodes.size(), false);
+        while (!q.isEmpty()) {
+          const int i = q.takeFirst();
+          if (seen.at(i)) continue;
+          seen[i] = true;
+          const int lv = level.at(i);
+          if (levelCounts.size() <= lv) levelCounts.resize(lv + 1);
+          colInLevel[i] = levelCounts[lv]++;
+          for (quint64 t : nodes.at(i).outs) {
+            const auto it = entryToIdx.constFind(t);
+            if (it == entryToIdx.cend()) continue;
+            const int j = *it;
+            if (level.at(j) < lv + 1) level[j] = lv + 1;
+            if (!seen.at(j)) q.push_back(j);
+          }
+        }
+        for (int i = 0; i < nodes.size(); ++i) {
+          if (seen.at(i)) continue;
+          const int lv = levelCounts.isEmpty() ? 0 : levelCounts.size();
+          if (levelCounts.size() <= lv) levelCounts.resize(lv + 1);
+          level[i] = lv;
+          colInLevel[i] = levelCounts[lv]++;
         }
       }
-      lay->addWidget(list, 1);
-      connect(list, &QListWidget::itemDoubleClicked, this, [this, &dlg](QListWidgetItem* item) {
+
+      QHash<quint64, QPointF> centerOf;
+      for (int i = 0; i < nodes.size(); ++i) {
+        CfgNode& n = nodes[i];
+        const qreal x = colInLevel.at(i) * (kW + kGapX);
+        const qreal y = level.at(i) * (kH + kGapY);
+        auto* rect = scene->addRect(QRectF(x, y, kW, kH));
+        rect->setPen(QPen(CoderNight::border(), 1.2));
+        rect->setBrush(n.hasTip ? CoderNight::cipBg() : CoderNight::panelBg());
+        rect->setData(0, QVariant::fromValue(n.entry));
+        rect->setZValue(1);
+        rect->setFlag(QGraphicsItem::ItemIsSelectable, true);
+        n.rect = rect;
+
+        const QString title = QStringLiteral("BB%1%2")
+                                  .arg(n.idx)
+                                  .arg(n.hasTip ? QStringLiteral(" ★当前") : QString());
+        auto* t1 = scene->addSimpleText(title);
+        t1->setBrush(n.hasTip ? CoderNight::cipFg() : CoderNight::fg());
+        t1->setPos(x + 8, y + 6);
+        t1->setParentItem(rect);
+        auto* t2 = scene->addSimpleText(
+            QStringLiteral("0x%1").arg(QString::number(n.entry, 16).toUpper()));
+        t2->setBrush(CoderNight::dimAddr());
+        t2->setPos(x + 8, y + 26);
+        t2->setParentItem(rect);
+        centerOf.insert(n.entry, QPointF(x + kW / 2, y + kH / 2));
+      }
+
+      for (const CfgNode& n : nodes) {
+        if (!centerOf.contains(n.entry)) continue;
+        const QPointF from = centerOf.value(n.entry);
+        for (quint64 t : n.outs) {
+          if (!centerOf.contains(t)) continue;
+          const QPointF to = centerOf.value(t);
+          auto* line = scene->addLine(QLineF(from.x(), from.y() + kH / 2 - 4, to.x(),
+                                             to.y() - kH / 2 + 4),
+                                      QPen(CoderNight::jccBlue(), 1.4));
+          line->setZValue(0);
+        }
+      }
+      scene->setSceneRect(scene->itemsBoundingRect().adjusted(-40, -40, 40, 40));
+      view->fitInView(scene->sceneRect(), Qt::KeepAspectRatio);
+
+      auto* list = new QListWidget(&dlg);
+      list->setUniformItemSizes(true);
+      list->setToolTip(QStringLiteral("文字块表（对照用）\n双击 → 反汇跟到块入口"));
+      int tipRow = -1;
+      for (int i = 0; i < nodes.size(); ++i) {
+        const CfgNode& n = nodes.at(i);
+        QString row = n.line;
+        if (n.hasTip) {
+          row = QStringLiteral("★当前 ") + row;
+          tipRow = i;
+        }
+        auto* item = new QListWidgetItem(row, list);
+        item->setData(Qt::UserRole, QVariant::fromValue(n.entry));
+        item->setData(Qt::UserRole + 1, QVariant::fromValue(n.end));
+        if (n.hasTip) {
+          item->setBackground(CoderNight::cipBg());
+          item->setForeground(CoderNight::cipFg());
+        }
+      }
+      if (tipRow >= 0) {
+        list->setCurrentRow(tipRow);
+        list->scrollToItem(list->item(tipRow));
+      }
+
+      auto selectByEntry = [list, &nodes](quint64 entry) {
+        for (int i = 0; i < list->count(); ++i) {
+          auto* it = list->item(i);
+          if (!it || it->data(Qt::UserRole).toULongLong() != entry) continue;
+          list->setCurrentItem(it);
+          list->scrollToItem(it);
+          if (i < nodes.size() && nodes.at(i).rect) {
+            nodes[i].rect->setSelected(true);
+            for (int j = 0; j < nodes.size(); ++j) {
+              if (j != i && nodes.at(j).rect) nodes[j].rect->setSelected(false);
+            }
+          }
+          return;
+        }
+      };
+
+      struct GraphHitFilter : QObject {
+        explicit GraphHitFilter(QObject* parent = nullptr) : QObject(parent) {}
+        QGraphicsView* view = nullptr;
+        std::function<void(quint64, bool)> onHit;
+        bool eventFilter(QObject* watched, QEvent* event) override {
+          if (!view || watched != view->viewport() || !onHit) return QObject::eventFilter(watched, event);
+          if (event->type() == QEvent::Wheel) {
+            const auto* we = static_cast<QWheelEvent*>(event);
+            const qreal f = we->angleDelta().y() > 0 ? 1.15 : (1.0 / 1.15);
+            view->scale(f, f);
+            return true;
+          }
+          if (event->type() != QEvent::MouseButtonPress &&
+              event->type() != QEvent::MouseButtonDblClick)
+            return QObject::eventFilter(watched, event);
+          const auto* me = static_cast<QMouseEvent*>(event);
+          QGraphicsItem* it = view->itemAt(me->pos());
+          while (it) {
+            const QVariant v = it->data(0);
+            if (v.isValid()) {
+              const quint64 addr = v.toULongLong();
+              if (addr != 0) {
+                onHit(addr, event->type() == QEvent::MouseButtonDblClick);
+                return event->type() == QEvent::MouseButtonDblClick;
+              }
+            }
+            it = it->parentItem();
+          }
+          return QObject::eventFilter(watched, event);
+        }
+      };
+      auto* hit = new GraphHitFilter(&dlg);
+      hit->view = view;
+      hit->onHit = [selectByEntry, followEntry](quint64 addr, bool dbl) {
+        selectByEntry(addr);
+        if (dbl) followEntry(addr, QStringLiteral("跟跳块入口"));
+      };
+      view->viewport()->installEventFilter(hit);
+
+      connect(list, &QListWidget::itemDoubleClicked, &dlg, [followEntry](QListWidgetItem* item) {
         if (!item) return;
-        const quint64 addr = item->data(Qt::UserRole).toULongLong();
-        if (addr == 0) {
-          bottom_->setProblem(QStringLiteral("这一行没有地址"));
-          return;
-        }
-        dlg.accept();
-        QStringList disasm;
-        QString regs;
-        QString jumpErr;
-        if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &jumpErr)) {
-          bottom_->setProblem(jumpErr.isEmpty() ? QStringLiteral("反汇跳转失败") : jumpErr);
-          return;
-        }
-        debugPage_->applyDisasmView(disasm, regs);
-        bottom_->appendLog(
-            QStringLiteral("Graph：跟跳块入口 0x%1").arg(addr, 0, 16));
-        bottom_->setProblem(QString());
+        followEntry(item->data(Qt::UserRole).toULongLong(), QStringLiteral("跟跳块入口"));
       });
+      connect(list, &QListWidget::currentItemChanged, &dlg,
+              [selectByEntry](QListWidgetItem* cur, QListWidgetItem*) {
+                if (!cur) return;
+                selectByEntry(cur->data(Qt::UserRole).toULongLong());
+              });
+
+      split->addWidget(view);
+      split->addWidget(list);
+      split->setStretchFactor(0, 3);
+      split->setStretchFactor(1, 2);
+      lay->addWidget(split, 1);
+
       auto* edgeRow = new QHBoxLayout();
       auto* edgeBtn = new QPushButton(QStringLiteral("跟这条边"), &dlg);
-      edgeBtn->setToolTip(QStringLiteral("跟到选中块边上的地址，不跟块入口"));
-      connect(edgeBtn, &QPushButton::clicked, this, [this, &dlg, list]() {
+      auto* hereBtn = new QPushButton(QStringLiteral("选当前块"), &dlg);
+      auto* entryBtn = new QPushButton(QStringLiteral("跟到入口"), &dlg);
+      auto refreshCfgBtns = [list, edgeBtn, entryBtn, hereBtn, tipOk, tip]() {
+        const auto* item = list->currentItem();
+        const bool haveItem = item != nullptr;
+        const quint64 entry = haveItem ? item->data(Qt::UserRole).toULongLong() : 0;
+        entryBtn->setEnabled(haveItem && entry != 0);
+        entryBtn->setToolTip(entryBtn->isEnabled() ? QStringLiteral("反汇跟到选中块的入口")
+                                                  : QStringLiteral("不可点：请先选中一块"));
+        bool haveEdge = false;
+        if (haveItem) {
+          const QString line = item->text();
+          const int bar = line.indexOf(QChar(0x2502));
+          const QString edge = bar >= 0 ? line.left(bar) : line;
+          const QRegularExpression rx(QStringLiteral("(?:→BB@|→外|↘)0x([0-9A-Fa-f]+)"));
+          const auto m = rx.match(edge);
+          bool parsed = false;
+          const quint64 addr = m.hasMatch() ? m.captured(1).toULongLong(&parsed, 16) : 0;
+          haveEdge = m.hasMatch() && parsed && addr != 0;
+        }
+        edgeBtn->setEnabled(haveEdge);
+        edgeBtn->setToolTip(haveEdge ? QStringLiteral("跟到选中块上的跳转/下落目标（不跟块入口）")
+                                     : (haveItem ? QStringLiteral("不可点：这一块没有可跟的边")
+                                                 : QStringLiteral("不可点：请先选中一块")));
+        bool tipInBlocks = false;
+        if (tipOk && tip != 0) {
+          for (int i = 0; i < list->count(); ++i) {
+            const auto* it = list->item(i);
+            if (!it) continue;
+            const quint64 start = it->data(Qt::UserRole).toULongLong();
+            const quint64 end = it->data(Qt::UserRole + 1).toULongLong();
+            if (start != 0 && end > start && tip >= start && tip < end) {
+              tipInBlocks = true;
+              break;
+            }
+          }
+        }
+        hereBtn->setEnabled(tipInBlocks);
+        hereBtn->setToolTip(tipInBlocks ? QStringLiteral("选中并滚到包住当前指令的那一块，不跟跳")
+                                       : QStringLiteral("不可点：当前地址不在这些块里"));
+      };
+      connect(edgeBtn, &QPushButton::clicked, this, [this, &dlg, list, followEntry]() {
         const auto* item = list->currentItem();
         if (!item) {
           bottom_->setProblem(QStringLiteral("请先选中一块"));
           return;
         }
         const QString line = item->text();
-        const int bar = line.indexOf(QChar(0x2502));  // │
+        const int bar = line.indexOf(QChar(0x2502));
         const QString edge = bar >= 0 ? line.left(bar) : line;
         const QRegularExpression rx(QStringLiteral("(?:→BB@|→外|↘)0x([0-9A-Fa-f]+)"));
         const auto m = rx.match(edge);
@@ -1212,27 +1522,11 @@ void MainWindow::buildUi() {
           bottom_->setProblem(QStringLiteral("这一块没有可跟的边"));
           return;
         }
-        dlg.accept();
-        QStringList disasm;
-        QString regs;
-        QString jumpErr;
-        if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &jumpErr)) {
-          bottom_->setProblem(jumpErr.isEmpty() ? QStringLiteral("反汇跳转失败") : jumpErr);
-          return;
-        }
-        debugPage_->applyDisasmView(disasm, regs);
-        bottom_->setProblem(QString());
-        bottom_->appendLog(QStringLiteral("结论：Graph 跟到边 0x%1").arg(addr, 0, 16));
+        followEntry(addr, QStringLiteral("跟到边"));
       });
       edgeRow->addWidget(edgeBtn);
-      auto* hereBtn = new QPushButton(QStringLiteral("选当前块"), &dlg);
-      hereBtn->setToolTip(QStringLiteral("选中并滚到包住当前指令的那一块，不跟跳"));
-      connect(hereBtn, &QPushButton::clicked, &dlg, [this, list, header]() {
-        const QRegularExpression tipRx(QStringLiteral("tip=0x([0-9A-Fa-f]+)"));
-        const auto tm = tipRx.match(header);
-        bool ok = false;
-        const quint64 tip = tm.hasMatch() ? tm.captured(1).toULongLong(&ok, 16) : 0;
-        if (!ok || tip == 0) {
+      connect(hereBtn, &QPushButton::clicked, &dlg, [this, selectByEntry, tip, tipOk, list]() {
+        if (!tipOk || tip == 0) {
           bottom_->setProblem(QStringLiteral("当前地址不在这些块里"));
           return;
         }
@@ -1242,45 +1536,37 @@ void MainWindow::buildUi() {
           const quint64 start = it->data(Qt::UserRole).toULongLong();
           const quint64 end = it->data(Qt::UserRole + 1).toULongLong();
           if (start == 0 || end <= start || tip < start || tip >= end) continue;
-          list->setCurrentItem(it);
-          list->scrollToItem(it);
+          selectByEntry(start);
           bottom_->setProblem(QString());
-          bottom_->appendLog(QStringLiteral("结论：已选中当前块 0x%1").arg(start, 0, 16));
+          bottom_->appendLog(QStringLiteral("结论：已选中当前块 0x%1")
+                                 .arg(QString::number(start, 16).toUpper()));
           return;
         }
         bottom_->setProblem(QStringLiteral("当前地址不在这些块里"));
       });
       edgeRow->addWidget(hereBtn);
-      auto* entryBtn = new QPushButton(QStringLiteral("跟到入口"), &dlg);
-      entryBtn->setToolTip(QStringLiteral("反汇跟到选中块的入口，不跟边"));
-      connect(entryBtn, &QPushButton::clicked, this, [this, &dlg, list]() {
+      connect(entryBtn, &QPushButton::clicked, &dlg, [this, list, followEntry]() {
         const auto* item = list->currentItem();
         if (!item) {
           bottom_->setProblem(QStringLiteral("请先选中一块"));
           return;
         }
-        const quint64 addr = item->data(Qt::UserRole).toULongLong();
-        if (addr == 0) {
-          bottom_->setProblem(QStringLiteral("这一块没有入口"));
-          return;
-        }
-        QStringList disasm;
-        QString regs;
-        QString jumpErr;
-        if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &jumpErr)) {
-          bottom_->setProblem(jumpErr.isEmpty() ? QStringLiteral("反汇跳转失败") : jumpErr);
-          return;
-        }
-        dlg.accept();
-        debugPage_->applyDisasmView(disasm, regs);
-        bottom_->setProblem(QString());
-        bottom_->appendLog(QStringLiteral("结论：跟到块入口 0x%1").arg(addr, 0, 16));
+        followEntry(item->data(Qt::UserRole).toULongLong(), QStringLiteral("跟到块入口"));
       });
       edgeRow->addWidget(entryBtn);
-      edgeRow->addWidget(new QLabel(
-          QStringLiteral("双击跟到块入口。选中一块再点「跟这条边」。"), &dlg), 1);
+      connect(list, &QListWidget::currentItemChanged, &dlg,
+              [refreshCfgBtns](QListWidgetItem*, QListWidgetItem*) { refreshCfgBtns(); });
+      refreshCfgBtns();
+      edgeRow->addStretch(1);
       lay->addLayout(edgeRow);
     } else {
+      auto* failHint = new QLabel(
+          QStringLiteral(
+              "函数边界没切出来，所以画不出块图。下面是从当前指令起的分支草图（对照用）。\n"
+              "可先「分析当前模块」，或确认目标有 .pdata / 符号后再开控制流图。"),
+          &dlg);
+      failHint->setWordWrap(true);
+      lay->addWidget(failHint);
       auto* text = new QPlainTextEdit(&dlg);
       text->setReadOnly(true);
       text->setPlainText(QStringLiteral("; 函数窗 CFG 失败，回退 CIP 草图\n; %1\n\n%2")
@@ -1289,11 +1575,19 @@ void MainWindow::buildUi() {
       lay->addWidget(text, 1);
     }
 
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dlg);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
+    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
     connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    // Close maps to RejectRole in some styles; wire both
+    if (auto* closeBtn = buttons->button(QDialogButtonBox::Close))
+      connect(closeBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
     lay->addWidget(buttons);
+    bottom_->appendLog(ok ? QStringLiteral("控制流图：已打开 · %1").arg(header)
+                          : QStringLiteral("控制流图：函数窗失败，已显示草图"));
+    bottom_->setProblem(QString());
     dlg.exec();
   });
+#endif  // archived graph lambda
   connect(debugPage_, &DebugModePage::sourceRequested, this, [this]() {
     if (!isDebugging()) {
       bottom_->setProblem(QStringLiteral("请先进入调试再看 Source"));
@@ -1303,7 +1597,10 @@ void MainWindow::buildUi() {
     quint64 cip = 0;
     QString err;
     const bool ok = debugBackend_->buildSourceFollow(&text, &cip, &err);
-    QDialog dlg(this);
+    auto* dlgHeap = new QDialog(this);
+    dlgHeap->setAttribute(Qt::WA_DeleteOnClose);
+    dlgHeap->setWindowModality(Qt::NonModal);
+    QDialog& dlg = *dlgHeap;
     dlg.setWindowTitle(QStringLiteral("Source（行号提示）"));
     dlg.resize(640, 360);
     auto* lay = new QVBoxLayout(&dlg);
@@ -1315,8 +1612,7 @@ void MainWindow::buildUi() {
     auto* followBtn = new QPushButton(QStringLiteral("跟到 CIP"), &dlg);
     followBtn->setEnabled(ok && cip != 0);
     followBtn->setToolTip(QStringLiteral("反汇跳到当前 CIP（有无 PDB 均可）"));
-    connect(followBtn, &QPushButton::clicked, this, [this, &dlg, cip]() {
-      dlg.accept();
+    connect(followBtn, &QPushButton::clicked, this, [this, cip]() {
       QStringList disasm;
       QString regs;
       QString jumpErr;
@@ -1329,12 +1625,14 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QString());
     });
     auto* okBtn = new QPushButton(QStringLiteral("关闭"), &dlg);
-    connect(okBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
+    connect(okBtn, &QPushButton::clicked, &dlg, &QDialog::close);
     row->addWidget(followBtn);
     row->addStretch(1);
     row->addWidget(okBtn);
     lay->addLayout(row);
-    dlg.exec();
+    dlg.show();
+    dlg.raise();
+    dlg.activateWindow();
   });
   connect(debugPage_, &DebugModePage::traceRequested, this, [this]() {
     if (!isDebugging()) {
@@ -1816,45 +2114,34 @@ void MainWindow::buildUi() {
     bottom_->appendLog(QStringLiteral("结论：跟到上一笔 0x%1").arg(addr, 0, 16));
   });
   connect(debugPage_, &DebugModePage::disasmExtendForwardRequested, this, [this](quint64 lastAddr) {
-    QStringList lines;
-    QString err;
-    if (!debugBackend_->disassembleAfter(lastAddr, 128, &lines, &err)) {
-      debugPage_->appendDisasmLines({});
-      if (!err.isEmpty()) bottom_->appendLog(QStringLiteral("反汇续解：%1").arg(err));
-      return;
-    }
-    debugPage_->appendDisasmLines(lines);
+    runDisasmExtendAsync(/*backward=*/false, /*dock=*/false, lastAddr);
   });
   connect(debugPage_, &DebugModePage::disasmExtendBackwardRequested, this, [this](quint64 firstAddr) {
-    QStringList lines;
-    QString err;
-    if (!debugBackend_->disassembleBefore(firstAddr, 128, &lines, &err)) {
-      debugPage_->prependDisasmLines({});
-      if (!err.isEmpty()) bottom_->appendLog(QStringLiteral("反汇向前：%1").arg(err));
+    runDisasmExtendAsync(/*backward=*/true, /*dock=*/false, firstAddr);
+  });
+  connect(debugPage_, &DebugModePage::disasmSelectionAnalyzeRequested, this, [this](quint64 addr) {
+    if (!debugBackend_ || !debugPage_) return;
+    if (!isDebugging() || addr == 0) {
+      debugPage_->applyInsnRegAccessMarks(0, {}, {}, {}, QStringLiteral("未在调试"));
       return;
     }
-    debugPage_->prependDisasmLines(lines);
+    QString insn;
+    QString err;
+    QStringList reads;
+    QStringList writes;
+    if (!debugBackend_->analyzeInsnRegAccess(addr, &insn, &reads, &writes, &err)) {
+      debugPage_->applyInsnRegAccessMarks(addr, {}, {}, {},
+                                          err.isEmpty() ? QStringLiteral("分析失败") : err);
+      return;
+    }
+    debugPage_->applyInsnRegAccessMarks(addr, insn, reads, writes, {});
   });
   // G-CPU-DOCK-PAGE：Dock 脱钩续页，不动主列表
   connect(debugPage_, &DebugModePage::cpuDockExtendForwardRequested, this, [this](quint64 lastAddr) {
-    QStringList lines;
-    QString err;
-    if (!debugBackend_->disassembleAfter(lastAddr, 128, &lines, &err)) {
-      debugPage_->appendCpuDockLines({});
-      if (!err.isEmpty()) bottom_->appendLog(QStringLiteral("停靠续解：%1").arg(err));
-      return;
-    }
-    debugPage_->appendCpuDockLines(lines);
+    runDisasmExtendAsync(/*backward=*/false, /*dock=*/true, lastAddr);
   });
   connect(debugPage_, &DebugModePage::cpuDockExtendBackwardRequested, this, [this](quint64 firstAddr) {
-    QStringList lines;
-    QString err;
-    if (!debugBackend_->disassembleBefore(firstAddr, 128, &lines, &err)) {
-      debugPage_->prependCpuDockLines({});
-      if (!err.isEmpty()) bottom_->appendLog(QStringLiteral("停靠向前：%1").arg(err));
-      return;
-    }
-    debugPage_->prependCpuDockLines(lines);
+    runDisasmExtendAsync(/*backward=*/true, /*dock=*/true, firstAddr);
   });
   // G-CPU-XMOD-PROC / DEEP：模块表多点抽样扫跨模边
   connect(debugPage_, &DebugModePage::cpuXmodProcScanRequested, this, [this]() {
@@ -2478,25 +2765,25 @@ void MainWindow::buildUi() {
     }
     const QString sketch = debugBackend_->buildFunctionCfgText(0);
     if (sketch.trimmed().isEmpty()) {
-      bottom_->setProblem(QStringLiteral("Graph 为空"));
+      bottom_->setProblem(QStringLiteral("控制流为空"));
       return;
     }
     QSettings s;
     const QString last = s.value(QStringLiteral("graphExport/lastPath")).toString();
     const QString start = last.isEmpty() ? QStringLiteral("novuslab-graph.txt") : last;
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 Graph（CFG）"), start, QStringLiteral("Text (*.txt)"));
+        this, QStringLiteral("导出控制流图"), start, QStringLiteral("Text (*.txt)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
-      bottom_->setProblem(QStringLiteral("无法写入 Graph 文件"));
+      bottom_->setProblem(QStringLiteral("无法写入控制流文件"));
       return;
     }
     QTextStream out(&f);
     out << sketch;
     if (!sketch.endsWith(QLatin1Char('\n'))) out << '\n';
     s.setValue(QStringLiteral("graphExport/lastPath"), path);
-    bottom_->appendLog(QStringLiteral("Graph：已导出 CFG → %1").arg(path));
+    bottom_->appendLog(QStringLiteral("控制流图：已导出 → %1").arg(path));
   });
   connect(scanPage_, &ScanModePage::tableClearGroupsRequested, this, [this]() {
     if (addressTable_->isEmpty()) {
@@ -2587,11 +2874,11 @@ void MainWindow::buildUi() {
     }
     const QString sketch = debugBackend_->buildFunctionCfgText(0);
     if (sketch.trimmed().isEmpty()) {
-      bottom_->setProblem(QStringLiteral("Graph 为空"));
+      bottom_->setProblem(QStringLiteral("控制流为空"));
       return;
     }
     QApplication::clipboard()->setText(sketch);
-    bottom_->appendLog(QStringLiteral("Graph：已复制 CFG 到剪贴板"));
+    bottom_->appendLog(QStringLiteral("控制流图：已复制到剪贴板"));
     bottom_->setProblem(QString());
   });
   auto jumpViewAt = [this](quint64 addr, const QString& tag) {
@@ -2604,8 +2891,11 @@ void MainWindow::buildUi() {
     }
     debugBackend_->recentGotoPush(addr);
     debugPage_->setRecentPanelRows(debugBackend_->recentGotoRows());
-    debugPage_->applyDisasmView(disasm, regs);
-    bottom_->appendLog(QStringLiteral("%1：跟跳 0x%2").arg(tag).arg(addr, 0, 16));
+    // 任意跟跳：焦点钉到目标址（◇），并已在 viewDisasmAt/buildDisasm 预载上+下窗
+    debugPage_->applyDisasmView(disasm, regs, addr);
+    bottom_->appendLog(QStringLiteral("%1：跟跳 0x%2")
+                           .arg(tag)
+                           .arg(QString::number(addr, 16).toUpper()));
     bottom_->setProblem(QString());
     return true;
   };
@@ -2929,22 +3219,89 @@ void MainWindow::buildUi() {
       return;
     }
     quint64 addr = 0;
-    if (!debugPage_->currentDisasmAddr(&addr) || addr == 0) {
+    int slot = 0;
+    if (!debugPage_->currentDisasmInsnSpan(&addr, &slot) || addr == 0) {
       bottom_->setProblem(QStringLiteral("无当前反汇行"));
       return;
     }
+    if (slot <= 0) slot = 1;
     QString err;
-    if (!debugBackend_->writePatchedBytes(addr, QByteArray(1, static_cast<char>(0x90)),
+    if (!debugBackend_->writePatchedBytes(addr, QByteArray(slot, static_cast<char>(0x90)),
                                           QStringLiteral("nop"), &err)) {
       bottom_->setProblem(err.isEmpty() ? QStringLiteral("NOP 失败") : err);
       return;
     }
     debugPage_->setPatchPanelRows(debugBackend_->sessionPatchLogRows());
-    bottom_->appendLog(QStringLiteral("结论：NOP @ 0x%1").arg(addr, 0, 16));
+    bottom_->appendLog(
+        QStringLiteral("结论：NOP %1 字节 @ 0x%2（可右键补丁→恢复本行）")
+            .arg(slot)
+            .arg(addr, 0, 16));
     QStringList disasm;
     QString regs;
     if (debugBackend_->viewDisasmAt(addr, &disasm, &regs, &err))
       debugPage_->applyDisasmView(disasm, regs);
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::patchRestoreHereRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    if (!debugPage_->breakpointUiEnabled()) {
+      bottom_->setProblem(QStringLiteral("须闸停后才可恢复补丁"));
+      return;
+    }
+    quint64 addr = 0;
+    if (!debugPage_->currentDisasmAddr(&addr) || addr == 0) {
+      bottom_->setProblem(QStringLiteral("无当前反汇行"));
+      return;
+    }
+    const int idx = debugBackend_->sessionPatchLatestRollbackIndexAt(addr);
+    if (idx < 0) {
+      bottom_->setProblem(QStringLiteral("本行没有可恢复的补丁（或已回滚）"));
+      return;
+    }
+    QString err;
+    if (!debugBackend_->sessionPatchRollbackAt(idx, &err)) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("恢复失败") : err);
+      return;
+    }
+    debugPage_->setPatchPanelRows(debugBackend_->sessionPatchLogRows());
+    QStringList disasm;
+    QString regs;
+    if (debugBackend_->viewDisasmAt(addr, &disasm, &regs, &err))
+      debugPage_->applyDisasmView(disasm, regs);
+    bottom_->appendLog(QStringLiteral("结论：已恢复本行补丁 @ 0x%1").arg(addr, 0, 16));
+    bottom_->setProblem(QString());
+  });
+  connect(debugPage_, &DebugModePage::followStackReturnRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    quint64 lineAddr = 0;
+    debugPage_->currentDisasmAddr(&lineAddr);
+    const quint64 cip = debugBackend_->currentCip();
+    quint64 ret = 0;
+    QString err;
+    if (!debugBackend_->peekStackReturnAddress(&ret, &err) || ret == 0) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("读不到栈顶返回址") : err);
+      return;
+    }
+    QStringList disasm;
+    QString regs;
+    if (!debugBackend_->viewDisasmAt(ret, &disasm, &regs, &err)) {
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("跟返回失败") : err);
+      return;
+    }
+    debugBackend_->recentGotoPush(ret);
+    debugPage_->setRecentPanelRows(debugBackend_->recentGotoRows());
+    debugPage_->applyDisasmView(disasm, regs, ret);
+    QString note;
+    if (cip != 0 && lineAddr != 0 && lineAddr != cip)
+      note = QStringLiteral("（CIP 不在本行：按当前栈顶，未必是这条 ret 的返回）");
+    bottom_->appendLog(QStringLiteral("结论：ret → 调用方 0x%1%2")
+                           .arg(QString::number(ret, 16).toUpper(), note));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::mnemonicHelpRequested, this, [this]() {
@@ -2980,15 +3337,21 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QStringLiteral("无当前反汇行址"));
       return;
     }
-    bool ok = false;
-    const QString text = QInputDialog::getText(
-        this, QStringLiteral("汇编 @ 0x%1").arg(addr, 0, 16),
-        QStringLiteral("助记符(nop/ret/int3/cli/sti/hlt/jmp $) 或 hex；槽=%1%2")
-            .arg(slot > 0 ? QString::number(slot) : QStringLiteral("?"))
-            .arg(slot > 0 ? QStringLiteral(" 字节（短填NOP/超长拒）")
-                          : QStringLiteral("（未知槽·按编码长度写）")),
-        QLineEdit::Normal, QStringLiteral("nop"), &ok);
-    if (!ok) return;
+    QString curInsn;
+    QString curHex;
+    {
+      QString ignored;
+      debugBackend_->analyzeInsnRegAccess(addr, &curInsn, nullptr, nullptr, &ignored);
+      if (debugBackend_->readInsnBytesHex(addr, &curHex, &ignored))
+        curHex = curHex.toUpper();
+      else
+        curHex.clear();
+    }
+    if (slot <= 0 && !curHex.isEmpty())
+      slot = curHex.split(QLatin1Char(' '), Qt::SkipEmptyParts).size();
+    const QString addrHex = QString::number(addr, 16).toUpper();
+    QString text;
+    if (!promptAssembleTwoFields(addr, slot, curInsn, curHex, &text)) return;
     QByteArray bytes;
     QString preview;
     QString err;
@@ -2998,8 +3361,9 @@ void MainWindow::buildUi() {
     }
     const auto reply = QMessageBox::question(
         this, QStringLiteral("确认写回"),
-        QStringLiteral("址 0x%1\n输入：%2\n预览：%3（%4 字节）\n%5\n写回？")
-            .arg(addr, 0, 16)
+        QStringLiteral("址 0x%1\n当前：%2\n输入：%3\n预览：%4（%5 字节）\n%6\n写回？")
+            .arg(addrHex)
+            .arg(curInsn.isEmpty() ? QStringLiteral("（解不出）") : curInsn)
             .arg(text)
             .arg(preview)
             .arg(bytes.size())
@@ -3017,8 +3381,10 @@ void MainWindow::buildUi() {
     QString regs;
     if (debugBackend_->viewDisasmAt(addr, &disasm, &regs, &err))
       debugPage_->applyDisasmView(disasm, regs);
-    bottom_->appendLog(
-        QStringLiteral("结论：汇编已写 %1 字节 @ 0x%2（%3）").arg(bytes.size()).arg(addr, 0, 16).arg(preview));
+    bottom_->appendLog(QStringLiteral("结论：汇编已写 %1 字节 @ 0x%2（%3）")
+                           .arg(bytes.size())
+                           .arg(addrHex)
+                           .arg(preview));
     bottom_->setProblem(QString());
   });
   connect(debugPage_, &DebugModePage::tracePanelClearRequested, this, [this]() {
@@ -3857,28 +4223,9 @@ QStringList disasm;
     bottom_->appendLog(QStringLiteral("TCP/UDP 已导出 %1").arg(path));
     bottom_->setProblem(QString());
   });
-  connect(debugPage_, &DebugModePage::sehPanelRefreshRequested, this, [this]() {
-    if (!isDebugging()) {
-      debugPage_->setSehPanelRows(QStringList{QStringLiteral("未调试")});
-      return;
-    }
-    quint64 tip = 0;
-    if (!debugPage_->currentDisasmAddr(&tip) || tip == 0) tip = debugBackend_->currentCip();
-    QStringList rows;
-    QVector<quint64> addrs;
-    QString err;
-    if (debugBackend_->buildSehRows(tip, &rows, &addrs, &err)) {
-      debugPage_->setSehPanelRows(rows, addrs);
-      bottom_->setProblem(QString());
-      bottom_->appendLog(QStringLiteral("结论：SEH 已刷新 %1 行（tip 0x%2）")
-                             .arg(rows.size())
-                             .arg(tip, 0, 16));
-    } else {
-      const QString msg = err.isEmpty() ? QStringLiteral("读不到 SEH") : err;
-      debugPage_->setSehPanelRows(QStringList{msg});
-      bottom_->setProblem(msg);
-    }
-  });
+  connect(debugPage_, &DebugModePage::sehWorkspaceRequested, this, &MainWindow::openSehWorkspace);
+  connect(debugPage_, &DebugModePage::debugTipsRequested, this, &MainWindow::openDebugTipsWorkspace);
+  connect(debugPage_, &DebugModePage::sehPanelRefreshRequested, this, &MainWindow::openSehWorkspace);
   connect(debugPage_, &DebugModePage::sehPanelCopyRequested, this, [this]() {
     const QString text = debugPage_->sehPanelText();
     if (text.trimmed().isEmpty()) {
@@ -4602,14 +4949,7 @@ QStringList disasm;
             };
             QString err;
             if (id == QStringLiteral("seh")) {
-              QStringList rows;
-              QVector<quint64> addrs;
-              if (!debugBackend_->buildSehRows(tip(), &rows, &addrs, &err)) {
-                bottom_->setProblem(err);
-                return;
-              }
-              showAddrListDialog(QStringLiteral("SEH / .pdata"), rows, addrs,
-                                 QStringLiteral("双击跟 Begin"));
+              debugPage_->requestSehWorkspace();
             } else if (id == QStringLiteral("sections")) {
               QStringList rows;
               QVector<quint64> addrs;
@@ -4919,15 +5259,23 @@ QStringList disasm;
                 if (debugPage_->currentDisasmInsnSpan(&spanAddr, &spanLen) && spanAddr == addr)
                   slot = spanLen;
               }
-              bool ok = false;
-              const QString text = QInputDialog::getText(
-                  this, QStringLiteral("汇编 @ 0x%1").arg(addr, 0, 16),
-                  QStringLiteral("助记符(nop/ret/int3/cli/sti/hlt/jmp $) 或 hex；槽=%1%2")
-                      .arg(slot > 0 ? QString::number(slot) : QStringLiteral("?"))
-                      .arg(slot > 0 ? QStringLiteral(" 字节（短填NOP/超长拒）")
-                                    : QStringLiteral("（未知槽·按编码长度写）")),
-                  QLineEdit::Normal, QStringLiteral("nop"), &ok);
-              if (!ok) return;
+              QString curInsn;
+              QString curHex;
+              {
+                QStringList rr;
+                QStringList ww;
+                QString ignore;
+                debugBackend_->analyzeInsnRegAccess(addr, &curInsn, &rr, &ww, &ignore);
+                if (debugBackend_->readInsnBytesHex(addr, &curHex, &ignore))
+                  curHex = curHex.toUpper();
+              }
+              if (slot <= 0 && !curHex.isEmpty()) {
+                const int n = curHex.split(QLatin1Char(' '), Qt::SkipEmptyParts).size();
+                if (n > 0) slot = n;
+              }
+              const QString addrHex = QString::number(addr, 16).toUpper();
+              QString text;
+              if (!promptAssembleTwoFields(addr, slot, curInsn, curHex, &text)) return;
               QByteArray bytes;
               QString preview;
               if (!debugBackend_->prepareAssemblePatch(text, slot, &bytes, &preview, &err)) {
@@ -4936,8 +5284,9 @@ QStringList disasm;
               }
               const auto reply = QMessageBox::question(
                   this, QStringLiteral("确认写回"),
-                  QStringLiteral("址 0x%1\n输入：%2\n预览：%3（%4 字节）\n%5\n写回？")
-                      .arg(addr, 0, 16)
+                  QStringLiteral("址 0x%1\n当前：%2\n输入：%3\n预览：%4（%5 字节）\n%6\n写回？")
+                      .arg(addrHex)
+                      .arg(curInsn.isEmpty() ? QStringLiteral("（未知）") : curInsn)
                       .arg(text)
                       .arg(preview)
                       .arg(bytes.size())
@@ -4957,11 +5306,10 @@ QStringList disasm;
                 debugPage_->applyDisasmView(disasm, regs);
               else
                 jumpViewAt(addr, QStringLiteral("Assemble"));
-              bottom_->appendLog(
-                  QStringLiteral("结论：汇编已写 %1 字节 @ 0x%2（%3）")
-                      .arg(bytes.size())
-                      .arg(addr, 0, 16)
-                      .arg(preview));
+              bottom_->appendLog(QStringLiteral("结论：汇编已写 %1 字节 @ 0x%2（%3）")
+                                     .arg(bytes.size())
+                                     .arg(addrHex)
+                                     .arg(preview));
             } else if (id == QStringLiteral("u16-strings")) {
               QStringList rows;
               QVector<quint64> addrs;
@@ -5232,9 +5580,15 @@ QStringList disasm;
                 return;
               }
               bottom_->appendLog(QStringLiteral("句柄计数=%1").arg(c));
+            } else if (id == QStringLiteral("theme-coder-night") ||
+                       id == QStringLiteral("theme-stub")) {
+              showText(QStringLiteral("主题"),
+                       QStringLiteral("%1\n\n启动时已应用 Fusion + coder_night 调色板/QSS；"
+                                      "反汇助记符分色与 CIP/选区对齐 NovusDbg。\n")
+                           .arg(CoderNight::themeBrief()));
             } else if (id == QStringLiteral("handles-stub") || id == QStringLiteral("script-stub") ||
                        id == QStringLiteral("plugin-stub") || id == QStringLiteral("scylla-stub") ||
-                       id == QStringLiteral("folding-stub") || id == QStringLiteral("theme-stub") ||
+                       id == QStringLiteral("folding-stub") ||
                        id == QStringLiteral("hotkey-stub") || id == QStringLiteral("api-tl-stub") ||
                        id == QStringLiteral("yara-stub") || id == QStringLiteral("lua-stub") ||
                        id == QStringLiteral("py-stub")) {
@@ -21682,6 +22036,71 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
 
 bool MainWindow::isAttached() const { return session_->isAnchoredOrDebugging(); }
 
+void MainWindow::runDisasmExtendAsync(bool backward, bool dock, quint64 edgeAddr) {
+  // 解码丢到后台线程：滚动手感立刻活；结果回 UI 再批量 prepend/append
+  if (!debugBackend_ || !debugPage_ || edgeAddr == 0) {
+    if (debugPage_) {
+      if (dock) {
+        if (backward) debugPage_->prependCpuDockLines({});
+        else debugPage_->appendCpuDockLines({});
+      } else {
+        if (backward) debugPage_->prependDisasmLines({});
+        else debugPage_->appendDisasmLines({});
+      }
+    }
+    return;
+  }
+  const quint64 job = debugPage_->disasmExtendJobId();
+  DebugBackendClient* be = debugBackend_;
+  BottomStatusPanel* bottom = bottom_;
+  QPointer<DebugModePage> page(debugPage_);
+  std::thread([page, be, bottom, backward, dock, edgeAddr, job]() {
+    QStringList lines;
+    QString err;
+    bool ok = false;
+    if (be) {
+      if (backward)
+        ok = be->disassembleBefore(edgeAddr, 128, &lines, &err);
+      else
+        ok = be->disassembleAfter(edgeAddr, 128, &lines, &err);
+    } else {
+      err = QStringLiteral("无后端");
+    }
+    QMetaObject::invokeMethod(
+        qApp,
+        [page, bottom, backward, dock, job, ok, lines, err]() {
+          if (!page) return;
+          if (page->disasmExtendJobId() != job) return;  // 满窗重填或新续页已接管
+          if (!ok) {
+            if (dock) {
+              if (backward) page->prependCpuDockLines({});
+              else page->appendCpuDockLines({});
+            } else {
+              if (backward) page->prependDisasmLines({});
+              else page->appendDisasmLines({});
+            }
+            if (!err.isEmpty() && bottom) {
+              bottom->appendLog(
+                  (dock ? (backward ? QStringLiteral("停靠向前：%1")
+                                    : QStringLiteral("停靠续解：%1"))
+                        : (backward ? QStringLiteral("反汇向前：%1")
+                                    : QStringLiteral("反汇续解：%1")))
+                      .arg(err));
+            }
+            return;
+          }
+          if (dock) {
+            if (backward) page->prependCpuDockLines(lines);
+            else page->appendCpuDockLines(lines);
+          } else {
+            if (backward) page->prependDisasmLines(lines);
+            else page->appendDisasmLines(lines);
+          }
+        },
+        Qt::QueuedConnection);
+  }).detach();
+}
+
 bool MainWindow::isDebugging() const { return session_->isDebugging(); }
 
 void MainWindow::followOpenDumpToCip() {
@@ -21693,6 +22112,599 @@ void MainWindow::followOpenDumpToCip() {
     return;
   }
   mapDumpFill_(cip);
+}
+
+
+void MainWindow::openPseudocodeWorkspace() {
+  if (!isDebugging()) {
+    bottom_->setProblem(QStringLiteral("请先进入调试再看伪代码"));
+    return;
+  }
+  if (pseudoDlg_ && pseudoView_) {
+    pseudoDlg_->show();
+    pseudoDlg_->raise();
+    pseudoDlg_->activateWindow();
+    quint64 tip = 0;
+    if (debugPage_) debugPage_->currentDisasmAddr(&tip);
+    QString text;
+    QString err;
+    if (debugBackend_->buildFunctionPseudocode(tip, &text, &err)) {
+      pseudoView_->setPlainText(text);
+      bottom_->appendLog(QStringLiteral("结论：伪代码已刷新（已有窗）"));
+      bottom_->setProblem(QString());
+    } else {
+      pseudoView_->setPlainText(
+          QStringLiteral("// 失败：%1").arg(err.isEmpty() ? QStringLiteral("未知") : err));
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("伪代码失败") : err);
+    }
+    return;
+  }
+
+  quint64 tip = 0;
+  if (debugPage_) debugPage_->currentDisasmAddr(&tip);
+  QString text;
+  QString err;
+  const bool ok = debugBackend_->buildFunctionPseudocode(tip, &text, &err);
+
+  auto* dlg = new QDialog(this);
+  dlg->setAttribute(Qt::WA_DeleteOnClose);
+  dlg->setWindowModality(Qt::NonModal);
+  dlg->setWindowTitle(QStringLiteral("伪代码（Ghidra / CFG 双轨）"));
+  dlg->resize(820, 680);
+  pseudoDlg_ = dlg;
+
+  auto* lay = new QVBoxLayout(dlg);
+  auto* how = new QLabel(
+      QStringLiteral(
+          "<b>做什么</b>：优先 <b>Ghidra 活内存反编译</b>（头注释 "
+          "<code>decompiler: ghidra</code>）；失败则回落 CFG→C++ 草稿。<br>"
+          "<b>怎么用</b>：①读文本 ②「跟选中址」解析 0x/loc_ ③「刷新」重抬 ④可与主窗并行使用。<br>"
+          "<span style='color:%1'>需函数边界（.pdata/符号/先分析模块）。"
+          "Ghidra 首次可能稍慢；短符号会自动带模块/址防 L/N 废名。</span>")
+          .arg(CoderNight::fgDim().name()),
+      dlg);
+  how->setWordWrap(true);
+  how->setTextFormat(Qt::RichText);
+  lay->addWidget(how);
+
+  auto* view = new QPlainTextEdit(dlg);
+  view->setReadOnly(true);
+  CoderNight::applyMonoFont(view, 11);
+  view->setPlainText(ok ? text
+                        : QStringLiteral("// 失败：%1\n\n%2")
+                              .arg(err.isEmpty() ? QStringLiteral("未知") : err)
+                              .arg(debugBackend_->buildControlFlowSketch()));
+  pseudoView_ = view;
+  lay->addWidget(view, 1);
+
+  auto followFromCursor = [this, view]() {
+    QTextCursor cur = view->textCursor();
+    QString chunk = cur.selectedText().trimmed();
+    if (chunk.isEmpty()) {
+      cur.select(QTextCursor::LineUnderCursor);
+      chunk = cur.selectedText();
+    }
+    quint64 addr = 0;
+    const QRegularExpression locRx(QStringLiteral("loc_([0-9A-Fa-f]+)"));
+    const auto lm = locRx.match(chunk);
+    if (lm.hasMatch()) {
+      bool okA = false;
+      addr = lm.captured(1).toULongLong(&okA, 16);
+      if (!okA) addr = 0;
+    }
+    if (addr == 0) {
+      const QRegularExpression hx(QStringLiteral("0x([0-9A-Fa-f]+)"));
+      auto it = hx.globalMatch(chunk);
+      QString last;
+      while (it.hasNext()) last = it.next().captured(1);
+      if (!last.isEmpty()) {
+        bool okA = false;
+        addr = last.toULongLong(&okA, 16);
+        if (!okA) addr = 0;
+      }
+    }
+    if (addr == 0) {
+      bottom_->setProblem(QStringLiteral("当前行没有可跟的 0x / loc_ 地址"));
+      return;
+    }
+    QStringList disasm;
+    QString regs;
+    QString jumpErr;
+    if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &jumpErr)) {
+      bottom_->setProblem(jumpErr.isEmpty() ? QStringLiteral("跟跳失败") : jumpErr);
+      return;
+    }
+    debugPage_->applyDisasmView(disasm, regs, addr);
+    bottom_->appendLog(QStringLiteral("结论：伪代码 → 反汇 0x%1")
+                           .arg(QString::number(addr, 16).toUpper()));
+    bottom_->setProblem(QString());
+  };
+
+  auto* row = new QHBoxLayout();
+  auto* refreshBtn = new QPushButton(QStringLiteral("刷新"), dlg);
+  auto* followBtn = new QPushButton(QStringLiteral("跟选中址"), dlg);
+  auto* graphBtn = new QPushButton(QStringLiteral("打开控制流图"), dlg);
+  auto* copyBtn = new QPushButton(QStringLiteral("复制"), dlg);
+  auto* closeBtn = new QPushButton(QStringLiteral("关闭"), dlg);
+  row->addWidget(refreshBtn);
+  row->addWidget(followBtn);
+  row->addWidget(graphBtn);
+  row->addStretch(1);
+  row->addWidget(copyBtn);
+  row->addWidget(closeBtn);
+  lay->addLayout(row);
+
+  connect(refreshBtn, &QPushButton::clicked, dlg, [this, view]() {
+    quint64 tip2 = 0;
+    if (debugPage_) debugPage_->currentDisasmAddr(&tip2);
+    QString text2;
+    QString err2;
+    if (debugBackend_->buildFunctionPseudocode(tip2, &text2, &err2)) {
+      view->setPlainText(text2);
+      bottom_->appendLog(QStringLiteral("结论：伪代码已刷新"));
+      bottom_->setProblem(QString());
+    } else {
+      view->setPlainText(
+          QStringLiteral("// 失败：%1").arg(err2.isEmpty() ? QStringLiteral("未知") : err2));
+      bottom_->setProblem(err2.isEmpty() ? QStringLiteral("伪代码刷新失败") : err2);
+    }
+  });
+  connect(followBtn, &QPushButton::clicked, dlg, followFromCursor);
+  connect(graphBtn, &QPushButton::clicked, dlg, [this]() { openGraphWorkspace(); });
+  connect(copyBtn, &QPushButton::clicked, dlg, [this, view]() {
+    QApplication::clipboard()->setText(view->toPlainText());
+    bottom_->appendLog(QStringLiteral("结论：伪代码已复制"));
+    bottom_->setProblem(QString());
+  });
+  connect(closeBtn, &QPushButton::clicked, dlg, &QDialog::close);
+  connect(dlg, &QObject::destroyed, this, [this]() {
+    pseudoDlg_.clear();
+    pseudoView_.clear();
+  });
+
+  bottom_->appendLog(ok ? QStringLiteral("伪代码：已打开（非模态）")
+                        : QStringLiteral("伪代码：失败 · %1").arg(err));
+  bottom_->setProblem(ok ? QString() : (err.isEmpty() ? QStringLiteral("伪代码失败") : err));
+  dlg->show();
+  dlg->raise();
+  dlg->activateWindow();
+}
+
+
+void MainWindow::openGraphWorkspace() {
+
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试再看控制流图"));
+      return;
+    }
+    QStringList blocks;
+    QVector<quint64> entries;
+    QString header;
+    QString err;
+    const bool ok =
+        debugBackend_->buildFunctionCfgBlocks(0, &blocks, &entries, &header, &err);
+
+    if (graphDlg_) {
+      graphDlg_->close();
+      graphDlg_.clear();
+    }
+    auto* dlgHeap = new QDialog(this);
+    dlgHeap->setAttribute(Qt::WA_DeleteOnClose);
+    dlgHeap->setWindowModality(Qt::NonModal);
+    graphDlg_ = dlgHeap;
+    QDialog& dlg = *dlgHeap;
+    dlg.setWindowTitle(QStringLiteral("控制流图（函数怎么走）"));
+    dlg.resize(960, 640);
+    auto* lay = new QVBoxLayout(&dlg);
+    auto* how = new QLabel(
+        QStringLiteral(
+            "<b>做什么</b>：把当前函数切成「基本块」，画出块之间怎么跳（分叉 / 下落 / 出函数）。<br>"
+            "<b>什么时候用</b>：想搞清「从这里会走到哪」、找 if/循环合流，而不是一行行滚反汇。<br>"
+            "<b>怎么用</b>：①看蓝底 = 当前指令所在块 ②双击块（或列表）→ 反汇跟到入口 "
+            "③「跟这条边」跟跳转目标 ④拖动画布 · 滚轮缩放。<br>"
+            "<span style='color:#8B999F'>进阶视图；闸停日常不必每次打开。需能解析函数边界"
+            "（.pdata / 符号 / 先分析模块）。</span>"),
+        &dlg);
+    how->setWordWrap(true);
+    how->setTextFormat(Qt::RichText);
+    lay->addWidget(how);
+
+    auto* head = new QLabel(ok ? header : (err.isEmpty() ? QStringLiteral("失败") : err), &dlg);
+    head->setWordWrap(true);
+    lay->addWidget(head);
+
+    // 非模态窗：跟跳 lambda 不得捕获本函数栈上的局部引用（曾因 &nodes UAF 双击崩）
+    auto followEntry = [this](quint64 addr, const QString& tag) {
+      if (addr == 0) {
+        bottom_->setProblem(QStringLiteral("这一块没有入口"));
+        return;
+      }
+      QStringList disasm;
+      QString regs;
+      QString jumpErr;
+      if (!debugBackend_->viewDisasmAt(addr, &disasm, &regs, &jumpErr)) {
+        bottom_->setProblem(jumpErr.isEmpty() ? QStringLiteral("反汇跳转失败") : jumpErr);
+        return;
+      }
+      debugPage_->applyDisasmView(disasm, regs);
+      bottom_->appendLog(QStringLiteral("控制流图：%1 0x%2")
+                             .arg(tag)
+                             .arg(QString::number(addr, 16).toUpper()));
+      bottom_->setProblem(QString());
+    };
+
+    if (ok) {
+      const QRegularExpression tipRx(QStringLiteral("tip=0x([0-9A-Fa-f]+)"));
+      const auto tm = tipRx.match(header);
+      bool tipOk = false;
+      const quint64 tip = tm.hasMatch() ? tm.captured(1).toULongLong(&tipOk, 16) : 0;
+
+      const QRegularExpression rangeRx(
+          QStringLiteral("0x([0-9A-Fa-f]+)\\s+\\.\\.\\s+0x([0-9A-Fa-f]+)"));
+      const QRegularExpression edgeRx(QStringLiteral("(?:→BB@|↘)0x([0-9A-Fa-f]+)"));
+
+      struct CfgNode {
+        int idx = 0;
+        quint64 entry = 0;
+        quint64 end = 0;
+        QString line;
+        QVector<quint64> outs;
+        bool hasTip = false;
+      };
+      QVector<CfgNode> nodes;
+      nodes.reserve(blocks.size());
+      QHash<quint64, int> entryToIdx;
+      for (int i = 0; i < blocks.size(); ++i) {
+        CfgNode n;
+        n.idx = i;
+        n.line = blocks.at(i);
+        if (i < entries.size()) n.entry = entries.at(i);
+        const int bar = n.line.indexOf(QChar(0x2502));
+        const QString left = bar >= 0 ? n.line.left(bar) : n.line;
+        const auto rm = rangeRx.match(left);
+        if (rm.hasMatch()) {
+          bool endOk = false;
+          n.end = rm.captured(2).toULongLong(&endOk, 16);
+          if (!endOk) n.end = 0;
+        }
+        QRegularExpressionMatchIterator it = edgeRx.globalMatch(left);
+        while (it.hasNext()) {
+          const auto m = it.next();
+          bool p = false;
+          const quint64 t = m.captured(1).toULongLong(&p, 16);
+          if (p && t != 0) n.outs.push_back(t);
+        }
+        n.hasTip = tipOk && tip != 0 && n.entry != 0 && n.end > n.entry && tip >= n.entry &&
+                   tip < n.end;
+        if (n.entry != 0) entryToIdx.insert(n.entry, nodes.size());
+        nodes.push_back(n);
+      }
+
+      auto* split = new QSplitter(Qt::Horizontal, &dlg);
+      auto* scene = new QGraphicsScene(&dlg);
+      auto* view = new QGraphicsView(scene, &dlg);
+      view->setRenderHint(QPainter::Antialiasing, true);
+      view->setDragMode(QGraphicsView::ScrollHandDrag);
+      view->setTransformationAnchor(QGraphicsView::AnchorUnderMouse);
+      view->setBackgroundBrush(CoderNight::editorBg());
+      view->setToolTip(QStringLiteral("画布：每个框是一块连续指令；线=跳转/下落。\n"
+                                     "单击选中 · 双击跟入口 · 拖动平移 · 滚轮缩放"));
+
+      constexpr qreal kW = 168;
+      constexpr qreal kH = 56;
+      constexpr qreal kGapX = 36;
+      constexpr qreal kGapY = 28;
+      QVector<int> level(nodes.size(), 0);
+      QVector<int> colInLevel(nodes.size(), 0);
+      QVector<int> levelCounts;
+      if (!nodes.isEmpty()) {
+        QVector<int> indeg(nodes.size(), 0);
+        for (const CfgNode& n : nodes) {
+          for (quint64 t : n.outs) {
+            const auto it = entryToIdx.constFind(t);
+            if (it != entryToIdx.cend()) ++indeg[*it];
+          }
+        }
+        QList<int> q;
+        for (int i = 0; i < nodes.size(); ++i) {
+          if (indeg.at(i) == 0) q.push_back(i);
+        }
+        if (q.isEmpty()) q.push_back(0);
+        QVector<bool> seen(nodes.size(), false);
+        while (!q.isEmpty()) {
+          const int i = q.takeFirst();
+          if (seen.at(i)) continue;
+          seen[i] = true;
+          const int lv = level.at(i);
+          if (levelCounts.size() <= lv) levelCounts.resize(lv + 1);
+          colInLevel[i] = levelCounts[lv]++;
+          for (quint64 t : nodes.at(i).outs) {
+            const auto it = entryToIdx.constFind(t);
+            if (it == entryToIdx.cend()) continue;
+            const int j = *it;
+            if (level.at(j) < lv + 1) level[j] = lv + 1;
+            if (!seen.at(j)) q.push_back(j);
+          }
+        }
+        for (int i = 0; i < nodes.size(); ++i) {
+          if (seen.at(i)) continue;
+          const int lv = levelCounts.isEmpty() ? 0 : levelCounts.size();
+          if (levelCounts.size() <= lv) levelCounts.resize(lv + 1);
+          level[i] = lv;
+          colInLevel[i] = levelCounts[lv]++;
+        }
+      }
+
+      QHash<quint64, QPointF> centerOf;
+      for (int i = 0; i < nodes.size(); ++i) {
+        const CfgNode& n = nodes.at(i);
+        const qreal x = colInLevel.at(i) * (kW + kGapX);
+        const qreal y = level.at(i) * (kH + kGapY);
+        auto* rect = scene->addRect(QRectF(x, y, kW, kH));
+        rect->setPen(QPen(CoderNight::border(), 1.2));
+        rect->setBrush(n.hasTip ? CoderNight::cipBg() : CoderNight::panelBg());
+        rect->setData(0, QVariant::fromValue(n.entry));
+        rect->setZValue(1);
+        rect->setFlag(QGraphicsItem::ItemIsSelectable, true);
+
+        const QString title = QStringLiteral("BB%1%2")
+                                  .arg(n.idx)
+                                  .arg(n.hasTip ? QStringLiteral(" ★当前") : QString());
+        auto* t1 = scene->addSimpleText(title);
+        t1->setBrush(n.hasTip ? CoderNight::cipFg() : CoderNight::fg());
+        t1->setPos(x + 8, y + 6);
+        t1->setParentItem(rect);
+        auto* t2 = scene->addSimpleText(
+            QStringLiteral("0x%1").arg(QString::number(n.entry, 16).toUpper()));
+        t2->setBrush(CoderNight::dimAddr());
+        t2->setPos(x + 8, y + 26);
+        t2->setParentItem(rect);
+        centerOf.insert(n.entry, QPointF(x + kW / 2, y + kH / 2));
+      }
+
+      for (const CfgNode& n : nodes) {
+        if (!centerOf.contains(n.entry)) continue;
+        const QPointF from = centerOf.value(n.entry);
+        for (quint64 t : n.outs) {
+          if (!centerOf.contains(t)) continue;
+          const QPointF to = centerOf.value(t);
+          auto* line = scene->addLine(QLineF(from.x(), from.y() + kH / 2 - 4, to.x(),
+                                             to.y() - kH / 2 + 4),
+                                      QPen(CoderNight::jccBlue(), 1.4));
+          line->setZValue(0);
+        }
+      }
+      scene->setSceneRect(scene->itemsBoundingRect().adjusted(-40, -40, 40, 40));
+      view->fitInView(scene->sceneRect(), Qt::KeepAspectRatio);
+
+      auto* list = new QListWidget(&dlg);
+      list->setUniformItemSizes(true);
+      list->setToolTip(QStringLiteral("文字块表（对照用）\n双击 → 反汇跟到块入口"));
+      int tipRow = -1;
+      for (int i = 0; i < nodes.size(); ++i) {
+        const CfgNode& n = nodes.at(i);
+        QString row = n.line;
+        if (n.hasTip) {
+          row = QStringLiteral("★当前 ") + row;
+          tipRow = i;
+        }
+        auto* item = new QListWidgetItem(row, list);
+        item->setData(Qt::UserRole, QVariant::fromValue(n.entry));
+        item->setData(Qt::UserRole + 1, QVariant::fromValue(n.end));
+        if (n.hasTip) {
+          item->setBackground(CoderNight::cipBg());
+          item->setForeground(CoderNight::cipFg());
+        }
+      }
+      if (tipRow >= 0) {
+        list->setCurrentRow(tipRow);
+        list->scrollToItem(list->item(tipRow));
+      }
+
+      // 选中态只走 list + scene 上的 item data(0)=entry，不碰已析构的栈 nodes
+      auto selectByEntry = [list, scene](quint64 entry) {
+        for (int i = 0; i < list->count(); ++i) {
+          auto* it = list->item(i);
+          if (!it || it->data(Qt::UserRole).toULongLong() != entry) continue;
+          list->setCurrentItem(it);
+          list->scrollToItem(it);
+          break;
+        }
+        for (QGraphicsItem* gi : scene->items()) {
+          auto* rect = qgraphicsitem_cast<QGraphicsRectItem*>(gi);
+          if (!rect) continue;
+          const QVariant v = rect->data(0);
+          if (!v.isValid()) continue;
+          rect->setSelected(v.toULongLong() == entry);
+        }
+      };
+
+      struct GraphHitFilter : QObject {
+        explicit GraphHitFilter(QObject* parent = nullptr) : QObject(parent) {}
+        QGraphicsView* view = nullptr;
+        std::function<void(quint64, bool)> onHit;
+        bool eventFilter(QObject* watched, QEvent* event) override {
+          if (!view || watched != view->viewport() || !onHit) return QObject::eventFilter(watched, event);
+          if (event->type() == QEvent::Wheel) {
+            const auto* we = static_cast<QWheelEvent*>(event);
+            const qreal f = we->angleDelta().y() > 0 ? 1.15 : (1.0 / 1.15);
+            view->scale(f, f);
+            return true;
+          }
+          if (event->type() != QEvent::MouseButtonPress &&
+              event->type() != QEvent::MouseButtonDblClick)
+            return QObject::eventFilter(watched, event);
+          const auto* me = static_cast<QMouseEvent*>(event);
+          QGraphicsItem* it = view->itemAt(me->pos());
+          while (it) {
+            const QVariant v = it->data(0);
+            if (v.isValid()) {
+              const quint64 addr = v.toULongLong();
+              if (addr != 0) {
+                onHit(addr, event->type() == QEvent::MouseButtonDblClick);
+                return event->type() == QEvent::MouseButtonDblClick;
+              }
+            }
+            it = it->parentItem();
+          }
+          return QObject::eventFilter(watched, event);
+        }
+      };
+      auto* hit = new GraphHitFilter(&dlg);
+      hit->view = view;
+      hit->onHit = [selectByEntry, followEntry](quint64 addr, bool dbl) {
+        selectByEntry(addr);
+        if (dbl) followEntry(addr, QStringLiteral("跟跳块入口"));
+      };
+      view->viewport()->installEventFilter(hit);
+
+      connect(list, &QListWidget::itemDoubleClicked, &dlg, [followEntry](QListWidgetItem* item) {
+        if (!item) return;
+        followEntry(item->data(Qt::UserRole).toULongLong(), QStringLiteral("跟跳块入口"));
+      });
+      connect(list, &QListWidget::currentItemChanged, &dlg,
+              [selectByEntry](QListWidgetItem* cur, QListWidgetItem*) {
+                if (!cur) return;
+                selectByEntry(cur->data(Qt::UserRole).toULongLong());
+              });
+
+      split->addWidget(view);
+      split->addWidget(list);
+      split->setStretchFactor(0, 3);
+      split->setStretchFactor(1, 2);
+      lay->addWidget(split, 1);
+
+      auto* edgeRow = new QHBoxLayout();
+      auto* edgeBtn = new QPushButton(QStringLiteral("跟这条边"), &dlg);
+      auto* hereBtn = new QPushButton(QStringLiteral("选当前块"), &dlg);
+      auto* entryBtn = new QPushButton(QStringLiteral("跟到入口"), &dlg);
+      auto refreshCfgBtns = [list, edgeBtn, entryBtn, hereBtn, tipOk, tip]() {
+        const auto* item = list->currentItem();
+        const bool haveItem = item != nullptr;
+        const quint64 entry = haveItem ? item->data(Qt::UserRole).toULongLong() : 0;
+        entryBtn->setEnabled(haveItem && entry != 0);
+        entryBtn->setToolTip(entryBtn->isEnabled() ? QStringLiteral("反汇跟到选中块的入口")
+                                                  : QStringLiteral("不可点：请先选中一块"));
+        bool haveEdge = false;
+        if (haveItem) {
+          const QString line = item->text();
+          const int bar = line.indexOf(QChar(0x2502));
+          const QString edge = bar >= 0 ? line.left(bar) : line;
+          const QRegularExpression rx(QStringLiteral("(?:→BB@|→外|↘)0x([0-9A-Fa-f]+)"));
+          const auto m = rx.match(edge);
+          bool parsed = false;
+          const quint64 addr = m.hasMatch() ? m.captured(1).toULongLong(&parsed, 16) : 0;
+          haveEdge = m.hasMatch() && parsed && addr != 0;
+        }
+        edgeBtn->setEnabled(haveEdge);
+        edgeBtn->setToolTip(haveEdge ? QStringLiteral("跟到选中块上的跳转/下落目标（不跟块入口）")
+                                     : (haveItem ? QStringLiteral("不可点：这一块没有可跟的边")
+                                                 : QStringLiteral("不可点：请先选中一块")));
+        bool tipInBlocks = false;
+        if (tipOk && tip != 0) {
+          for (int i = 0; i < list->count(); ++i) {
+            const auto* it = list->item(i);
+            if (!it) continue;
+            const quint64 start = it->data(Qt::UserRole).toULongLong();
+            const quint64 end = it->data(Qt::UserRole + 1).toULongLong();
+            if (start != 0 && end > start && tip >= start && tip < end) {
+              tipInBlocks = true;
+              break;
+            }
+          }
+        }
+        hereBtn->setEnabled(tipInBlocks);
+        hereBtn->setToolTip(tipInBlocks ? QStringLiteral("选中并滚到包住当前指令的那一块，不跟跳")
+                                       : QStringLiteral("不可点：当前地址不在这些块里"));
+      };
+      connect(edgeBtn, &QPushButton::clicked, this, [this, &dlg, list, followEntry]() {
+        const auto* item = list->currentItem();
+        if (!item) {
+          bottom_->setProblem(QStringLiteral("请先选中一块"));
+          return;
+        }
+        const QString line = item->text();
+        const int bar = line.indexOf(QChar(0x2502));
+        const QString edge = bar >= 0 ? line.left(bar) : line;
+        const QRegularExpression rx(QStringLiteral("(?:→BB@|→外|↘)0x([0-9A-Fa-f]+)"));
+        const auto m = rx.match(edge);
+        if (!m.hasMatch()) {
+          bottom_->setProblem(QStringLiteral("这一块没有可跟的边"));
+          return;
+        }
+        bool parsed = false;
+        const quint64 addr = m.captured(1).toULongLong(&parsed, 16);
+        if (!parsed || addr == 0) {
+          bottom_->setProblem(QStringLiteral("这一块没有可跟的边"));
+          return;
+        }
+        followEntry(addr, QStringLiteral("跟到边"));
+      });
+      edgeRow->addWidget(edgeBtn);
+      connect(hereBtn, &QPushButton::clicked, &dlg, [this, selectByEntry, tip, tipOk, list]() {
+        if (!tipOk || tip == 0) {
+          bottom_->setProblem(QStringLiteral("当前地址不在这些块里"));
+          return;
+        }
+        for (int i = 0; i < list->count(); ++i) {
+          auto* it = list->item(i);
+          if (!it) continue;
+          const quint64 start = it->data(Qt::UserRole).toULongLong();
+          const quint64 end = it->data(Qt::UserRole + 1).toULongLong();
+          if (start == 0 || end <= start || tip < start || tip >= end) continue;
+          selectByEntry(start);
+          bottom_->setProblem(QString());
+          bottom_->appendLog(QStringLiteral("结论：已选中当前块 0x%1")
+                                 .arg(QString::number(start, 16).toUpper()));
+          return;
+        }
+        bottom_->setProblem(QStringLiteral("当前地址不在这些块里"));
+      });
+      edgeRow->addWidget(hereBtn);
+      connect(entryBtn, &QPushButton::clicked, &dlg, [this, list, followEntry]() {
+        const auto* item = list->currentItem();
+        if (!item) {
+          bottom_->setProblem(QStringLiteral("请先选中一块"));
+          return;
+        }
+        followEntry(item->data(Qt::UserRole).toULongLong(), QStringLiteral("跟到块入口"));
+      });
+      edgeRow->addWidget(entryBtn);
+      connect(list, &QListWidget::currentItemChanged, &dlg,
+              [refreshCfgBtns](QListWidgetItem*, QListWidgetItem*) { refreshCfgBtns(); });
+      refreshCfgBtns();
+      edgeRow->addStretch(1);
+      lay->addLayout(edgeRow);
+    } else {
+      auto* failHint = new QLabel(
+          QStringLiteral(
+              "函数边界没切出来，所以画不出块图。下面是从当前指令起的分支草图（对照用）。\n"
+              "可先「分析当前模块」，或确认目标有 .pdata / 符号后再开控制流图。"),
+          &dlg);
+      failHint->setWordWrap(true);
+      lay->addWidget(failHint);
+      auto* text = new QPlainTextEdit(&dlg);
+      text->setReadOnly(true);
+      text->setPlainText(QStringLiteral("; 函数窗 CFG 失败，回退 CIP 草图\n; %1\n\n%2")
+                             .arg(err)
+                             .arg(debugBackend_->buildControlFlowSketch()));
+      lay->addWidget(text, 1);
+    }
+
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
+    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    // Close maps to RejectRole in some styles; wire both
+    if (auto* closeBtn = buttons->button(QDialogButtonBox::Close))
+      connect(closeBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
+    lay->addWidget(buttons);
+    bottom_->appendLog(ok ? QStringLiteral("控制流图：已打开 · %1").arg(header)
+                          : QStringLiteral("控制流图：函数窗失败，已显示草图"));
+    bottom_->setProblem(QString());
+    connect(dlgHeap, &QObject::destroyed, this, [this]() { graphDlg_.clear(); });
+    dlg.show();
+    dlg.raise();
+    dlg.activateWindow();
 }
 
 void MainWindow::showMapDumpWorkspace(quint64 initialDumpAddr) {
@@ -22583,6 +23595,7 @@ void MainWindow::onDebugStopped(const QStringList& disasm, const QString& regs,
       bottom_->appendLog(QStringLiteral("结论：已停在当前指令"));
     }
   }
+  maybeOfferSehOnExceptionStop(reason);
   debugPage_->setModuleRows(debugBackend_->buildModuleRows());
   debugPage_->setThreadRows(debugBackend_->buildThreadRows());
   {
@@ -22642,18 +23655,7 @@ void MainWindow::refreshStoppedLightPanels() {
     else if (!tebErr.isEmpty())
       debugPage_->setTebViewRows(QStringList{tebErr});
   }
-  {
-    quint64 tip = 0;
-    if (!debugPage_->currentDisasmAddr(&tip) || tip == 0) tip = debugBackend_->currentCip();
-    QStringList seh;
-    QVector<quint64> sehAddrs;
-    QString sehErr;
-    if (debugBackend_->buildSehRows(tip, &seh, &sehAddrs, &sehErr))
-      debugPage_->setSehPanelRows(seh, sehAddrs);
-    else
-      debugPage_->setSehPanelRows(
-          QStringList{sehErr.isEmpty() ? QStringLiteral("读不到 SEH") : sehErr});
-  }
+  // SEH 改为按需工作台，闸停不再自动灌表（避免占主视线、也省一次全表扫描）
   debugPage_->setPatchPanelRows(debugBackend_->sessionPatchLogRows());
   debugPage_->setNotesPanelRows(debugBackend_->sessionNoteRows());
   debugPage_->setBookmarksPanelRows(debugBackend_->sessionBookmarkRows());
@@ -22971,6 +23973,7 @@ void MainWindow::onStepOut() {
 
 void MainWindow::onModeChanged(int index) {
   lastModeIndex_ = index;
+  if (debugPage_) debugPage_->setDebugToolDocksActive(index == 0);
   if (index == 0) {
     if (!isAttached() && session_->phase() != SessionPhase::Disconnected) {
       modes_->setCurrentWidget(emptyPage_);
@@ -23419,6 +24422,7 @@ void MainWindow::onDebugEventBreakOptionsRequested() {
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
+  if (mcpBridge_) mcpBridge_->stop();
   // G-CALL-DOCK-STATE
   QSettings s;
   s.setValue(QStringLiteral("mainWindow/geometry"), saveGeometry());
@@ -24118,19 +25122,87 @@ bool MainWindow::tryToolActionBatch125(const QString& id) {
   return false;
 }
 
-void MainWindow::showToolTextDialog(const QString& title, const QString& body) {
+bool MainWindow::promptAssembleTwoFields(quint64 addr, int slot, const QString& curInsn,
+                                         const QString& curHex, QString* textOut) {
+  if (!textOut) return false;
+  textOut->clear();
   QDialog dlg(this);
-  dlg.setWindowTitle(title);
-  dlg.resize(640, 400);
+  dlg.setWindowTitle(QStringLiteral("汇编 @ 0x%1").arg(QString::number(addr, 16).toUpper()));
+  dlg.resize(520, 220);
   auto* lay = new QVBoxLayout(&dlg);
-  auto* te = new QPlainTextEdit(&dlg);
+  auto* hint = new QLabel(
+      QStringLiteral(
+          "两项都是当前指令。改哪边就点对应「写回」。\n"
+          "汇编：迷你助记符 nop / ret / int3 / cli / sti / hlt / jmp $\n"
+          "十六进制：空格分隔字节，例 90 90 或 C3\n"
+          "槽=%1%2")
+          .arg(slot > 0 ? QString::number(slot) : QStringLiteral("?"))
+          .arg(slot > 0 ? QStringLiteral(" 字节（短填 NOP / 超长拒）")
+                        : QStringLiteral("（未知槽 · 按编码长度写）")),
+      &dlg);
+  hint->setWordWrap(true);
+  lay->addWidget(hint);
+
+  auto* form = new QFormLayout();
+  auto* hexEdit = new QLineEdit(curHex, &dlg);
+  hexEdit->setPlaceholderText(QStringLiteral("例：90 90 或 C3"));
+  CoderNight::applyMonoFont(hexEdit, 12);
+  form->addRow(QStringLiteral("十六进制"), hexEdit);
+
+  const QString asmSeed = curInsn.trimmed().isEmpty() ? QStringLiteral("nop") : curInsn.trimmed();
+  auto* asmEdit = new QLineEdit(asmSeed, &dlg);
+  asmEdit->setPlaceholderText(QStringLiteral("例：nop / ret / mov …（迷你表）"));
+  CoderNight::applyMonoFont(asmEdit, 12);
+  form->addRow(QStringLiteral("汇编指令"), asmEdit);
+  lay->addLayout(form);
+
+  auto* btns = new QDialogButtonBox(&dlg);
+  auto* useAsm = btns->addButton(QStringLiteral("用汇编写回"), QDialogButtonBox::AcceptRole);
+  auto* useHex = btns->addButton(QStringLiteral("用十六进制写回"), QDialogButtonBox::AcceptRole);
+  btns->addButton(QDialogButtonBox::Cancel);
+  useAsm->setDefault(true);
+  lay->addWidget(btns);
+
+  QString chosen;
+  connect(useAsm, &QPushButton::clicked, &dlg, [&]() {
+    chosen = asmEdit->text().trimmed();
+    if (chosen.isEmpty()) chosen = hexEdit->text().trimmed();
+    dlg.accept();
+  });
+  connect(useHex, &QPushButton::clicked, &dlg, [&]() {
+    chosen = hexEdit->text().trimmed();
+    if (chosen.isEmpty()) chosen = asmEdit->text().trimmed();
+    dlg.accept();
+  });
+  connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+
+  asmEdit->setFocus();
+  asmEdit->selectAll();
+  if (dlg.exec() != QDialog::Accepted || chosen.isEmpty()) return false;
+  *textOut = chosen;
+  return true;
+}
+
+void MainWindow::showToolTextDialog(const QString& title, const QString& body) {
+  auto* dlg = new QDialog(this);
+  dlg->setAttribute(Qt::WA_DeleteOnClose);
+  dlg->setWindowModality(Qt::NonModal);
+  dlg->setWindowTitle(title);
+  dlg->resize(640, 400);
+  auto* lay = new QVBoxLayout(dlg);
+  auto* te = new QPlainTextEdit(dlg);
   te->setReadOnly(true);
   te->setPlainText(body);
   lay->addWidget(te);
-  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dlg);
-  connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, dlg);
+  connect(buttons, &QDialogButtonBox::rejected, dlg, &QDialog::close);
+  connect(buttons, &QDialogButtonBox::accepted, dlg, &QDialog::close);
+  if (auto* c = buttons->button(QDialogButtonBox::Close))
+    connect(c, &QPushButton::clicked, dlg, &QDialog::close);
   lay->addWidget(buttons);
-  dlg.exec();
+  dlg->show();
+  dlg->raise();
+  dlg->activateWindow();
 }
 
 quint64 MainWindow::toolTipAddr() const {
@@ -24149,10 +25221,744 @@ bool MainWindow::toolJumpViewAt(quint64 addr, const QString& tag) {
   }
   debugBackend_->recentGotoPush(addr);
   debugPage_->setRecentPanelRows(debugBackend_->recentGotoRows());
-  debugPage_->applyDisasmView(disasm, regs);
-  bottom_->appendLog(QStringLiteral("%1：跟跳 0x%2").arg(tag).arg(addr, 0, 16));
+  debugPage_->applyDisasmView(disasm, regs, addr);
+  bottom_->appendLog(QStringLiteral("%1：跟跳 0x%2")
+                         .arg(tag)
+                         .arg(QString::number(addr, 16).toUpper()));
   bottom_->setProblem(QString());
   return true;
+}
+
+void MainWindow::maybeOfferSehOnExceptionStop(const QString& reason) {
+  if (!reason.contains(QStringLiteral("异常"))) return;
+  QSettings s;
+  if (!s.value(QStringLiteral("seh/offerOnException"), true).toBool()) return;
+  QMessageBox box(this);
+  box.setIcon(QMessageBox::Question);
+  box.setWindowTitle(QStringLiteral("异常停住"));
+  box.setText(QStringLiteral("这次是异常闸停。要打开 SEH / 函数范围工作台吗？\n"
+                             "（可定位当前函数、跟/下断 handler · 跟/下断最近异常址）"));
+  auto* openBtn = box.addButton(QStringLiteral("打开 SEH"), QMessageBox::AcceptRole);
+  box.addButton(QStringLiteral("先不"), QMessageBox::RejectRole);
+  auto* neverBtn = box.addButton(QStringLiteral("以后别问"), QMessageBox::DestructiveRole);
+  box.exec();
+  if (box.clickedButton() == neverBtn) {
+    s.setValue(QStringLiteral("seh/offerOnException"), false);
+    bottom_->appendLog(QStringLiteral("已关闭「异常停询问 SEH」（可在工作台勾选再开）"));
+    return;
+  }
+  if (box.clickedButton() == openBtn) openSehWorkspace();
+}
+
+void MainWindow::openSehWorkspace() {
+  if (!isDebugging()) {
+    bottom_->setProblem(QStringLiteral("请先进入调试并闸停"));
+    return;
+  }
+  quint64 tip = 0;
+  if (!debugPage_->currentDisasmAddr(&tip) || tip == 0) tip = debugBackend_->currentCip();
+  QStringList rows;
+  QVector<quint64> addrs;
+  QString err;
+  if (!debugBackend_->buildSehRows(tip, &rows, &addrs, &err)) {
+    bottom_->setProblem(err.isEmpty() ? QStringLiteral("读不到 SEH") : err);
+    return;
+  }
+  debugPage_->setSehPanelRows(rows, addrs);
+
+  DebugBackendClient::SehCoveringInfo cover;
+  QString coverErr;
+  const bool haveCover = debugBackend_->resolveSehCovering(tip, &cover, &coverErr);
+  const QString exBrief = debugBackend_->lastExceptionBrief();
+  const quint64 exAddr = debugBackend_->lastExceptionAddress();
+
+  QDialog dlg(this);
+  dlg.setWindowTitle(QStringLiteral("SEH / 函数范围"));
+  dlg.resize(840, 580);
+  auto* lay = new QVBoxLayout(&dlg);
+  auto* how = new QLabel(
+      QStringLiteral(
+          "<b>做什么</b>：x64 看当前指令所在函数范围（.pdata）；x86 看 TEB ExceptionList 异常链。<br>"
+          "<b>什么时候用</b>：异常停住、确认函数边界、或顺着 handler 查。<br>"
+          "<b>怎么用</b>：①定位当前函数/首 handler ②跟 handler ③在 handler / 异常址下断 "
+          "④跟最近异常址 ⑤双击行跟跳 · 「有 handler」缩小列表。<br>"
+          "<span style='color:#8B999F'>进阶能力；日常闸停不必每次打开。</span>"),
+      &dlg);
+  how->setWordWrap(true);
+  how->setTextFormat(Qt::RichText);
+  lay->addWidget(how);
+
+  auto* status = new QLabel(&dlg);
+  status->setWordWrap(true);
+  status->setTextFormat(Qt::RichText);
+  {
+    QString st = QStringLiteral("<b>当前 tip</b> 0x%1<br>").arg(QString::number(tip, 16).toUpper());
+    if (haveCover)
+      st += QStringLiteral("<b>命中</b> %1<br>").arg(cover.summary.toHtmlEscaped());
+    else
+      st += QStringLiteral("<b>命中</b> %1<br>")
+                .arg((coverErr.isEmpty() ? QStringLiteral("无") : coverErr).toHtmlEscaped());
+    st += QStringLiteral("<b>最近异常</b> %1").arg(exBrief.toHtmlEscaped());
+    status->setText(st);
+  }
+  lay->addWidget(status);
+
+  auto* filter = new QLineEdit(&dlg);
+  filter->setPlaceholderText(QStringLiteral("过滤（址 / #序号 / handler / 模块名）"));
+  filter->setClearButtonEnabled(true);
+  lay->addWidget(filter);
+
+  auto* list = new QListWidget(&dlg);
+  list->setUniformItemSizes(true);
+  QVector<QListWidgetItem*> allItems;
+  allItems.reserve(rows.size());
+  int starRow = -1;
+  for (int i = 0; i < rows.size(); ++i) {
+    auto* item = new QListWidgetItem(rows.at(i), list);
+    if (i < addrs.size()) item->setData(Qt::UserRole, QVariant::fromValue(addrs.at(i)));
+    if (starRow < 0 && rows.at(i).contains(QStringLiteral("★当前"))) starRow = i;
+    allItems.push_back(item);
+  }
+  if (starRow >= 0) list->setCurrentRow(starRow);
+  lay->addWidget(list, 1);
+  connect(filter, &QLineEdit::textChanged, &dlg, [list, allItems](const QString& t) {
+    const QString n = t.trimmed();
+    for (QListWidgetItem* it : allItems) {
+      if (!it) continue;
+      it->setHidden(!n.isEmpty() && !it->text().contains(n, Qt::CaseInsensitive));
+    }
+  });
+
+  QSettings s;
+  auto* offerChk = new QCheckBox(QStringLiteral("异常停住时询问是否打开本工作台"), &dlg);
+  offerChk->setChecked(s.value(QStringLiteral("seh/offerOnException"), true).toBool());
+  connect(offerChk, &QCheckBox::toggled, &dlg, [](bool on) {
+    QSettings st;
+    st.setValue(QStringLiteral("seh/offerOnException"), on);
+  });
+  lay->addWidget(offerChk);
+
+  auto* filterQuick = new QHBoxLayout();
+  auto* onlyHandlerBtn = new QPushButton(QStringLiteral("有 handler"), &dlg);
+  onlyHandlerBtn->setToolTip(QStringLiteral("过滤出带 handler= 的行（含 ★当前）"));
+  auto* onlyStarBtn = new QPushButton(QStringLiteral("★当前"), &dlg);
+  onlyStarBtn->setToolTip(QStringLiteral("只留 ★当前 命中行"));
+  auto* clearFilterBtn = new QPushButton(QStringLiteral("清过滤"), &dlg);
+  filterQuick->addWidget(onlyHandlerBtn);
+  filterQuick->addWidget(onlyStarBtn);
+  filterQuick->addWidget(clearFilterBtn);
+  filterQuick->addStretch(1);
+  lay->addLayout(filterQuick);
+  connect(onlyHandlerBtn, &QPushButton::clicked, &dlg, [filter]() {
+    filter->setText(QStringLiteral("handler="));
+  });
+  connect(onlyStarBtn, &QPushButton::clicked, &dlg, [filter]() {
+    filter->setText(QStringLiteral("★当前"));
+  });
+  connect(clearFilterBtn, &QPushButton::clicked, &dlg, [filter]() { filter->clear(); });
+
+  auto* btnRow = new QHBoxLayout();
+  auto* locateBtn = new QPushButton(QStringLiteral("定位当前函数/首 handler"), &dlg);
+  locateBtn->setEnabled(haveCover || starRow >= 0);
+  locateBtn->setToolTip(locateBtn->isEnabled()
+                            ? QStringLiteral("跟到当前函数头或首 handler")
+                            : QStringLiteral("不可点：没有命中函数/handler"));
+  auto* handlerBtn = new QPushButton(QStringLiteral("跟 handler"), &dlg);
+  handlerBtn->setEnabled(haveCover && cover.handler != 0);
+  handlerBtn->setToolTip(handlerBtn->isEnabled() ? QStringLiteral("反汇跟到命中的 handler")
+                                                : QStringLiteral("不可点：当前命中没有 handler"));
+  auto* bpHandlerBtn = new QPushButton(QStringLiteral("handler 下断"), &dlg);
+  bpHandlerBtn->setEnabled(haveCover && cover.handler != 0);
+  bpHandlerBtn->setToolTip(bpHandlerBtn->isEnabled()
+                               ? QStringLiteral("在当前命中的异常 handler 下 Soft 断点，再跑到它")
+                               : QStringLiteral("不可点：当前命中没有 handler"));
+  auto* exBtn = new QPushButton(QStringLiteral("跟最近异常址"), &dlg);
+  exBtn->setEnabled(exAddr != 0);
+  exBtn->setToolTip(exBtn->isEnabled() ? QStringLiteral("跟到本会话最近异常地址")
+                                       : QStringLiteral("不可点：本会话还没有异常地址"));
+  auto* bpExBtn = new QPushButton(QStringLiteral("异常址下断"), &dlg);
+  bpExBtn->setEnabled(exAddr != 0);
+  bpExBtn->setToolTip(bpExBtn->isEnabled() ? QStringLiteral("在最近一次异常地址下 Soft 断点")
+                                          : QStringLiteral("不可点：本会话还没有异常地址"));
+  auto* endBtn = new QPushButton(QStringLiteral("跟结束"), &dlg);
+  endBtn->setEnabled(haveCover && cover.end != 0);
+  endBtn->setToolTip(endBtn->isEnabled()
+                         ? QStringLiteral("跟到当前函数结束址（也可选中带 .. 结束址的行）")
+                         : QStringLiteral("不可点：无函数结束址时请选中带结束址的行再点（点后会再判）"));
+  // 选中行后：有结束址也可点「跟结束」
+  auto refreshEndBtn = [endBtn, haveCover, cover, list]() {
+    if (haveCover && cover.end != 0) {
+      endBtn->setEnabled(true);
+      endBtn->setToolTip(QStringLiteral("跟到当前函数结束址"));
+      return;
+    }
+    QListWidgetItem* cur = list->currentItem();
+    bool ok = false;
+    if (cur) {
+      const QRegularExpression endRx(QStringLiteral("\\.\\.\\s*0x([0-9A-Fa-f]+)"));
+      const auto m = endRx.match(cur->text());
+      quint64 end = m.hasMatch() ? m.captured(1).toULongLong(&ok, 16) : 0;
+      ok = m.hasMatch() && ok && end != 0;
+    }
+    endBtn->setEnabled(ok);
+    endBtn->setToolTip(ok ? QStringLiteral("跟到选中行的结束址")
+                         : QStringLiteral("不可点：选中带 ..0x结束址 的行，或等有函数范围"));
+  };
+  connect(list, &QListWidget::currentItemChanged, &dlg,
+          [refreshEndBtn](QListWidgetItem*, QListWidgetItem*) { refreshEndBtn(); });
+  refreshEndBtn();
+  auto* copyBtn = new QPushButton(QStringLiteral("复制列表"), &dlg);
+  copyBtn->setEnabled(!rows.isEmpty());
+  copyBtn->setToolTip(copyBtn->isEnabled() ? QStringLiteral("复制全部 SEH 行到剪贴板")
+                                          : QStringLiteral("不可点：列表为空"));
+  auto* closeBtn = new QPushButton(QStringLiteral("关闭"), &dlg);
+  closeBtn->setEnabled(true);
+  closeBtn->setToolTip(QStringLiteral("关闭 SEH 工作台"));
+  btnRow->addWidget(locateBtn);
+  btnRow->addWidget(handlerBtn);
+  btnRow->addWidget(bpHandlerBtn);
+  btnRow->addWidget(exBtn);
+  btnRow->addWidget(bpExBtn);
+  btnRow->addWidget(endBtn);
+  btnRow->addWidget(copyBtn);
+  btnRow->addStretch(1);
+  btnRow->addWidget(closeBtn);
+  lay->addLayout(btnRow);
+
+  auto followListBegin = [this, &dlg](QListWidgetItem* item) {
+    if (!item) return;
+    const quint64 addr = item->data(Qt::UserRole).toULongLong();
+    if (addr == 0) {
+      bottom_->setProblem(QStringLiteral("这一行没有可跟地址"));
+      return;
+    }
+    dlg.accept();
+    toolJumpViewAt(addr, QStringLiteral("SEH 函数头"));
+  };
+  connect(list, &QListWidget::itemDoubleClicked, &dlg, followListBegin);
+  connect(locateBtn, &QPushButton::clicked, &dlg,
+          [this, &dlg, list, starRow, haveCover, cover]() {
+            // x86：cover.begin 是链头记录（栈上），应跟首 handler；x64：跟函数头
+            if (haveCover && cover.end == 0 && cover.handler != 0) {
+              dlg.accept();
+              toolJumpViewAt(cover.handler, QStringLiteral("SEH 首 handler"));
+              return;
+            }
+            if (haveCover && cover.begin != 0) {
+              dlg.accept();
+              toolJumpViewAt(cover.begin, QStringLiteral("SEH 当前"));
+              return;
+            }
+            QListWidgetItem* it = starRow >= 0 ? list->item(starRow) : list->currentItem();
+            if (!it || it->data(Qt::UserRole).toULongLong() == 0) {
+              bottom_->setProblem(QStringLiteral("没有可定位的当前范围/首 handler"));
+              return;
+            }
+            dlg.accept();
+            toolJumpViewAt(it->data(Qt::UserRole).toULongLong(), QStringLiteral("SEH"));
+          });
+  connect(handlerBtn, &QPushButton::clicked, &dlg, [this, &dlg, cover]() {
+    if (cover.handler == 0) {
+      bottom_->setProblem(QStringLiteral("没有 handler 可跟"));
+      return;
+    }
+    dlg.accept();
+    toolJumpViewAt(cover.handler, QStringLiteral("SEH handler"));
+  });
+  connect(bpHandlerBtn, &QPushButton::clicked, &dlg, [this, &dlg, cover]() {
+    if (cover.handler == 0) {
+      bottom_->setProblem(QStringLiteral("没有 handler 可下断"));
+      return;
+    }
+    debugBackend_->setUserBreakpoint(cover.handler);
+    debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+    bottom_->appendLog(QStringLiteral("结论：已在 SEH handler 0x%1 下 Soft 断")
+                           .arg(QString::number(cover.handler, 16).toUpper()));
+    bottom_->setProblem(QString());
+    dlg.accept();
+  });
+  connect(exBtn, &QPushButton::clicked, &dlg, [this, &dlg, exAddr]() {
+    if (exAddr == 0) {
+      bottom_->setProblem(QStringLiteral("本会话还没有异常地址"));
+      return;
+    }
+    dlg.accept();
+    toolJumpViewAt(exAddr, QStringLiteral("最近异常址"));
+  });
+  connect(bpExBtn, &QPushButton::clicked, &dlg, [this, &dlg, exAddr]() {
+    if (exAddr == 0) {
+      bottom_->setProblem(QStringLiteral("本会话还没有异常地址"));
+      return;
+    }
+    debugBackend_->setUserBreakpoint(exAddr);
+    debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+    bottom_->appendLog(QStringLiteral("结论：已在最近异常址 0x%1 下 Soft 断")
+                           .arg(QString::number(exAddr, 16).toUpper()));
+    bottom_->setProblem(QString());
+    dlg.accept();
+  });
+  connect(endBtn, &QPushButton::clicked, &dlg, [this, &dlg, list, haveCover, cover]() {
+    if (haveCover && cover.end != 0) {
+      dlg.accept();
+      toolJumpViewAt(cover.end, QStringLiteral("SEH 函数尾"));
+      return;
+    }
+    const auto* item = list->currentItem();
+    if (!item) {
+      bottom_->setProblem(QStringLiteral("请先选中一行"));
+      return;
+    }
+    const QRegularExpression endRx(QStringLiteral("\\.\\.\\s*0x([0-9A-Fa-f]+)"));
+    const auto m = endRx.match(item->text());
+    bool ok = false;
+    const quint64 end = m.hasMatch() ? m.captured(1).toULongLong(&ok, 16) : 0;
+    if (!m.hasMatch() || !ok || end == 0) {
+      bottom_->setProblem(QStringLiteral("这一行没有结束地址（x86 链请双击 handler）"));
+      return;
+    }
+    dlg.accept();
+    toolJumpViewAt(end, QStringLiteral("SEH 函数尾"));
+  });
+  connect(copyBtn, &QPushButton::clicked, &dlg, [this, rows]() {
+    QApplication::clipboard()->setText(rows.join(QLatin1Char('\n')));
+    bottom_->appendLog(QStringLiteral("结论：SEH 列表已复制"));
+    bottom_->setProblem(QString());
+  });
+  connect(closeBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
+
+  bottom_->setProblem(QString());
+  bottom_->appendLog(QStringLiteral("SEH 工作台 · tip 0x%1%2")
+                         .arg(QString::number(tip, 16).toUpper())
+                         .arg(haveCover && cover.handler != 0 ? QStringLiteral(" · 有 handler")
+                                                             : QString()));
+  dlg.exec();
+}
+
+bool MainWindow::canRunDebugTipAction(const QString& actionId, QString* whyNot) const {
+  if (whyNot) whyNot->clear();
+  const QString id = actionId.trimmed();
+  if (id.isEmpty()) {
+    if (whyNot) *whyNot = QStringLiteral("这条技巧没有一键动作");
+    return false;
+  }
+  if (!debugPage_ || !debugBackend_) {
+    if (whyNot) *whyNot = QStringLiteral("调试页未就绪");
+    return false;
+  }
+  if (id == QStringLiteral("open_cond_help")) return true;
+  if (id == QStringLiteral("open_seh") || id == QStringLiteral("open_graph") ||
+      id == QStringLiteral("open_pseudocode")) {
+    if (!isDebugging()) {
+      if (whyNot) *whyNot = QStringLiteral("请先进入调试并闸停");
+      return false;
+    }
+    return true;
+  }
+  if (id == QStringLiteral("assemble_here")) {
+    if (!isDebugging()) {
+      if (whyNot) *whyNot = QStringLiteral("请先进入调试并闸停");
+      return false;
+    }
+    return true;
+  }
+  if (id == QStringLiteral("soft_bp_here")) {
+    if (!isDebugging()) {
+      if (whyNot) *whyNot = QStringLiteral("请先进入调试并闸停");
+      return false;
+    }
+    quint64 addr = 0;
+    if (!debugPage_->currentDisasmAddr(&addr) || addr == 0) {
+      if (whyNot) *whyNot = QStringLiteral("请先选中一条有地址的反汇行");
+      return false;
+    }
+    return true;
+  }
+  if (whyNot) *whyNot = QStringLiteral("未知动作：%1").arg(id);
+  return false;
+}
+
+bool MainWindow::runDebugTipAction(const QString& actionId, QString* errOut) {
+  if (errOut) errOut->clear();
+  QString why;
+  if (!canRunDebugTipAction(actionId, &why)) {
+    if (errOut) *errOut = why;
+    return false;
+  }
+  const QString id = actionId.trimmed();
+  if (id == QStringLiteral("open_seh")) {
+    openSehWorkspace();
+    return true;
+  }
+  if (id == QStringLiteral("open_graph")) {
+    debugPage_->requestGraph();
+    return true;
+  }
+  if (id == QStringLiteral("open_pseudocode")) {
+    debugPage_->requestPseudocode();
+    return true;
+  }
+  if (id == QStringLiteral("open_cond_help")) {
+    debugPage_->requestConditionHelp();
+    return true;
+  }
+  if (id == QStringLiteral("assemble_here")) {
+    debugPage_->requestAssembleAt();
+    return true;
+  }
+  if (id == QStringLiteral("soft_bp_here")) {
+    quint64 addr = 0;
+    debugPage_->currentDisasmAddr(&addr);
+    debugBackend_->setUserBreakpoint(addr);
+    debugPage_->setBreakpointRows(debugBackend_->userBreakpointRows());
+    bottom_->appendLog(QStringLiteral("结论：技巧卡已在 0x%1 下 Soft 断")
+                           .arg(QString::number(addr, 16).toUpper()));
+    bottom_->setProblem(QString());
+    return true;
+  }
+  if (errOut) *errOut = QStringLiteral("未知动作：%1").arg(id);
+  return false;
+}
+
+void MainWindow::openDebugTipsWorkspace() {
+  struct TipCard {
+    QString id;
+    QString title;
+    QStringList tagList;
+    QString tagsJoined;
+    QString what;
+    QString when;
+    QString how;
+    QString action;
+    QString actionLabel;
+  };
+
+  auto loadTips = [](QString* sourceOut, QString* metaOut, QVector<TipCard>* tipsOut,
+                     QString* errOut) -> bool {
+    if (tipsOut) tipsOut->clear();
+    if (sourceOut) sourceOut->clear();
+    if (metaOut) metaOut->clear();
+    if (errOut) errOut->clear();
+    if (!tipsOut) {
+      if (errOut) *errOut = QStringLiteral("内部：输出空");
+      return false;
+    }
+
+    QStringList paths;
+    {
+      QSettings s;
+      const QString ov = s.value(QStringLiteral("tips/overridePath")).toString().trimmed();
+      if (!ov.isEmpty()) paths << ov;
+    }
+    paths << QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) +
+                 QStringLiteral("/tips/debug_tips.json");
+    paths << QCoreApplication::applicationDirPath() + QStringLiteral("/tips/debug_tips.json");
+    paths << QStringLiteral(":/tips/debug_tips.json");
+
+    QByteArray raw;
+    QString used;
+    for (const QString& p : paths) {
+      QFile f(p);
+      if (!f.open(QIODevice::ReadOnly)) continue;
+      raw = f.readAll();
+      used = p;
+      break;
+    }
+    if (raw.isEmpty()) {
+      if (errOut) *errOut = QStringLiteral("读不到技巧 JSON（内置/程序旁/AppData）");
+      return false;
+    }
+    QJsonParseError pe{};
+    const QJsonDocument doc = QJsonDocument::fromJson(raw, &pe);
+    if (pe.error != QJsonParseError::NoError || !doc.isObject()) {
+      if (errOut)
+        *errOut = QStringLiteral("技巧 JSON 解析失败：%1").arg(pe.errorString());
+      return false;
+    }
+    const QJsonObject root = doc.object();
+    if (sourceOut) *sourceOut = used;
+    if (metaOut) {
+      *metaOut = QStringLiteral("%1 · v%2 · 更新 %3")
+                     .arg(root.value(QStringLiteral("title")).toString(QStringLiteral("调试技巧")))
+                     .arg(root.value(QStringLiteral("version")).toInt(0))
+                     .arg(root.value(QStringLiteral("updated")).toString(QStringLiteral("?")));
+    }
+    const QJsonArray arr = root.value(QStringLiteral("tips")).toArray();
+    for (const QJsonValue& v : arr) {
+      if (!v.isObject()) continue;
+      const QJsonObject o = v.toObject();
+      TipCard t;
+      t.id = o.value(QStringLiteral("id")).toString();
+      t.title = o.value(QStringLiteral("title")).toString();
+      if (t.title.isEmpty()) continue;
+      const QJsonArray tags = o.value(QStringLiteral("tags")).toArray();
+      for (const QJsonValue& tv : tags) {
+        const QString tag = tv.toString().trimmed();
+        if (!tag.isEmpty()) t.tagList << tag;
+      }
+      t.tagsJoined = t.tagList.join(QStringLiteral(" · "));
+      t.what = o.value(QStringLiteral("what")).toString();
+      t.when = o.value(QStringLiteral("when")).toString();
+      t.how = o.value(QStringLiteral("how")).toString();
+      t.action = o.value(QStringLiteral("action")).toString();
+      t.actionLabel = o.value(QStringLiteral("actionLabel")).toString();
+      tipsOut->push_back(t);
+    }
+    if (tipsOut->isEmpty()) {
+      if (errOut) *errOut = QStringLiteral("技巧列表为空");
+      return false;
+    }
+    return true;
+  };
+
+  QString source;
+  QString meta;
+  QString err;
+  QVector<TipCard> tips;
+  if (!loadTips(&source, &meta, &tips, &err)) {
+    bottom_->setProblem(err.isEmpty() ? QStringLiteral("读不到调试技巧") : err);
+    return;
+  }
+
+  const QString dim = CoderNight::fgDim().name();
+
+  QDialog dlg(this);
+  dlg.setWindowTitle(QStringLiteral("调试技巧（可更新）"));
+  dlg.resize(900, 600);
+  auto* lay = new QVBoxLayout(&dlg);
+  auto* how = new QLabel(
+      QStringLiteral(
+          "<b>做什么</b>：把常用调试手法收成卡片；能一键落到程序动作。<br>"
+          "<b>怎么更新</b>：改 JSON 即可（不必重编）。读取顺序："
+          "设置 <code>tips/overridePath</code> → "
+          "AppData/<code>WindowCommon/NovusLab/tips/debug_tips.json</code> → "
+          "程序旁 <code>tips/debug_tips.json</code> → 内置。<br>"
+          "<span style='color:%1'>当前来源：%2 · 主题 chips 可点过滤；一键按钮按现场决定可否点</span>")
+          .arg(dim, source.toHtmlEscaped()),
+      &dlg);
+  how->setWordWrap(true);
+  how->setTextFormat(Qt::RichText);
+  lay->addWidget(how);
+  lay->addWidget(new QLabel(meta, &dlg));
+
+  QStringList allThemes;
+  {
+    QSet<QString> uniq;
+    for (const TipCard& t : tips) {
+      for (const QString& tag : t.tagList) uniq.insert(tag);
+    }
+    allThemes = uniq.values();
+    allThemes.sort(Qt::CaseInsensitive);
+  }
+
+  auto* themeRow = new QHBoxLayout();
+  themeRow->addWidget(new QLabel(QStringLiteral("相关主题："), &dlg));
+  auto* themeGroup = new QButtonGroup(&dlg);
+  themeGroup->setExclusive(false);
+  QVector<QToolButton*> themeBtns;
+  themeBtns.reserve(allThemes.size() + 1);
+  auto* themeAllBtn = new QToolButton(&dlg);
+  themeAllBtn->setText(QStringLiteral("全部"));
+  themeAllBtn->setCheckable(true);
+  themeAllBtn->setChecked(true);
+  themeAllBtn->setToolTip(QStringLiteral("不按主题过滤"));
+  themeGroup->addButton(themeAllBtn);
+  themeRow->addWidget(themeAllBtn);
+  themeBtns.push_back(themeAllBtn);
+  for (const QString& theme : allThemes) {
+    auto* b = new QToolButton(&dlg);
+    b->setText(theme);
+    b->setCheckable(true);
+    b->setToolTip(QStringLiteral("只看带「%1」的技巧（可多选）").arg(theme));
+    themeGroup->addButton(b);
+    themeRow->addWidget(b);
+    themeBtns.push_back(b);
+  }
+  themeRow->addStretch(1);
+  lay->addLayout(themeRow);
+
+  auto* filter = new QLineEdit(&dlg);
+  filter->setPlaceholderText(QStringLiteral("过滤（标题 / 主题 / 做什么）"));
+  filter->setClearButtonEnabled(true);
+  lay->addWidget(filter);
+
+  auto* split = new QSplitter(Qt::Horizontal, &dlg);
+  auto* list = new QListWidget(&dlg);
+  list->setUniformItemSizes(true);
+  QVector<QListWidgetItem*> items;
+  items.reserve(tips.size());
+  for (int i = 0; i < tips.size(); ++i) {
+    const TipCard& t = tips.at(i);
+    auto* it = new QListWidgetItem(
+        t.tagsJoined.isEmpty() ? t.title
+                               : QStringLiteral("%1  ·  %2").arg(t.title, t.tagsJoined),
+        list);
+    it->setData(Qt::UserRole, i);
+    items.push_back(it);
+  }
+  split->addWidget(list);
+
+  auto* right = new QWidget(&dlg);
+  auto* rightLay = new QVBoxLayout(right);
+  auto* detail = new QLabel(&dlg);
+  detail->setWordWrap(true);
+  detail->setTextFormat(Qt::RichText);
+  detail->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+  rightLay->addWidget(detail, 1);
+  auto* runBtn = new QPushButton(QStringLiteral("去做"), right);
+  runBtn->setEnabled(false);
+  rightLay->addWidget(runBtn);
+  split->addWidget(right);
+  split->setStretchFactor(0, 2);
+  split->setStretchFactor(1, 3);
+  lay->addWidget(split, 1);
+
+  auto applyListFilter = [list, items, &tips, filter, themeBtns]() {
+    QStringList selectedThemes;
+    bool allOn = false;
+    for (QToolButton* b : themeBtns) {
+      if (!b || !b->isChecked()) continue;
+      if (b->text() == QStringLiteral("全部")) {
+        allOn = true;
+        break;
+      }
+      selectedThemes << b->text();
+    }
+    if (allOn) selectedThemes.clear();
+    const QString n = filter->text().trimmed();
+    for (int i = 0; i < items.size(); ++i) {
+      QListWidgetItem* it = items.at(i);
+      if (!it) continue;
+      const TipCard& t = tips.at(i);
+      bool themeOk = selectedThemes.isEmpty();
+      if (!themeOk) {
+        for (const QString& want : selectedThemes) {
+          if (t.tagList.contains(want)) {
+            themeOk = true;
+            break;
+          }
+        }
+      }
+      if (!themeOk) {
+        it->setHidden(true);
+        continue;
+      }
+      if (n.isEmpty()) {
+        it->setHidden(false);
+        continue;
+      }
+      const QString blob = t.title + QLatin1Char(' ') + t.tagsJoined + QLatin1Char(' ') + t.what +
+                           QLatin1Char(' ') + t.when + QLatin1Char(' ') + t.how;
+      it->setHidden(!blob.contains(n, Qt::CaseInsensitive));
+    }
+  };
+
+  auto showTip = [this, detail, runBtn, &tips, dim](int idx) {
+    if (idx < 0 || idx >= tips.size()) {
+      detail->setText(QStringLiteral("选中左侧一条技巧"));
+      runBtn->setEnabled(false);
+      runBtn->setText(QStringLiteral("去做"));
+      runBtn->setToolTip(QStringLiteral("先选中一条技巧"));
+      return;
+    }
+    const TipCard& t = tips.at(idx);
+    QString why;
+    const bool can = canRunDebugTipAction(t.action, &why);
+    const QString themesHtml =
+        t.tagsJoined.isEmpty()
+            ? QStringLiteral("<span style='color:%1'>（无）</span>").arg(dim)
+            : t.tagsJoined.toHtmlEscaped();
+    const QString clickHtml =
+        can ? QStringLiteral("<span style='color:%1'>可点</span>")
+                  .arg(CoderNight::stringGreen().name())
+            : QStringLiteral("<span style='color:%1'>不可点 · %2</span>")
+                  .arg(CoderNight::disabled().name(), why.toHtmlEscaped());
+    const QString oneShot =
+        t.action.isEmpty()
+            ? QString()
+            : QStringLiteral("<br><br><span style='color:%1'>一键：%2</span>")
+                  .arg(dim, (t.actionLabel.isEmpty() ? t.action : t.actionLabel).toHtmlEscaped());
+    detail->setText(QStringLiteral("<b>%1</b><br><br>"
+                                   "<b>相关主题</b>：%2<br>"
+                                   "<b>可否点击</b>：%3<br><br>"
+                                   "<b>做什么</b>：%4<br>"
+                                   "<b>什么时候用</b>：%5<br>"
+                                   "<b>怎么用</b>：%6%7")
+                        .arg(t.title.toHtmlEscaped(), themesHtml, clickHtml, t.what.toHtmlEscaped(),
+                             t.when.toHtmlEscaped(), t.how.toHtmlEscaped(), oneShot));
+    runBtn->setEnabled(can);
+    if (t.action.isEmpty()) {
+      runBtn->setText(QStringLiteral("无一次性动作"));
+      runBtn->setToolTip(why);
+    } else if (can) {
+      runBtn->setText(t.actionLabel.isEmpty() ? QStringLiteral("去做") : t.actionLabel);
+      runBtn->setToolTip(QStringLiteral("执行：%1").arg(t.actionLabel.isEmpty() ? t.action
+                                                                               : t.actionLabel));
+    } else {
+      runBtn->setText(t.actionLabel.isEmpty() ? QStringLiteral("去做") : t.actionLabel);
+      runBtn->setToolTip(why);
+    }
+  };
+
+  connect(list, &QListWidget::currentItemChanged, &dlg,
+          [showTip](QListWidgetItem* cur, QListWidgetItem*) {
+            showTip(cur ? cur->data(Qt::UserRole).toInt() : -1);
+          });
+  connect(filter, &QLineEdit::textChanged, &dlg, [applyListFilter](const QString&) {
+    applyListFilter();
+  });
+  connect(themeGroup, &QButtonGroup::buttonToggled, &dlg,
+          [themeAllBtn, themeBtns, applyListFilter](QAbstractButton* btn, bool on) {
+            if (!btn) return;
+            if (btn == themeAllBtn && on) {
+              for (QToolButton* b : themeBtns) {
+                if (b && b != themeAllBtn) b->setChecked(false);
+              }
+            } else if (btn != themeAllBtn && on && themeAllBtn) {
+              themeAllBtn->setChecked(false);
+            } else if (btn != themeAllBtn && !on) {
+              bool any = false;
+              for (QToolButton* b : themeBtns) {
+                if (b && b != themeAllBtn && b->isChecked()) {
+                  any = true;
+                  break;
+                }
+              }
+              if (!any && themeAllBtn) themeAllBtn->setChecked(true);
+            }
+            applyListFilter();
+          });
+  connect(runBtn, &QPushButton::clicked, &dlg, [this, &dlg, list, &tips, showTip]() {
+    const auto* it = list->currentItem();
+    if (!it) return;
+    const int idx = it->data(Qt::UserRole).toInt();
+    if (idx < 0 || idx >= tips.size()) return;
+    const TipCard& t = tips.at(idx);
+    QString actErr;
+    if (!runDebugTipAction(t.action, &actErr)) {
+      bottom_->setProblem(actErr.isEmpty() ? QStringLiteral("动作失败") : actErr);
+      showTip(idx);
+      return;
+    }
+    // 打开其它工作台时关掉技巧窗，避免叠两层模态
+    if (t.action == QStringLiteral("open_seh") || t.action == QStringLiteral("open_graph") ||
+        t.action == QStringLiteral("open_pseudocode") ||
+        t.action == QStringLiteral("open_cond_help") || t.action == QStringLiteral("assemble_here"))
+      dlg.accept();
+  });
+
+  auto* closeBtn = new QPushButton(QStringLiteral("关闭"), &dlg);
+  closeBtn->setEnabled(true);
+  closeBtn->setToolTip(QStringLiteral("关闭技巧窗"));
+  connect(closeBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
+  auto* btnRow = new QHBoxLayout();
+  btnRow->addStretch(1);
+  btnRow->addWidget(closeBtn);
+  lay->addLayout(btnRow);
+
+  if (list->count() > 0) list->setCurrentRow(0);
+  bottom_->appendLog(QStringLiteral("调试技巧：%1 · 来自 %2").arg(meta, source));
+  bottom_->setProblem(QString());
+  dlg.exec();
 }
 
 bool MainWindow::tryToolActionBatch185(const QString& id) {

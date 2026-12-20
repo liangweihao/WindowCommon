@@ -5,6 +5,7 @@
 #include <functional>
 
 class QDialog;
+class QPlainTextEdit;
 
 class SessionState;
 class BottomStatusPanel;
@@ -16,6 +17,7 @@ class InspectHostBridge;
 class DebugBackendClient;
 class ScanWorkerClient;
 class AddressTableClient;
+class McpBridge;
 class QLabel;
 class QStackedWidget;
 class QAction;
@@ -72,6 +74,16 @@ private:
   void buildMenus();
   bool isAttached() const;
   bool isDebugging() const;
+  /** SEH 小白工作台（菜单 / CapLeaf / 异常停询问共用）。 */
+  void openSehWorkspace();
+  /** 异常闸停时按设置询问是否打开 SEH。 */
+  void maybeOfferSehOnExceptionStop(const QString& reason);
+  /** 可更新技巧卡：读 JSON，一键落到程序动作。 */
+  void openDebugTipsWorkspace();
+  /** 技巧卡动作当前是否可点（不执行）；whyNot 写不可点原因。 */
+  bool canRunDebugTipAction(const QString& actionId, QString* whyNot = nullptr) const;
+  /** 执行技巧卡 action id（open_seh / open_graph / …）。 */
+  bool runDebugTipAction(const QString& actionId, QString* errOut = nullptr);
   void startInitDebugFromFile(bool askOptions);
   /** 有会话/待调试路径时自动灌 W-01 PE（补「有路径则一屏」）。 */
   void tryLoadPeFromSession();
@@ -82,6 +94,10 @@ private:
    * @param initialDumpAddr 0=优先 CIP（调试中）否则 Map 首区
    */
   void showMapDumpWorkspace(quint64 initialDumpAddr = 0);
+  /** 伪代码工具窗（非模态；可与主窗并行）。 */
+  void openPseudocodeWorkspace();
+  /** 控制流图工具窗（非模态）。 */
+  void openGraphWorkspace();
   /** G-T2-DUMP：工作台开着时跟到当前指令。 */
   void followOpenDumpToCip();
   /** 视图工具批125/185：独立方法避免 MSVC C1061 块嵌套过深。 */
@@ -95,6 +111,12 @@ private:
   bool tryToolActionBatch2065(const QString& id);
   bool tryToolActionBatch2415(const QString& id);
   void showToolTextDialog(const QString& title, const QString& body);
+  /**
+   * 迷你汇编两项编辑：十六进制 + 汇编指令；选「用…写回」后 textOut 为对应文本。
+   * 取消或空输入返回 false。
+   */
+  bool promptAssembleTwoFields(quint64 addr, int slot, const QString& curInsn,
+                               const QString& curHex, QString* textOut);
   quint64 toolTipAddr() const;
   bool toolJumpViewAt(quint64 addr, const QString& tag);
 
@@ -103,6 +125,7 @@ private:
   QString rememberedLogMessage_;
   ScanWorkerClient* scanWorker_ = nullptr;
   AddressTableClient* addressTable_ = nullptr;
+  McpBridge* mcpBridge_ = nullptr;
 
   QLabel* sessionBar_ = nullptr;
   QStackedWidget* modes_ = nullptr;
@@ -128,8 +151,13 @@ private:
   quint64 stopRefreshGen_ = 0;
   quint64 auxFilledGen_ = 0;
   quint64 lightFilledGen_ = 0;
+  /** 反汇续页异步：与 DebugModePage::disasmExtendJobId 对照丢弃过期结果。 */
+  void runDisasmExtendAsync(bool backward, bool dock, quint64 edgeAddr);
 
   QPointer<QDialog> mapDumpDlg_;
   QPointer<QDialog> mapDumpDlg2_;
+  QPointer<QDialog> pseudoDlg_;
+  QPointer<QPlainTextEdit> pseudoView_;
+  QPointer<QDialog> graphDlg_;
   std::function<void(quint64)> mapDumpFill_;
 };

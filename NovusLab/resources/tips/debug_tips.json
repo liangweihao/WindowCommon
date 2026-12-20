@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "updated": "2026-12-20",
+  "title": "NovusLab 调试技巧",
+  "note": "改这份 JSON 即可更新技巧。优先读：设置 tips/overridePath → %AppData%/NovusLab/tips/debug_tips.json → 程序旁 tips/ → 内置资源。",
+  "tips": [
+    {
+      "id": "bp-side-pane-off",
+      "title": "主舞台只留反汇，工具窗可开关",
+      "tags": ["布局", "断点", "反汇", "效率", "AS"],
+      "what": "中间只放反汇；断点/寄存器/这一停/跟跳是主窗可关工具窗。断点默认关。",
+      "when": "嫌反汇被挤、或想仿 Android Studio 主编辑区 vs 工具窗时。",
+      "how": "顶栏 视图 → 工具窗：断点 / 寄存器 / 这一停 / 跟跳。日常下断仍用右键 / Soft@行。",
+      "action": "",
+      "actionLabel": ""
+    },
+    {
+      "id": "disasm-follow-not-bp",
+      "title": "反汇双击 = 跟跳，不是下断",
+      "tags": ["反汇", "断点", "效率"],
+      "what": "双击 call/jmp 等行跟到目标；不要指望双击下断。",
+      "when": "顺着调用/跳转往下看时。",
+      "how": "双击有目标的行跟跳。下断：右键「下 Soft 断点」或 Soft@行。",
+      "action": "soft_bp_here",
+      "actionLabel": "在当前行下 Soft 断"
+    },
+    {
+      "id": "seh-on-exception",
+      "title": "异常停住 → SEH / 函数范围",
+      "tags": ["异常", "SEH", "效率"],
+      "what": "看当前指令落在哪段函数（x64 .pdata）或 x86 异常链，并可跟/下断 handler。",
+      "when": "异常闸停、要找 handler、或确认函数边界时。",
+      "how": "视图/帮助 → SEH；或异常停询问「打开」。工作台可：定位、跟 handler、handler/异常址下断。",
+      "action": "open_seh",
+      "actionLabel": "打开 SEH 工作台"
+    },
+    {
+      "id": "cfg-graph",
+      "title": "控制流图：看分叉别死滚反汇",
+      "tags": ["控制流", "Graph", "效率"],
+      "what": "把当前函数切成基本块，画跳转/下落边；蓝底是当前 tip 所在块。",
+      "when": "想搞清 if/循环怎么走、合流在哪。",
+      "how": "视图 → 控制流图。双击块跟入口；拖动画布、滚轮缩放；「跟这条边」跟跳转目标。需能解析函数边界。",
+      "action": "open_graph",
+      "actionLabel": "打开控制流图"
+    },
+    {
+      "id": "reg-access-marks",
+      "title": "选中指令 → 寄存器涉及标记",
+      "tags": ["寄存器", "反汇", "效率"],
+      "what": "选中一行反汇后，寄存器区标出本指令读/写涉及；数值仍是闸停快照。",
+      "when": "看这条指令动了哪些寄存器、有没有写。",
+      "how": "单击反汇行；看寄存器区颜色/标记与底下帮助行。",
+      "action": "",
+      "actionLabel": ""
+    },
+    {
+      "id": "assemble-seed-target",
+      "title": "迷你汇编：十六进制 + 汇编指令两项",
+      "tags": ["补丁", "汇编", "效率"],
+      "what": "打开后两项都显示当前行：十六进制字节、汇编指令；点「用汇编写回」或「用十六进制写回」。",
+      "when": "改一条指令 / 打补丁时。",
+      "how": "右键反汇 → 汇编…；改对应框后点对应写回。迷你助记符：nop/ret/int3/…。",
+      "action": "assemble_here",
+      "actionLabel": "打开迷你汇编"
+    },
+    {
+      "id": "jump-preload",
+      "title": "跟跳会带焦点预加载",
+      "tags": ["反汇", "跟跳", "效率"],
+      "what": "从 SEH/控制流等跳到地址时，会以目标为焦点解一窗，减少上滚断层。",
+      "when": "从工作台双击/跟跳到远处地址后。",
+      "how": "直接跟跳即可；若仍空，再滚轮续解或回 CIP。",
+      "action": "",
+      "actionLabel": ""
+    },
+    {
+      "id": "hex-upper",
+      "title": "地址展示用大写十六进制",
+      "tags": ["显示", "栈", "SEH"],
+      "what": "栈槽、SEH、TEB 等地址统一大写，方便对照抄址。",
+      "when": "复制/比对地址时。",
+      "how": "直接读界面；复制列表时也是大写。",
+      "action": "",
+      "actionLabel": ""
+    },
+    {
+      "id": "condition-bp",
+      "title": "条件断点少停冤枉点",
+      "tags": ["断点", "条件", "效率"],
+      "what": "用寄存器/内存比较写条件，命中才停。",
+      "when": "某址很热、只关心特定参数/返回值时。",
+      "how": "断点面板写条件；不懂语法先看「条件语法帮助」。",
+      "action": "open_cond_help",
+      "actionLabel": "打开条件语法帮助"
+    },
+    {
+      "id": "disasm-proto-note",
+      "title": "反汇旁注：符号 + 函数原型",
+      "tags": ["反汇", "符号", "PDB", "备注"],
+      "what": "行尾 ; 旁注：模块/符号；call 目标若有 PDB 类型会叠简短原型，如 CreateFileW(LPCWSTR, …)。",
+      "when": "顺着 call 看对方签名、或 CIP 在函数入口想确认原型时。",
+      "how": "加载带 PDB/符号的模块后闸停看反汇。无类型时只显示符号名，不会假造原型。自己的备注用会话「笔记」。",
+      "action": "",
+      "actionLabel": ""
+    },
+    {
+      "id": "pseudocode-window",
+      "title": "伪代码窗：扫逻辑别死啃反汇",
+      "tags": ["反汇", "伪代码", "控制流", "效率"],
+      "what": "把当前函数抬成 C 风格草稿（赋值 / if·goto / call / return），与控制流图同函数窗。",
+      "when": "想先看「这段在干什么」，再回到反汇细抠。",
+      "how": "视图 → 伪代码。需能解析函数边界。点「跟选中址」跟 loc_/0x。这不是 Hex-Rays。",
+      "action": "open_pseudocode",
+      "actionLabel": "打开伪代码窗"
+    }
+  ]
+}

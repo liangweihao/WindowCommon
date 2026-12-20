@@ -8,4 +8,7 @@
     <file alias="novuslab-48.png">icons/novuslab-48.png</file>
     <file alias="novuslab-256.png">icons/novuslab-256.png</file>
   </qresource>
+  <qresource prefix="/tips">
+    <file alias="debug_tips.json">tips/debug_tips.json</file>
+  </qresource>
 </RCC>

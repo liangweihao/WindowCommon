@@ -188,11 +188,11 @@ void InspectModePage::refreshHostChrome() {
     apiHitStopChk_->setEnabled(true);
   } else {
     pathBtn_->setText(QStringLiteral("Path 追踪"));
-    pathBtn_->setStyleSheet(QStringLiteral("color: gray;"));
+    pathBtn_->setStyleSheet(QStringLiteral("color: palette(mid);"));
     pathBtn_->setEnabled(true);
     pathBtn_->setToolTip(QStringLiteral("本壳还没接通路径追踪。"));
     apiBtn_->setText(QStringLiteral("API 时间线"));
-    apiBtn_->setStyleSheet(QStringLiteral("color: gray;"));
+    apiBtn_->setStyleSheet(QStringLiteral("color: palette(mid);"));
     apiBtn_->setEnabled(true);
     apiBtn_->setToolTip(QStringLiteral("本壳还没接通 API 时间线。"));
     apiHitStopChk_->setEnabled(false);

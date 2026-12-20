@@ -45,6 +45,10 @@ set(NL_SOURCES
   src/backend/ScanWorkerClient.h
   src/backend/AddressTableClient.cpp
   src/backend/AddressTableClient.h
+  src/theme/CoderNightTheme.cpp
+  src/theme/CoderNightTheme.h
+  src/mcp/McpBridge.cpp
+  src/mcp/McpBridge.h
   resources/novuslab.qrc
 )
 
@@ -110,6 +114,28 @@ if (NOVUSLAB_BUILD_NOVUS_SCAN)
     "${CMAKE_BINARY_DIR}/novus_scan"
   )
   target_link_libraries(NovusLab PRIVATE novus_scan)
+endif()
+
+# Ghidra native decompiler (Apache-2.0) — live-memory dual path for pseudocode.
+option(NOVUSLAB_BUILD_GHIDRA_DECOMP "Build Ghidra decompiler + sleigh specs" ON)
+set(_NL_GHIDRA_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/ghidra_decompiler")
+if (NOVUSLAB_BUILD_GHIDRA_DECOMP AND EXISTS "${_NL_GHIDRA_ROOT}/ghidra/decompile/cpp/libdecomp.cc")
+  add_subdirectory("${_NL_GHIDRA_ROOT}" "${CMAKE_BINARY_DIR}/ghidra_decompiler")
+  target_sources(NovusLab PRIVATE
+    src/decompile/GhidraDecompileService.cpp
+    src/decompile/GhidraDecompileService.h
+  )
+  target_link_libraries(NovusLab PRIVATE ghidra_decomp ghidra_zlib)
+  target_compile_definitions(NovusLab PRIVATE NOVUSLAB_HAS_GHIDRA_DECOMP=1)
+  add_dependencies(NovusLab ghidra_sleigh_specs)
+  add_custom_command(TARGET NovusLab POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+      "${GHIDRA_DECOMPILER_SPEC_DIR}"
+      "$<TARGET_FILE_DIR:NovusLab>/decompiler"
+    COMMENT "Copy Ghidra sleigh specs beside NovusLab"
+  )
+elseif (NOVUSLAB_BUILD_GHIDRA_DECOMP)
+  message(WARNING "NOVUSLAB_BUILD_GHIDRA_DECOMP=ON but sources missing; run third_party/ghidra_decompiler/fetch-ghidra.ps1")
 endif()
 
 install(TARGETS NovusLab RUNTIME DESTINATION bin)

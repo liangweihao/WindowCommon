@@ -20,6 +20,9 @@ NovusLab/
   scripts/build.ps1      # 配置 + 编译 + windeployqt（主入口）
   scripts/compile.ps1    # build.ps1 别名
   src/                   # 壳 UI + 会话 + 调试/扫描客户端（同进程工人过渡）
+  src/mcp/               # 本机 MCP 桥（TCP 52774 → DebugBackendClient）
+  mcp/                   # Cursor stdio MCP（novuslab_mcp.py）
+  docs/mcp-bridge.md     # 接线 / 工具白名单 / 排障
   protocols/             # 后端消息约定（v0；外进程传输 D28 parked）
 ```
 
@@ -75,4 +78,5 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Run
 | 地址表（D52） | **手测 OK**（改值/冻结） |
 | Titan 调试（D50/D53–D56） | **手测 OK**（Attach/Init→反汇→继续/步过/步入/SoftBP）；条件断点仍欠 |
 | 外进程终态 | D21；传输 D28 **parked**（现同进程工人过渡 D40） |
+| MCP 桥 Wave A+B+C | **已落盘**：`52774` + scan/table + xref/pseudo/hwbp/patch/asm；见 [docs/mcp-bridge.md](docs/mcp-bridge.md) |
 | L-检视 | 文档 [line-L-inspect.md](../docs/line-L-inspect.md)；PE=I1 待接；Path/API=I2+ |

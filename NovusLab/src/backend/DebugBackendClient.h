@@ -196,6 +196,12 @@ public slots:
   bool buildFunctionCfgBlocks(quint64 addrHint, QStringList* blockLines,
                               QVector<quint64>* blockEntries, QString* headerOut,
                               QString* errorOut = nullptr) const;
+  /**
+   * 伪代码窗：优先 Ghidra 活内存反编译（NOVUSLAB_HAS_GHIDRA_DECOMP）；
+   * 失败则 CFG→C++ 草稿回落（cmp+jcc→if；call 形参提示；PDB 原型抬头）。
+   */
+  bool buildFunctionPseudocode(quint64 addrHint, QString* textOut,
+                               QString* errorOut = nullptr) const;
   /** D64 ★F：dbghelp 行号/源文件（无 PDB 则诚实说明）。 */
   QString buildSourceHint() const;
   /** FB-Source L1：源提示 + 可跟跳 CIP（无 PDB 仍给 CIP）。 */
@@ -243,6 +249,15 @@ public slots:
   bool writeMemoryBytes(quint64 addr, const QByteArray& data, QString* errorOut = nullptr);
   /** 读目标进程字节（上限 4096）。 */
   bool readMemoryBytes(quint64 addr, int nbytes, QByteArray* out, QString* errorOut = nullptr) const;
+  /**
+   * Ghidra LoadImage 钩：按页读；失败页保持 0。无 4KiB 上限。
+   * @return 至少读到 1 字节为 true；全失败仍写零缓冲并返回 false。
+   */
+  bool readMemoryFill(quint64 addr, int nbytes, QByteArray* out, QString* errorOut = nullptr) const;
+  /** 只读/RX/X 已提交区，inclusive [first,last]；供 Ghidra getReadonly。 */
+  int enumerateReadonlyRanges(QVector<QPair<quint64, quint64>>* out) const;
+  /** 会话标签优先，否则 PDB/符号 → 适合当 C 标识符的名字（可空）。 */
+  QString cIdentifierAt(quint64 addr) const;
   /**
    * R-501：写回并记可回滚补丁（先读原字节）。
    * @param note 日志短注（如 asm/nop/hex）
@@ -407,6 +422,24 @@ public slots:
                             QString* errorOut = nullptr) const;
   bool buildSehRows(quint64 tip, QStringList* rows, QVector<quint64>* addrs,
                     QString* errorOut = nullptr) const;
+
+public:
+  /** tip 落在的 .pdata 函数范围 + 可选异常 handler（用起来主目标）。
+   * 须在 public（勿进 slots）：嵌套 struct 会让 moc 报 Not a signal or slot。 */
+  struct SehCoveringInfo {
+    bool found = false;
+    quint64 begin = 0;
+    quint64 end = 0;
+    quint64 handler = 0;     // 0=无 EHANDLER/UHANDLER
+    quint64 unwindInfo = 0;  // VA；0=未知
+    QString summary;
+  };
+  bool resolveSehCovering(quint64 tip, SehCoveringInfo* out, QString* errorOut = nullptr) const;
+  /** 最近一次 EXCEPTION_DEBUG_EVENT（闸停排障用）。 */
+  quint64 lastExceptionAddress() const { return lastExceptionAddress_.load(); }
+  quint32 lastExceptionCode() const { return lastExceptionCode_.load(); }
+  bool lastExceptionFirstChance() const { return lastExceptionFirstChance_.load(); }
+  QString lastExceptionBrief() const;
   bool buildSectionRows(quint64 tip, QStringList* rows, QVector<quint64>* addrs,
                         QString* errorOut = nullptr) const;
   bool buildEntryAddr(quint64 tip, quint64* entryOut, QString* labelOut,
@@ -440,6 +473,12 @@ public slots:
   static QString mnemonicHelpForDisasmLine(const QString& disasmLine);
   /** R-446：寄存器帮助短文。 */
   static QString registerHelpBrief();
+  /**
+   * 选中反汇址 → Zydis RegInfo/FlagInfo：面板里会出现的读/写寄存器名。
+   * 数值仍是闸停快照；本接口只给涉及标记，不伪造历史值。
+   */
+  bool analyzeInsnRegAccess(quint64 addr, QString* insnOut, QStringList* readsOut,
+                            QStringList* writesOut, QString* errorOut = nullptr) const;
   bool buildUtf16StringRows(quint64 tip, QStringList* rows, QVector<quint64>* addrs,
                             QString* errorOut = nullptr) const;
   bool vaRvaConvert(quint64 tip, quint64 input, bool inputIsVa, quint64* out,
@@ -459,6 +498,10 @@ public slots:
   /** R-503：按日志行下标回滚（写回 was 字节）。 */
   bool sessionPatchRollbackAt(int index, QString* errorOut = nullptr);
   bool sessionPatchCanRollbackAt(int index) const;
+  /** 最近一条可回滚补丁下标（同址取最新）；无则 -1。 */
+  int sessionPatchLatestRollbackIndexAt(quint64 addr) const;
+  /** 读栈顶返回址（ret 跟调用方）；codeBits 跟闸停。 */
+  bool peekStackReturnAddress(quint64* out, QString* errorOut = nullptr) const;
   /** 批75：句柄计数 / TCP / 特权 / PE 字段 / 函数内 call·ret / PEB。 */
   bool processHandleCount(quint32* countOut, QString* errorOut = nullptr) const;
   /** 真读 PEB→Ldr→InLoadOrderModuleList（x64/x86 偏移分支）。 */
@@ -515,6 +558,11 @@ public slots:
   QString pdbSearchPath() const { return pdbSearchPath_; }
   /** CIP/任意地址 → 符号名（需 dbghelp；失败空串）。 */
   QString symbolNameFromAddress(quint64 addr) const;
+  /**
+   * 地址 → 简短函数原型旁注（需 PDB 类型；失败空串）。
+   * 例：CreateFileW(LPCWSTR, DWORD, …) ；无类型则退回空（仍可用符号名旁注）。
+   */
+  QString functionPrototypeAt(quint64 addr) const;
   /** 地址落在映像内时返回模块短名（如 ntdll.dll）；失败空串。R-751。 */
   QString moduleShortNameFromAddress(quint64 addr) const;
   /** 句柄类型名 → 短说明（未知则 type#N / 原文）。R-801。 */
@@ -647,6 +695,8 @@ private:
   DebugEventBreakOptions eventBreak_{};
   /** G-BP-CHANCE：最近一次 EXCEPTION_DEBUG_EVENT 的 dwFirstChance（chDebugEvent 写入）。 */
   std::atomic<bool> lastExceptionFirstChance_{true};
+  std::atomic<quint64> lastExceptionAddress_{0};
+  std::atomic<quint32> lastExceptionCode_{0};
 
   /** PDB/符号搜索路径（SymSetSearchPath；空=系统默认）。 */
   QString pdbSearchPath_;

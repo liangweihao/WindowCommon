@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "theme/CoderNightTheme.h"
 
 #include <QApplication>
 #include <QIcon>
@@ -19,6 +20,7 @@ int main(int argc, char* argv[]) {
   QApplication app(argc, argv);
   QApplication::setApplicationName(QStringLiteral("NovusLab"));
   QApplication::setOrganizationName(QStringLiteral("WindowCommon"));
+  CoderNight::applyToApplication(&app);
   const QIcon appIcon = loadNovusLabIcon();
   QApplication::setWindowIcon(appIcon);
 

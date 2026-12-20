@@ -1,4 +1,4 @@
-# M-MOD · 模块与 LDR
+﻿# M-MOD · 模块与 LDR
 
 > **任务枢纽**（磨合确认 A · 2026-12-15）  
 > 两大类：**已完成** / **待办**。交叉只引用，不双开主责。
@@ -10,8 +10,8 @@
 ## 附件 / FB 文档
 
 - [fb-modules-ldr.md](fb-modules-ldr.md)
-- [fb-module-strings.md](fb-module-strings.md)
-- [fb-utf16-strings.md](fb-utf16-strings.md)
+- [fb-module-strings.md](fb-modules-ldr.md)
+- [fb-utf16-strings.md](fb-modules-ldr.md)
 
 ## 交叉引用
 
@@ -67,8 +67,8 @@
 ### 已交付能力摘要（代码侧，待统一编译验证）
 
 - 2026-12-15 本批：`setupLdrPanel`（过滤/刷新/复制/导出）· LDR↔Enum 对照与缺失告警 · Wow64 首行。模块列表过滤/复制/导出此前已有。细节见 [fb-modules-ldr.md](fb-modules-ldr.md)。
-- 2026-12-15 N-19 子集：模块 ASCII 常驻；见 [fb-module-strings.md](fb-module-strings.md)。
-- 2026-12-15 N-19 UTF-16 常驻；见 [fb-utf16-strings.md](fb-utf16-strings.md)。
+- 2026-12-15 N-19 子集：模块 ASCII 常驻；见 [fb-module-strings.md](fb-modules-ldr.md)。
+- 2026-12-15 N-19 UTF-16 常驻；见 [fb-utf16-strings.md](fb-modules-ldr.md)。
 
 ### 已交付 · 本批加厚（编通待手测）
 
@@ -102,7 +102,7 @@
 | R-1035 | STR | 与 modules/ldr 键不打架 |
 | R-1036 | STR | 复制仍跟可见行 |
 | R-1037 | STR | 本刀不做全进程扫 |
-| R-1038 | STR | 加厚 [fb-module-strings.md](fb-module-strings.md) / [fb-utf16-strings.md](fb-utf16-strings.md) |
+| R-1038 | STR | 加厚 [fb-module-strings.md](fb-modules-ldr.md) / [fb-utf16-strings.md](fb-modules-ldr.md) |
 
 - 2026-12-15 **编通待手测**：模块/LDR 导出路径 R-1001～1008 · 串导出路径 R-1031～1038。
 - 2026-12-17 **手测 OK**：G-T4-MOD（随 G-T4-WALK）。
@@ -173,11 +173,15 @@
 | G-MOD-CS | MOD | 【NovusDbg】侧栏调用栈双击解析不出地址的行（「停住后列出」），底栏写「这一行没有地址」，不跟跳。有地址的行仍跟跳，底栏仍是「反汇：跳到 0x地址（未改正在执行的那一行）」。旁观栈共用这一下。手测 OK（2026-12-18）。加厚 [fb-modules-ldr.md](fb-modules-ldr.md) |
 | G-MOD-HS | MOD | 【NovusDbg】侧栏「SEH / .pdata」双击解析不出地址的行（「停住后列出」），底栏写「这一行没有地址」，不跟跳。有地址的行仍跟跳，底栏仍是「SEH Begin：跟跳 0x地址」。手测 OK（2026-12-19）。加厚 [fb-modules-ldr.md](fb-modules-ldr.md) |
 
-## 待办
+- 2026-12-19 **手测 OK**：G-MOD-XPT-EMPTY。
 
 | ID | 域 | 要点 |
 |----|----|------|
-| G-MOD-XPT-EMPTY | MOD | 【NovusDbg】无导出目录人话 + 基址/路径；仅序号导出列 `#`；窗标题带基址。待你编译。加厚 [fb-modules-ldr.md](fb-modules-ldr.md) |
+| G-MOD-XPT-EMPTY | MOD | 【NovusDbg】无导出目录人话 + 基址/路径；仅序号导出列 `#`；窗标题带基址。手测 OK（2026-12-19）。加厚 [fb-modules-ldr.md](fb-modules-ldr.md) |
+
+## 待办
+
+（空）
 
 ## 说明
 

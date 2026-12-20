@@ -1,4 +1,4 @@
-# M-MEM · 内存 · 图 · Dump
+﻿# M-MEM · 内存 · 图 · Dump
 
 > **任务枢纽**（磨合确认 A · 2026-12-15）  
 > 两大类：**已完成** / **待办**。交叉只引用，不双开主责。
@@ -10,7 +10,7 @@ Memory Map/Dump、内存图常驻
 ## 附件 / FB 文档
 
 - [fb-map-dump.md](fb-map-dump.md)（Map/Dump · 过滤 · 节名 · 改保护）
-- [fb-dump-ascii-runs.md](fb-dump-ascii-runs.md)（宜择机并入 map-dump）
+- [fb-dump-ascii-runs.md](fb-map-dump.md)（宜择机并入 map-dump）
 
 ## 交叉引用
 
@@ -94,7 +94,7 @@ Memory Map/Dump、内存图常驻
 
 ### 已交付能力摘要（代码侧，待统一编译验证）
 
-- 2026-12-15 Map/Dump 常驻 + 保护过滤/节名/改保护 + ASCII 旁注；统一见 [fb-map-dump.md](fb-map-dump.md)（ASCII 细节暂 [fb-dump-ascii-runs.md](fb-dump-ascii-runs.md)，宜并入）。
+- 2026-12-15 Map/Dump 常驻 + 保护过滤/节名/改保护 + ASCII 旁注；统一见 [fb-map-dump.md](fb-map-dump.md)（ASCII 细节暂 [fb-dump-ascii-runs.md](fb-map-dump.md)，宜并入）。
 - 2026-12-15 **编通待手测**：Dump 跟 CIP/CSP R-741～748。
 
 ### 已交付 · 本批加厚（编通待手测）
@@ -347,11 +347,15 @@ Memory Map/Dump、内存图常驻
 
 ## 待办
 
+### 宿主对齐（可按缺口）
+
+（本模块无开放宿主缺口；队首见 [host-align-matrix](../arch/host-align-matrix.md)。）
+
+### 挂起 · 壳面人话（唤醒：宿主主路径缺口清空后）
+
 | ID | 域 | 要点 |
 |----|----|------|
 | G-UX-DUMP-HINT | MEM | 【自有】内存图常驻与 Dump 工作台悬停人话，不写账本号。空列表「停住后列出」。保护勾选 / 复制 / 导出 / Dump选中 / 跟区尾 / 改保护；工作台 CIP～R15、旁注、按指令看、写字节、跟行/箭头/指针、翻页。Graph 窗标题去掉 L1。待你编译。加厚 [fb-map-dump.md](fb-map-dump.md) |
-
-## 说明
 
 ## 说明
 

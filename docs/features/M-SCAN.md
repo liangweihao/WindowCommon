@@ -1,4 +1,4 @@
-# M-SCAN · 扫描与地址表（辅）
+﻿# M-SCAN · 扫描与地址表（辅）
 
 > **任务枢纽**（磨合确认 A · 2026-12-15）  
 > 两大类：**已完成** / **待办**。交叉只引用，不双开主责。
@@ -11,10 +11,10 @@
 
 - [fb-scan-core.md](fb-scan-core.md)
 - [fb-table-suite.md](fb-table-suite.md)
-- [fb-scan-invert-filter.md](fb-scan-invert-filter.md)
-- [fb-table-refresh-values.md](fb-table-refresh-values.md)
-- [fb-scan-add-selected.md](fb-scan-add-selected.md)
-- [fb-aob-hit-count.md](fb-aob-hit-count.md)
+- [fb-scan-invert-filter.md](fb-scan-core.md)
+- [fb-table-refresh-values.md](fb-table-suite.md)
+- [fb-scan-add-selected.md](fb-scan-core.md)
+- [fb-aob-hit-count.md](fb-scan-core.md)
 
 ## 交叉引用
 
@@ -577,17 +577,23 @@ _另见下方 FB 链接与归档 wave done 行_
 ### 已交付能力摘要（代码侧，待统一编译验证）
 
 - 以 Wave2–4 落码与 FB 手测为准；细节见同目录 fb-*.md。
-- 2026-12-15 结果「反选过滤」+ shown/total；见 [fb-scan-invert-filter.md](fb-scan-invert-filter.md)。
-- 2026-12-15 地址表刷值加厚；见 [fb-table-refresh-values.md](fb-table-refresh-values.md)。
-- 2026-12-15 选中入表；见 [fb-scan-add-selected.md](fb-scan-add-selected.md)。
-- 2026-12-15 F-28 AOB 命中计数+限模块；见 [fb-aob-hit-count.md](fb-aob-hit-count.md)。
+- 2026-12-15 结果「反选过滤」+ shown/total；见 [fb-scan-invert-filter.md](fb-scan-core.md)。
+- 2026-12-15 地址表刷值加厚；见 [fb-table-refresh-values.md](fb-table-suite.md)。
+- 2026-12-15 选中入表；见 [fb-scan-add-selected.md](fb-scan-core.md)。
+- 2026-12-15 F-28 AOB 命中计数+限模块；见 [fb-aob-hit-count.md](fb-scan-core.md)。
 
 ## 待办
+
+### 宿主对齐（可按缺口）
+
+（扫表辅线；主路径已可用。队首不占调试对齐 · 见 [host-align-matrix](../arch/host-align-matrix.md)。）
+
+### 挂起 · 壳面人话 / 导出路径（唤醒：宿主主路径缺口清空后）
 
 | ID | 要点 |
 |----|------|
 | G-UX-SCAN-FORM | 【自有】左栏只露当前阶段扫型（未出结果=首扫项，有结果=再次项）；项名无「首扫·/再次·」；无教程条。类型写 Byte/Word/…；舍入只在 Float/Double 时出现。结果右键跟到反汇/复制这个值；地址表回车改值。待你编译。加厚 [fb-scan-core.md](fb-scan-core.md) |
-| G-UX-SCAN-TABLE | 【自有】扫描右栏：过滤框+过滤钮+列表+改值。细筛进过滤窗。表右键跟到反汇/复制描述。结果下无教程、无空按钮行。结果勾选「不含这些字」；没结果不占 0/0。待你编译。加厚 [fb-scan-core.md](fb-scan-core.md) · [fb-scan-invert-filter.md](fb-scan-invert-filter.md) |
+| G-UX-SCAN-TABLE | 【自有】扫描右栏：过滤框+过滤钮+列表+改值。细筛进过滤窗。表右键跟到反汇/复制描述。结果下无教程、无空按钮行。结果勾选「不含这些字」；没结果不占 0/0。待你编译。加厚 [fb-scan-core.md](fb-scan-core.md) |
 | G-UX-SCAN-HINT | 【自有】扫描类型/菜单 tooltip 去账本号；AOB/AA 窗标题人话。待你编译。加厚 [fb-scan-core.md](fb-scan-core.md) |
 | G-UX-SCAN-MENU | 【自有】扫描状态去「B ·」；扫描/地址表主项与过滤窗主勾选悬停人话；Dump/导出表窗标题人话。归档导出墙仍后。待你编译。加厚 [fb-scan-core.md](fb-scan-core.md) |
 | G-UX-TABLE-HINT | 【自有】地址表列表悬停去 D80；改值/冻/删补人话悬停；复制表行/再加入/粘贴址/设分组及常用冻·统计·折叠主项悬停人话。复合导出墙仍后。待你编译。加厚 [fb-scan-core.md](fb-scan-core.md) |

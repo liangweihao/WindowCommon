@@ -5,10 +5,12 @@
 #include <QList>
 #include <QPair>
 #include <QVector>
+#include <QPoint>
 #include <QWidget>
 
 class QCheckBox;
 class QComboBox;
+class QDockWidget;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -17,6 +19,8 @@ class QPlainTextEdit;
 class QPushButton;
 class QTabBar;
 class QTabWidget;
+class QTableWidget;
+class QSplitter;
 class QVBoxLayout;
 class QTreeWidget;
 
@@ -35,6 +39,8 @@ public:
   int stopContextTabIndex() const;
 
   void setAttached(bool attached);
+  /** G-NAV-PANEL / G-NAV-TREE：滚到反汇上方常驻跟跳树并聚焦。 */
+  void focusNavHistoryPanel();
   void showDisconnectedReadonly(bool on);
   void setEnterDebugEnabled(bool on);
   void setStoppedSnapshot(const QStringList& disasmLines, const QString& regsText);
@@ -46,6 +52,8 @@ public:
   void setSessionFunctionStartQuery(std::function<bool(quint64)> query);
   void refreshSessionFunctionMarks();
   void setXrefBusy(const QString& status);
+  /** 找引用 / 分析模块 loading（页内闸；与后端 isXrefJobBusy 双闸）。 */
+  bool isXrefLoading() const { return xrefBusy_; }
   void setXrefResults(const QString& scopeLabel, const QStringList& incoming,
                      const QStringList& outgoing, const QString& error);
   /** FB-CPU：跟跳请求失败时清 applying，避免栈锁死。 */
@@ -55,6 +63,25 @@ public:
   /** FB-CPU：滚底/滚顶续解追加/前置行。 */
   void appendDisasmLines(const QStringList& disasmLines);
   void prependDisasmLines(const QStringList& disasmLines);
+  /** G-CPU-DOCK-PAGE：只往反汇 Dock 续页，不动主列表。 */
+  void appendCpuDockLines(const QStringList& disasmLines);
+  void prependCpuDockLines(const QStringList& disasmLines);
+  /** G-CPU-XMOD-PROC / CANVAS：抽样跨模边表 + 可点画布。mergeIntoBank=false 时不回写边库/上次（BANKRO）。 */
+  void showCpuXmodProcEdges(const QStringList& edgeRows, bool mergeIntoBank = true);
+  /** G-CPU-XMOD-REOPEN：再打开上次全跨结果（不重扫）。 */
+  void reopenCpuXmodProcEdges();
+  /** G-CPU-XMOD-BANK：打开持久边库（合并历次全跨）。 */
+  void openCpuXmodBank();
+  /** G-CPU-XMOD-CLEAR：清空持久边库。 */
+  void clearCpuXmodBank();
+  /** G-CPU-XMOD-FOCUS：Dock 脱钩焦点 / 钉址（0=无）。 */
+  quint64 cpuDockFocusAddr() const { return cpuDockFocusAddr_; }
+  quint64 cpuDockPinAddr() const { return cpuDockPinAddr_; }
+  QString moduleNameAt(quint64 addr) const { return moduleShortNameAt(addr); }
+  /** 解析反汇行址与跟跳目标；供跨模抽样。 */
+  bool tryParseDisasmEdge(const QString& line, quint64* from, quint64* to) const;
+  /** 只解析反汇行址（无跟跳目标亦可）；供 FALL 落空探测。 */
+  bool tryParseDisasmAddr(const QString& line, quint64* out) const;
   void setBreakpointRows(const QStringList& rows);
   /** G-T1-HIT：0 没有可停的断点，1 已选中，2 在表里但被过滤挡住。 */
   int focusStoppedBreakpoint(quint64 cip);
@@ -112,14 +139,27 @@ public:
   void setCallStackPanelRows(const QStringList& rows, quint32 viewTid = 0);
   /** G-T4-FRAME：0 没有当前帧，1 已选中最上头有地址的帧。 */
   int focusCurrentCallStackFrame();
-  /** G-THR-PAIR：下面另开一列旁观栈，不改上面的视图栈。 */
+  /** G-CALL-INF：旁观 upsert（同 TID 刷新；否则新开列，不封顶）。 */
+  void upsertPeekCallStackRows(const QStringList& rows, quint32 tid);
+  /** 兼容：写入第 1～4 旁列（内部走动态列）。 */
   void setPeekCallStackRows(const QStringList& rows, quint32 tid);
-  /** G-THR-TWO：再钉一条，不盖住上面的旁观。 */
   void setPeek2CallStackRows(const QStringList& rows, quint32 tid);
-  quint32 peekThreadId() const { return callStackPeekTid_; }
-  quint32 peek2ThreadId() const { return callStackPeek2Tid_; }
+  void setPeek3CallStackRows(const QStringList& rows, quint32 tid);
+  void setPeek4CallStackRows(const QStringList& rows, quint32 tid);
+  QVector<quint32> peekThreadIds() const;
+  int peekSlotCount() const;
+  quint32 peekThreadId() const;
+  quint32 peek2ThreadId() const;
+  quint32 peek3ThreadId() const;
+  quint32 peek4ThreadId() const;
   void clearPeekCallStack();
-  /** G-THR-COPY：旁观列和再钉列的正文；没有旁观时为空。 */
+  /** G-CALL-CLOSE：只收回第 index 旁列；其余旁列保留。 */
+  void closePeekSlot(int index);
+  /** G-CALL-MOVE：旁列与左/右邻对调（dir=-1 左，+1 右）。 */
+  void movePeekSlot(int index, int dir);
+  /** G-CALL-DRAG：旁列拖到目标下标（含空位槽）。 */
+  void movePeekSlotTo(int from, int to);
+  /** G-THR-COPY：全部旁观列正文；没有旁观时为空。 */
   QString peekCallStackText() const;
   void setMemoryMapPanelRows(const QStringList& rows);
   void setPrivilegePanelRows(const QStringList& rows);
@@ -928,6 +968,10 @@ signals:
   /** FB-CPU：列表近底 → 续解 known 行之后；近顶 → 向前补。 */
   void disasmExtendForwardRequested(quint64 lastInstrAddr);
   void disasmExtendBackwardRequested(quint64 firstInstrAddr);
+  void cpuDockExtendForwardRequested(quint64 lastInstrAddr);
+  void cpuDockExtendBackwardRequested(quint64 firstInstrAddr);
+  /** G-CPU-XMOD-PROC：按模块表抽样反汇扫跨模边。 */
+  void cpuXmodProcScanRequested();
   /** D134 ★A：复制 Trace 记录到剪贴板。 */
   void copyTraceRequested();
   /** D135 ★A：复制断点列表全文到剪贴板。 */
@@ -1112,17 +1156,49 @@ private:
   QStringList sourceBack_;                 // G-SRC-BACK：上一份提示
   bool sourceApplyingBack_ = false;
   QListWidget* stackSlotList_ = nullptr;
-  QListWidget* callStackList_ = nullptr;
-  QListWidget* callStackPeekList_ = nullptr;       // G-THR-PAIR：旁观列
-  QListWidget* callStackPeek2List_ = nullptr;      // G-THR-TWO：再钉一条
+  QTableWidget* callStackTable_ = nullptr;  // G-CALL-GUI：多列调用栈
+  QSplitter* callStackCols_ = nullptr;       // G-CALL-COLS：按线程横排
+  /** G-CALL-INF / CLOSE / MOVE：动态旁观列（不封顶；× / ←→）。 */
+  struct CallStackPeekSlot {
+    QWidget* col = nullptr;
+    QWidget* head = nullptr;
+    QLabel* caption = nullptr;
+    QPushButton* leftBtn = nullptr;
+    QPushButton* rightBtn = nullptr;
+    QPushButton* popBtn = nullptr;  // G-CALL-POP / G-CALL-DOCK：停靠窗
+    QPushButton* closeBtn = nullptr;
+    QListWidget* list = nullptr;
+    quint32 tid = 0;
+  };
+  /** G-CALL-DOCK：旁观停靠窗（同 TID 闸停同步刷）。 */
+  struct PeekDockSlot {
+    quint32 tid = 0;
+    QDockWidget* dock = nullptr;
+    QListWidget* list = nullptr;
+    QLabel* titleLab = nullptr;  // G-CALL-DOCK-BTN：自定义标题
+  };
+  void refreshPeekSlotChrome(int index);
+  QVector<CallStackPeekSlot> callStackPeeks_;
+  QVector<PeekDockSlot> peekDocks_;
+  int peekDragFrom_ = -1;
+  QPoint peekDragStart_;
+  void ensurePeekSlot(int index);
+  void setPeekSlotRows(int index, const QStringList& rows, quint32 tid);
+  QString peekSlotTitle(int index, quint32 tid) const;
+  int peekIndexForHead(QObject* obj) const;
+  void openOrRaisePeekDock(int peekIndex);
+  void syncPeekDock(quint32 tid, QListWidget* srcList);
+  void copyPeekListTo(QListWidget* dst, QListWidget* src);
+  void savePeekDockGeometry(quint32 tid, QDockWidget* dock) const;
+  void restorePeekDockGeometry(quint32 tid, QDockWidget* dock) const;
+  Qt::DockWidgetArea peekDockArea(quint32 tid) const;
   QListWidget* callStackActionList_ = nullptr;     // 跟返回/跟栈/看槽用最近点过的那一列
   QLabel* callStackCaption_ = nullptr;             // G-THR-TID：这叠帧属于哪条线程
-  QLabel* callStackPeekCaption_ = nullptr;         // G-THR-PAIR
-  QLabel* callStackPeek2Caption_ = nullptr;        // G-THR-TWO
-  quint32 callStackPeekTid_ = 0;
-  quint32 callStackPeek2Tid_ = 0;
   QPushButton* callStackFollowRetBtn_ = nullptr;  // G-THR-RET：跟返回
   QPushButton* callStackFollowSpBtn_ = nullptr;   // G-THR-SP：跟栈
+  QPushButton* callStackFollowArgBtn_ = nullptr;  // G-CALL-FOLLOWARG：跟参（=参1）
+  QPushButton* callStackFollowArgNBtn_[4] = {};   // G-CALL-ARGN：参1～参4
+  QPushButton* callStackArgsBtn_ = nullptr;       // G-CALL-PARAM：看参弹窗
   QPushButton* callStackFrameSlotsBtn_ = nullptr; // G-THR-SLOT：看这一帧的槽
   QPushButton* callStackPeekBtn_ = nullptr;       // G-THR-PEEK：看这条线程的栈
   QPushButton* callStackPeekClearBtn_ = nullptr;  // G-THR-PAIR：收回旁观
@@ -1187,6 +1263,28 @@ private:
   bool bpRowsUpdating_ = false;
   QStringList allBreakpointRows_;  // D104：过滤源
   QListWidget* disasm_ = nullptr;  // FB-CPU：虚拟续解列表（非固定文本窗）
+  /** G-CPU-DOCK：反汇独立停靠窗（闸停同步主列表）。 */
+  QDockWidget* cpuDisasmDock_ = nullptr;
+  QListWidget* cpuDisasmDockList_ = nullptr;
+  QLabel* cpuDisasmDockTitle_ = nullptr;
+  QLabel* cpuDisasmDockXmod_ = nullptr;  // G-CPU-XMOD：跨模块跟跳提示
+  QListWidget* cpuDisasmDockXmodList_ = nullptr;  // G-CPU-XMOD-LIST：跨模边表
+  bool cpuDockExtendPending_ = false;    // G-CPU-DOCK-CACHE：Dock 发起的续解
+  bool cpuDockDetached_ = false;         // G-CPU-DOCK-PAGE：与主列表脱钩
+  quint64 cpuDockPinAddr_ = 0;           // 续解后钉住的址
+  quint64 cpuDockFocusAddr_ = 0;         // G-CPU-DOCK-FOCUS：脱钩独立 ◇
+  QVector<QPair<QString, quint64>> cpuDockXmodEdges_;  // G-CPU-XMOD-GO / LIST
+  QStringList cpuXmodLastEdges_;  // G-CPU-XMOD-REOPEN
+  void openOrRaiseCpuDisasmDock();
+  void syncCpuDisasmDock();
+  void refreshCpuDockXmodFromList();
+  void refreshCpuDockCipHighlight();  // G-CPU-DOCK-CIP / FOCUS
+  void scrollCpuDockToCip();          // G-CPU-DOCK-CIP
+  void onCpuDisasmDockScroll(int value);
+  void onCpuDisasmDockCurrentChanged();  // G-CPU-DOCK-FOCUS
+  void requestCpuDockExtendTop();
+  void requestCpuDockExtendBottom();
+  QString moduleShortNameAt(quint64 addr) const;
   std::function<bool(quint64)> sessionFnStartQuery_;  // G-CPU-FNMARK
   QPushButton* disasmNavBackBtn_ = nullptr;  // FB-CPU 加厚：←
   QPushButton* disasmNavFwdBtn_ = nullptr;   // FB-CPU 加厚：→
@@ -1197,7 +1295,7 @@ private:
   QPushButton* disasmMarkFnBtn_ = nullptr;   // G-CPU-FN：记成函数
   QPushButton* disasmFnStartBtn_ = nullptr;  // G-CPU-FNGO：跟到起点
   QPushButton* disasmFnEndBtn_ = nullptr;    // G-CPU-FNEND：跟到结尾
-  QListWidget* disasmNavHistoryList_ = nullptr;  // R-731：跟跳历史迷你列表
+  QTreeWidget* disasmNavHistoryTree_ = nullptr;  // G-NAV-TREE：来处嵌套三列跟跳树
   QLineEdit* disasmGotoEdit_ = nullptr;          // R-861：转到地址
   QPushButton* disasmReturnCipBtn_ = nullptr;    // 薄条：回到 CIP
   QLabel* insnHelpLabel_ = nullptr;          // R-443：当前行助记符帮助
@@ -1213,6 +1311,7 @@ private:
   bool disasmNavApplying_ = false;
   int disasmNavIndexBeforeApply_ = -1;
   void refreshDisasmNavHistoryList();
+  int selectedNavHistoryRow() const;
   QString disasmNavHistoryLine(int index) const;
   QString currentWindowFirstInsn() const;
   QPlainTextEdit* regs_ = nullptr;

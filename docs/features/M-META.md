@@ -1,4 +1,4 @@
-# M-META · 任务元层 / 壳态
+﻿# M-META · 任务元层 / 壳态
 
 > **任务枢纽**（磨合确认 A · 2026-12-15）  
 > 两大类：**已完成** / **待办**。交叉只引用，不双开主责。
@@ -12,9 +12,9 @@
 - [fb-meta-shell.md](fb-meta-shell.md)
 - [fb-notes.md](fb-notes.md)
 - [fb-bookmarks-labels.md](fb-bookmarks-labels.md)
-- [fb-recent-gotos.md](fb-recent-gotos.md)
+- [fb-recent-gotos.md](fb-cpu-virtual-disasm.md)
 - [fb-log-conclusion-filter.md](fb-log-conclusion-filter.md)
-- [fb-anno-session-json.md](fb-anno-session-json.md)
+- [fb-anno-session-json.md](fb-bookmarks-labels.md)
 - [INDEX.md](INDEX.md)
 
 ## 交叉引用
@@ -173,16 +173,16 @@
 | R-785 | LIB | 本刀不做自动落盘 |
 | R-786 | LIB | 本刀不做 Favourites |
 | R-787 | LIB | 导入成功仍刷新面板 |
-| R-788 | LIB | 加厚 [fb-anno-session-json.md](fb-anno-session-json.md) |
+| R-788 | LIB | 加厚 [fb-anno-session-json.md](fb-bookmarks-labels.md) |
 
 ### 已交付能力摘要（代码侧，待统一编译验证）
 
 - 2026-12-15 本批：`setPausedShellEnabled` · 停住全左栏对齐刷新 · 继续/结束灰显写 · 底栏「结论：」一行。细节见 [fb-meta-shell.md](fb-meta-shell.md)。  
 - 2026-12-15 N-07 子集：Notes 常驻；见 [fb-notes.md](fb-notes.md)。  
 - 2026-12-15 N-20 子集：书签+标签常驻；见 [fb-bookmarks-labels.md](fb-bookmarks-labels.md)。  
-- 2026-12-15 最近跟跳常驻；见 [fb-recent-gotos.md](fb-recent-gotos.md)。  
+- 2026-12-15 最近跟跳常驻；见 [fb-recent-gotos.md](fb-cpu-virtual-disasm.md)。  
 - 2026-12-15 N-06「仅结论」过滤；见 [fb-log-conclusion-filter.md](fb-log-conclusion-filter.md)。  
-- 2026-12-15 N-20 会话库 JSON 进出；见 [fb-anno-session-json.md](fb-anno-session-json.md)。  
+- 2026-12-15 N-20 会话库 JSON 进出；见 [fb-anno-session-json.md](fb-bookmarks-labels.md)。  
 - 2026-12-15 **编通待手测**：仅错误/警告 R-771～778 · JSON 记住路径 R-781～788。  
 - 硬闸仍有效：编译等用户通知；禁止擅自 commit/push（见 INDEX）。
 
@@ -223,7 +223,7 @@
 | R-1165 | RECENT | 与 JSON/书签键不打架 |
 | R-1166 | RECENT | 复制不回归 |
 | R-1167 | RECENT | 本刀不做跨会话持久化 |
-| R-1168 | RECENT | 加厚 [fb-recent-gotos.md](fb-recent-gotos.md) |
+| R-1168 | RECENT | 加厚 [fb-recent-gotos.md](fb-cpu-virtual-disasm.md) |
 | R-1171 | XREF | 入边导出记住上次路径（分键） |
 | R-1172 | XREF | 出边导出记住上次路径（分键） |
 | R-1173 | XREF | 空路径回落默认文件名 |
@@ -231,7 +231,7 @@
 | R-1175 | XREF | 与 recent 键不打架 |
 | R-1176 | XREF | 复制不回归 |
 | R-1177 | XREF | 本刀不做全库 xref |
-| R-1178 | XREF | 加厚 [fb-xref.md](fb-xref.md) / [fb-xref-thicken.md](fb-xref-thicken.md) |
+| R-1178 | XREF | 加厚 [fb-xref.md](fb-xref.md) / [fb-xref-thicken.md](fb-xref.md) |
 
 - 2026-12-15 **编通待手测**：最近跟跳导出路径 R-1161～1168 · xref 导出路径 R-1171～1178。
 
@@ -257,7 +257,7 @@
 | R-1475 | LIB | 书签/标签导出不回归 |
 | R-1476 | LIB | Notes 导出不回归 |
 | R-1477 | LIB | 本刀不做自动持久化 |
-| R-1478 | LIB | 加厚 [fb-anno-session-json.md](fb-anno-session-json.md) |
+| R-1478 | LIB | 加厚 [fb-anno-session-json.md](fb-bookmarks-labels.md) |
 | R-1481 | LIB | 工具「导入注解 JSON」接 `annoJson`（与导出同键） |
 | R-1482 | LIB | 空路径允许空起步 |
 | R-1483 | LIB | 失败不写坏路径 |
@@ -265,7 +265,7 @@
 | R-1485 | LIB | 与面板导入不打架 |
 | R-1486 | LIB | 导入后面板刷新不回归（工具入口可后置刷） |
 | R-1487 | LIB | 本刀不做合并冲突 UI |
-| R-1488 | LIB | 加厚 [fb-anno-session-json.md](fb-anno-session-json.md) |
+| R-1488 | LIB | 加厚 [fb-anno-session-json.md](fb-bookmarks-labels.md) |
 
 - 2026-12-15 **编通待手测**：工具注解 JSON 进出同键 R-1471～1488。
 
@@ -316,6 +316,7 @@
 - 2026-12-18 **待你编译**：G-UX-SESSION-WORD。
 - 2026-12-18 **待你编译**：G-UX-RUN-LOG。
 - 2026-12-18 **编通待手测**：G-UX-EXPORT-PATH。
+- 2026-12-18 **待你编译**：G-UX-FAIL-WORD。
 - 2026-12-17 **待你编译**：G-NOTE-DEL。
 - 2026-12-17 **待你编译**：G-NOTE-TXT。
 - 2026-12-18 **编通待手测**：G-PE-SEC（已编译）。
@@ -324,6 +325,12 @@
 - 2026-12-18 **手测 OK**：G-PE-GO。
 
 ## 待办
+
+### 宿主对齐（可按缺口）
+
+（本模块无开放宿主缺口；队首见 [host-align-matrix](../arch/host-align-matrix.md) → M-BP `G-BP-EXCEPT`。）
+
+### 挂起 · 壳面人话（唤醒：宿主主路径缺口清空后）
 
 | ID | 要点 |
 |----|------|
@@ -348,6 +355,7 @@
 | G-UX-SESSION-WORD | 【自有】会话用语去「锚定」/Titan/Init/D39：附加成功、请先附加、调试结束·进程还在；脱离/停止/打开文件/附加进调试底栏人话；启动参数「保留映像基址」；反汇视图跳转旁注人话。归档墙仍后。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
 | G-UX-RUN-LOG | 【自有】运行条/断点动作底栏去 DebugBackend 前缀：继续·步过·步进·暂停·首停；下/删 Soft·HW·Mem·日志断；条件写清；API 命中策略；字符串扫「匹配方式」；附加 Map/Dump 头与扫串截断人话。归档墙仍后。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
 | G-UX-EXPORT-PATH | 【自有】常用导出成功底栏去「扫描：/AddressTable：/断点：」：扫描结果、表文本、冻/未冻/备注/分组、断点列表、.CT。复合 D★ 导出墙仍后。编通待手测。加厚 [fb-log-conclusion-filter.md](fb-log-conclusion-filter.md) · [fb-table-suite.md](fb-table-suite.md) · [fb-bp-suite.md](fb-bp-suite.md) |
+| G-UX-FAIL-WORD | 【自有】面板读失败占位人话：TEB/栈槽/调用栈/SEH/Source/LDR/特权/句柄/TCP/字符串/模块/线程写「读不到 …」，不写「TEB失败」「枚举失败」式粘连。待你编译。加厚 [fb-meta-shell.md](fb-meta-shell.md) |
 
 ### 挂起（2026-12-16）
 

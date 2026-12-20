@@ -399,9 +399,55 @@ flowchart LR
 
 ## 待办
 
+### 宿主对齐（可按缺口）
+
+| ID | 域 | 要点 |
+|----|----|------|
+| G-CALL-ARGS | CALL | 【NovusDbg】调用栈帧行尾「参」最多 4 字（顶帧 x64 寄存器 / 其它读栈）。待你编译。仍欠：结构体展开。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-NAMED | CALL | 【NovusDbg】有 PDB 形参名时「参」写成 名=值（最多 4）；无则仍纯十六进制。待你编译。仍欠：结构体展开。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-TYPE | CALL | 【NovusDbg】有 PDB 时「参」尽量 名:类型=值（指针/基类型短名）；跟参仍吃 0x。待你编译。仍欠：结构体展开。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-GUI | CALL | 【NovusDbg】调用栈多列表格（# / 地址 / 模块!符号 / 返回 / 栈 / 参）；双击与旁观列不改。待你编译。仍欠：停靠拖拽。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-COLS | CALL | 【NovusDbg】按线程横排：视图 / 旁观 / 再钉左右分列；收回旁观收起旁列。待你编译。仍欠：停靠拖拽。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-FOLLOWARG | CALL | 【NovusDbg】双击「参」列或「跟参」→ Dump 跟第一个非零参值。待你编译。仍欠：结构体展开。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-ARGN | CALL | 【NovusDbg】参1～参4 按序号 Dump 跟第 N 个非零参值；跟参=参1。待你编译。仍欠：结构体展开。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-MANY | CALL | 【NovusDbg】旁观最多 4 列（旁观/再钉/旁3/旁4）。待你编译。已加厚见 G-CALL-INF。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-PEEKN | CALL | 【NovusDbg】旁观动态列最多 8。待你编译。已加厚见 G-CALL-INF。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-INF | CALL | 【NovusDbg】旁观列不封顶：同 TID 刷新、新 TID 新开、不换末列。待你编译。已加厚见 G-CALL-CLOSE。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-PARAM | CALL | 【NovusDbg】「看参」弹窗列出帧形参最多 16（列旁注仍 4）；双击 Dump。待你编译。已加厚见 G-CALL-STRUCT。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-CLOSE | CALL | 【NovusDbg】旁列标题 × 只收回这一列；空位可再钉；收回旁观仍全收。待你编译。已加厚见 G-CALL-MOVE。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-MOVE | CALL | 【NovusDbg】旁列 ←/→ 与邻列对调；到边提示。待你编译。已加厚见 G-CALL-DRAG。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-DRAG | CALL | 【NovusDbg】旁列标题拖到另一列换位。待你编译。仍欠：独立停靠窗。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-STRUCT | CALL | 【NovusDbg】看参：指针→UDT 一层 `.字段=值`（最多 6）；列不展开。待你编译。已加厚见 G-CALL-NEST。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-NEST | CALL | 【NovusDbg】看参嵌套：成员指针→UDT 再一层（共≤2 层）。待你编译。仍欠：更深嵌套。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-ARRAY | CALL | 【NovusDbg】看参数组：前≤8 元 `[i]=值`；类型旁注 `T[N]`。待你编译。仍欠：多维/动态长度。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-VALUDT | CALL | 【NovusDbg】看参值传 UDT：按栈槽展开字段。待你编译。已加厚见 G-CALL-REGUDT。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-REGUDT | CALL | 【NovusDbg】看参：寄存器内 UDT≤8 按位拆字段。待你编译。已加厚见 G-CALL-FLOAT。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-POP | CALL | 【NovusDbg】旁列「窗」弹出浮动快照；双击跟 PC。待你编译。已加厚见 G-CALL-DOCK。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-DOCK | CALL | 【NovusDbg】旁列「窗」→ QDockWidget 停泊；同 TID 闸停同步刷。待你编译。已加厚见 G-CALL-DOCK-GEO。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-DOCK-GEO | CALL | 【NovusDbg】旁观 Dock 几何按 TID 写入 QSettings，再开灌回。待你编译。已加厚见 G-CALL-DOCK-AREA。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-DOCK-AREA | CALL | 【NovusDbg】旁观 Dock 停靠区（左/右/上/下）按 TID 持久化。待你编译。已加厚见 G-CALL-DOCK-STATE。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-DOCK-STATE | CALL | 【NovusDbg】主窗 saveState/geometry 持久化；旁观 Dock 再开 restoreState。待你编译。已加厚见 G-CALL-DOCK-TAB。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-DOCK-TAB | CALL | 【NovusDbg】多旁观非浮动 Dock tabify 成标签。待你编译。已加厚见 G-CALL-DOCK-SPLIT。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-DOCK-SPLIT | CALL | 【NovusDbg】有 dockState 不强制 tabify；异侧记 solo。待你编译。已加厚见 G-CALL-DOCK-BTN。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-DOCK-BTN | CALL | 【NovusDbg】旁观 Dock 标题栏叠/拆/×。待你编译。已加厚见 G-CALL-DOCK-DRAG。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-DOCK-DRAG | CALL | 【NovusDbg】AllowTabbedDocks + GroupedDragging 拖标签换序。待你编译。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-VARARG | CALL | 【NovusDbg】具名≥4 多窥栈字，看参插入 …。待你编译。仍欠：真变参标记。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-THIS | CALL | 【NovusDbg】PDB 首个无名指针形参标 this。待你编译。仍欠：完整 thiscall 图。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-FLOAT | CALL | 【NovusDbg】顶帧 float/double 按槽吃 XMM0–3 + 十进制旁注。待你编译。已加厚见 G-CALL-VECTORCALL。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-VECTORCALL | CALL | 【NovusDbg】__vectorcall：GPR/XMM 分计，浮点至 XMM5。待你编译。已加厚见 G-CALL-HVA。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-HVA | CALL | 【NovusDbg】vectorcall 下 float/double[2-4] 连占 XMM。待你编译。已加厚见 G-CALL-YMM。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-YMM | CALL | 【NovusDbg】vectorcall 下 m256/float[8] 读 YMM 高 128。待你编译。已加厚见 G-CALL-M512。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-M512 | CALL | 【NovusDbg】vectorcall 下 m512/float[16] 读 ZMM 高 256。待你编译。已加厚见 ZMM16。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-ZMM16 | CALL | 【NovusDbg】ZMM16–21 整颗；m512 在 ZMM0–5 满后回落。待你编译。已加厚见 KMASK。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-KMASK | CALL | 【NovusDbg】看参 mmask/opmask ← k1–k7（XSTATE）。待你编译。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-CALL-DOCK-HANDLE | CALL | 【NovusDbg】旁观 Dock 标题 ⠿ 拖把手撕浮动。待你编译。加厚 [fb-callstack.md](fb-callstack.md) |
+
+### 挂起 · 壳面人话（唤醒：宿主主路径缺口清空后）
+
 | ID | 域 | 要点 |
 |----|----|------|
 | G-UX-STACK-PANE | STK | 【自有】「栈」Tab 只留 TEB / 栈槽 / 调用栈 / SEH；笔记补丁书签进「其余」。页内命令墙收进顶栏「视图 → 栈」和右键。标题去掉「常驻」。待你编译。加厚 [fb-callstack.md](fb-callstack.md) |
+| G-UX-STACK-MENU | STK | 【自有】「视图 → 栈」改调用栈/栈槽/TEB/SEH 分层，低频进「更多」。待你编译。加厚 [fb-callstack.md](fb-callstack.md) · [fb-meta-shell.md](fb-meta-shell.md) |
 | G-UX-STACK-HINT | STK | 【自有】调用栈/旁观/SEH 命令悬停去 G-THR/G-SEH 账本：复制这一帧·返回·栈址·符号、看这一帧的槽、旁观开/收/复制/导出、旁观·再钉列表、跟结束、复制开始/结束。待你编译。加厚 [fb-callstack.md](fb-callstack.md) |
 
 ## 说明

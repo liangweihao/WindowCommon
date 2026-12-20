@@ -62,6 +62,7 @@
 #include <QDesktopServices>
 #include <QUrl>
 #include <QDir>
+#include <QCloseEvent>
 #include <QSettings>
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
@@ -71,11 +72,23 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   addressTable_ = new AddressTableClient(this);
   hostBridge_ = new InspectHostBridge(this);
   hostBridge_->bind(debugBackend_, session_);
+  loadDebugEventBreakOptionsFromSettings();
 
   setWindowTitle(QStringLiteral("NovusLab"));
   resize(1280, 800);
   buildMenus();
   buildUi();
+  // G-CALL-DOCK-DRAG：允许标签拖拽换序 / 分组拖
+  setDockOptions(dockOptions() | QMainWindow::AllowTabbedDocks |
+                 QMainWindow::GroupedDragging);
+  // G-CALL-DOCK-STATE：主窗几何 / dock 布局（旁观 Dock 按 objectName 对得上才归位）
+  {
+    QSettings s;
+    const QByteArray geo = s.value(QStringLiteral("mainWindow/geometry")).toByteArray();
+    if (!geo.isEmpty()) restoreGeometry(geo);
+    const QByteArray dock = s.value(QStringLiteral("mainWindow/dockState")).toByteArray();
+    if (!dock.isEmpty()) restoreState(dock);
+  }
 
   connect(session_, &SessionState::changed, this, &MainWindow::refreshSessionChrome);
   connect(session_, &SessionState::logLine, bottom_, &BottomStatusPanel::appendLog);
@@ -1423,7 +1436,7 @@ void MainWindow::buildUi() {
     dlg.resize(720, 420);
     auto* lay = new QVBoxLayout(&dlg);
     if (!ok) {
-      lay->addWidget(new QLabel(err.isEmpty() ? QStringLiteral("调用栈失败") : err, &dlg));
+      lay->addWidget(new QLabel(err.isEmpty() ? QStringLiteral("读不到调用栈") : err, &dlg));
     } else {
       lay->addWidget(new QLabel(QStringLiteral("双击帧 → 反汇跟跳 PC"), &dlg));
       auto* list = new QListWidget(&dlg);
@@ -1646,27 +1659,29 @@ void MainWindow::buildUi() {
       debugPage_->setXrefResults({}, {}, {}, QStringLiteral("请先进入调试"));
       return;
     }
-    int added = 0;
-    int table = 0;
-    int xrefEdges = 0;
-    QString modLabel;
-    QString err;
-    if (!debugBackend_->analyzeModuleFunctions(addrHint, &added, &table, &modLabel, &err,
-                                               &xrefEdges)) {
-      debugPage_->setXrefResults({}, {}, {},
-                                 err.isEmpty() ? QStringLiteral("分析模块失败") : err);
+    if (!debugBackend_->startAnalyzeModuleFunctions(addrHint)) {
+      debugPage_->setXrefResults({}, {}, {}, QStringLiteral("已有找引用/分析在进行"));
       return;
     }
-    const QString status =
-        QStringLiteral("分析完成 · %1 · 新函数约 %2 · 会话表 %3 · 代码入边缓存 %4")
-            .arg(modLabel.isEmpty() ? QStringLiteral("模块") : modLabel)
-            .arg(added)
-            .arg(table)
-            .arg(xrefEdges);
-    debugPage_->setXrefResults(status, {}, {}, {});
-    bottom_->appendLog(QStringLiteral("分析库(L1+X1)：%1").arg(status));
-    debugPage_->refreshSessionFunctionMarks();
   });
+  connect(debugBackend_, &DebugBackendClient::analyzeModuleFinished, this,
+          [this](bool ok, int added, int table, int xrefEdges, const QString& modLabel,
+                 const QString& err) {
+            if (!ok) {
+              debugPage_->setXrefResults({}, {}, {},
+                                         err.isEmpty() ? QStringLiteral("分析模块失败") : err);
+              return;
+            }
+            const QString status =
+                QStringLiteral("分析完成 · %1 · 新函数约 %2 · 会话表 %3 · 代码入边缓存 %4")
+                    .arg(modLabel.isEmpty() ? QStringLiteral("模块") : modLabel)
+                    .arg(added)
+                    .arg(table)
+                    .arg(xrefEdges);
+            debugPage_->setXrefResults(status, {}, {}, {});
+            bottom_->appendLog(QStringLiteral("分析库(L1+X1)：%1").arg(status));
+            debugPage_->refreshSessionFunctionMarks();
+          });
   connect(debugPage_, &DebugModePage::xrefFindRequested, this,
           [this](quint64 target, int scopeKind, quint64 customStart, quint64 customSize,
                  int matchMode) {
@@ -1674,12 +1689,17 @@ void MainWindow::buildUi() {
               debugPage_->setXrefResults({}, {}, {}, QStringLiteral("请先进入调试"));
               return;
             }
-            QStringList incoming;
-            QStringList outgoing;
-            QString scope;
-            QString err;
-            if (!debugBackend_->findXrefsTo(target, scopeKind, customStart, customSize, &incoming,
-                                           &outgoing, &scope, &err, matchMode)) {
+            if (!debugBackend_->startFindXrefsTo(target, scopeKind, customStart, customSize,
+                                                 matchMode)) {
+              debugPage_->setXrefResults({}, {}, {}, QStringLiteral("已有找引用/分析在进行"));
+              return;
+            }
+          });
+  connect(debugBackend_, &DebugBackendClient::xrefFindFinished, this,
+          [this](bool ok, quint64 target, int matchMode, const QStringList& incoming,
+                 const QStringList& outgoing, const QString& scopeIn, const QString& err) {
+            QString scope = scopeIn;
+            if (!ok) {
               debugPage_->setXrefResults(scope, incoming, outgoing,
                                          err.isEmpty() ? QStringLiteral("找引用失败") : err);
               return;
@@ -1692,6 +1712,7 @@ void MainWindow::buildUi() {
             else if (matchMode == 3)
               modeTag = QStringLiteral("裸指针");
             if (!scope.isEmpty()) scope = modeTag + QStringLiteral(" · ") + scope;
+            else scope = modeTag;
             debugPage_->setXrefResults(scope, incoming, outgoing, {});
             bottom_->appendLog(QStringLiteral("引用：%1 · 目标 0x%2 · %3 · 命中 %4")
                                    .arg(modeTag)
@@ -1813,6 +1834,450 @@ void MainWindow::buildUi() {
       return;
     }
     debugPage_->prependDisasmLines(lines);
+  });
+  // G-CPU-DOCK-PAGE：Dock 脱钩续页，不动主列表
+  connect(debugPage_, &DebugModePage::cpuDockExtendForwardRequested, this, [this](quint64 lastAddr) {
+    QStringList lines;
+    QString err;
+    if (!debugBackend_->disassembleAfter(lastAddr, 128, &lines, &err)) {
+      debugPage_->appendCpuDockLines({});
+      if (!err.isEmpty()) bottom_->appendLog(QStringLiteral("停靠续解：%1").arg(err));
+      return;
+    }
+    debugPage_->appendCpuDockLines(lines);
+  });
+  connect(debugPage_, &DebugModePage::cpuDockExtendBackwardRequested, this, [this](quint64 firstAddr) {
+    QStringList lines;
+    QString err;
+    if (!debugBackend_->disassembleBefore(firstAddr, 128, &lines, &err)) {
+      debugPage_->prependCpuDockLines({});
+      if (!err.isEmpty()) bottom_->appendLog(QStringLiteral("停靠向前：%1").arg(err));
+      return;
+    }
+    debugPage_->prependCpuDockLines(lines);
+  });
+  // G-CPU-XMOD-PROC / DEEP：模块表多点抽样扫跨模边
+  connect(debugPage_, &DebugModePage::cpuXmodProcScanRequested, this, [this]() {
+    if (!isDebugging()) {
+      bottom_->setProblem(QStringLiteral("请先进入调试"));
+      return;
+    }
+    const QStringList mods = debugBackend_->buildModuleRows();
+    QStringList edges;
+    QStringList keys;
+    QStringList localKeys;
+    QVector<quint64> followTargets;
+    QStringList followSeen;
+    int scanned = 0;
+    int probes = 0;
+    int localN = 0;
+    bool collectFollow = true;
+    auto noteFollow = [&](quint64 to, bool preferFront) {
+      // G-CPU-XMOD-FOLLOW / L1N7 / L2N8 / L3N8 / CALLP：一层 104 + 二/三层扩至 288
+      if (!collectFollow || to == 0 || followTargets.size() >= 288) return;
+      const QString fk = QString::number(to);
+      if (followSeen.contains(fk)) return;
+      followSeen << fk;
+      if (preferFront)
+        followTargets.prepend(to);
+      else
+        followTargets << to;
+    };
+    auto absorbLines = [&](const QStringList& lines) {
+      for (int i = 0; i < lines.size(); ++i) {
+        const QString& line = lines.at(i);
+        quint64 from = 0;
+        quint64 to = 0;
+        if (!debugPage_->tryParseDisasmEdge(line, &from, &to) || from == 0 || to == 0) continue;
+        const QString sm = debugPage_->moduleNameAt(from);
+        const QString dm = debugPage_->moduleNameAt(to);
+        if (sm.isEmpty() || dm.isEmpty()) continue;
+        // G-CPU-XMOD-CALLP：call 优先进 follow 队列头
+        const bool isCall = line.contains(QStringLiteral("call"), Qt::CaseInsensitive);
+        auto noteFall = [&]() {
+          // G-CPU-XMOD-FALL：跟跳边后下一条线性址作落空 BB 起点
+          if (i + 1 >= lines.size()) return;
+          quint64 fall = 0;
+          if (!debugPage_->tryParseDisasmAddr(lines.at(i + 1), &fall) || fall == 0) return;
+          if (fall == from || fall == to) return;
+          noteFollow(fall, false);
+          // G-CPU-XMOD-FALLE：同模落空记为 CFG 边 from→fall
+          const QString fm = debugPage_->moduleNameAt(fall);
+          if (fm.isEmpty() || fm != sm || localN >= 1360) return;  // G-CPU-XMOD-CFGN14
+          const QString flkey = QStringLiteral("L%1:%2").arg(from).arg(fall);
+          if (localKeys.contains(flkey)) return;
+          localKeys << flkey;
+          // G-CPU-XMOD-KIND：〔落〕
+          edges << QStringLiteral("%1→%2  0x%3 → 0x%4 〔落〕")
+                       .arg(sm, fm)
+                       .arg(QString::number(from, 16).toUpper())
+                       .arg(QString::number(fall, 16).toUpper());
+          ++localN;
+        };
+        // G-CPU-XMOD-CFG … CFGN14：同模跟跳边（CFG 子集，最多 1360）
+        if (sm == dm) {
+          if (localN >= 1360) continue;
+          const QString lkey = QStringLiteral("L%1:%2").arg(from).arg(to);
+          if (localKeys.contains(lkey)) continue;
+          localKeys << lkey;
+          // G-CPU-XMOD-KIND：〔跳〕
+          edges << QStringLiteral("%1→%2  0x%3 → 0x%4 〔跳〕")
+                       .arg(sm, dm)
+                       .arg(QString::number(from, 16).toUpper())
+                       .arg(QString::number(to, 16).toUpper());
+          ++localN;
+          noteFollow(to, isCall);
+          noteFall();
+          continue;
+        }
+        const QString key = QStringLiteral("%1:%2").arg(from).arg(to);
+        if (keys.contains(key)) continue;
+        // G-CPU-XMOD-EDGEN … EDGEN14：跨模边上限 2080
+        if (keys.size() >= 2080) return;
+        keys << key;
+        edges << QStringLiteral("%1→%2  0x%3 → 0x%4 〔跳〕")
+                     .arg(sm, dm)
+                     .arg(QString::number(from, 16).toUpper())
+                     .arg(QString::number(to, 16).toUpper());
+        noteFollow(to, isCall);
+        noteFall();
+      }
+      // G-CPU-XMOD-LIN：连续指令同模线性边（非 ret/jmp 硬停）
+      static const QRegularExpression kHardStop(
+          QStringLiteral(R"(\b(retn?|jmp)\b)"), QRegularExpression::CaseInsensitiveOption);
+      for (int i = 0; i + 1 < lines.size() && localN < 1360; ++i) {
+        if (kHardStop.match(lines.at(i)).hasMatch()) continue;
+        quint64 a = 0;
+        quint64 b = 0;
+        if (!debugPage_->tryParseDisasmAddr(lines.at(i), &a) || a == 0) continue;
+        if (!debugPage_->tryParseDisasmAddr(lines.at(i + 1), &b) || b == 0 || b <= a) continue;
+        const QString sm = debugPage_->moduleNameAt(a);
+        const QString dm = debugPage_->moduleNameAt(b);
+        if (sm.isEmpty() || sm != dm) continue;
+        const QString lkey = QStringLiteral("L%1:%2").arg(a).arg(b);
+        if (localKeys.contains(lkey)) continue;
+        localKeys << lkey;
+        // G-CPU-XMOD-KIND：〔线〕
+        edges << QStringLiteral("%1→%2  0x%3 → 0x%4 〔线〕")
+                     .arg(sm, dm)
+                     .arg(QString::number(a, 16).toUpper())
+                     .arg(QString::number(b, 16).toUpper());
+        ++localN;
+      }
+      // G-CPU-XMOD-RETK：ret/jmp 址记 〔停〕 BB 终点（自环）
+      static const QRegularExpression kRetStop(
+          QStringLiteral(R"(\b(retn?|jmp)\b)"), QRegularExpression::CaseInsensitiveOption);
+      for (int i = 0; i < lines.size() && localN < 1360; ++i) {
+        if (!kRetStop.match(lines.at(i)).hasMatch()) continue;
+        quint64 a = 0;
+        if (!debugPage_->tryParseDisasmAddr(lines.at(i), &a) || a == 0) continue;
+        const QString sm = debugPage_->moduleNameAt(a);
+        if (sm.isEmpty()) continue;
+        const QString skey = QStringLiteral("S%1").arg(a);
+        if (localKeys.contains(skey)) continue;
+        localKeys << skey;
+        edges << QStringLiteral("%1→%2  0x%3 → 0x%4 〔停〕")
+                     .arg(sm, sm)
+                     .arg(QString::number(a, 16).toUpper())
+                     .arg(QString::number(a, 16).toUpper());
+        ++localN;
+      }
+    };
+    // G-CPU-XMOD-CIP / HOT / FOCUS：CIP + Dock 焦点/钉址 + 邻域
+    {
+      QVector<quint64> centers;
+      const quint64 cip = debugBackend_->currentCip();
+      if (cip != 0) centers << cip;
+      const quint64 focus = debugPage_->cpuDockFocusAddr();
+      const quint64 pin = debugPage_->cpuDockPinAddr();
+      if (focus != 0 && !centers.contains(focus)) centers << focus;
+      if (pin != 0 && !centers.contains(pin)) centers << pin;
+      // G-CPU-XMOD-HOT … HOT9：中心±0x10..±0x1C0 步长 0x10（28 档）
+      constexpr quint64 kHot = 0x10;
+      QVector<quint64> hot;
+      for (quint64 c : centers) {
+        hot << c;
+        for (int s = 1; s <= 28; ++s) {
+          const quint64 d = kHot * static_cast<quint64>(s);
+          if (c > d) hot << (c - d);
+          hot << (c + d);
+        }
+      }
+      for (quint64 start : hot) {
+        if (keys.size() >= 2080) break;
+        QStringList lines;
+        QString err;
+        if (!debugBackend_->disassembleAfter(start, 24, &lines, &err)) continue;
+        ++probes;
+        absorbLines(lines);
+      }
+    }
+    for (const QString& modRow : mods) {
+      const QString t = modRow.trimmed();
+      if (t.startsWith(QStringLiteral("（"))) continue;
+      bool ok = false;
+      const QString tok = t.section(QLatin1Char(' '), 0, 0);
+      quint64 base = 0;
+      if (tok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive))
+        base = tok.mid(2).toULongLong(&ok, 16);
+      else
+        base = tok.toULongLong(&ok, 16);
+      if (!ok || base == 0) continue;
+      quint64 size = 0;
+      const QRegularExpression sz(QStringLiteral("\\+0x([0-9A-Fa-f]+)"));
+      const auto sm = sz.match(t);
+      if (sm.hasMatch()) {
+        bool sok = false;
+        size = sm.captured(1).toULongLong(&sok, 16);
+        if (!sok) size = 0;
+      }
+      // G-CPU-XMOD-MODN … MODN13：扫模上限 120
+      if (++scanned > 120) break;
+      // G-CPU-XMOD-DEEP：入口 + 约 1/3 + 约 2/3 三处各 32 条
+      QVector<quint64> starts;
+      starts << base;
+      if (size > 0x1000) {
+        starts << (base + size / 3);
+        starts << (base + (size * 2) / 3);
+      }
+      for (quint64 start : starts) {
+        if (keys.size() >= 2080) break;
+        QStringList lines;
+        QString err;
+        if (!debugBackend_->disassembleAfter(start, 32, &lines, &err)) continue;
+        ++probes;
+        absorbLines(lines);
+      }
+      // G-CPU-XMOD-EXPORT … EXP104：每模前 104 个命名导出各解 24 条
+      if (keys.size() < 2080) {
+        const QStringList exps = debugBackend_->buildModuleExportRows(base);
+        int expN = 0;
+        for (const QString& er : exps) {
+          if (keys.size() >= 2080) break;
+          const QString et = er.trimmed();
+          if (et.startsWith(QStringLiteral("（"))) continue;
+          bool eok = false;
+          const QString etok = et.section(QLatin1Char(' '), 0, 0);
+          quint64 ea = 0;
+          if (etok.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive))
+            ea = etok.mid(2).toULongLong(&eok, 16);
+          else
+            ea = etok.toULongLong(&eok, 16);
+          if (!eok || ea == 0) continue;
+          if (++expN > 104) break;  // G-CPU-XMOD-EXP104
+          QStringList lines;
+          QString err;
+          if (!debugBackend_->disassembleAfter(ea, 24, &lines, &err)) continue;
+          ++probes;
+          absorbLines(lines);
+        }
+      }
+      // G-CPU-XMOD-PAGE：整映像 4K 页踏进（每模最多 24 页）
+      if (keys.size() < 2080 && size > 0x2000) {
+        constexpr quint64 kPage = 0x1000;
+        int pageN = 0;
+        // G-CPU-XMOD-PAGE2 … PAGE14：每模最多 240 页
+        for (quint64 off = kPage; off + 0x40 < size && pageN < 240; off += kPage) {
+          if (keys.size() >= 2080) break;
+          if (off == size / 3 || off == (size * 2) / 3) continue;
+          QStringList lines;
+          QString err;
+          if (!debugBackend_->disassembleAfter(base + off, 16, &lines, &err)) continue;
+          ++probes;
+          ++pageN;
+          absorbLines(lines);
+        }
+      }
+      // G-CPU-XMOD-EXEC：只在可执行区段内更密踏进（char & 0x20000000）
+      if (keys.size() < 2080) {
+        QStringList secRows;
+        QVector<quint64> secAddrs;
+        QString secErr;
+        if (debugBackend_->buildSectionRows(base, &secRows, &secAddrs, &secErr)) {
+          constexpr quint64 kExec = 0x20000000ull;  // IMAGE_SCN_MEM_EXECUTE
+          // G-CPU-XMOD-STRIDE … STRIDE5 / EXECN3：可执行区踏进 0x20（每模≤360）
+          constexpr quint64 kStride = 0x20;
+          const QRegularExpression charRe(QStringLiteral("char=0x([0-9A-Fa-f]+)"));
+          const QRegularExpression vaRe(QStringLiteral("VA=0x([0-9A-Fa-f]+)"));
+          const QRegularExpression vszRe(QStringLiteral("VSz=0x([0-9A-Fa-f]+)"));
+          int execProbes = 0;
+          for (const QString& sr : secRows) {
+            if (keys.size() >= 2080 || execProbes >= 360) break;  // G-CPU-XMOD-EXECN3
+            const auto cm = charRe.match(sr);
+            if (!cm.hasMatch()) continue;
+            bool cok = false;
+            const quint64 ch = cm.captured(1).toULongLong(&cok, 16);
+            if (!cok || (ch & kExec) == 0) continue;
+            const auto vm = vaRe.match(sr);
+            const auto zm = vszRe.match(sr);
+            if (!vm.hasMatch() || !zm.hasMatch()) continue;
+            bool vok = false, zok = false;
+            const quint64 va = vm.captured(1).toULongLong(&vok, 16);
+            const quint64 vsz = zm.captured(1).toULongLong(&zok, 16);
+            if (!vok || !zok || va == 0 || vsz < 0x40) continue;
+            for (quint64 off = 0; off + 0x20 < vsz && execProbes < 200; off += kStride) {
+              if (keys.size() >= 2080) break;
+              QStringList lines;
+              QString err;
+              if (!debugBackend_->disassembleAfter(va + off, 20, &lines, &err)) continue;
+              ++probes;
+              ++execProbes;
+              absorbLines(lines);
+            }
+          }
+        }
+      }
+      // G-CPU-XMOD-IAT：导入表槽读指针 → 跨模合成边（每模最多 24）
+      if (keys.size() < 2080) {
+        QStringList iatRows;
+        QVector<quint64> iatAddrs;
+        QString iatErr;
+        if (debugBackend_->buildImportRows(base, &iatRows, &iatAddrs, &iatErr)) {
+          const QString sm = debugPage_->moduleNameAt(base);
+          // G-CPU-XMOD-IATN … IATN4：每模 IAT≤96
+          int iatN = 0;
+          for (int ii = 0; ii < iatAddrs.size() && iatN < 96; ++ii) {
+            if (keys.size() >= 2080) break;
+            const quint64 iat = iatAddrs[ii];
+            if (iat == 0) continue;
+            QByteArray ptrBytes;
+            QString rerr;
+            if (!debugBackend_->readMemoryBytes(iat, 8, &ptrBytes, &rerr) || ptrBytes.size() < 8)
+              continue;
+            quint64 target = 0;
+            for (int b = 0; b < 8; ++b)
+              target |= static_cast<quint64>(static_cast<unsigned char>(ptrBytes.at(b)))
+                        << (8 * b);
+            if (target == 0) continue;
+            const QString dm = debugPage_->moduleNameAt(target);
+            if (sm.isEmpty() || dm.isEmpty() || sm == dm) continue;
+            const QString key = QStringLiteral("%1:%2").arg(iat).arg(target);
+            if (keys.contains(key)) continue;
+            keys << key;
+            edges << QStringLiteral("%1→%2  0x%3 → 0x%4 〔导〕")
+                         .arg(sm, dm)
+                         .arg(QString::number(iat, 16).toUpper())
+                         .arg(QString::number(target, 16).toUpper());
+            ++probes;
+            ++iatN;
+          }
+        }
+      }
+      // G-CPU-XMOD-ENTRY：PE 入口 + TLS 回调各解 24（每模 TLS≤4）
+      if (keys.size() < 2080) {
+        QVector<quint64> entryStarts;
+        quint64 entryVa = 0;
+        QString entryErr;
+        if (debugBackend_->moduleEntryVa(base, &entryVa, &entryErr) && entryVa != 0 &&
+            entryVa != base)
+          entryStarts << entryVa;
+        QStringList tlsRows;
+        QVector<quint64> tlsAddrs;
+        QString tlsErr;
+        if (debugBackend_->buildTlsCallbackRows(base, &tlsRows, &tlsAddrs, &tlsErr)) {
+          int tlsN = 0;
+          for (quint64 cb : tlsAddrs) {
+            if (cb == 0 || entryStarts.contains(cb)) continue;
+            entryStarts << cb;
+            // G-CPU-XMOD-TLSN … TLSN4
+            if (++tlsN >= 32) break;
+          }
+        }
+        for (quint64 start : entryStarts) {
+          if (keys.size() >= 2080) break;
+          QStringList lines;
+          QString err;
+          if (!debugBackend_->disassembleAfter(start, 24, &lines, &err)) continue;
+          ++probes;
+          absorbLines(lines);
+        }
+      }
+      if (keys.size() >= 2080) break;
+    }
+    // G-CPU-XMOD-THR / THRN：各线程 CIP 再解 24（最多 48 线程）
+    if (keys.size() < 2080) {
+      QStringList thrRows;
+      QVector<quint64> thrAddrs;
+      QString thrErr;
+      if (debugBackend_->buildThreadCipRows(&thrRows, &thrAddrs, &thrErr)) {
+        int thrN = 0;
+        for (quint64 cip : thrAddrs) {
+          // G-CPU-XMOD-THRN
+          // G-CPU-XMOD-THRN … THRN4：线程 CIP≤96
+          if (keys.size() >= 2080 || thrN >= 96) break;
+          if (cip == 0) continue;
+          QStringList lines;
+          QString err;
+          if (!debugBackend_->disassembleAfter(cip, 24, &lines, &err)) continue;
+          ++probes;
+          ++thrN;
+          absorbLines(lines);
+        }
+      }
+    }
+    // G-CPU-XMOD-FOLLOW / L1N … L1N7：一层边目标再解 ≤104（仍收集供 DEPTH2/3）
+    QVector<quint64> layer1 = followTargets;
+    if (layer1.size() > 104) layer1.resize(104);
+    if (keys.size() < 2080) {
+      for (quint64 tgt : layer1) {
+        if (keys.size() >= 2080) break;
+        QStringList lines;
+        QString err;
+        if (!debugBackend_->disassembleAfter(tgt, 16, &lines, &err)) continue;
+        ++probes;
+        absorbLines(lines);
+        // G-CPU-XMOD-BACK … BACK8：目标前向再解 64（反向邻域）
+        QStringList back;
+        QString berr;
+        if (debugBackend_->disassembleBefore(tgt, 64, &back, &berr)) {
+          ++probes;
+          absorbLines(back);
+        }
+      }
+    }
+    // G-CPU-XMOD-DEPTH2 / L2N … L2N8：二层 follow（L1 新记，≤96；仍收集供 DEPTH3）
+    QVector<quint64> layer2;
+    {
+      for (quint64 t : followTargets) {
+        if (layer1.contains(t)) continue;
+        layer2 << t;
+        if (layer2.size() >= 96) break;
+      }
+      for (quint64 tgt : layer2) {
+        if (keys.size() >= 2080) break;
+        QStringList lines;
+        QString err;
+        if (!debugBackend_->disassembleAfter(tgt, 12, &lines, &err)) continue;
+        ++probes;
+        absorbLines(lines);
+      }
+    }
+    // G-CPU-XMOD-DEPTH3 / L3N … L3N8：三层 follow（L2 新记，≤80）
+    collectFollow = false;
+    {
+      QVector<quint64> layer3;
+      for (quint64 t : followTargets) {
+        if (layer1.contains(t) || layer2.contains(t)) continue;
+        layer3 << t;
+        if (layer3.size() >= 80) break;
+      }
+      for (quint64 tgt : layer3) {
+        if (keys.size() >= 2080) break;
+        QStringList lines;
+        QString err;
+        if (!debugBackend_->disassembleAfter(tgt, 10, &lines, &err)) continue;
+        ++probes;
+        absorbLines(lines);
+      }
+    }
+    bottom_->appendLog(
+        QStringLiteral("结论：跨模抽样 %1 模 · %2 探针 · 跨模 %3 · 同模CFG %4 · 合计 %5")
+            .arg(scanned)
+            .arg(probes)
+            .arg(keys.size())
+            .arg(localN)
+            .arg(edges.size()));
+    debugPage_->showCpuXmodProcEdges(edges);
   });
   connect(debugPage_, &DebugModePage::exportRegistersRequested, this, [this]() {
     if (!isDebugging()) {
@@ -2216,7 +2681,7 @@ void MainWindow::buildUi() {
     QVector<quint64> addrs;
     QString err;
     if (!debugBackend_->buildStackSlotRows(&rows, &addrs, &err)) {
-      bottom_->setProblem(err.isEmpty() ? QStringLiteral("栈槽失败") : err);
+      bottom_->setProblem(err.isEmpty() ? QStringLiteral("读不到栈槽") : err);
       return;
     }
     showAddrListDialog(QStringLiteral("栈槽"), rows, addrs,
@@ -2628,7 +3093,7 @@ void MainWindow::buildUi() {
       bottom_->setProblem(QString());
       bottom_->appendLog(QStringLiteral("LDR 已刷新 %1 行").arg(ldr.size()));
     } else {
-      const QString msg = err.isEmpty() ? QStringLiteral("LDR失败") : err;
+      const QString msg = err.isEmpty() ? QStringLiteral("读不到 LDR") : err;
       debugPage_->setLdrModuleRows(QStringList{msg});
       bottom_->setProblem(msg);
     }
@@ -2670,7 +3135,7 @@ void MainWindow::buildUi() {
     QStringList teb;
     QString err;
     if (debugBackend_->buildTebViewRows(0, &teb, &err)) debugPage_->setTebViewRows(teb);
-    else debugPage_->setTebViewRows(QStringList{err.isEmpty() ? QStringLiteral("TEB失败") : err});
+    else debugPage_->setTebViewRows(QStringList{err.isEmpty() ? QStringLiteral("读不到 TEB") : err});
   });
   connect(debugPage_, &DebugModePage::tebPanelCopyRequested, this, [this]() {
     const QString text = debugPage_->tebPanelText();
@@ -2937,7 +3402,7 @@ void MainWindow::buildUi() {
     }
     QStringList frames; QVector<quint64> pcs; QString err;
     if (!debugBackend_->buildCallStackFrames(&frames, &pcs, &err))
-      debugPage_->setCallStackPanelRows(QStringList{err.isEmpty() ? QStringLiteral("调用栈失败") : err});
+      debugPage_->setCallStackPanelRows(QStringList{err.isEmpty() ? QStringLiteral("读不到调用栈") : err});
     else
       debugPage_->setCallStackPanelRows(frames, debugBackend_->viewThreadId());
   });
@@ -3064,7 +3529,7 @@ void MainWindow::buildUi() {
     }
     QStringList rows; QString err;
     if (!debugBackend_->buildPrivilegeRows(&rows, &err))
-      debugPage_->setPrivilegePanelRows(QStringList{err.isEmpty() ? QStringLiteral("特权失败") : err});
+      debugPage_->setPrivilegePanelRows(QStringList{err.isEmpty() ? QStringLiteral("读不到特权") : err});
     else
       debugPage_->setPrivilegePanelRows(rows);
   });
@@ -3119,16 +3584,20 @@ void MainWindow::buildUi() {
       bottom_->setProblem(err.isEmpty() ? QStringLiteral("这条线程的栈读不到") : err);
       return;
     }
-    const quint32 slot1 = debugPage_->peekThreadId();
-    if (slot1 != 0 && tid != slot1) {
-      debugPage_->setPeek2CallStackRows(frames, tid);
-      bottom_->setProblem(QString());
-      bottom_->appendLog(QStringLiteral("结论：再钉 TID %1 的栈，上面两列还在").arg(tid));
-      return;
-    }
-    debugPage_->setPeekCallStackRows(frames, tid);
+    // G-CALL-INF：旁列不封顶；同 TID 刷新；新 TID 新开列
+    const QVector<quint32> beforeIds = debugPage_->peekThreadIds();
+    const bool wasKnown = beforeIds.contains(tid);
+    debugPage_->upsertPeekCallStackRows(frames, tid);
+    const int after = debugPage_->peekSlotCount();
     bottom_->setProblem(QString());
-    bottom_->appendLog(QStringLiteral("结论：旁观 TID %1 的栈，视图栈还在").arg(tid));
+    if (wasKnown) {
+      bottom_->appendLog(QStringLiteral("结论：旁观 TID %1 已刷新").arg(tid));
+    } else if (after == 1) {
+      bottom_->appendLog(QStringLiteral("结论：旁观 TID %1 的栈，视图栈还在").arg(tid));
+    } else {
+      bottom_->appendLog(
+          QStringLiteral("结论：旁 %1 · TID %2，前面旁列还在").arg(after).arg(tid));
+    }
   });
 connect(debugPage_, &DebugModePage::sourcePanelRefreshRequested, this, [this]() {
     if (!isDebugging()) {
@@ -3139,7 +3608,7 @@ connect(debugPage_, &DebugModePage::sourcePanelRefreshRequested, this, [this]() 
     quint64 cip = 0;
     QString err;
     if (!debugBackend_->buildSourceFollow(&text, &cip, &err)) {
-      debugPage_->setSourcePanelText(err.isEmpty() ? QStringLiteral("Source失败") : err);
+      debugPage_->setSourcePanelText(err.isEmpty() ? QStringLiteral("读不到 Source") : err);
       return;
     }
     debugPage_->setSourcePanelText(
@@ -3154,7 +3623,7 @@ connect(debugPage_, &DebugModePage::sourcePanelRefreshRequested, this, [this]() 
     QVector<quint64> addrs;
     QString err;
     if (!debugBackend_->buildStackSlotRows(&rows, &addrs, &err)) {
-      debugPage_->setStackSlotRows(QStringList{err.isEmpty() ? QStringLiteral("栈槽失败") : err});
+      debugPage_->setStackSlotRows(QStringList{err.isEmpty() ? QStringLiteral("读不到栈槽") : err});
       return;
     }
     debugPage_->setStackSlotRows(rows);
@@ -3238,7 +3707,7 @@ QStringList disasm;
       debugPage_->setHandleTypeRows(hnd);
       bottom_->setProblem(QString());
     } else {
-      const QString msg = err.isEmpty() ? QStringLiteral("句柄失败") : err;
+      const QString msg = err.isEmpty() ? QStringLiteral("读不到句柄") : err;
       debugPage_->setHandleTypeRows(QStringList{msg});
       bottom_->setProblem(msg);
     }
@@ -3332,7 +3801,7 @@ QStringList disasm;
       bottom_->setProblem(QString());
       bottom_->appendLog(QStringLiteral("TCP 已刷新 %1 行").arg(rows.size()));
     } else {
-      const QString msg = err.isEmpty() ? QStringLiteral("TCP失败") : err;
+      const QString msg = err.isEmpty() ? QStringLiteral("读不到 TCP") : err;
       debugPage_->setTcpPanelRows(QStringList{msg});
       bottom_->setProblem(msg);
     }
@@ -3405,7 +3874,7 @@ QStringList disasm;
                              .arg(rows.size())
                              .arg(tip, 0, 16));
     } else {
-      const QString msg = err.isEmpty() ? QStringLiteral("SEH失败") : err;
+      const QString msg = err.isEmpty() ? QStringLiteral("读不到 SEH") : err;
       debugPage_->setSehPanelRows(QStringList{msg});
       bottom_->setProblem(msg);
     }
@@ -3841,7 +4310,7 @@ QStringList disasm;
       bottom_->setProblem(QString());
       bottom_->appendLog(QStringLiteral("结论：字符串已刷新 %1 行").arg(rows.size()));
     } else {
-      const QString msg = err.isEmpty() ? QStringLiteral("字符串失败") : err;
+      const QString msg = err.isEmpty() ? QStringLiteral("读不到字符串") : err;
       debugPage_->setStringsPanelRows(QStringList{msg});
       bottom_->setProblem(msg);
     }
@@ -4099,7 +4568,8 @@ QStringList disasm;
   });
   connect(debugPage_, &DebugModePage::toolActionRequested, this,
           [this, jumpViewAt, showAddrListDialog](const QString& id) {
-            if (!isDebugging() && id != QStringLiteral("help-mnem") &&
+            if (!isDebugging() && id != QStringLiteral("nav-hist-focus") &&
+                id != QStringLiteral("help-mnem") &&
                 id != QStringLiteral("help-reg") && id != QStringLiteral("help-batch100") &&
                 id != QStringLiteral("help-batch125") && id != QStringLiteral("help-batch185") && id != QStringLiteral("b265-help") && id != QStringLiteral("b415-help") && id != QStringLiteral("b665-help") && id != QStringLiteral("b1015-help") && id != QStringLiteral("b1515-help") && id != QStringLiteral("b2065-help") && id != QStringLiteral("b2415-help") && id != QStringLiteral("b2415-batch2415-index") && id != QStringLiteral("b2415-recall") && id != QStringLiteral("b2415-cap") && id != QStringLiteral("b2415-bp-help") && id != QStringLiteral("b2415-tr-cols") && id != QStringLiteral("b2415-src-path") && id != QStringLiteral("b2415-src-empty") && id != QStringLiteral("b2415-dbg-hint") && id != QStringLiteral("b2065-batch2065-index") && id != QStringLiteral("b2065-recall") && id != QStringLiteral("b2065-cap") && id != QStringLiteral("b2065-bp-help") && id != QStringLiteral("b2065-tr-cols") && id != QStringLiteral("b2065-src-path") && id != QStringLiteral("b2065-src-empty") && id != QStringLiteral("b2065-dbg-hint") && id != QStringLiteral("b1515-batch1515-index") && id != QStringLiteral("b1515-recall") && id != QStringLiteral("b1515-cap") && id != QStringLiteral("b1515-bp-help") && id != QStringLiteral("b1515-tr-cols") && id != QStringLiteral("b1515-src-path") && id != QStringLiteral("b1515-src-empty") && id != QStringLiteral("b1515-dbg-hint") && id != QStringLiteral("b1015-batch1015-index") && id != QStringLiteral("b1015-recall") && id != QStringLiteral("b1015-cap") && id != QStringLiteral("b1015-bp-help") && id != QStringLiteral("b1015-tr-cols") && id != QStringLiteral("b1015-src-path") && id != QStringLiteral("b1015-src-empty") && id != QStringLiteral("b1015-dbg-hint") && id != QStringLiteral("b665-batch665-index") && id != QStringLiteral("b665-recall") && id != QStringLiteral("b665-cap") && id != QStringLiteral("b665-bp-help") && id != QStringLiteral("b665-tr-cols") && id != QStringLiteral("b665-src-path") && id != QStringLiteral("b665-src-empty") && id != QStringLiteral("b665-dbg-hint") && id != QStringLiteral("b415-batch415-index") && id != QStringLiteral("b415-recall") && id != QStringLiteral("b415-cap") && id != QStringLiteral("b415-bp-help") && id != QStringLiteral("b415-tr-cols") && id != QStringLiteral("b415-src-path") && id != QStringLiteral("b415-src-empty") && id != QStringLiteral("b415-dbg-hint") && id != QStringLiteral("b265-batch265-index") && id != QStringLiteral("b265-recall") && id != QStringLiteral("b265-bp-cond-help") && id != QStringLiteral("b265-tr-cols-hint") && id != QStringLiteral("b265-src-path-hint") && id != QStringLiteral("b265-src-empty-hint") && id != QStringLiteral("b265-help") && id != QStringLiteral("b265-batch265-index") && id != QStringLiteral("b265-recall") && id != QStringLiteral("b265-bp-cond-help") && id != QStringLiteral("b265-tr-cols-hint") && id != QStringLiteral("b265-src-path-hint") && id != QStringLiteral("b265-src-empty-hint") && id != QStringLiteral("batch185-index") && id != QStringLiteral("recall-185") && id != QStringLiteral("batch75-index") &&
                 id != QStringLiteral("batch100-index") && id != QStringLiteral("batch125-index") &&
@@ -4662,19 +5132,10 @@ QStringList disasm;
                 return;
               }
               debugPage_->setXrefBusy(QStringLiteral("扫描中…"));
-              QStringList incoming;
-              QStringList outgoing;
-              QString scope;
-              if (!debugBackend_->findXrefsTo(addr, 0, 0, 0, &incoming, &outgoing, &scope, &err, 0)) {
-                debugPage_->setXrefResults(scope, incoming, outgoing,
-                                           err.isEmpty() ? QStringLiteral("找引用失败") : err);
+              if (!debugBackend_->startFindXrefsTo(addr, 0, 0, 0, 0)) {
+                debugPage_->setXrefResults({}, {}, {}, QStringLiteral("已有找引用/分析在进行"));
                 return;
               }
-              if (!scope.isEmpty()) scope = QStringLiteral("代码入边 · ") + scope;
-              debugPage_->setXrefResults(scope, incoming, outgoing, {});
-              bottom_->appendLog(QStringLiteral("引用：当前行 0x%1 · 命中 %2")
-                                     .arg(addr, 0, 16)
-                                     .arg(incoming.size()));
             } else if (id == QStringLiteral("watches-to-bm")) {
               int n = 0;
               for (const QString& row : debugBackend_->sessionWatchRows()) {
@@ -4749,6 +5210,9 @@ QStringList disasm;
               bottom_->appendLog(QStringLiteral("SoftBP 入口 %1").arg(label));
             } else if (id == QStringLiteral("bp-events")) {
               onDebugEventBreakOptionsRequested();
+            } else if (id == QStringLiteral("nav-hist-focus")) {
+              if (debugPage_) debugPage_->focusNavHistoryPanel();
+              bottom_->appendLog(QStringLiteral("结论：跟跳树在反汇上方"));
             } else if (id == QStringLiteral("pe-checksum")) {
               const QString t = debugBackend_->peChecksumField(tip(), &err);
               if (t.isEmpty()) {
@@ -4799,15 +5263,10 @@ QStringList disasm;
                 return;
               }
               debugPage_->setXrefBusy(QStringLiteral("扫描中…"));
-              QStringList incoming, outgoing;
-              QString scope;
-              if (!debugBackend_->findXrefsTo(addr, 0, 0, 0, &incoming, &outgoing, &scope, &err, 2)) {
-                debugPage_->setXrefResults(scope, incoming, outgoing,
-                                           err.isEmpty() ? QStringLiteral("失败") : err);
+              if (!debugBackend_->startFindXrefsTo(addr, 0, 0, 0, 2)) {
+                debugPage_->setXrefResults({}, {}, {}, QStringLiteral("已有找引用/分析在进行"));
                 return;
               }
-              debugPage_->setXrefResults(QStringLiteral("字符串 · ") + scope, incoming, outgoing, {});
-              bottom_->appendLog(QStringLiteral("字符串引用 命中 %1").arg(incoming.size()));
             } else if (id == QStringLiteral("path-hint")) {
               showText(QStringLiteral("Path"),
                        QStringLiteral("W-02 Path 面板：开录映射 Lab Trace（非 .trace64）。"
@@ -20707,14 +21166,14 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
       QStringList teb;
       QString terr;
       if (debugBackend_->buildTebViewRows(tid, &teb, &terr)) debugPage_->setTebViewRows(teb);
-      else debugPage_->setTebViewRows(QStringList{terr.isEmpty() ? QStringLiteral("TEB失败") : terr});
+      else debugPage_->setTebViewRows(QStringList{terr.isEmpty() ? QStringLiteral("读不到 TEB") : terr});
     }
     {
       QStringList rows;
       QVector<quint64> addrs;
       QString serr;
       if (debugBackend_->buildStackSlotRows(&rows, &addrs, &serr)) debugPage_->setStackSlotRows(rows);
-      else debugPage_->setStackSlotRows(QStringList{serr.isEmpty() ? QStringLiteral("栈槽失败") : serr});
+      else debugPage_->setStackSlotRows(QStringList{serr.isEmpty() ? QStringLiteral("读不到栈槽") : serr});
     }
     {
       QStringList frames;
@@ -20724,7 +21183,7 @@ connect(scanPage_, &ScanModePage::copyUngroupedUndescribedRowsRequested, this, [
         debugPage_->setCallStackPanelRows(frames, debugBackend_->viewThreadId());
       else
         debugPage_->setCallStackPanelRows(
-            QStringList{cerr.isEmpty() ? QStringLiteral("调用栈失败") : cerr});
+            QStringList{cerr.isEmpty() ? QStringLiteral("读不到调用栈") : cerr});
     }
     debugPage_->clearPeekCallStack();
     bottom_->appendLog(QStringLiteral("已切换视图线程 TID=%1（TEB/栈/调用栈已刷新）").arg(tid));
@@ -22133,7 +22592,7 @@ void MainWindow::onDebugStopped(const QStringList& disasm, const QString& regs,
     if (debugBackend_->buildStackSlotRows(&rows, &addrs, &err))
       debugPage_->setStackSlotRows(rows);
     else
-      debugPage_->setStackSlotRows(QStringList{err.isEmpty() ? QStringLiteral("栈槽失败") : err});
+      debugPage_->setStackSlotRows(QStringList{err.isEmpty() ? QStringLiteral("读不到栈槽") : err});
   }
   {
     QStringList frames;
@@ -22143,7 +22602,7 @@ void MainWindow::onDebugStopped(const QStringList& disasm, const QString& regs,
       debugPage_->setCallStackPanelRows(frames, debugBackend_->viewThreadId());
     else
       debugPage_->setCallStackPanelRows(
-          QStringList{err.isEmpty() ? QStringLiteral("调用栈失败") : err});
+          QStringList{err.isEmpty() ? QStringLiteral("读不到调用栈") : err});
   }
   modes_->setCurrentWidget(debugPage_);
   followOpenDumpToCip();
@@ -22193,7 +22652,7 @@ void MainWindow::refreshStoppedLightPanels() {
       debugPage_->setSehPanelRows(seh, sehAddrs);
     else
       debugPage_->setSehPanelRows(
-          QStringList{sehErr.isEmpty() ? QStringLiteral("SEH失败") : sehErr});
+          QStringList{sehErr.isEmpty() ? QStringLiteral("读不到 SEH") : sehErr});
   }
   debugPage_->setPatchPanelRows(debugBackend_->sessionPatchLogRows());
   debugPage_->setNotesPanelRows(debugBackend_->sessionNoteRows());
@@ -22234,7 +22693,7 @@ void MainWindow::refreshStoppedAuxPanels() {
       debugPage_->setTcpPanelRows(tcp);
     else
       debugPage_->setTcpPanelRows(
-          QStringList{tcpErr.isEmpty() ? QStringLiteral("TCP失败") : tcpErr});
+          QStringList{tcpErr.isEmpty() ? QStringLiteral("读不到 TCP") : tcpErr});
   }
   {
     quint64 tip = 0;
@@ -22246,7 +22705,7 @@ void MainWindow::refreshStoppedAuxPanels() {
       debugPage_->setStringsPanelRows(strRows, strAddrs);
     else
       debugPage_->setStringsPanelRows(
-          QStringList{strErr.isEmpty() ? QStringLiteral("字符串失败") : strErr});
+          QStringList{strErr.isEmpty() ? QStringLiteral("读不到字符串") : strErr});
     QStringList u16;
     QVector<quint64> u16a;
     QString u16e;
@@ -22264,7 +22723,7 @@ void MainWindow::refreshStoppedAuxPanels() {
       debugPage_->setPrivilegePanelRows(priv);
     else
       debugPage_->setPrivilegePanelRows(
-          QStringList{perr.isEmpty() ? QStringLiteral("特权失败") : perr});
+          QStringList{perr.isEmpty() ? QStringLiteral("读不到特权") : perr});
   }
   {
     QString textSrc;
@@ -22274,7 +22733,7 @@ void MainWindow::refreshStoppedAuxPanels() {
       debugPage_->setSourcePanelText(
           QStringLiteral("CIP=0x%1\n%2").arg(cip, 0, 16).arg(textSrc));
     else
-      debugPage_->setSourcePanelText(err.isEmpty() ? QStringLiteral("Source失败") : err);
+      debugPage_->setSourcePanelText(err.isEmpty() ? QStringLiteral("读不到 Source") : err);
   }
 }
 
@@ -22677,10 +23136,13 @@ void MainWindow::onDebugEventBreakOptionsRequested() {
   using Opt = DebugBackendClient::DebugEventBreakOptions;
   Opt cur = debugBackend_->debugEventBreakOptions();
   QDialog dlg(this);
-  dlg.setWindowTitle(QStringLiteral("调试事件"));
+  dlg.setWindowTitle(QStringLiteral("调试事件与异常"));
   auto* lay = new QVBoxLayout(&dlg);
   lay->addWidget(new QLabel(
-      QStringLiteral("勾选后，对应调试事件发生时闸停。系统首停始终开。"), &dlg));
+      QStringLiteral("勾选后闸停。系统首停始终开。入口/TLS 在打开文件进调试的首停时下单次断。"),
+      &dlg));
+
+  lay->addWidget(new QLabel(QStringLiteral("调试事件"), &dlg));
   auto* cbDllLoad = new QCheckBox(QStringLiteral("DLL 装载"), &dlg);
   auto* cbDllUnload = new QCheckBox(QStringLiteral("DLL 卸载"), &dlg);
   auto* cbThrCreate = new QCheckBox(QStringLiteral("线程创建"), &dlg);
@@ -22696,19 +23158,366 @@ void MainWindow::onDebugEventBreakOptionsRequested() {
   lay->addWidget(cbThrCreate);
   lay->addWidget(cbThrExit);
   lay->addWidget(cbOds);
+
+  lay->addWidget(new QLabel(QStringLiteral("入口 / TLS（打开文件调试）"), &dlg));
+  auto* cbEntry = new QCheckBox(QStringLiteral("入口点"), &dlg);
+  auto* cbTls = new QCheckBox(QStringLiteral("TLS 回调"), &dlg);
+  cbEntry->setChecked(cur.entryPoint);
+  cbTls->setChecked(cur.tlsCallbacks);
+  lay->addWidget(cbEntry);
+  lay->addWidget(cbTls);
+
+  lay->addWidget(new QLabel(QStringLiteral("异常过滤（一次 / 二次机会）"), &dlg));
+  lay->addWidget(new QLabel(
+      QStringLiteral("只勾一次 → 仅第一次机会停；只勾二次 → 仅第二次停；都勾 → 两边停。"), &dlg));
+
+  using Mode = DebugBackendClient::ExceptionBreakMode;
+  struct ChanceRow {
+    QCheckBox* first = nullptr;
+    QCheckBox* second = nullptr;
+  };
+  auto addChanceRow = [&](const QString& name, const Mode& cur) -> ChanceRow {
+    auto* row = new QHBoxLayout();
+    auto* lab = new QLabel(name, &dlg);
+    lab->setMinimumWidth(96);
+    row->addWidget(lab);
+    ChanceRow out;
+    out.first = new QCheckBox(QStringLiteral("一次"), &dlg);
+    out.second = new QCheckBox(QStringLiteral("二次"), &dlg);
+    out.first->setChecked(cur.firstChance);
+    out.second->setChecked(cur.secondChance);
+    row->addWidget(out.first);
+    row->addWidget(out.second);
+    row->addStretch(1);
+    lay->addLayout(row);
+    return out;
+  };
+  const ChanceRow rowAv = addChanceRow(QStringLiteral("访问冲突"), cur.accessViolation);
+  const ChanceRow rowIll = addChanceRow(QStringLiteral("非法指令"), cur.illegalInstruction);
+  const ChanceRow rowDiv = addChanceRow(QStringLiteral("整数除零"), cur.intDivideByZero);
+  const ChanceRow rowPriv = addChanceRow(QStringLiteral("特权指令"), cur.privilegedInstruction);
+  const ChanceRow rowGuard = addChanceRow(QStringLiteral("页守卫"), cur.pageGuard);
+  const ChanceRow rowUnhandled = addChanceRow(QStringLiteral("未处理异常"), cur.unhandledException);
+  const ChanceRow rowElse = addChanceRow(QStringLiteral("其它异常"), cur.everythingElse);
+
+  auto* cbCustom = new QCheckBox(QStringLiteral("自定义异常码表"), &dlg);
+  cbCustom->setChecked(cur.customException);
+  lay->addWidget(cbCustom);
+  Mode customMode = cur.customChance;
+  if (cur.customException && !customMode.any()) {
+    customMode.firstChance = true;
+    customMode.secondChance = true;
+  }
+  const ChanceRow rowCustom = addChanceRow(QStringLiteral("自定义时机"), customMode);
+  auto* customList = new QListWidget(&dlg);
+  customList->setMaximumHeight(110);
+  auto* customEdit = new QLineEdit(&dlg);
+  customEdit->setPlaceholderText(QStringLiteral("例如 C0000096"));
+  auto* noteEdit = new QLineEdit(&dlg);
+  noteEdit->setPlaceholderText(QStringLiteral("备注（可选）"));
+  auto* addCustomBtn = new QPushButton(QStringLiteral("加入"), &dlg);
+  auto* noteBtn = new QPushButton(QStringLiteral("写备注"), &dlg);
+  auto* delCustomBtn = new QPushButton(QStringLiteral("删选中"), &dlg);
+  auto* customRow = new QHBoxLayout();
+  customRow->addWidget(customEdit, 1);
+  customRow->addWidget(noteEdit, 1);
+  customRow->addWidget(addCustomBtn);
+  customRow->addWidget(noteBtn);
+  customRow->addWidget(delCustomBtn);
+  auto formatCustomItem = [](quint32 code, const QString& note) {
+    const QString hex = QStringLiteral("%1").arg(code, 8, 16, QChar(u'0')).toUpper();
+    const QString n = note.trimmed();
+    return n.isEmpty() ? hex : (hex + QStringLiteral(" · ") + n);
+  };
+  auto parseCustomItem = [](const QString& text, quint32* codeOut, QString* noteOut) {
+    QString t = text.trimmed();
+    QString note;
+    const int sep = t.indexOf(QStringLiteral(" · "));
+    if (sep >= 0) {
+      note = t.mid(sep + 3).trimmed();
+      t = t.left(sep).trimmed();
+    }
+    if (t.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) t = t.mid(2);
+    bool ok = false;
+    const quint32 code = t.toUInt(&ok, 16);
+    if (!ok || code == 0) return false;
+    if (codeOut) *codeOut = code;
+    if (noteOut) *noteOut = note;
+    return true;
+  };
+  QVector<Opt::CustomExceptionEntry> seedEntries = cur.customExceptionEntries;
+  if (seedEntries.isEmpty()) {
+    QVector<quint32> seedCodes = cur.customExceptionCodes;
+    if (seedCodes.isEmpty() && cur.customExceptionCode != 0) seedCodes << cur.customExceptionCode;
+    for (quint32 c : seedCodes) {
+      if (c == 0) continue;
+      Opt::CustomExceptionEntry e;
+      e.code = c;
+      seedEntries << e;
+    }
+  }
+  for (const auto& e : seedEntries) {
+    if (e.code == 0) continue;
+    auto* it = new QListWidgetItem(formatCustomItem(e.code, e.note));
+    it->setData(Qt::UserRole, e.code);
+    it->setData(Qt::UserRole + 1, e.note);
+    customList->addItem(it);
+  }
+  auto setCustomEnabled =
+      [customList, customEdit, noteEdit, addCustomBtn, noteBtn, delCustomBtn, rowCustom](bool on) {
+        customList->setEnabled(on);
+        customEdit->setEnabled(on);
+        noteEdit->setEnabled(on);
+        addCustomBtn->setEnabled(on);
+        noteBtn->setEnabled(on);
+        delCustomBtn->setEnabled(on);
+        if (rowCustom.first) rowCustom.first->setEnabled(on);
+        if (rowCustom.second) rowCustom.second->setEnabled(on);
+      };
+  setCustomEnabled(cur.customException);
+  connect(cbCustom, &QCheckBox::toggled, &dlg, [setCustomEnabled, rowCustom](bool on) {
+    setCustomEnabled(on);
+    if (on && rowCustom.first && rowCustom.second && !rowCustom.first->isChecked() &&
+        !rowCustom.second->isChecked()) {
+      rowCustom.first->setChecked(true);
+      rowCustom.second->setChecked(true);
+    }
+  });
+  connect(customList, &QListWidget::currentItemChanged, &dlg,
+          [customEdit, noteEdit](QListWidgetItem* cur, QListWidgetItem*) {
+            if (!cur) return;
+            const quint32 code = cur->data(Qt::UserRole).toUInt();
+            customEdit->setText(QStringLiteral("%1").arg(code, 8, 16, QChar(u'0')).toUpper());
+            noteEdit->setText(cur->data(Qt::UserRole + 1).toString());
+          });
+  connect(addCustomBtn, &QPushButton::clicked, &dlg,
+          [customList, customEdit, noteEdit, formatCustomItem, bottom = bottom_]() {
+            QString t = customEdit->text().trimmed();
+            if (t.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) t = t.mid(2);
+            bool ok = false;
+            const quint32 code = t.toUInt(&ok, 16);
+            if (!ok || code == 0) {
+              if (bottom) bottom->setProblem(QStringLiteral("自定义异常码无效"));
+              return;
+            }
+            for (int i = 0; i < customList->count(); ++i) {
+              if (customList->item(i)->data(Qt::UserRole).toUInt() == code) {
+                if (bottom) bottom->setProblem(QStringLiteral("这个异常码已经在表里"));
+                return;
+              }
+            }
+            if (customList->count() >= 8) {
+              if (bottom) bottom->setProblem(QStringLiteral("自定义异常码最多 8 条"));
+              return;
+            }
+            const QString note = noteEdit->text().trimmed();
+            auto* it = new QListWidgetItem(formatCustomItem(code, note));
+            it->setData(Qt::UserRole, code);
+            it->setData(Qt::UserRole + 1, note);
+            customList->addItem(it);
+            customEdit->clear();
+            noteEdit->clear();
+          });
+  connect(noteBtn, &QPushButton::clicked, &dlg,
+          [customList, noteEdit, formatCustomItem, bottom = bottom_]() {
+            auto* item = customList->currentItem();
+            if (!item) {
+              if (bottom) bottom->setProblem(QStringLiteral("请先选中要写备注的异常码"));
+              return;
+            }
+            const quint32 code = item->data(Qt::UserRole).toUInt();
+            if (code == 0) {
+              if (bottom) bottom->setProblem(QStringLiteral("这一行没有异常码"));
+              return;
+            }
+            const QString note = noteEdit->text().trimmed();
+            item->setData(Qt::UserRole + 1, note);
+            item->setText(formatCustomItem(code, note));
+          });
+  connect(delCustomBtn, &QPushButton::clicked, &dlg, [customList, bottom = bottom_]() {
+    const auto* item = customList->currentItem();
+    if (!item) {
+      if (bottom) bottom->setProblem(QStringLiteral("请先选中要删的异常码"));
+      return;
+    }
+    delete customList->takeItem(customList->row(item));
+  });
+  lay->addWidget(customList);
+  lay->addLayout(customRow);
+
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
   lay->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
   if (dlg.exec() != QDialog::Accepted) return;
+
+  auto readMode = [](const ChanceRow& r) {
+    Mode m;
+    m.firstChance = r.first && r.first->isChecked();
+    m.secondChance = r.second && r.second->isChecked();
+    return m;
+  };
   Opt next;
   next.dllLoad = cbDllLoad->isChecked();
   next.dllUnload = cbDllUnload->isChecked();
   next.threadCreate = cbThrCreate->isChecked();
   next.threadExit = cbThrExit->isChecked();
   next.outputDebugString = cbOds->isChecked();
+  next.entryPoint = cbEntry->isChecked();
+  next.tlsCallbacks = cbTls->isChecked();
+  next.accessViolation = readMode(rowAv);
+  next.illegalInstruction = readMode(rowIll);
+  next.intDivideByZero = readMode(rowDiv);
+  next.privilegedInstruction = readMode(rowPriv);
+  next.pageGuard = readMode(rowGuard);
+  next.unhandledException = readMode(rowUnhandled);
+  next.everythingElse = readMode(rowElse);
+  next.customException = cbCustom->isChecked();
+  next.customChance = readMode(rowCustom);
+  next.customExceptionCode = 0;
+  next.customExceptionCodes.clear();
+  next.customExceptionEntries.clear();
+  if (next.customException) {
+    if (!next.customChance.any()) {
+      bottom_->setProblem(QStringLiteral("自定义异常请至少勾一次或二次机会"));
+      return;
+    }
+    for (int i = 0; i < customList->count(); ++i) {
+      auto* item = customList->item(i);
+      quint32 code = item->data(Qt::UserRole).toUInt();
+      QString note = item->data(Qt::UserRole + 1).toString();
+      if (code == 0) {
+        if (!parseCustomItem(item->text(), &code, &note)) continue;
+      }
+      bool dup = false;
+      for (const auto& e : next.customExceptionEntries) {
+        if (e.code == code) {
+          dup = true;
+          break;
+        }
+      }
+      if (dup) continue;
+      Opt::CustomExceptionEntry e;
+      e.code = code;
+      e.note = note.trimmed();
+      next.customExceptionEntries << e;
+      next.customExceptionCodes << code;
+    }
+    if (next.customExceptionEntries.isEmpty()) {
+      bottom_->setProblem(QStringLiteral("自定义异常码表是空的"));
+      return;
+    }
+    if (next.customExceptionEntries.size() > 8) {
+      bottom_->setProblem(QStringLiteral("自定义异常码最多 8 条"));
+      return;
+    }
+    next.customExceptionCode = next.customExceptionEntries.first().code;
+  }
   debugBackend_->setDebugEventBreakOptions(next);
-  bottom_->appendLog(QStringLiteral("结论：已更新调试事件停"));
+  saveDebugEventBreakOptionsToSettings();
+  bottom_->appendLog(QStringLiteral("结论：已更新调试事件与异常过滤（已记住）"));
+}
+
+void MainWindow::closeEvent(QCloseEvent* event) {
+  // G-CALL-DOCK-STATE
+  QSettings s;
+  s.setValue(QStringLiteral("mainWindow/geometry"), saveGeometry());
+  s.setValue(QStringLiteral("mainWindow/dockState"), saveState());
+  QMainWindow::closeEvent(event);
+}
+
+void MainWindow::loadDebugEventBreakOptionsFromSettings() {
+  if (!debugBackend_) return;
+  QSettings s;
+  s.beginGroup(QStringLiteral("debugEventBreak"));
+  if (!s.contains(QStringLiteral("customException")) && !s.contains(QStringLiteral("dllLoad"))) {
+    s.endGroup();
+    return;
+  }
+  using Opt = DebugBackendClient::DebugEventBreakOptions;
+  using Mode = DebugBackendClient::ExceptionBreakMode;
+  auto loadMode = [&](const QString& key, const Mode& def) {
+    Mode m = def;
+    if (s.contains(key + QStringLiteral("/first")))
+      m.firstChance = s.value(key + QStringLiteral("/first")).toBool();
+    if (s.contains(key + QStringLiteral("/second")))
+      m.secondChance = s.value(key + QStringLiteral("/second")).toBool();
+    return m;
+  };
+  Opt next = debugBackend_->debugEventBreakOptions();
+  next.dllLoad = s.value(QStringLiteral("dllLoad"), next.dllLoad).toBool();
+  next.dllUnload = s.value(QStringLiteral("dllUnload"), next.dllUnload).toBool();
+  next.threadCreate = s.value(QStringLiteral("threadCreate"), next.threadCreate).toBool();
+  next.threadExit = s.value(QStringLiteral("threadExit"), next.threadExit).toBool();
+  next.outputDebugString =
+      s.value(QStringLiteral("outputDebugString"), next.outputDebugString).toBool();
+  next.entryPoint = s.value(QStringLiteral("entryPoint"), next.entryPoint).toBool();
+  next.tlsCallbacks = s.value(QStringLiteral("tlsCallbacks"), next.tlsCallbacks).toBool();
+  next.accessViolation = loadMode(QStringLiteral("av"), next.accessViolation);
+  next.illegalInstruction = loadMode(QStringLiteral("ill"), next.illegalInstruction);
+  next.intDivideByZero = loadMode(QStringLiteral("div0"), next.intDivideByZero);
+  next.privilegedInstruction = loadMode(QStringLiteral("priv"), next.privilegedInstruction);
+  next.pageGuard = loadMode(QStringLiteral("guard"), next.pageGuard);
+  next.unhandledException = loadMode(QStringLiteral("unhandled"), next.unhandledException);
+  next.everythingElse = loadMode(QStringLiteral("else"), next.everythingElse);
+  next.customException = s.value(QStringLiteral("customException"), next.customException).toBool();
+  next.customChance = loadMode(QStringLiteral("customChance"), next.customChance);
+  next.customExceptionEntries.clear();
+  next.customExceptionCodes.clear();
+  next.customExceptionCode = 0;
+  const int n = s.beginReadArray(QStringLiteral("customEntries"));
+  for (int i = 0; i < n && next.customExceptionEntries.size() < 8; ++i) {
+    s.setArrayIndex(i);
+    Opt::CustomExceptionEntry e;
+    e.code = s.value(QStringLiteral("code")).toUInt();
+    e.note = s.value(QStringLiteral("note")).toString().trimmed();
+    if (e.code == 0) continue;
+    next.customExceptionEntries << e;
+    next.customExceptionCodes << e.code;
+  }
+  s.endArray();
+  if (!next.customExceptionEntries.isEmpty())
+    next.customExceptionCode = next.customExceptionEntries.first().code;
+  s.endGroup();
+  debugBackend_->setDebugEventBreakOptions(next);
+}
+
+void MainWindow::saveDebugEventBreakOptionsToSettings() const {
+  if (!debugBackend_) return;
+  using Opt = DebugBackendClient::DebugEventBreakOptions;
+  using Mode = DebugBackendClient::ExceptionBreakMode;
+  const Opt o = debugBackend_->debugEventBreakOptions();
+  QSettings s;
+  s.beginGroup(QStringLiteral("debugEventBreak"));
+  auto saveMode = [&](const QString& key, const Mode& m) {
+    s.setValue(key + QStringLiteral("/first"), m.firstChance);
+    s.setValue(key + QStringLiteral("/second"), m.secondChance);
+  };
+  s.setValue(QStringLiteral("dllLoad"), o.dllLoad);
+  s.setValue(QStringLiteral("dllUnload"), o.dllUnload);
+  s.setValue(QStringLiteral("threadCreate"), o.threadCreate);
+  s.setValue(QStringLiteral("threadExit"), o.threadExit);
+  s.setValue(QStringLiteral("outputDebugString"), o.outputDebugString);
+  s.setValue(QStringLiteral("entryPoint"), o.entryPoint);
+  s.setValue(QStringLiteral("tlsCallbacks"), o.tlsCallbacks);
+  saveMode(QStringLiteral("av"), o.accessViolation);
+  saveMode(QStringLiteral("ill"), o.illegalInstruction);
+  saveMode(QStringLiteral("div0"), o.intDivideByZero);
+  saveMode(QStringLiteral("priv"), o.privilegedInstruction);
+  saveMode(QStringLiteral("guard"), o.pageGuard);
+  saveMode(QStringLiteral("unhandled"), o.unhandledException);
+  saveMode(QStringLiteral("else"), o.everythingElse);
+  s.setValue(QStringLiteral("customException"), o.customException);
+  saveMode(QStringLiteral("customChance"), o.customChance);
+  s.remove(QStringLiteral("customEntries"));
+  s.beginWriteArray(QStringLiteral("customEntries"), o.customExceptionEntries.size());
+  for (int i = 0; i < o.customExceptionEntries.size(); ++i) {
+    s.setArrayIndex(i);
+    s.setValue(QStringLiteral("code"), o.customExceptionEntries.at(i).code);
+    s.setValue(QStringLiteral("note"), o.customExceptionEntries.at(i).note);
+  }
+  s.endArray();
+  s.endGroup();
 }
 
 void MainWindow::onMemoryBreakpointRequested(quint64 base, quint64 sizeBytes, int kind) {

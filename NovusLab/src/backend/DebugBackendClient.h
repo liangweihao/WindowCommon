@@ -125,13 +125,49 @@ public:
    */
   void setUserHardwareAccessBreakpoint(quint64 addr, quint32 sizeBytes = 1);
 
-  /** 【NovusDbg】调试事件停：DLL 装/卸、线程建/退、OutputDebugString（系统首停仍始终开）。 */
+  /**
+   * G-BP-CHANCE：异常一次/二次机会。
+   * 只勾一次 → 仅 dwFirstChance≠0 停；只勾二次 → 仅二次停；都勾 → 两边停。
+   */
+  struct ExceptionBreakMode {
+    bool firstChance = false;
+    bool secondChance = false;
+    bool any() const { return firstChance || secondChance; }
+  };
+
+  /**
+   * 【NovusDbg】调试事件 / 入口·TLS / 异常过滤子集。
+   * 系统首停始终开；入口·TLS 在首停时下单次 Soft（仅本会话 Init 有意义）。
+   */
   struct DebugEventBreakOptions {
     bool dllLoad = false;
     bool dllUnload = false;
     bool threadCreate = false;
     bool threadExit = false;
     bool outputDebugString = false;
+    bool entryPoint = false;
+    bool tlsCallbacks = false;
+    ExceptionBreakMode accessViolation;
+    ExceptionBreakMode illegalInstruction;
+    ExceptionBreakMode intDivideByZero;
+    ExceptionBreakMode privilegedInstruction;
+    ExceptionBreakMode pageGuard;
+    ExceptionBreakMode unhandledException;
+    ExceptionBreakMode everythingElse;
+    /**
+     * G-BP-EXCEPT / G-BP-XCEPT-TABLE / G-BP-XCEPT-NOTE：自定义异常码表（最多 8）。
+     * customException 总开关；entries 非空优先；单码字段与表首项同步（兼容旧切片）。
+     * customChance：表命中后按一次/二次过滤；note 可选短备注（命中底栏带上）。
+     */
+    struct CustomExceptionEntry {
+      quint32 code = 0;
+      QString note;
+    };
+    bool customException = false;
+    ExceptionBreakMode customChance;  // 开表时默认建议都勾
+    quint32 customExceptionCode = 0;
+    QVector<quint32> customExceptionCodes;  // 与 entries 同步（兼容）
+    QVector<CustomExceptionEntry> customExceptionEntries;
   };
   void setDebugEventBreakOptions(const DebugEventBreakOptions& opt);
   DebugEventBreakOptions debugEventBreakOptions() const;
@@ -175,7 +211,10 @@ public slots:
   QStringList buildThreadRows() const;
   /** D67 ★C：【NovusDbg】N-13 调用栈子集（StackWalk64 薄列表）。 */
   QString buildCallStackSketch() const;
-  /** FB-CallStack L1：帧行 + PC 对齐（双击跟跳）。 */
+  /**
+   * FB-CallStack L1 + G-CALL-ARGS / G-CALL-NAMED：帧行 + PC 对齐（双击跟跳）；
+   * 行尾「参 …」最多 4 字；有 PDB 形参名时写成 名=值。
+   */
   bool buildCallStackFrames(QStringList* frameLines, QVector<quint64>* pcs,
                             QString* errorOut = nullptr, quint64* firstReturn = nullptr,
                             quint32 walkTid = 0) const;
@@ -316,12 +355,22 @@ public slots:
                    QStringList* incomingLines, QStringList* outgoingLines, QString* scopeLabel,
                    QString* errorOut = nullptr, int matchMode = 0) const;
   /**
+   * 找引用异步：工人线程跑 findXrefsTo，完成发 xrefFindFinished。
+   * 已有 xref 任务在跑 → false（不发信号）。UI 用 isXrefJobBusy / 页内 xrefBusy_ 作 loading。
+   */
+  bool startFindXrefsTo(quint64 target, int scopeKind, quint64 customStart, quint64 customSize,
+                        int matchMode = 0);
+  /**
    * L1+X1：分析当前模块 — .pdata→会话函数表 + 模块内代码入边→会话 xref 缓存。
    * addrInModule: 选中行定位映像；PE32 无 .pdata 时函数表失败（xref 仍可试扫可执行映像）。
    */
   bool analyzeModuleFunctions(quint64 addrInModule, int* addedOut, int* tableSizeOut,
                               QString* moduleLabelOut, QString* errorOut = nullptr,
                               int* xrefEdgesOut = nullptr);
+  /** 分析模块异步：工人线程跑 analyzeModuleFunctions，完成发 analyzeModuleFinished。 */
+  bool startAnalyzeModuleFunctions(quint64 addrInModule);
+  /** 找引用 / 分析模块工人是否在跑（loading）。 */
+  bool isXrefJobBusy() const { return xrefJobBusy_.load(); }
   int sessionFunctionCount() const;
   bool sessionFunctionGet(quint64 addr, quint64* start, quint64* end) const;
   void sessionFunctionAdd(quint64 start, quint64 end) const;
@@ -456,6 +505,10 @@ public slots:
   int importBreakpointConditionsFromText(const QString& text);
   /** Soft/HW/Mem 命中进闸时 +1，并排队刷新列表。 */
   void noteUserBreakpointHit(quint64 addr);
+  /**
+   * G-SYM-PDB：符号树扁平行。优先 PDB（SymEnumSymbols），无则回落 PE 导出。
+   * @param exportsPerMod 每模块最多子项（PDB 与导出共用上限）。
+   */
   QStringList symbolTreeText(int exportsPerMod = 8) const;
   /** PDB/符号搜索路径（SymSetSearchPath；空=系统默认）。 */
   void setPdbSearchPath(const QString& path);
@@ -481,6 +534,12 @@ signals:
   void log(const QString& line);
   void breakpointsChanged(const QStringList& rows);
   void breakpointFailed(const QString& reason);
+  /** 找引用异步完成（ok=false 时 error 有说明；列表可能仍带部分行）。 */
+  void xrefFindFinished(bool ok, quint64 target, int matchMode, const QStringList& incoming,
+                        const QStringList& outgoing, const QString& scope, const QString& error);
+  /** 分析模块异步完成。 */
+  void analyzeModuleFinished(bool ok, int added, int tableSize, int xrefEdges,
+                             const QString& moduleLabel, const QString& error);
 
 private:
   enum class GateAction { None, Continue, StepOver, StepInto, Detach, Stop };
@@ -492,13 +551,26 @@ private:
   static void onUserHwBpCallback(const void* exceptionAddress);
   static void onUserMemBpCallback(const void* accessAddress);
   static void onSystemBreakpoint(const void* exceptionData);
+  static void onAnyDebugEvent(const void* debugEvent);  // G-BP-CHANCE：记 dwFirstChance
   static void onDebugEventLoadDll(const void* exceptionData);
   static void onDebugEventUnloadDll(const void* exceptionData);
   static void onDebugEventCreateThread(const void* exceptionData);
   static void onDebugEventExitThread(const void* exceptionData);
   static void onDebugEventOutputDebugString(const void* exceptionData);
+  static void onEntryBreakpoint();
+  static void onTlsBreakpoint();
+  static void onExceptionAccessViolation(const void* exceptionData);
+  static void onExceptionIllegalInstruction(const void* exceptionData);
+  static void onExceptionIntDivideByZero(const void* exceptionData);
+  static void onExceptionPrivilegedInstruction(const void* exceptionData);
+  static void onExceptionPageGuard(const void* exceptionData);
+  static void onExceptionUnhandled(const void* exceptionData);
+  static void onExceptionEverythingElse(const void* exceptionData);
+  static void onExceptionCustomCode(const void* exceptionData);
   void applyDebugEventHandlers();
   void clearDebugEventHandlers();
+  /** 首停时：按选项给主模块入口 / TLS 回调下单次 Soft。 */
+  void installEntryTlsBreaksIfNeeded();
   void handleAttachOnWorker();
   /** 工人线程：快照 + 等闸 + 派发（Continue / StepOver / StepInto / Detach / Stop）。 */
   void enterStopGate(const QString& reasonTag);
@@ -573,6 +645,8 @@ private:
 
   mutable std::mutex eventBreakMu_;
   DebugEventBreakOptions eventBreak_{};
+  /** G-BP-CHANCE：最近一次 EXCEPTION_DEBUG_EVENT 的 dwFirstChance（chDebugEvent 写入）。 */
+  std::atomic<bool> lastExceptionFirstChance_{true};
 
   /** PDB/符号搜索路径（SymSetSearchPath；空=系统默认）。 */
   QString pdbSearchPath_;
@@ -600,6 +674,8 @@ private:
   mutable quint64 sessionXrefModSize_{0};
   mutable QHash<quint64, QStringList> sessionXrefIncoming_;
   mutable int sessionXrefEdges_{0};
+  /** 找引用 / 分析模块工人互斥（与页内 xrefBusy_ 双闸）。 */
+  std::atomic<bool> xrefJobBusy_{false};
   mutable std::mutex sessionAnnoMu_;
   mutable QHash<quint64, QString> sessionNotes_;
   mutable QHash<quint64, QString> sessionLabels_;

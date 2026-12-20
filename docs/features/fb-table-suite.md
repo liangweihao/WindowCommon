@@ -247,3 +247,9 @@ flowchart LR
 | 2026-12-18 | G-UX-TABLE-PATH：首路径底栏去 AddressTable： |
 | 2026-12-18 | G-UX-EXPORT-PATH：常用表导出成功句去 AddressTable： |
 | 2026-12-18 | G-TBL-TREE：地址表分组可折叠；组头不能当值行改。手测 OK |
+
+## 并回微文（2026-12-19 · doc §7）
+
+> 下列薄 fb-* 已并入本面并删除独立文件。旧链请改指本文件。
+
+- **fb-table-refresh-values.md**

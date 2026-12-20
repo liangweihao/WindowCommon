@@ -21,6 +21,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <thread>
 #include <vector>
 
@@ -1878,8 +1879,319 @@ void DebugBackendClient::logConditionMiss(quint64 addr) {
 }
 
 void DebugBackendClient::onSystemBreakpoint(const void* /*exceptionData*/) {
-  if (g_dbgClient) {
-    g_dbgClient->enterStopGate(QStringLiteral("首停"));
+  if (!g_dbgClient) return;
+  g_dbgClient->installEntryTlsBreaksIfNeeded();
+  g_dbgClient->enterStopGate(QStringLiteral("首停"));
+}
+
+void DebugBackendClient::onEntryBreakpoint() {
+  if (!g_dbgClient) return;
+  QMetaObject::invokeMethod(
+      g_dbgClient, []() {
+        if (g_dbgClient) emit g_dbgClient->log(QStringLiteral("结论：入口停住"));
+      },
+      Qt::QueuedConnection);
+  g_dbgClient->enterStopGate(QStringLiteral("入口停住"));
+}
+
+void DebugBackendClient::onTlsBreakpoint() {
+  if (!g_dbgClient) return;
+  QMetaObject::invokeMethod(
+      g_dbgClient, []() {
+        if (g_dbgClient) emit g_dbgClient->log(QStringLiteral("结论：TLS 回调停住"));
+      },
+      Qt::QueuedConnection);
+  g_dbgClient->enterStopGate(QStringLiteral("TLS回调停住"));
+}
+
+void DebugBackendClient::onAnyDebugEvent(const void* debugEvent) {
+  if (!g_dbgClient || !debugEvent) return;
+  const auto* ev = static_cast<const DEBUG_EVENT*>(debugEvent);
+  if (ev->dwDebugEventCode != EXCEPTION_DEBUG_EVENT) return;
+  g_dbgClient->lastExceptionFirstChance_.store(ev->u.Exception.dwFirstChance != 0,
+                                               std::memory_order_relaxed);
+}
+
+namespace {
+bool eventChanceAllows(const DebugBackendClient::ExceptionBreakMode& mode, bool firstChance) {
+  return firstChance ? mode.firstChance : mode.secondChance;
+}
+
+QString chanceTag(bool firstChance) {
+  return firstChance ? QStringLiteral("一次") : QStringLiteral("二次");
+}
+
+QString eventOptCustomNote(const DebugBackendClient::DebugEventBreakOptions& opt,
+                           quint32 exceptionCode) {
+  for (const auto& e : opt.customExceptionEntries) {
+    if (e.code != 0 && e.code == exceptionCode) return e.note.trimmed();
+  }
+  return {};
+}
+
+bool eventOptMatchesCustomCode(const DebugBackendClient::DebugEventBreakOptions& opt,
+                               quint32 exceptionCode) {
+  if (!opt.customException) return false;
+  if (!opt.customExceptionEntries.isEmpty()) {
+    for (const auto& e : opt.customExceptionEntries) {
+      if (e.code != 0 && e.code == exceptionCode) return true;
+    }
+    return false;
+  }
+  if (!opt.customExceptionCodes.isEmpty()) {
+    for (quint32 c : opt.customExceptionCodes) {
+      if (c != 0 && c == exceptionCode) return true;
+    }
+    return false;
+  }
+  return opt.customExceptionCode != 0 && opt.customExceptionCode == exceptionCode;
+}
+
+bool eventOptHasCustomCodes(const DebugBackendClient::DebugEventBreakOptions& opt) {
+  if (!opt.customException || !opt.customChance.any()) return false;
+  if (!opt.customExceptionEntries.isEmpty()) {
+    for (const auto& e : opt.customExceptionEntries) {
+      if (e.code != 0) return true;
+    }
+    return false;
+  }
+  if (!opt.customExceptionCodes.isEmpty()) {
+    for (quint32 c : opt.customExceptionCodes) {
+      if (c != 0) return true;
+    }
+    return false;
+  }
+  return opt.customExceptionCode != 0;
+}
+
+QString chanceLabel(const DebugBackendClient::ExceptionBreakMode& m) {
+  if (m.firstChance && m.secondChance) return QStringLiteral("都");
+  if (m.firstChance) return QStringLiteral("一次");
+  if (m.secondChance) return QStringLiteral("二次");
+  return QStringLiteral("关");
+}
+}  // namespace
+
+void DebugBackendClient::onExceptionAccessViolation(const void* /*exceptionData*/) {
+  if (!g_dbgClient) return;
+  const bool first = g_dbgClient->lastExceptionFirstChance_.load(std::memory_order_relaxed);
+  {
+    std::lock_guard<std::mutex> lock(g_dbgClient->eventBreakMu_);
+    if (!eventChanceAllows(g_dbgClient->eventBreak_.accessViolation, first)) return;
+  }
+  const QString tag = chanceTag(first);
+  QMetaObject::invokeMethod(
+      g_dbgClient,
+      [tag]() {
+        if (g_dbgClient)
+          emit g_dbgClient->log(QStringLiteral("结论：访问冲突停住（%1）").arg(tag));
+      },
+      Qt::QueuedConnection);
+  g_dbgClient->enterStopGate(QStringLiteral("访问冲突停住"));
+}
+void DebugBackendClient::onExceptionIllegalInstruction(const void* /*exceptionData*/) {
+  if (!g_dbgClient) return;
+  const bool first = g_dbgClient->lastExceptionFirstChance_.load(std::memory_order_relaxed);
+  {
+    std::lock_guard<std::mutex> lock(g_dbgClient->eventBreakMu_);
+    if (!eventChanceAllows(g_dbgClient->eventBreak_.illegalInstruction, first)) return;
+  }
+  const QString tag = chanceTag(first);
+  QMetaObject::invokeMethod(
+      g_dbgClient,
+      [tag]() {
+        if (g_dbgClient)
+          emit g_dbgClient->log(QStringLiteral("结论：非法指令停住（%1）").arg(tag));
+      },
+      Qt::QueuedConnection);
+  g_dbgClient->enterStopGate(QStringLiteral("非法指令停住"));
+}
+void DebugBackendClient::onExceptionIntDivideByZero(const void* /*exceptionData*/) {
+  if (!g_dbgClient) return;
+  const bool first = g_dbgClient->lastExceptionFirstChance_.load(std::memory_order_relaxed);
+  {
+    std::lock_guard<std::mutex> lock(g_dbgClient->eventBreakMu_);
+    if (!eventChanceAllows(g_dbgClient->eventBreak_.intDivideByZero, first)) return;
+  }
+  const QString tag = chanceTag(first);
+  QMetaObject::invokeMethod(
+      g_dbgClient,
+      [tag]() {
+        if (g_dbgClient)
+          emit g_dbgClient->log(QStringLiteral("结论：整数除零停住（%1）").arg(tag));
+      },
+      Qt::QueuedConnection);
+  g_dbgClient->enterStopGate(QStringLiteral("整数除零停住"));
+}
+void DebugBackendClient::onExceptionPrivilegedInstruction(const void* /*exceptionData*/) {
+  if (!g_dbgClient) return;
+  const bool first = g_dbgClient->lastExceptionFirstChance_.load(std::memory_order_relaxed);
+  {
+    std::lock_guard<std::mutex> lock(g_dbgClient->eventBreakMu_);
+    if (!eventChanceAllows(g_dbgClient->eventBreak_.privilegedInstruction, first)) return;
+  }
+  const QString tag = chanceTag(first);
+  QMetaObject::invokeMethod(
+      g_dbgClient,
+      [tag]() {
+        if (g_dbgClient)
+          emit g_dbgClient->log(QStringLiteral("结论：特权指令停住（%1）").arg(tag));
+      },
+      Qt::QueuedConnection);
+  g_dbgClient->enterStopGate(QStringLiteral("特权指令停住"));
+}
+void DebugBackendClient::onExceptionPageGuard(const void* /*exceptionData*/) {
+  if (!g_dbgClient) return;
+  const bool first = g_dbgClient->lastExceptionFirstChance_.load(std::memory_order_relaxed);
+  {
+    std::lock_guard<std::mutex> lock(g_dbgClient->eventBreakMu_);
+    if (!eventChanceAllows(g_dbgClient->eventBreak_.pageGuard, first)) return;
+  }
+  const QString tag = chanceTag(first);
+  QMetaObject::invokeMethod(
+      g_dbgClient,
+      [tag]() {
+        if (g_dbgClient) emit g_dbgClient->log(QStringLiteral("结论：页守卫停住（%1）").arg(tag));
+      },
+      Qt::QueuedConnection);
+  g_dbgClient->enterStopGate(QStringLiteral("页守卫停住"));
+}
+void DebugBackendClient::onExceptionUnhandled(const void* /*exceptionData*/) {
+  if (!g_dbgClient) return;
+  const bool first = g_dbgClient->lastExceptionFirstChance_.load(std::memory_order_relaxed);
+  {
+    std::lock_guard<std::mutex> lock(g_dbgClient->eventBreakMu_);
+    if (!eventChanceAllows(g_dbgClient->eventBreak_.unhandledException, first)) return;
+  }
+  const QString tag = chanceTag(first);
+  QMetaObject::invokeMethod(
+      g_dbgClient,
+      [tag]() {
+        if (g_dbgClient)
+          emit g_dbgClient->log(QStringLiteral("结论：未处理异常停住（%1）").arg(tag));
+      },
+      Qt::QueuedConnection);
+  g_dbgClient->enterStopGate(QStringLiteral("未处理异常停住"));
+}
+
+void DebugBackendClient::onExceptionEverythingElse(const void* exceptionData) {
+  if (!g_dbgClient) return;
+  const bool first = g_dbgClient->lastExceptionFirstChance_.load(std::memory_order_relaxed);
+  // 自定义码表优先：匹配则闸停；未开「其它异常」则不再当杂项停。
+  if (exceptionData) {
+    const auto* er = static_cast<const EXCEPTION_RECORD*>(exceptionData);
+    DebugEventBreakOptions snap;
+    {
+      std::lock_guard<std::mutex> lock(g_dbgClient->eventBreakMu_);
+      snap = g_dbgClient->eventBreak_;
+    }
+    if (eventOptMatchesCustomCode(snap, er->ExceptionCode)) {
+      onExceptionCustomCode(exceptionData);
+      return;
+    }
+  }
+  {
+    std::lock_guard<std::mutex> lock(g_dbgClient->eventBreakMu_);
+    if (!eventChanceAllows(g_dbgClient->eventBreak_.everythingElse, first)) return;
+  }
+  const QString tag = chanceTag(first);
+  QMetaObject::invokeMethod(
+      g_dbgClient,
+      [tag]() {
+        if (g_dbgClient) emit g_dbgClient->log(QStringLiteral("结论：其它异常停住（%1）").arg(tag));
+      },
+      Qt::QueuedConnection);
+  g_dbgClient->enterStopGate(QStringLiteral("其它异常停住"));
+}
+
+void DebugBackendClient::onExceptionCustomCode(const void* exceptionData) {
+  if (!g_dbgClient) return;
+  const bool first = g_dbgClient->lastExceptionFirstChance_.load(std::memory_order_relaxed);
+  DebugEventBreakOptions snap;
+  {
+    std::lock_guard<std::mutex> lock(g_dbgClient->eventBreakMu_);
+    snap = g_dbgClient->eventBreak_;
+  }
+  if (!eventOptHasCustomCodes(snap)) return;
+  if (!eventChanceAllows(snap.customChance, first)) return;
+  quint32 hit = 0;
+  if (exceptionData) {
+    const auto* er = static_cast<const EXCEPTION_RECORD*>(exceptionData);
+    if (!eventOptMatchesCustomCode(snap, er->ExceptionCode)) return;
+    hit = er->ExceptionCode;
+  } else if (!snap.customExceptionEntries.isEmpty()) {
+    hit = snap.customExceptionEntries.first().code;
+  } else if (!snap.customExceptionCodes.isEmpty()) {
+    hit = snap.customExceptionCodes.first();
+  } else {
+    hit = snap.customExceptionCode;
+  }
+  const QString tag = chanceTag(first);
+  const QString note = eventOptCustomNote(snap, hit);
+  QMetaObject::invokeMethod(
+      g_dbgClient,
+      [hit, tag, note]() {
+        if (!g_dbgClient) return;
+        QString line = QStringLiteral("结论：自定义异常停住 0x%1（%2）")
+                           .arg(QStringLiteral("%1").arg(hit, 8, 16, QChar(u'0')).toUpper())
+                           .arg(tag);
+        if (!note.isEmpty()) line += QStringLiteral(" · %1").arg(note);
+        emit g_dbgClient->log(line);
+      },
+      Qt::QueuedConnection);
+  g_dbgClient->enterStopGate(QStringLiteral("自定义异常停住"));
+}
+
+void DebugBackendClient::installEntryTlsBreaksIfNeeded() {
+  DebugEventBreakOptions opt;
+  {
+    std::lock_guard<std::mutex> lock(eventBreakMu_);
+    opt = eventBreak_;
+  }
+  if (!opt.entryPoint && !opt.tlsCallbacks) return;
+
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (!pi || !pi->hProcess) return;
+
+  HMODULE mainMod = nullptr;
+  DWORD needed = 0;
+  if (!EnumProcessModules(pi->hProcess, &mainMod, sizeof(mainMod), &needed) || !mainMod) return;
+  const quint64 mainBase = reinterpret_cast<quintptr>(mainMod);
+
+  if (opt.entryPoint) {
+    quint64 entry = 0;
+    QString label;
+    QString err;
+    if (buildEntryAddr(mainBase, &entry, &label, &err) && entry != 0) {
+      SetBPX(static_cast<ULONG_PTR>(entry), UE_SINGLESHOOT, &DebugBackendClient::onEntryBreakpoint);
+      QMetaObject::invokeMethod(
+          this,
+          [entry]() {
+            if (g_dbgClient)
+              emit g_dbgClient->log(
+                  QStringLiteral("已下入口单次断 @ 0x%1").arg(entry, 0, 16).toUpper());
+          },
+          Qt::QueuedConnection);
+    }
+  }
+  if (opt.tlsCallbacks) {
+    QStringList rows;
+    QVector<quint64> addrs;
+    QString err;
+    if (buildTlsCallbackRows(mainBase, &rows, &addrs, &err) && !addrs.isEmpty()) {
+      for (quint64 a : addrs) {
+        if (a == 0) continue;
+        SetBPX(static_cast<ULONG_PTR>(a), UE_SINGLESHOOT, &DebugBackendClient::onTlsBreakpoint);
+      }
+      const int n = addrs.size();
+      QMetaObject::invokeMethod(
+          this,
+          [n]() {
+            if (g_dbgClient)
+              emit g_dbgClient->log(QStringLiteral("已下 TLS 回调单次断 ×%1").arg(n));
+          },
+          Qt::QueuedConnection);
+    }
   }
 }
 
@@ -1959,6 +2271,8 @@ void DebugBackendClient::applyDebugEventHandlers() {
     std::lock_guard<std::mutex> lock(eventBreakMu_);
     opt = eventBreak_;
   }
+  // G-BP-CHANCE：先记 dwFirstChance，再派各异常 CH
+  SetCustomHandler(UE_CH_DEBUGEVENT, &DebugBackendClient::onAnyDebugEvent);
   SetCustomHandler(UE_CH_LOADDLL, opt.dllLoad ? &DebugBackendClient::onDebugEventLoadDll : nullptr);
   SetCustomHandler(UE_CH_UNLOADDLL,
                    opt.dllUnload ? &DebugBackendClient::onDebugEventUnloadDll : nullptr);
@@ -1969,14 +2283,44 @@ void DebugBackendClient::applyDebugEventHandlers() {
   SetCustomHandler(UE_CH_OUTPUTDEBUGSTRING,
                    opt.outputDebugString ? &DebugBackendClient::onDebugEventOutputDebugString
                                          : nullptr);
+  SetCustomHandler(UE_CH_ACCESSVIOLATION,
+                   opt.accessViolation.any() ? &DebugBackendClient::onExceptionAccessViolation
+                                             : nullptr);
+  SetCustomHandler(UE_CH_ILLEGALINSTRUCTION,
+                   opt.illegalInstruction.any() ? &DebugBackendClient::onExceptionIllegalInstruction
+                                                : nullptr);
+  SetCustomHandler(UE_CH_INTEGERDEVIDEBYZERO,
+                   opt.intDivideByZero.any() ? &DebugBackendClient::onExceptionIntDivideByZero
+                                             : nullptr);
+  SetCustomHandler(
+      UE_CH_PRIVILEGEDINSTRUCTION,
+      opt.privilegedInstruction.any() ? &DebugBackendClient::onExceptionPrivilegedInstruction
+                                      : nullptr);
+  SetCustomHandler(UE_CH_PAGEGUARD,
+                   opt.pageGuard.any() ? &DebugBackendClient::onExceptionPageGuard : nullptr);
+  SetCustomHandler(UE_CH_UNHANDLEDEXCEPTION,
+                   opt.unhandledException.any() ? &DebugBackendClient::onExceptionUnhandled
+                                                : nullptr);
+  // 自定义码表也挂 EVERYTHINGELSE；处理函数内再分「自定义 / 其它」。
+  const bool needElse = opt.everythingElse.any() || eventOptHasCustomCodes(opt);
+  SetCustomHandler(UE_CH_EVERYTHINGELSE,
+                   needElse ? &DebugBackendClient::onExceptionEverythingElse : nullptr);
 }
 
 void DebugBackendClient::clearDebugEventHandlers() {
+  SetCustomHandler(UE_CH_DEBUGEVENT, nullptr);
   SetCustomHandler(UE_CH_LOADDLL, nullptr);
   SetCustomHandler(UE_CH_UNLOADDLL, nullptr);
   SetCustomHandler(UE_CH_CREATETHREAD, nullptr);
   SetCustomHandler(UE_CH_EXITTHREAD, nullptr);
   SetCustomHandler(UE_CH_OUTPUTDEBUGSTRING, nullptr);
+  SetCustomHandler(UE_CH_ACCESSVIOLATION, nullptr);
+  SetCustomHandler(UE_CH_ILLEGALINSTRUCTION, nullptr);
+  SetCustomHandler(UE_CH_INTEGERDEVIDEBYZERO, nullptr);
+  SetCustomHandler(UE_CH_PRIVILEGEDINSTRUCTION, nullptr);
+  SetCustomHandler(UE_CH_PAGEGUARD, nullptr);
+  SetCustomHandler(UE_CH_UNHANDLEDEXCEPTION, nullptr);
+  SetCustomHandler(UE_CH_EVERYTHINGELSE, nullptr);
 }
 
 void DebugBackendClient::setDebugEventBreakOptions(const DebugEventBreakOptions& opt) {
@@ -1985,12 +2329,40 @@ void DebugBackendClient::setDebugEventBreakOptions(const DebugEventBreakOptions&
     eventBreak_ = opt;
   }
   if (debugging_.load()) applyDebugEventHandlers();
-  emit log(QStringLiteral("调试事件：DLL装=%1 卸=%2 线程建=%3 退=%4 ODS=%5")
-               .arg(opt.dllLoad ? QStringLiteral("开") : QStringLiteral("关"),
-                    opt.dllUnload ? QStringLiteral("开") : QStringLiteral("关"),
-                    opt.threadCreate ? QStringLiteral("开") : QStringLiteral("关"),
-                    opt.threadExit ? QStringLiteral("开") : QStringLiteral("关"),
-                    opt.outputDebugString ? QStringLiteral("开") : QStringLiteral("关")));
+  const auto onOff = [](bool v) { return v ? QStringLiteral("开") : QStringLiteral("关"); };
+  emit log(QStringLiteral("调试事件：DLL装=%1 卸=%2 线程建=%3 退=%4 ODS=%5 入口=%6 TLS=%7")
+               .arg(onOff(opt.dllLoad), onOff(opt.dllUnload), onOff(opt.threadCreate),
+                    onOff(opt.threadExit), onOff(opt.outputDebugString), onOff(opt.entryPoint),
+                    onOff(opt.tlsCallbacks)));
+  QString customDesc = QStringLiteral("关");
+  if (opt.customException && opt.customChance.any()) {
+    QStringList parts;
+    if (!opt.customExceptionEntries.isEmpty()) {
+      for (const auto& e : opt.customExceptionEntries) {
+        if (e.code == 0) continue;
+        QString one = QStringLiteral("0x%1").arg(e.code, 8, 16, QChar(u'0')).toUpper();
+        if (!e.note.trimmed().isEmpty()) one += QLatin1Char('=') + e.note.trimmed();
+        parts << one;
+      }
+    } else if (!opt.customExceptionCodes.isEmpty()) {
+      for (quint32 c : opt.customExceptionCodes) {
+        if (c == 0) continue;
+        parts << QStringLiteral("0x%1").arg(c, 8, 16, QChar(u'0')).toUpper();
+      }
+    } else if (opt.customExceptionCode != 0) {
+      parts << QStringLiteral("0x%1")
+                   .arg(opt.customExceptionCode, 8, 16, QChar(u'0'))
+                   .toUpper();
+    }
+    customDesc = parts.isEmpty() ? chanceLabel(opt.customChance)
+                                 : (parts.join(QLatin1Char(',')) + QLatin1Char('/') +
+                                    chanceLabel(opt.customChance));
+  }
+  emit log(QStringLiteral("异常过滤：AV=%1 非法=%2 除零=%3 特权=%4 守卫=%5 未处理=%6 其它=%7 自定义=%8")
+               .arg(chanceLabel(opt.accessViolation), chanceLabel(opt.illegalInstruction),
+                    chanceLabel(opt.intDivideByZero), chanceLabel(opt.privilegedInstruction),
+                    chanceLabel(opt.pageGuard), chanceLabel(opt.unhandledException),
+                    chanceLabel(opt.everythingElse), customDesc));
 }
 
 DebugBackendClient::DebugEventBreakOptions DebugBackendClient::debugEventBreakOptions() const {
@@ -2997,6 +3369,32 @@ bool DebugBackendClient::analyzeModuleFunctions(quint64 addrInModule, int* added
   return true;
 }
 
+bool DebugBackendClient::startAnalyzeModuleFunctions(quint64 addrInModule) {
+  bool expected = false;
+  if (!xrefJobBusy_.compare_exchange_strong(expected, true)) return false;
+  if (!debugging_.load()) {
+    xrefJobBusy_.store(false);
+    return false;
+  }
+  std::thread([this, addrInModule]() {
+    int added = 0;
+    int table = 0;
+    int edges = 0;
+    QString modLabel;
+    QString err;
+    const bool ok =
+        analyzeModuleFunctions(addrInModule, &added, &table, &modLabel, &err, &edges);
+    QMetaObject::invokeMethod(
+        this,
+        [this, ok, added, table, edges, modLabel, err]() {
+          xrefJobBusy_.store(false);
+          emit analyzeModuleFinished(ok, added, table, edges, modLabel, err);
+        },
+        Qt::QueuedConnection);
+  }).detach();
+  return true;
+}
+
 namespace {
 
 bool nlIsPrintableAsciiByte(unsigned char c) {
@@ -3468,6 +3866,31 @@ bool DebugBackendClient::findXrefsTo(quint64 target, int scopeKind, quint64 cust
   return true;
 }
 
+bool DebugBackendClient::startFindXrefsTo(quint64 target, int scopeKind, quint64 customStart,
+                                         quint64 customSize, int matchMode) {
+  bool expected = false;
+  if (!xrefJobBusy_.compare_exchange_strong(expected, true)) return false;
+  if (!debugging_.load()) {
+    xrefJobBusy_.store(false);
+    return false;
+  }
+  std::thread([this, target, scopeKind, customStart, customSize, matchMode]() {
+    QStringList incoming;
+    QStringList outgoing;
+    QString scope;
+    QString err;
+    const bool ok = findXrefsTo(target, scopeKind, customStart, customSize, &incoming, &outgoing,
+                                &scope, &err, matchMode);
+    QMetaObject::invokeMethod(
+        this,
+        [this, ok, target, matchMode, incoming, outgoing, scope, err]() {
+          xrefJobBusy_.store(false);
+          emit xrefFindFinished(ok, target, matchMode, incoming, outgoing, scope, err);
+        },
+        Qt::QueuedConnection);
+  }).detach();
+  return true;
+}
 
 namespace {
 quint64 threadTebBase(HANDLE th) {
@@ -6822,6 +7245,30 @@ QStringList DebugBackendClient::symbolTreeText(int exportsPerMod) const {
   if (exportsPerMod < 1) exportsPerMod = 1;
   if (exportsPerMod > 64) exportsPerMod = 64;
   QStringList out;
+  PROCESS_INFORMATION* pi = TitanGetProcessInformation();
+  if (debugging_.load() && pi && pi->hProcess) nlEnsureSym(pi->hProcess, pdbSearchPath_);
+
+  // G-SYM-PDB：Function / PublicSymbol / Thunk
+  constexpr DWORD kSymTagFunction = 5;
+  constexpr DWORD kSymTagPublicSymbol = 10;
+  constexpr DWORD kSymTagThunk = 27;
+  struct PdbEnumCtx {
+    QStringList rows;
+    int maxN = 0;
+  };
+  auto enumPdb = [](PSYMBOL_INFO pSym, ULONG /*Size*/, PVOID user) -> BOOL {
+    auto* ctx = static_cast<PdbEnumCtx*>(user);
+    if (!pSym || !ctx) return FALSE;
+    if (static_cast<int>(ctx->rows.size()) >= ctx->maxN) return FALSE;
+    if (pSym->Address == 0 || !pSym->Name || pSym->Name[0] == '\0') return TRUE;
+    const DWORD tag = pSym->Tag;
+    if (tag != kSymTagFunction && tag != kSymTagPublicSymbol && tag != kSymTagThunk) return TRUE;
+    QString name = QString::fromLocal8Bit(pSym->Name);
+    if (name.size() > 96) name = name.left(96);
+    ctx->rows << QStringLiteral("0x%1  %2").arg(fmtHex(pSym->Address)).arg(name);
+    return TRUE;
+  };
+
   const QStringList mods = buildModuleRows();
   int shown = 0;
   for (const QString& modRow : mods) {
@@ -6842,10 +7289,33 @@ QStringList DebugBackendClient::symbolTreeText(int exportsPerMod) const {
       ++shown;
       continue;
     }
-    const QStringList ex = buildModuleExportRows(base);
-    const int n = (exportsPerMod < ex.size()) ? exportsPerMod : ex.size();
-    for (int i = 0; i < n; ++i) out << QStringLiteral("  └ %1").arg(ex[i]);
-    if (ex.size() > n) out << QStringLiteral("  └ … +%1").arg(ex.size() - n);
+
+    QStringList kids;
+    bool fromPdb = false;
+    if (pi && pi->hProcess) {
+      PdbEnumCtx ctx;
+      ctx.maxN = exportsPerMod;
+      SymEnumSymbols(pi->hProcess, static_cast<ULONG64>(base), "*", enumPdb, &ctx);
+      if (!ctx.rows.isEmpty()) {
+        kids = ctx.rows;
+        fromPdb = true;
+      }
+    }
+    int exportAddrTotal = 0;
+    if (kids.isEmpty()) {
+      const QStringList ex = buildModuleExportRows(base);
+      for (const QString& line : ex) {
+        // 跳过「（导出 n 项）」等抬头，只收带址行
+        if (!line.contains(QStringLiteral("0x"), Qt::CaseInsensitive)) continue;
+        ++exportAddrTotal;
+        if (kids.size() < exportsPerMod) kids << line;
+      }
+    }
+    if (fromPdb && !kids.isEmpty())
+      out << QStringLiteral("  └ （PDB %1）").arg(kids.size());
+    for (const QString& k : kids) out << QStringLiteral("  └ %1").arg(k);
+    if (!fromPdb && exportAddrTotal > kids.size())
+      out << QStringLiteral("  └ … +%1").arg(exportAddrTotal - kids.size());
     ++shown;
   }
   return out;
@@ -7509,16 +7979,294 @@ bool DebugBackendClient::buildCallStackFrames(QStringList* frameLines, QVector<q
     }
   }
 
-  if (!SymInitialize(pi->hProcess, nullptr, TRUE)) {
+  if (!nlEnsureSym(pi->hProcess, pdbSearchPath_)) {
     if (closeWalkTh) CloseHandle(walkTh);
-    if (errorOut)
-      *errorOut = QStringLiteral("SymInitialize 失败（err=%1）").arg(GetLastError());
+    if (errorOut) *errorOut = QStringLiteral("符号引擎未就绪");
     return false;
   }
+
+  // G-CALL-NAMED / G-CALL-TYPE / G-CALL-STRUCT：形参名 + 类型；指针 UDT 一层字段
+  constexpr DWORD kSymTagData = 7;
+  constexpr DWORD kSymTagUDT = 11;
+  constexpr DWORD kSymTagPointerType = 14;
+  constexpr DWORD kSymTagArrayType = 15;
+  constexpr DWORD kDataIsParam = 3;
+  constexpr DWORD kDataIsMember = 7;
+  auto sanitizeIdent = [](QString n, int maxLen) {
+    n = n.trimmed();
+    n.replace(QLatin1Char(' '), QLatin1Char('_'));
+    if (n.size() > maxLen) n = n.left(maxLen);
+    return n;
+  };
+  auto baseTypeLabel = [](DWORD bt, ULONG64 len) -> QString {
+    switch (bt) {
+      case 1:
+        return QStringLiteral("void");
+      case 2:
+        return QStringLiteral("char");
+      case 3:
+        return QStringLiteral("wchar");
+      case 6:
+        return (len == 1)   ? QStringLiteral("i8")
+               : (len == 2) ? QStringLiteral("i16")
+               : (len == 8) ? QStringLiteral("i64")
+                            : QStringLiteral("int");
+      case 7:
+        return (len == 1)   ? QStringLiteral("u8")
+               : (len == 2) ? QStringLiteral("u16")
+               : (len == 8) ? QStringLiteral("u64")
+                            : QStringLiteral("uint");
+      case 8:
+        return (len == 4) ? QStringLiteral("float") : QStringLiteral("double");
+      case 10:
+        return QStringLiteral("bool");
+      case 13:
+        return QStringLiteral("long");
+      case 14:
+        return QStringLiteral("ulong");
+      default:
+        return {};
+    }
+  };
+  std::function<QString(DWORD64, DWORD, int)> typeNameOf;
+  typeNameOf = [&](DWORD64 modBase, DWORD typeIndex, int depth) -> QString {
+    if (!typeIndex || modBase == 0 || depth > 4) return {};
+    WCHAR* wname = nullptr;
+    if (SymGetTypeInfo(pi->hProcess, modBase, typeIndex, TI_GET_SYMNAME, &wname) && wname) {
+      QString n = sanitizeIdent(QString::fromWCharArray(wname), 16);
+      LocalFree(wname);
+      if (!n.isEmpty()) return n;
+    }
+    DWORD tag = 0;
+    if (SymGetTypeInfo(pi->hProcess, modBase, typeIndex, TI_GET_SYMTAG, &tag)) {
+      if (tag == kSymTagPointerType) {
+        DWORD pointee = 0;
+        if (SymGetTypeInfo(pi->hProcess, modBase, typeIndex, TI_GET_TYPE, &pointee) && pointee) {
+          const QString inner = typeNameOf(modBase, pointee, depth + 1);
+          return inner.isEmpty() ? QStringLiteral("ptr") : (inner + QLatin1Char('*'));
+        }
+        return QStringLiteral("ptr");
+      }
+      // G-CALL-ARRAY：类型旁注 T[N]
+      if (tag == kSymTagArrayType) {
+        DWORD count = 0;
+        SymGetTypeInfo(pi->hProcess, modBase, typeIndex, TI_GET_COUNT, &count);
+        DWORD elem = 0;
+        SymGetTypeInfo(pi->hProcess, modBase, typeIndex, TI_GET_TYPE, &elem);
+        const QString inner = elem ? typeNameOf(modBase, elem, depth + 1) : QString();
+        const QString base = inner.isEmpty() ? QStringLiteral("T") : inner;
+        return count > 0 ? QStringLiteral("%1[%2]").arg(base).arg(count)
+                         : (base + QStringLiteral("[]"));
+      }
+    }
+    DWORD bt = 0;
+    ULONG64 len = 0;
+    if (SymGetTypeInfo(pi->hProcess, modBase, typeIndex, TI_GET_BASETYPE, &bt)) {
+      SymGetTypeInfo(pi->hProcess, modBase, typeIndex, TI_GET_LENGTH, &len);
+      return baseTypeLabel(bt, len);
+    }
+    return {};
+  };
+  auto collectFormals = [&](DWORD64 modBase, DWORD typeOrIndex, QStringList* names,
+                            QStringList* types, QVector<DWORD>* typeIdxs) {
+    if (!names || !types || modBase == 0 || typeOrIndex == 0) return;
+    DWORD count = 0;
+    if (!SymGetTypeInfo(pi->hProcess, modBase, typeOrIndex, TI_GET_CHILDRENCOUNT, &count) ||
+        count == 0) {
+      return;
+    }
+    if (count > 64) count = 64;
+    const size_t bytes =
+        sizeof(TI_FINDCHILDREN_PARAMS) + static_cast<size_t>(count) * sizeof(ULONG);
+    std::vector<char> raw(bytes, 0);
+    auto* find = reinterpret_cast<TI_FINDCHILDREN_PARAMS*>(raw.data());
+    find->Count = count;
+    if (!SymGetTypeInfo(pi->hProcess, modBase, typeOrIndex, TI_FINDCHILDREN, find)) return;
+    for (DWORD ci = 0; ci < find->Count && names->size() < 16; ++ci) {
+      const DWORD child = find->ChildId[ci];
+      DWORD tag = 0;
+      if (!SymGetTypeInfo(pi->hProcess, modBase, child, TI_GET_SYMTAG, &tag)) continue;
+      if (tag != kSymTagData) continue;
+      DWORD kind = 0;
+      if (!SymGetTypeInfo(pi->hProcess, modBase, child, TI_GET_DATAKIND, &kind)) continue;
+      if (kind != kDataIsParam) continue;
+      QString n;
+      WCHAR* wname = nullptr;
+      if (SymGetTypeInfo(pi->hProcess, modBase, child, TI_GET_SYMNAME, &wname) && wname) {
+        n = sanitizeIdent(QString::fromWCharArray(wname), 24);
+        LocalFree(wname);
+      }
+      QString ty;
+      DWORD tyIdx = 0;
+      if (SymGetTypeInfo(pi->hProcess, modBase, child, TI_GET_TYPE, &tyIdx) && tyIdx)
+        ty = typeNameOf(modBase, tyIdx, 0);
+      if (n.isEmpty() && ty.isEmpty()) continue;
+      // G-CALL-THIS：首个无名指针形参标成 this（C++ 成员常见）
+      if (n.isEmpty() && names->isEmpty() && !ty.isEmpty() &&
+          (ty.endsWith(QLatin1Char('*')) || ty == QStringLiteral("ptr"))) {
+        n = QStringLiteral("this");
+      }
+      names->append(n);
+      types->append(ty);
+      if (typeIdxs) typeIdxs->append(tyIdx);
+    }
+  };
+  // G-CALL-ARRAY：数组类型读前最多 8 个元素（仅进「看参」）
+  auto expandArrayAt = [&](DWORD64 modBase, DWORD arrTy, quint64 base, QStringList* out,
+                           const QString& indent) {
+    if (!out || modBase == 0 || arrTy == 0 || base == 0) return;
+    DWORD count = 0;
+    if (!SymGetTypeInfo(pi->hProcess, modBase, arrTy, TI_GET_COUNT, &count) || count == 0)
+      count = 8;
+    if (count > 8) count = 8;
+    DWORD elemTy = 0;
+    SymGetTypeInfo(pi->hProcess, modBase, arrTy, TI_GET_TYPE, &elemTy);
+    ULONG64 elemLen = 0;
+    if (elemTy)
+      SymGetTypeInfo(pi->hProcess, modBase, elemTy, TI_GET_LENGTH, &elemLen);
+    const int stride = (codeBits == 32) ? 4 : 8;
+    if (elemLen == 0) elemLen = static_cast<ULONG64>(stride);
+    if (elemLen > 8) elemLen = 8;
+    for (DWORD i = 0; i < count; ++i) {
+      const quint64 at = base + static_cast<quint64>(i) * elemLen;
+      SIZE_T got = 0;
+      quint64 v = 0;
+      if (elemLen <= 4) {
+        DWORD d = 0;
+        if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(at), &d, sizeof(d), &got) ||
+            got != sizeof(d))
+          break;
+        v = d;
+      } else {
+        ULONGLONG q = 0;
+        if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(at), &q, sizeof(q), &got) ||
+            got != sizeof(q))
+          break;
+        v = static_cast<quint64>(q);
+      }
+      out->append(QStringLiteral("%1[%2]=0x%3")
+                      .arg(indent)
+                      .arg(i)
+                      .arg(QString::number(v, 16).toUpper()));
+    }
+  };
+  // G-CALL-STRUCT / G-CALL-NEST / G-CALL-ARRAY：指针→UDT；嵌套≤2；数组成员展开
+  std::function<void(DWORD64, DWORD, quint64, QStringList*, int, const QString&)> expandPtrFields;
+  expandPtrFields = [&](DWORD64 modBase, DWORD typeIndex, quint64 addr, QStringList* out,
+                        int depth, const QString& indent) {
+    if (!out || modBase == 0 || typeIndex == 0 || addr == 0 || depth > 2) return;
+    DWORD tag = 0;
+    DWORD udt = typeIndex;
+    if (SymGetTypeInfo(pi->hProcess, modBase, typeIndex, TI_GET_SYMTAG, &tag) &&
+        tag == kSymTagPointerType) {
+      DWORD pointee = 0;
+      if (!SymGetTypeInfo(pi->hProcess, modBase, typeIndex, TI_GET_TYPE, &pointee) || !pointee)
+        return;
+      // 指针指向数组：按数组展开
+      DWORD ptag = 0;
+      if (SymGetTypeInfo(pi->hProcess, modBase, pointee, TI_GET_SYMTAG, &ptag) &&
+          ptag == kSymTagArrayType) {
+        expandArrayAt(modBase, pointee, addr, out, indent);
+        return;
+      }
+      udt = pointee;
+    } else if (tag == kSymTagArrayType) {
+      expandArrayAt(modBase, typeIndex, addr, out, indent);
+      return;
+    }
+    DWORD utag = 0;
+    if (!SymGetTypeInfo(pi->hProcess, modBase, udt, TI_GET_SYMTAG, &utag) || utag != kSymTagUDT)
+      return;
+    DWORD count = 0;
+    if (!SymGetTypeInfo(pi->hProcess, modBase, udt, TI_GET_CHILDRENCOUNT, &count) || count == 0)
+      return;
+    if (count > 64) count = 64;
+    const size_t bytes =
+        sizeof(TI_FINDCHILDREN_PARAMS) + static_cast<size_t>(count) * sizeof(ULONG);
+    std::vector<char> raw(bytes, 0);
+    auto* find = reinterpret_cast<TI_FINDCHILDREN_PARAMS*>(raw.data());
+    find->Count = count;
+    if (!SymGetTypeInfo(pi->hProcess, modBase, udt, TI_FINDCHILDREN, find)) return;
+    const int stride = (codeBits == 32) ? 4 : 8;
+    int added = 0;
+    for (DWORD ci = 0; ci < find->Count && added < 6; ++ci) {
+      const DWORD child = find->ChildId[ci];
+      DWORD ctag = 0;
+      if (!SymGetTypeInfo(pi->hProcess, modBase, child, TI_GET_SYMTAG, &ctag)) continue;
+      if (ctag != kSymTagData) continue;
+      DWORD kind = 0;
+      if (!SymGetTypeInfo(pi->hProcess, modBase, child, TI_GET_DATAKIND, &kind)) continue;
+      if (kind != kDataIsMember) continue;
+      DWORD off = 0;
+      if (!SymGetTypeInfo(pi->hProcess, modBase, child, TI_GET_OFFSET, &off)) continue;
+      QString fn;
+      WCHAR* wname = nullptr;
+      if (SymGetTypeInfo(pi->hProcess, modBase, child, TI_GET_SYMNAME, &wname) && wname) {
+        fn = sanitizeIdent(QString::fromWCharArray(wname), 20);
+        LocalFree(wname);
+      }
+      if (fn.isEmpty()) fn = QStringLiteral("m%1").arg(added);
+      ULONG64 mlen = static_cast<ULONG64>(stride);
+      DWORD mty = 0;
+      if (SymGetTypeInfo(pi->hProcess, modBase, child, TI_GET_TYPE, &mty) && mty)
+        SymGetTypeInfo(pi->hProcess, modBase, mty, TI_GET_LENGTH, &mlen);
+      if (mlen == 0) mlen = static_cast<ULONG64>(stride);
+      if (mlen > 8) mlen = 8;
+      const quint64 at = addr + static_cast<quint64>(off);
+      DWORD mtag = 0;
+      if (mty)
+        SymGetTypeInfo(pi->hProcess, modBase, mty, TI_GET_SYMTAG, &mtag);
+      // G-CALL-ARRAY：内嵌数组成员
+      if (mtag == kSymTagArrayType) {
+        out->append(QStringLiteral("%1.%2=@0x%3")
+                        .arg(indent, fn, QString::number(at, 16).toUpper()));
+        expandArrayAt(modBase, mty, at, out, indent + QStringLiteral("  "));
+        ++added;
+        continue;
+      }
+      SIZE_T got = 0;
+      quint64 v = 0;
+      if (mlen <= 4) {
+        DWORD d = 0;
+        if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(at), &d, sizeof(d), &got) ||
+            got != sizeof(d))
+          continue;
+        v = d;
+      } else {
+        ULONGLONG q = 0;
+        if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(at), &q, sizeof(q), &got) ||
+            got != sizeof(q))
+          continue;
+        v = static_cast<quint64>(q);
+      }
+      out->append(QStringLiteral("%1.%2=0x%3")
+                      .arg(indent, fn, QString::number(v, 16).toUpper()));
+      ++added;
+      // G-CALL-NEST：成员若是指针且还能再下一层，跟缩进展开
+      if (depth < 2 && v != 0 && mty != 0 && mtag == kSymTagPointerType) {
+        expandPtrFields(modBase, mty, v, out, depth + 1, indent + QStringLiteral("  "));
+      }
+    }
+  };
 
   STACKFRAME64 frame{};
   DWORD machine = IMAGE_FILE_MACHINE_I386;
   CONTEXT* walkCtx = &ctx;
+  // G-CALL-ARGS：顶帧优先用寄存器参数（x64 RCX/RDX/R8/R9；x86 栈上跳过返回址）
+  quint64 topRegArgs[4] = {};
+  quint64 topXmmArgs[6] = {};     // G-CALL-FLOAT / VECTORCALL：XMM0–5 低 64
+  quint64 topXmmHiArgs[6] = {};   // XMM 高 64（拼 YMM 低 128）
+  quint64 topYmmHiLo[6] = {};     // G-CALL-YMM：YMM 高 128 的 Low
+  quint64 topYmmHiHi[6] = {};     // YMM 高 128 的 High
+  quint64 topZmmExtra[6][4] = {}; // G-CALL-M512：ZMM 高 256（4×64）
+  quint64 topZmm16[6][8] = {};    // G-CALL-ZMM16：ZMM16–21 整颗 512（8×64）
+  quint64 topKmask[8] = {};       // G-CALL-KMASK：k0–k7
+  bool haveTopRegArgs = false;
+  bool haveTopXmmArgs = false;
+  bool haveTopYmmArgs = false;
+  bool haveTopZmmArgs = false;
+  bool haveTopZmm16Args = false;
+  bool haveTopKmaskArgs = false;
 #if defined(_M_X64) || defined(__x86_64__)
   if (codeBits == 32) {
     machine = IMAGE_FILE_MACHINE_I386;
@@ -7537,6 +8285,106 @@ bool DebugBackendClient::buildCallStackFrames(QStringList* frameLines, QVector<q
     frame.AddrFrame.Mode = AddrModeFlat;
     frame.AddrStack.Offset = ctx.Rsp;
     frame.AddrStack.Mode = AddrModeFlat;
+    topRegArgs[0] = static_cast<quint64>(ctx.Rcx);
+    topRegArgs[1] = static_cast<quint64>(ctx.Rdx);
+    topRegArgs[2] = static_cast<quint64>(ctx.R8);
+    topRegArgs[3] = static_cast<quint64>(ctx.R9);
+    haveTopRegArgs = true;
+    topXmmArgs[0] = ctx.Xmm0.Low;
+    topXmmArgs[1] = ctx.Xmm1.Low;
+    topXmmArgs[2] = ctx.Xmm2.Low;
+    topXmmArgs[3] = ctx.Xmm3.Low;
+    topXmmArgs[4] = ctx.Xmm4.Low;
+    topXmmArgs[5] = ctx.Xmm5.Low;
+    topXmmHiArgs[0] = static_cast<quint64>(ctx.Xmm0.High);
+    topXmmHiArgs[1] = static_cast<quint64>(ctx.Xmm1.High);
+    topXmmHiArgs[2] = static_cast<quint64>(ctx.Xmm2.High);
+    topXmmHiArgs[3] = static_cast<quint64>(ctx.Xmm3.High);
+    topXmmHiArgs[4] = static_cast<quint64>(ctx.Xmm4.High);
+    topXmmHiArgs[5] = static_cast<quint64>(ctx.Xmm5.High);
+    haveTopXmmArgs = true;
+    // G-CALL-YMM / M512：AVX / AVX-512 XSTATE
+    {
+      const DWORD64 feat = GetEnabledXStateFeatures();
+      DWORD64 wantMask = 0;
+      if ((feat & XSTATE_MASK_AVX) != 0) wantMask |= XSTATE_MASK_AVX;
+#ifdef XSTATE_MASK_AVX512
+      if ((feat & XSTATE_MASK_AVX512) != 0) wantMask |= XSTATE_MASK_AVX512;
+#endif
+      if (wantMask != 0) {
+        DWORD ctxSize = 0;
+        InitializeContext(nullptr, CONTEXT_FULL | CONTEXT_XSTATE, nullptr, &ctxSize);
+        if (ctxSize > 0) {
+          std::vector<char> raw(static_cast<size_t>(ctxSize) + 64, 0);
+          PCONTEXT xctx = nullptr;
+          DWORD sz = ctxSize;
+          if (InitializeContext(raw.data(), CONTEXT_FULL | CONTEXT_XSTATE, &xctx, &sz) &&
+              xctx && SetXStateFeaturesMask(xctx, wantMask) &&
+              GetThreadContext(walkTh, xctx)) {
+            if ((wantMask & XSTATE_MASK_AVX) != 0) {
+              DWORD len = 0;
+              auto* ymm = reinterpret_cast<PM128A>(
+                  LocateXStateFeature(xctx, XSTATE_AVX, &len));
+              if (ymm && len >= 6 * sizeof(M128A)) {
+                for (int yi = 0; yi < 6; ++yi) {
+                  topYmmHiLo[yi] = ymm[yi].Low;
+                  topYmmHiHi[yi] = static_cast<quint64>(ymm[yi].High);
+                }
+                haveTopYmmArgs = true;
+              }
+            }
+#if defined(XSTATE_AVX512_ZMM_H)
+            if ((wantMask & XSTATE_MASK_AVX512) != 0) {
+              // ZMM0–15 高 256：每寄存器 2×M128A（接在 YMM 低 256 之后）
+              DWORD zlen = 0;
+              auto* zmm = reinterpret_cast<PM128A>(
+                  LocateXStateFeature(xctx, XSTATE_AVX512_ZMM_H, &zlen));
+              if (zmm && zlen >= 12 * sizeof(M128A)) {
+                for (int zi = 0; zi < 6; ++zi) {
+                  topZmmExtra[zi][0] = zmm[zi * 2].Low;
+                  topZmmExtra[zi][1] = static_cast<quint64>(zmm[zi * 2].High);
+                  topZmmExtra[zi][2] = zmm[zi * 2 + 1].Low;
+                  topZmmExtra[zi][3] =
+                      static_cast<quint64>(zmm[zi * 2 + 1].High);
+                }
+                haveTopZmmArgs = true;
+              }
+            }
+#endif
+#if !defined(XSTATE_AVX512_ZMM)
+#define XSTATE_AVX512_ZMM (7)
+#endif
+#if defined(XSTATE_MASK_AVX512)
+            if ((wantMask & XSTATE_MASK_AVX512) != 0) {
+              // G-CALL-ZMM16：ZMM16–31 整颗；看参先吃 ZMM16–21
+              DWORD z16len = 0;
+              auto* z16 = reinterpret_cast<const quint64*>(
+                  LocateXStateFeature(xctx, XSTATE_AVX512_ZMM, &z16len));
+              if (z16 && z16len >= 6 * 64) {
+                for (int zi = 0; zi < 6; ++zi) {
+                  for (int w = 0; w < 8; ++w)
+                    topZmm16[zi][w] = z16[static_cast<size_t>(zi) * 8 + w];
+                }
+                haveTopZmm16Args = true;
+              }
+#if !defined(XSTATE_AVX512_KMASK)
+#define XSTATE_AVX512_KMASK (5)
+#endif
+              // G-CALL-KMASK：opmask k0–k7
+              DWORD klen = 0;
+              auto* kregs = reinterpret_cast<const ULONGLONG*>(
+                  LocateXStateFeature(xctx, XSTATE_AVX512_KMASK, &klen));
+              if (kregs && klen >= 8 * sizeof(ULONGLONG)) {
+                for (int ki = 0; ki < 8; ++ki)
+                  topKmask[ki] = static_cast<quint64>(kregs[ki]);
+                haveTopKmaskArgs = true;
+              }
+            }
+#endif
+          }
+        }
+      }
+    }
   }
 #else
   frame.AddrPC.Offset = ctx.Eip;
@@ -7546,6 +8394,40 @@ bool DebugBackendClient::buildCallStackFrames(QStringList* frameLines, QVector<q
   frame.AddrStack.Offset = ctx.Esp;
   frame.AddrStack.Mode = AddrModeFlat;
 #endif
+
+  auto hexU = [](quint64 v) {
+    return QStringLiteral("0x%1").arg(QString::number(v, 16).toUpper());
+  };
+  // G-CALL-PARAM / G-CALL-VALUDT：最多 16 字；可选带回槽址（值传 UDT 展开用）
+  // 参数勿名 slots：Qt 宏 slots 会把 if(slots) 吃成 if()
+  auto peekStackWords = [&](quint64 base, int skipWords, QStringList* out, int maxWords,
+                            QVector<quint64>* slotAddrs = nullptr) {
+    if (!out || base == 0 || maxWords <= 0) return;
+    const int stride = (codeBits == 32) ? 4 : 8;
+    const int n = qMin(maxWords, 16);
+    for (int k = 0; k < n; ++k) {
+      const quint64 at = base + static_cast<quint64>((skipWords + k) * stride);
+      if (slotAddrs) slotAddrs->append(at);
+      SIZE_T got = 0;
+      if (codeBits == 32) {
+        DWORD d = 0;
+        if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(at), &d, sizeof(d), &got) ||
+            got != sizeof(d)) {
+          out->append(QStringLiteral("—"));
+          continue;
+        }
+        out->append(hexU(d));
+      } else {
+        ULONGLONG q = 0;
+        if (!MemoryReadSafe(pi->hProcess, reinterpret_cast<LPVOID>(at), &q, sizeof(q), &got) ||
+            got != sizeof(q)) {
+          out->append(QStringLiteral("—"));
+          continue;
+        }
+        out->append(hexU(static_cast<quint64>(q)));
+      }
+    }
+  };
 
   for (int i = 0; i < 32; ++i) {
     if (!StackWalk64(machine, pi->hProcess, walkTh, &frame, walkCtx, nullptr,
@@ -7557,6 +8439,11 @@ bool DebugBackendClient::buildCallStackFrames(QStringList* frameLines, QVector<q
       *firstReturn = static_cast<quint64>(frame.AddrReturn.Offset);
 
     QString symName = QStringLiteral("?");
+    QStringList formalNames;
+    QStringList formalTypes;
+    QVector<DWORD> formalTypeIdxs;
+    DWORD64 formalModBase = 0;
+    bool vectorCall = false;  // G-CALL-VECTORCALL
     char nameBuf[sizeof(SYMBOL_INFO) + 256] = {};
     auto* sym = reinterpret_cast<SYMBOL_INFO*>(nameBuf);
     sym->SizeOfStruct = sizeof(SYMBOL_INFO);
@@ -7564,7 +8451,21 @@ bool DebugBackendClient::buildCallStackFrames(QStringList* frameLines, QVector<q
     DWORD64 disp = 0;
     if (SymFromAddr(pi->hProcess, frame.AddrPC.Offset, &disp, sym)) {
       symName = QString::fromLocal8Bit(sym->Name);
-      if (disp != 0) symName += QStringLiteral("+0x%1").arg(disp, 0, 16);
+      if (disp != 0) symName += QStringLiteral("+%1").arg(hexU(disp));
+      formalModBase = sym->ModBase;
+      // G-CALL-NAMED / G-CALL-TYPE / G-CALL-STRUCT：先符号 Index，再 TypeIndex
+      collectFormals(sym->ModBase, sym->Index, &formalNames, &formalTypes, &formalTypeIdxs);
+      if (formalNames.isEmpty() && formalTypes.isEmpty() && sym->TypeIndex != 0)
+        collectFormals(sym->ModBase, sym->TypeIndex, &formalNames, &formalTypes,
+                       &formalTypeIdxs);
+      // G-CALL-VECTORCALL：CV_CALL_NEAR_VECTOR = 0x1f
+      if (sym->TypeIndex != 0) {
+        DWORD cc = 0;
+        if (SymGetTypeInfo(pi->hProcess, sym->ModBase, sym->TypeIndex,
+                           TI_GET_CALLING_CONVENTION, &cc) &&
+            cc == 0x1fu)
+          vectorCall = true;
+      }
     }
 
     const quint64 pc = static_cast<quint64>(frame.AddrPC.Offset);
@@ -7574,17 +8475,315 @@ bool DebugBackendClient::buildCallStackFrames(QStringList* frameLines, QVector<q
     if (modName.isEmpty()) modName = moduleShortLabel(pc);
     if (modName.isEmpty()) modName = QStringLiteral("?");
     const QString retText = ret == 0 ? QStringLiteral("返回 —")
-                                     : QStringLiteral("返回 0x%1").arg(ret, 0, 16);
+                                     : QStringLiteral("返回 %1").arg(hexU(ret));
     const quint64 sp = static_cast<quint64>(frame.AddrStack.Offset);
     const QString spText = sp == 0 ? QStringLiteral("栈 —")
-                                   : QStringLiteral("栈 0x%1").arg(sp, 0, 16);
-    frameLines->append(QStringLiteral("#%1  0x%2  %3!%4  %5  %6")
+                                   : QStringLiteral("栈 %1").arg(hexU(sp));
+
+    // G-CALL-ARGS / G-CALL-PARAM / G-CALL-VALUDT / G-CALL-VARARG：取字 + 栈槽址
+    const int namedN = qMax(formalNames.size(), formalTypes.size());
+    int wantArgs = qBound(4, namedN, 16);
+    // G-CALL-VARARG：具名≥4 时多窥 2 字，供看参「…」
+    if (namedN >= 4) wantArgs = qMin(qMax(wantArgs, namedN + 2), 16);
+    QStringList argParts;
+    QVector<quint64> argSlots;  // 0=寄存器参无槽址；非 0=值传 UDT 展开基址
+    if (i == 0 && haveTopRegArgs) {
+      if (vectorCall) {
+        // G-CALL-VECTORCALL / HVA：整型/浮点分计；HVA float|double[2-4] 连占 XMM
+        int gprIdx = 0;
+        int xmmIdx = 0;
+        int zmm16Idx = 0;  // G-CALL-ZMM16
+        int kmaskIdx = 1;  // G-CALL-KMASK：形参常用 k1 起（k0 常保留）
+        int stackNeed = 0;
+        const QRegularExpression hvaRe(
+            QStringLiteral("^(float|double)\\[([2-4])\\]$"));
+        for (int k = 0; k < wantArgs; ++k) {
+          const QString tyL =
+              (k < formalTypes.size()) ? formalTypes.at(k).toLower() : QString();
+          // G-CALL-KMASK：__mmask* / opmask / mmask
+          const bool isKmaskTy =
+              tyL.contains(QStringLiteral("mmask")) || tyL.contains(QStringLiteral("opmask")) ||
+              tyL.contains(QStringLiteral("mask8")) || tyL.contains(QStringLiteral("mask16")) ||
+              tyL.contains(QStringLiteral("mask32")) || tyL.contains(QStringLiteral("mask64"));
+          if (isKmaskTy) {
+            if (haveTopKmaskArgs && kmaskIdx < 8) {
+              argParts << hexU(topKmask[kmaskIdx]);
+              ++kmaskIdx;
+            } else {
+              argParts << QStringLiteral("k?");
+            }
+            argSlots << 0;
+            continue;
+          }
+          // G-CALL-M512：__m512 → XMM+YMM + ZMM 高 256（共 8 段）
+          if ((tyL.contains(QStringLiteral("m512")) || tyL == QStringLiteral("float[16]")) &&
+              haveTopXmmArgs && xmmIdx < 6) {
+            QStringList parts;
+            parts << hexU(topXmmArgs[xmmIdx]) << hexU(topXmmHiArgs[xmmIdx]);
+            if (haveTopYmmArgs)
+              parts << hexU(topYmmHiLo[xmmIdx]) << hexU(topYmmHiHi[xmmIdx]);
+            else
+              parts << QStringLiteral("YMM?") << QStringLiteral("YMM?");
+            if (haveTopZmmArgs) {
+              for (int z = 0; z < 4; ++z) parts << hexU(topZmmExtra[xmmIdx][z]);
+            } else {
+              parts << QStringLiteral("ZMM?");
+            }
+            argParts << parts.join(QLatin1Char(' '));
+            ++xmmIdx;
+            argSlots << 0;
+            continue;
+          }
+          // G-CALL-ZMM16：ZMM0–5 用尽后的 m512 从 ZMM16–21 整颗读
+          if ((tyL.contains(QStringLiteral("m512")) || tyL == QStringLiteral("float[16]")) &&
+              haveTopZmm16Args && zmm16Idx < 6) {
+            QStringList parts;
+            for (int w = 0; w < 8; ++w) parts << hexU(topZmm16[zmm16Idx][w]);
+            argParts << parts.join(QLatin1Char(' '));
+            ++zmm16Idx;
+            argSlots << 0;
+            continue;
+          }
+          // G-CALL-YMM：__m256 / float[8] → XMM 低128 + YMM 高128
+          if ((tyL.contains(QStringLiteral("m256")) || tyL == QStringLiteral("float[8]")) &&
+              haveTopXmmArgs && xmmIdx < 6) {
+            QStringList parts;
+            parts << hexU(topXmmArgs[xmmIdx]) << hexU(topXmmHiArgs[xmmIdx]);
+            if (haveTopYmmArgs)
+              parts << hexU(topYmmHiLo[xmmIdx]) << hexU(topYmmHiHi[xmmIdx]);
+            else
+              parts << QStringLiteral("YMM?");
+            argParts << parts.join(QLatin1Char(' '));
+            ++xmmIdx;
+            argSlots << 0;
+            continue;
+          }
+          const auto hvaM = hvaRe.match(tyL);
+          if (hvaM.hasMatch() && haveTopXmmArgs) {
+            // G-CALL-HVA
+            const bool isF = hvaM.captured(1) == QStringLiteral("float");
+            const int cnt = hvaM.captured(2).toInt();
+            if (cnt > 0 && xmmIdx + cnt <= 6) {
+              QStringList parts;
+              for (int h = 0; h < cnt; ++h) {
+                if (isF)
+                  parts << hexU(topXmmArgs[xmmIdx + h] & 0xffffffffull);
+                else
+                  parts << hexU(topXmmArgs[xmmIdx + h]);
+              }
+              argParts << parts.join(QLatin1Char(' '));
+              xmmIdx += cnt;
+              argSlots << 0;
+              continue;
+            }
+            ++stackNeed;
+            continue;
+          }
+          const bool isFp =
+              (tyL == QStringLiteral("float") || tyL == QStringLiteral("double"));
+          if (isFp && haveTopXmmArgs && xmmIdx < 6) {
+            if (tyL == QStringLiteral("float"))
+              argParts << hexU(topXmmArgs[xmmIdx] & 0xffffffffull);
+            else
+              argParts << hexU(topXmmArgs[xmmIdx]);
+            ++xmmIdx;
+            argSlots << 0;
+          } else if (!isFp && gprIdx < 4) {
+            argParts << hexU(topRegArgs[gprIdx]);
+            ++gprIdx;
+            argSlots << 0;
+          } else {
+            ++stackNeed;
+          }
+        }
+        if (stackNeed > 0 && sp != 0) {
+          QStringList more;
+          QVector<quint64> moreSlots;
+          // 家用空间仍按 4 槽；多出来的从 shadow 后读
+          peekStackWords(sp, /*skipWords=*/4, &more, stackNeed, &moreSlots);
+          argParts += more;
+          argSlots += moreSlots;
+        }
+      } else {
+        int kmaskIdxNc = 1;  // G-CALL-KMASK：非 vectorcall 顶帧也认 mmask
+        for (int k = 0; k < 4 && k < wantArgs; ++k) {
+          // G-CALL-FLOAT：形参恰为 float/double 时吃 XMM（按槽位）
+          const QString tyL =
+              (k < formalTypes.size()) ? formalTypes.at(k).toLower() : QString();
+          const bool isKmaskTy =
+              tyL.contains(QStringLiteral("mmask")) || tyL.contains(QStringLiteral("opmask")) ||
+              tyL.contains(QStringLiteral("mask8")) || tyL.contains(QStringLiteral("mask16")) ||
+              tyL.contains(QStringLiteral("mask32")) || tyL.contains(QStringLiteral("mask64"));
+          if (isKmaskTy) {
+            if (haveTopKmaskArgs && kmaskIdxNc < 8) {
+              argParts << hexU(topKmask[kmaskIdxNc]);
+              ++kmaskIdxNc;
+            } else {
+              argParts << QStringLiteral("k?");
+            }
+          } else if (haveTopXmmArgs && tyL == QStringLiteral("float")) {
+            argParts << hexU(topXmmArgs[k] & 0xffffffffull);
+          } else if (haveTopXmmArgs && tyL == QStringLiteral("double")) {
+            argParts << hexU(topXmmArgs[k]);
+          } else {
+            argParts << hexU(topRegArgs[k]);
+          }
+          argSlots << 0;
+        }
+        if (wantArgs > 4 && sp != 0) {
+          QStringList more;
+          QVector<quint64> moreSlots;
+          peekStackWords(sp, /*skipWords=*/4, &more, wantArgs - 4, &moreSlots);
+          argParts += more;
+          argSlots += moreSlots;
+        }
+      }
+    } else if (i == 0 && codeBits == 32 && sp != 0) {
+      peekStackWords(sp, /*skipWords=*/1, &argParts, wantArgs, &argSlots);  // 跳过返回址
+    } else if (sp != 0) {
+      peekStackWords(sp, /*skipWords=*/0, &argParts, wantArgs, &argSlots);
+    }
+    QString argsText = QStringLiteral("参 —");
+    if (!argParts.isEmpty()) {
+      const bool allDash = std::all_of(argParts.begin(), argParts.end(),
+                                       [](const QString& s) { return s == QStringLiteral("—"); });
+      if (!allDash) {
+        // G-CALL-NAMED/TYPE/STRUCT/ARRAY/VALUDT：‖ 内字段 / 数组 / 值传结构
+        QStringList shown;
+        QStringList shownFull;
+        const int n = argParts.size();
+        for (int ai = 0; ai < n; ++ai) {
+          // G-CALL-VARARG：具名≥4 且多窥到字时，在额外字前插入 …（避免把 RCX 家当当变参）
+          if (ai == namedN && namedN >= 4 && n > namedN)
+            shownFull << QStringLiteral("...");
+          const QString& val = argParts.at(ai);
+          const QString nm =
+              (ai < formalNames.size()) ? formalNames.at(ai) : QString();
+          const QString ty =
+              (ai < formalTypes.size()) ? formalTypes.at(ai) : QString();
+          QString line;
+          if (!nm.isEmpty() && !ty.isEmpty())
+            line = QStringLiteral("%1:%2=%3").arg(nm, ty, val);
+          else if (!nm.isEmpty())
+            line = QStringLiteral("%1=%2").arg(nm, val);
+          else if (!ty.isEmpty())
+            line = QStringLiteral("%1=%2").arg(ty, val);
+          else
+            line = val;
+          // G-CALL-FLOAT：float/double 旁注十进制（槽位字重解释）
+          {
+            bool fOk = false;
+            const quint64 bits =
+                val.startsWith(QStringLiteral("0x")) ? val.mid(2).toULongLong(&fOk, 16) : 0;
+            const QString tyL = ty.toLower();
+            if (fOk && tyL == QStringLiteral("float")) {
+              float f = 0.f;
+              const quint32 lo = static_cast<quint32>(bits & 0xffffffffu);
+              memcpy(&f, &lo, sizeof(f));
+              line += QStringLiteral(" (%1)").arg(QString::number(static_cast<double>(f), 'g', 7));
+            } else if (fOk && tyL == QStringLiteral("double")) {
+              double d = 0.0;
+              memcpy(&d, &bits, sizeof(d));
+              line += QStringLiteral(" (%1)").arg(QString::number(d, 'g', 12));
+            }
+          }
+          shown << line;
+          shownFull << line;
+          if (formalModBase == 0 || ai >= formalTypeIdxs.size() || formalTypeIdxs.at(ai) == 0)
+            continue;
+          const DWORD tyIdx = formalTypeIdxs.at(ai);
+          DWORD ftag = 0;
+          SymGetTypeInfo(pi->hProcess, formalModBase, tyIdx, TI_GET_SYMTAG, &ftag);
+          bool ok = false;
+          const quint64 av =
+              val.startsWith(QStringLiteral("0x")) ? val.mid(2).toULongLong(&ok, 16) : 0;
+          QStringList fields;
+          if (ftag == kSymTagUDT) {
+            // G-CALL-VALUDT：值传按栈槽展开
+            // G-CALL-REGUDT：无槽且 UDT≤8 字节 → 按寄存器位展开；否则试值当址
+            if (ai < argSlots.size() && argSlots.at(ai) != 0) {
+              expandPtrFields(formalModBase, tyIdx, argSlots.at(ai), &fields, 1,
+                              QStringLiteral("  "));
+            } else if (ok) {
+              ULONG64 udtLen = 0;
+              SymGetTypeInfo(pi->hProcess, formalModBase, tyIdx, TI_GET_LENGTH, &udtLen);
+              if (udtLen > 0 && udtLen <= 8) {
+                DWORD count = 0;
+                if (SymGetTypeInfo(pi->hProcess, formalModBase, tyIdx, TI_GET_CHILDRENCOUNT,
+                                   &count) &&
+                    count > 0) {
+                  if (count > 64) count = 64;
+                  const size_t bytes = sizeof(TI_FINDCHILDREN_PARAMS) +
+                                       static_cast<size_t>(count) * sizeof(ULONG);
+                  std::vector<char> raw(bytes, 0);
+                  auto* find = reinterpret_cast<TI_FINDCHILDREN_PARAMS*>(raw.data());
+                  find->Count = count;
+                  if (SymGetTypeInfo(pi->hProcess, formalModBase, tyIdx, TI_FINDCHILDREN, find)) {
+                    int added = 0;
+                    for (DWORD ci = 0; ci < find->Count && added < 6; ++ci) {
+                      const DWORD child = find->ChildId[ci];
+                      DWORD ctag = 0, kind = 0, off = 0;
+                      if (!SymGetTypeInfo(pi->hProcess, formalModBase, child, TI_GET_SYMTAG,
+                                          &ctag) ||
+                          ctag != kSymTagData)
+                        continue;
+                      if (!SymGetTypeInfo(pi->hProcess, formalModBase, child, TI_GET_DATAKIND,
+                                          &kind) ||
+                          kind != kDataIsMember)
+                        continue;
+                      if (!SymGetTypeInfo(pi->hProcess, formalModBase, child, TI_GET_OFFSET,
+                                          &off))
+                        continue;
+                      if (off >= udtLen) continue;
+                      QString fn;
+                      WCHAR* wname = nullptr;
+                      if (SymGetTypeInfo(pi->hProcess, formalModBase, child, TI_GET_SYMNAME,
+                                         &wname) &&
+                          wname) {
+                        fn = sanitizeIdent(QString::fromWCharArray(wname), 20);
+                        LocalFree(wname);
+                      }
+                      if (fn.isEmpty()) fn = QStringLiteral("m%1").arg(added);
+                      ULONG64 mlen = 1;
+                      DWORD mty = 0;
+                      if (SymGetTypeInfo(pi->hProcess, formalModBase, child, TI_GET_TYPE, &mty) &&
+                          mty)
+                        SymGetTypeInfo(pi->hProcess, formalModBase, mty, TI_GET_LENGTH, &mlen);
+                      if (mlen == 0) mlen = 1;
+                      if (mlen > 8) mlen = 8;
+                      if (off + mlen > udtLen) mlen = udtLen - off;
+                      quint64 mask = (mlen >= 8) ? ~0ULL : ((1ULL << (mlen * 8)) - 1ULL);
+                      const quint64 fv = (av >> (static_cast<quint64>(off) * 8ULL)) & mask;
+                      fields << QStringLiteral("  .%1=0x%2")
+                                    .arg(fn, QString::number(fv, 16).toUpper());
+                      ++added;
+                    }
+                  }
+                }
+              } else if (av != 0) {
+                expandPtrFields(formalModBase, tyIdx, av, &fields, 1, QStringLiteral("  "));
+              }
+            }
+          } else if (ok && av != 0 && val != QStringLiteral("0x0")) {
+            expandPtrFields(formalModBase, tyIdx, av, &fields, 1, QStringLiteral("  "));
+          }
+          shownFull += fields;
+        }
+        // 行尾旁注仍最多 4；全量（含 .字段）跟在「‖」后给「看参」
+        QStringList head = shown.mid(0, qMin(4, shown.size()));
+        argsText = QStringLiteral("参 %1").arg(head.join(QLatin1Char(' ')));
+        argsText += QStringLiteral(" ‖%1").arg(shownFull.join(QChar(0x1e)));
+      }
+    }
+
+    frameLines->append(QStringLiteral("#%1  %2  %3!%4  %5  %6  %7")
                            .arg(i, 2, 10, QLatin1Char(' '))
-                           .arg(pc, 0, 16)
+                           .arg(hexU(pc))
                            .arg(modName)
                            .arg(symName)
                            .arg(retText)
-                           .arg(spText));
+                           .arg(spText)
+                           .arg(argsText));
     pcs->append(pc);
   }
 
@@ -7602,7 +8801,7 @@ QString DebugBackendClient::buildCallStackSketch() const {
   QVector<quint64> pcs;
   QString err;
   if (!buildCallStackFrames(&frames, &pcs, &err)) {
-    return err.isEmpty() ? QStringLiteral("（调用栈失败）") : err;
+    return err.isEmpty() ? QStringLiteral("（读不到调用栈）") : err;
   }
   QString out;
   out += QStringLiteral("; 调用栈\n");

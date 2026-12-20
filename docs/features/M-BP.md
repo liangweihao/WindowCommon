@@ -1,4 +1,4 @@
-# M-BP · 断点与条件
+﻿# M-BP · 断点与条件
 
 > **任务枢纽**（磨合确认 A · 2026-12-15）  
 > 两大类：**已完成** / **待办**。交叉只引用，不双开主责。
@@ -10,8 +10,8 @@ Soft/HW/Mem、条件红字、双击编辑、筛选/导出、分栏、导入、�
 ## 附件 / FB 文档
 
 - [fb-bp-suite.md](fb-bp-suite.md)
-- [fb-bp-enable-disable.md](fb-bp-enable-disable.md)
-- [fb-bp-hw-mem-enable.md](fb-bp-hw-mem-enable.md)
+- [fb-bp-enable-disable.md](fb-bp-suite.md)
+- [fb-bp-hw-mem-enable.md](fb-bp-suite.md)
 
 ## 交叉引用
 
@@ -81,7 +81,7 @@ Soft/HW/Mem、条件红字、双击编辑、筛选/导出、分栏、导入、�
 | R-605 | BP | 列表行标 `[禁用]`（HW/Mem 同 Soft） |
 | R-606 | BP | 「禁用选中」「启用选中」覆盖 HW/Mem |
 | R-607 | BP | 多选混 Soft/HW/Mem 批量启停；闸停可写才可操作 |
-| R-608 | BP | 文档对照 [fb-bp-hw-mem-enable.md](fb-bp-hw-mem-enable.md) |
+| R-608 | BP | 文档对照 [fb-bp-hw-mem-enable.md](fb-bp-suite.md) |
 | R-681 | BP | 有条件行琥珀着色 |
 | R-682 | BP | 条件校验失败 `[条件错]` 红字+tooltip |
 | R-683 | BP | Soft/HW/Mem 同行；`[禁用]` 灰优先 |
@@ -102,8 +102,8 @@ Soft/HW/Mem、条件红字、双击编辑、筛选/导出、分栏、导入、�
 ### 已交付能力摘要（代码侧，待统一编译验证）
 
 - 2026-12-15 本批：就地编辑 · Soft/HW/Mem Tab · 批量应用 · 条件导入 · hits 计数。细节见 [fb-bp-suite.md](fb-bp-suite.md)。
-- 2026-12-15 Soft 启停选中；见 [fb-bp-enable-disable.md](fb-bp-enable-disable.md)。
-- 2026-12-15 HW/Mem 启停选中；见 [fb-bp-hw-mem-enable.md](fb-bp-hw-mem-enable.md)。
+- 2026-12-15 Soft 启停选中；见 [fb-bp-enable-disable.md](fb-bp-suite.md)。
+- 2026-12-15 HW/Mem 启停选中；见 [fb-bp-hw-mem-enable.md](fb-bp-suite.md)。
 - 2026-12-15 条件红字加厚（`[条件]`/`[条件错]` + 琥珀/红）；见 [fb-bp-suite.md](fb-bp-suite.md)。
 - 2026-12-15 **编通待手测**：命中结论带条件 R-791～798。
 
@@ -864,7 +864,9 @@ Soft/HW/Mem、条件红字、双击编辑、筛选/导出、分栏、导入、�
 | G-BP-HITS | BP | 【NovusDbg】复制命中：选中一条断点，点「复制命中」，剪贴板只有命中次数。行上没有 hits= 时复制 0。没选中写「请先选中断点」。次数读坏了写「这一行还没有命中」。不清零，不跟地址。未闸停也能点。待你编译。仍欠：命名模板库、独立图表窗、分组树。加厚 [fb-bp-suite.md](fb-bp-suite.md) |
 | G-T1-HIT | T1 | 【NovusDbg】断点停住后，列表选中地址等于当前指令的那一条，底栏写「结论：命中这一条断点」。被过滤挡住时写「这一条被过滤挡住了」，不选别的行。步过停在没有断点的地址上不选中、不说命中。日志断点和禁用行不选。删选中仍删当前选中。手测 OK（随 G-T1-WALK · 2026-12-17）。仍欠：分组树、按命中排序。加厚 [fb-bp-suite.md](fb-bp-suite.md) |
 | G-T1-WALK | T1 | 【NovusDbg】层包：软件断点能下、能停、知道是哪一个、能删。Soft@行 / Soft@CIP 成功写「已下这一条断点」；命中闸停后列表选中该条，只写「命中这一条断点」；删选中写「已删这一条断点」。没有地址、没选中、未调试拒绝。过滤挡住仍写「这一条被过滤挡住了」。HW/Mem/日志/分组不进本层。手测 OK（用户 2026-12-17「通了」· **子集 / 非宿主断点全集**）。仍欠：HW/Mem 层、分组树。加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| G-BP-EVENT | BP | 【NovusDbg】调试事件停（DLL/线程/ODS）+ HW读（READWRITE）。手测 OK（2026-12-19）。仍欠：异常过滤表、入口/TLS → **G-BP-EXCEPT**。加厚 [fb-bp-suite.md](fb-bp-suite.md) |
 
+- 2026-12-19 **手测 OK**：G-BP-EVENT。
 - 2026-12-16 **编通待手测**：Mem 无条件行对 + HW-W/Mem-R/Mem-X 无条件址·行对按址导出路径 R-2491～2558。
 - 2026-12-16 **编通待手测**：G-BP-ZERO。
 - 2026-12-17 **待你编译**：G-BP-GOTO。
@@ -887,6 +889,18 @@ Soft/HW/Mem、条件红字、双击编辑、筛选/导出、分栏、导入、�
 
 ## 待办
 
+### 宿主对齐（可按缺口 · 队首见 [host-align-matrix](../arch/host-align-matrix.md)）
+
+| ID | 域 | 要点 |
+|----|----|------|
+| G-BP-EXCEPT | BP | 【NovusDbg】异常过滤子集 + 入口/TLS 勾选（接 G-BP-EVENT）。待你编译。仍欠：分组树。加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| G-BP-XCEPT-TABLE | BP | 【NovusDbg】自定义异常码表最多 8 条（加入/删选中；匹配任一即闸停）。待你编译。仍欠：分组树。加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| G-BP-CHANCE | BP | 【NovusDbg】异常一次/二次机会分栏：每项双勾；底栏带（一次）/（二次）。待你编译。持久化见 G-BP-SAVE。仍欠：分组树。加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| G-BP-XCEPT-NOTE | BP | 【NovusDbg】自定义异常码短备注：列表「码 · 备注」；命中底栏带备注。待你编译。持久化见 G-BP-SAVE。仍欠：分组树。加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+| G-BP-SAVE | BP | 【NovusDbg】异常过滤+自定义码表写入 QSettings，启动灌回。待你编译。仍欠：分组树。加厚 [fb-bp-suite.md](fb-bp-suite.md) |
+
+### 挂起 · 壳面人话（唤醒：宿主主路径缺口清空后）
+
 | ID | 域 | 要点 |
 |----|----|------|
 | G-UX-BP-SLIM | BP | 【自有】左栏默认类型 Tab + 列表；细筛勾选进「筛选」；无日志断点不占命中条。筛选勾选/悬停人话，「仅有命中」。待你编译。加厚 [fb-bp-suite.md](fb-bp-suite.md) |
@@ -898,7 +912,6 @@ Soft/HW/Mem、条件红字、双击编辑、筛选/导出、分栏、导入、�
 | G-UX-BP-TYPED | BP | 【自有】Soft/HW/Mem 分型导出与有/无条件址·整行复制悬停人话（含 → txt）；分型有/无条件计数悬停同。条件表达式 / 址\\t 条件墙仍后。编通待手测。加厚 [fb-bp-suite.md](fb-bp-suite.md) |
 | G-UX-BP-COND-IO | BP | 【自有】条件表达式 /「地址+条件」进出与带址统计、可解析整行、多址粘贴悬停人话；对应底栏去「断点：」与 D2xx。D250+ 剪贴板删/对剪贴板行墙仍后。编通待手测。加厚 [fb-bp-suite.md](fb-bp-suite.md) |
 | G-UX-BP-CLIP | BP | 【自有】按剪贴板地址删/复制/导出/统计 Soft·HW·Mem（含读写执行与有无条件）悬停人话；对应底栏去「断点：」与 D250～311。残缺「剪贴板 0x ∩」与纯账本号 D542+ 墙仍后。待你编译。加厚 [fb-bp-suite.md](fb-bp-suite.md) |
-| G-BP-EVENT | BP | 【NovusDbg】调试事件停（DLL/线程/ODS）+ HW读（READWRITE）。待你编译。加厚 [fb-bp-suite.md](fb-bp-suite.md) |
 
 ### 挂起（2026-12-16 改口 · 不进当前缺口）
 

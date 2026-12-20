@@ -20,10 +20,15 @@ class QLabel;
 class QStackedWidget;
 class QAction;
 
+class QCloseEvent;
+
 class MainWindow : public QMainWindow {
   Q_OBJECT
 public:
   explicit MainWindow(QWidget* parent = nullptr);
+
+protected:
+  void closeEvent(QCloseEvent* event) override;
 
 private slots:
   void refreshSessionChrome();
@@ -51,6 +56,10 @@ private slots:
   void onHardwareWriteBreakpointAddressRequested(quint64 addr, quint32 sizeBytes);
   void onHardwareAccessBreakpointAddressRequested(quint64 addr, quint32 sizeBytes);
   void onDebugEventBreakOptionsRequested();
+  /** G-BP-SAVE：从 QSettings 灌异常过滤 / 自定义码表。 */
+  void loadDebugEventBreakOptionsFromSettings();
+  /** G-BP-SAVE：把当前异常过滤 / 自定义码表写入 QSettings。 */
+  void saveDebugEventBreakOptionsToSettings() const;
   void onMemoryBreakpointRequested(quint64 base, quint64 sizeBytes, int kind);
   void onDeleteBreakpointRequested(quint64 addr);
   void onBreakpointConditionRequested(quint64 addr, const QString& expression);

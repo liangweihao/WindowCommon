@@ -193,6 +193,14 @@
 
 ## 待办
 
+### 宿主对齐（可按缺口）
+
+| ID | 域 | 要点 |
+|----|----|------|
+| G-SYM-PDB | SYM | 【NovusDbg】符号树优先 PDB（`SymEnumSymbols`），无则回落 PE 导出；过滤/双击/复制不改。待你编译。仍欠：完整符号浏览器、网络符号服务器。加厚 [fb-source.md](fb-source.md) |
+
+### 挂起 · 壳面人话（唤醒：宿主主路径缺口清空后）
+
 | ID | 域 | 要点 |
 |----|----|------|
 | G-UX-SRC-HINT | SRC | 【自有】「其余 → 符号」符号树 / Source 悬停人话，不写账本号。空树与 Source 空文「停住后列出…」。视图菜单 Source / 导出 / 复制；Source 窗标题人话。待你编译。加厚 [fb-source.md](fb-source.md) |

@@ -9,7 +9,8 @@
 | [core-tech-novus-debug.md](core-tech-novus-debug.md) | Novus 调试关键原理 |
 | [core-tech-forgelab-scan.md](core-tech-forgelab-scan.md) | ForgeLab 扫描关键原理 |
 | [core-tech-reuse-boundary.md](core-tech-reuse-boundary.md) | 复用边界 |
-| [capability-ledger-A-novus.md](capability-ledger-A-novus.md) | Novus 能力账本 |
+| [host-align-matrix.md](host-align-matrix.md) | **宿主对齐活页**（下一刀 / 仍欠 / 排期；与账本冲突以本表为准） |
+| [capability-ledger-A-novus.md](capability-ledger-A-novus.md) | Novus 能力账本（全集；队首看对齐矩阵） |
 | [capability-ledger-B-forgelab.md](capability-ledger-B-forgelab.md) | ForgeLab 能力账本 |
 | [novuslab-capability-lines.md](novuslab-capability-lines.md) | 能力线 |
 | [novuslab-session-contract.md](novuslab-session-contract.md) | 会话契约 |

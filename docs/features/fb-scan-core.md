@@ -272,3 +272,11 @@ flowchart LR
 | 2026-12-18 | G-UX-FILTER-HINT：复合筛勾选 + 导出日志标题人话 |
 | 2026-12-18 | G-UX-SCAN-LOG：ScanWorker 底栏人话 |
 | 2026-12-18 | G-SCAN-PTRW：指针扫描按进程宽，不再写死 8 字节。手测 OK |
+
+## 并回微文（2026-12-19 · doc §7）
+
+> 下列薄 fb-* 已并入本面并删除独立文件。旧链请改指本文件。
+
+- **fb-scan-invert-filter.md**
+- **fb-scan-add-selected.md**
+- **fb-aob-hit-count.md**

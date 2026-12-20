@@ -559,7 +559,7 @@ flowchart LR
 
 **写入本面，禁新微文。**
 
-## 开搞 · 2026-12-19（G-BP-EVENT · 待你编译）
+## 开搞 · 2026-12-19（G-BP-EVENT · 手测 OK）
 
 对齐宿主「事件发生断点」子集：断点条加 **HW读…**（`UE_HARDWARE_READWRITE`）与 **调试事件…**（DLL 装/卸、线程建/退、OutputDebugString）。系统首停始终开。异常过滤全集仍后。
 
@@ -567,6 +567,97 @@ flowchart LR
 |------|------|------|----------|
 | 【NovusDbg】Options→Events + HW Access | `setDebugEventBreakOptions` / `setUserHardwareAccessBreakpoint` | 复刻子集 | 异常过滤表、入口/TLS 事件勾选全集 |
 
-手测：开「DLL 装载」后加载新 dll 应闸停；HW读下在址上、读写命中进闸；未勾选事件不因 ODS 停。
+手测 OK（2026-12-19）：开「DLL 装载」后加载新 dll 应闸停；HW读下在址上、读写命中进闸；未勾选事件不因 ODS 停。
 
 **写入本面，禁新微文。**
+
+## 开搞 · 2026-12-19（G-BP-EXCEPT · 待你编译）
+
+接 G-BP-EVENT：同一「调试事件与异常」窗加 **入口点 / TLS 回调**（打开文件进调试时，首停下给主模块下单次 Soft）+ **异常过滤子集**（访问冲突 / 非法指令 / 整数除零 / 特权指令 / 页守卫 / 未处理 / 其它 / **一条自定义异常码**）。系统首停始终开。多行码表见 G-BP-XCEPT-TABLE；一/二次见 G-BP-CHANCE。
+
+| 宿主 | 取块 | 关系 | 仍欠宿主 |
+|------|------|------|----------|
+| 【NovusDbg】Options→Events/Exceptions | `setDebugEventBreakOptions` + 首停 `installEntryTlsBreaksIfNeeded` + `SetCustomHandler` 异常 CH | 复刻子集 | Attach 后再设入口 |
+
+手测：打开 exe 勾「入口点」→ 首停继续后应停在入口；勾「访问冲突」后触发 AV 应闸停；自定义码填非 AV 的 ExceptionCode 触发应停；未勾不因 ODS/AV 停。
+
+**写入本面，禁新微文。**
+
+## 开搞 · 2026-12-19（G-BP-XCEPT-TABLE · 待你编译）
+
+「调试事件与异常」里自定义异常从单行改成表：勾选总开关 → 输入码「加入」（最多 8）→ 「删选中」。命中表内任一 ExceptionCode 闸停并写「自定义异常停住 0x…」。空表不能确认。入口/TLS、预设异常勾选、其它异常不改。码旁备注仍欠。
+
+```mermaid
+flowchart LR
+  A[勾自定义表] --> B[加入码]
+  B --> C[异常命中]
+  C --> D{码在表里?}
+  D -->|是| E[闸停]
+  D -->|否| F[其它/忽略]
+```
+
+| 宿主 | 取块 | 关系 | 仍欠宿主 |
+|------|------|------|----------|
+| 【NovusDbg】异常码表 | `customExceptionCodes` + 事件窗列表 | 复刻子集 | 持久化见 G-BP-SAVE |
+
+## 开搞 · 2026-12-19（G-BP-XCEPT-NOTE · 待你编译）
+
+自定义异常码表每行可带短备注：加入时填「备注」；选中后「写备注」改字。列表显示 `码 · 备注`；命中底栏在（一次/二次）后带 `· 备注`。码匹配、一次/二次、入口/TLS 不改。分组树、持久化仍欠。
+
+```mermaid
+flowchart LR
+  A[加入码+备注] --> B[表行]
+  B --> C[命中]
+  C --> D[底栏带备注]
+```
+
+| 宿主 | 取块 | 关系 | 仍欠宿主 |
+|------|------|------|----------|
+| 【NovusDbg】异常码备注 | `CustomExceptionEntry.note` | 复刻子集 | 分组树；持久化见 G-BP-SAVE |
+
+手测：加入码并写备注 → 列表见「码 · 备注」；命中结论带备注；空备注仍只写码与机会。
+
+## 开搞 · 2026-12-19（G-BP-CHANCE · 待你编译）
+
+异常过滤每项拆成 **一次 / 二次** 两勾（访问冲突…其它 + 自定义时机）。`UE_CH_DEBUGEVENT` 记下 `dwFirstChance`，处理函数按勾选过滤；底栏结论带「（一次）」/「（二次）」。DLL/线程/ODS、入口/TLS、码表加入/删除不改。分组树仍欠；持久化见 G-BP-SAVE。
+
+```mermaid
+flowchart LR
+  A[EXCEPTION] --> B[记 dwFirstChance]
+  B --> C{勾选匹配?}
+  C -->|是| D[闸停]
+  C -->|否| E[放过]
+```
+
+| 宿主 | 取块 | 关系 | 仍欠宿主 |
+|------|------|------|----------|
+| 【NovusDbg】Exceptions 一/二次列 | `ExceptionBreakMode` + 事件窗双勾 | 复刻子集 | 分组树 |
+
+手测：只勾访问冲突「一次」→ 第一次机会停、结论带一次；只勾「二次」→ 二次才停；都不勾 → 不停。
+
+**写入本面，禁新微文。**
+
+## 开搞 · 2026-12-19（G-BP-SAVE · 待你编译）
+
+「调试事件与异常」点确定后写入 **QSettings**（`debugEventBreak/*`）：DLL/线程/ODS、入口/TLS、各异常一次/二次、自定义表码+备注。启动时灌回后端。分组树、按工程分库仍欠。
+
+```mermaid
+flowchart LR
+  A[确定] --> B[QSettings]
+  C[启动] --> D[灌回 Opt]
+```
+
+| 宿主 | 取块 | 关系 | 仍欠宿主 |
+|------|------|------|----------|
+| 【NovusDbg】异常选项持久化 | `load/saveDebugEventBreakOptions*` | 复刻子集 | 分组树、按工程分库 |
+
+手测：加自定义码+备注并确定 → 关开 NovusLab → 再开事件窗仍见同表与勾选。
+
+**写入本面，禁新微文。**
+
+## 并回微文（2026-12-19 · doc §7）
+
+> 下列薄 fb-* 已并入本面并删除独立文件。旧链请改指本文件。
+
+- **fb-bp-enable-disable.md**
+- **fb-bp-hw-mem-enable.md**

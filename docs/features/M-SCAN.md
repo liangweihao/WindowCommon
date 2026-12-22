@@ -24,7 +24,14 @@
 
 | ID | 域 | 要点 |
 |----|----|------|
+| R-1521 | MCP | `nl_scan` / 桥 `scan string utf8\|utf16 [ci] TEXT` → `startStringScan`（与页顶字符串扫同引擎） |
+| R-1522 | MCP | `novuslab_mcp.py` schema：`action=string` + `utf16` + `case_insensitive` |
+| R-1523 | MCP | [mcp-bridge.md](../../NovusLab/docs/mcp-bridge.md) 表项同步 |
 | R-471 | SCAN | 结果「反选过滤」勾选 |
+
+**对照 · R-1521～1523（MCP 字符串扫）**：宿主【ForgeLab】页顶字符串扫 · 取块 `ScanWorkerClient::startStringScan` + `novus_scan::StringScanner` · 关系=复刻子集到 MCP（utf8/utf16/ci；正则未接线）· 仍欠宿主=regex/通配 MCP 面。  
+**旁注 ·【NovusDbg】内存搜索页**：`src/third_party/novus_scan` **vendor 拷贝**（钉版见该树 `VENDOR_SOURCE.txt`；与【ForgeLab】同引擎族，日常改 NovusDbg 不外指 WC）；`ExactDwordScanner` / `AobScanner` / `StringScanner`；Next 模式序对齐 `novus_scan::NextMode`。CMake：`cmake/novus-scan.cmake`（默认仓内路径）。编通后手测。
+
 | R-472 | SCAN | 显示 shown/total 计数 |
 | R-473 | SCAN | 与子串过滤叠加 |
 | R-474 | SCAN | 反选+空针=全显 |

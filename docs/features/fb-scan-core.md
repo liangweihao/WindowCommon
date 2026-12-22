@@ -29,6 +29,8 @@ flowchart LR
 
 页顶栏：**指针 / AOB / 字符串 / AA** + **清空结果 / 导出结果 / 结果统计**。结果列表下：**选中入表 / 复制址 / 复制这个值 / 跟到反汇**。
 
+MCP（R-1521）：`nl_scan action=string` → 桥 `scan string utf8|utf16 [ci] TEXT`，与页顶字符串扫同 `startStringScan`；便于 Cursor 对照命中。
+
 磨合确认 A（扫型脸）：未出结果只显示首扫项（精确值/未知初始/区间/大于/小于）；有结果后换成再次项（精确值/变动了/…）。不再并排两套「首扫·」「再次·」。左栏教程条藏掉。过滤结果占位不再写 D98。类型下拉写 Byte/Word/Dword/Qword/Float/Double，不写字节数。舍入只在选 Float/Double 时出现。
 
 磨合确认 A（扫型提示）：左栏/扫描菜单 tooltip 不写账本号。值框占位「值 · 十进制或 0x」。AOB 限模块窗、薄 AA 标题不写 D89/D84。

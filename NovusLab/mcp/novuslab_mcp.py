@@ -307,7 +307,7 @@ def tools_list():
         },
         {
             "name": "nl_scan",
-            "description": "Wave B: memory scan. action=exact|next|aob|status|hits|clear. width 0=byte..5=double (default 2=dword). clear needs confirm. exact/next/aob wait up to 120s.",
+            "description": "Wave B: memory scan. action=exact|next|aob|string|status|hits|clear. width 0=byte..5=double (default 2=dword). string: value=text, utf16 bool, case_insensitive bool. clear needs confirm. waits up to 120s.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -317,6 +317,8 @@ def tools_list():
                     "mode": {"type": "integer"},
                     "pattern": {"type": "string"},
                     "module": {"type": "string"},
+                    "utf16": {"type": "boolean"},
+                    "case_insensitive": {"type": "boolean"},
                     "confirm": {"type": "boolean"},
                 },
                 "required": ["action"],
@@ -583,6 +585,18 @@ def handle_tool(name, args):
             if module:
                 return query_bridge(f"scan aob {pattern} {module}")
             return query_bridge(f"scan aob {pattern}")
+        if action == "string":
+            value = str(args.get("value") or args.get("text") or "").strip()
+            if not value:
+                return json.dumps(
+                    {"ok": False, "error": "string scan needs value/text"},
+                    ensure_ascii=True,
+                )
+            utf16 = bool(args.get("utf16"))
+            ci = bool(args.get("case_insensitive") or args.get("ci"))
+            enc = "utf16" if utf16 else "utf8"
+            ci_tok = " ci" if ci else ""
+            return query_bridge(f"scan string {enc}{ci_tok} {value}")
         return json.dumps(
             {"ok": False, "error": f"unknown scan action {action}"},
             ensure_ascii=True,

@@ -481,7 +481,7 @@ QByteArray McpBridge::dispatchOnGui(const QString& req) {
   if (op == QLatin1String("scan")) {
     if (!scan_) return jsonErr(QStringLiteral("scan client not wired"));
     if (parts.size() < 2) {
-      return jsonErr(QStringLiteral("usage: scan exact|next|aob|status|hits|clear ..."));
+      return jsonErr(QStringLiteral("usage: scan exact|next|aob|string|status|hits|clear ..."));
     }
     const QString sub = parts[1].toLower();
     if (sub == QLatin1String("status") || sub == QLatin1String("hits")) {
@@ -547,11 +547,37 @@ QByteArray McpBridge::dispatchOnGui(const QString& req) {
         module = parts[3];
       return runScanAndWait([=]() { scan_->startAobScan(pid, pattern, module); });
     }
+    if (sub == QLatin1String("string")) {
+      // scan string utf8|utf16 [ci] TEXT...  (TEXT may contain spaces)
+      if (parts.size() < 4)
+        return jsonErr(QStringLiteral("usage: scan string utf8|utf16 [ci] TEXT"));
+      const QString enc = parts[2].toLower();
+      const bool utf16 = (enc == QLatin1String("utf16") || enc == QLatin1String("utf-16"));
+      if (!utf16 && enc != QLatin1String("utf8") && enc != QLatin1String("utf-8") &&
+          enc != QLatin1String("ascii")) {
+        return jsonErr(QStringLiteral("encoding must be utf8|utf16"));
+      }
+      int textAt = 3;
+      bool ci = false;
+      if (parts.size() > 3) {
+        const QString flag = parts[3].toLower();
+        if (flag == QLatin1String("ci") || flag == QLatin1String("ci=1") ||
+            flag == QLatin1String("ignorecase")) {
+          ci = true;
+          textAt = 4;
+        }
+      }
+      if (parts.size() <= textAt) return jsonErr(QStringLiteral("empty string text"));
+      const QString text = parts.mid(textAt).join(QLatin1Char(' '));
+      return runScanAndWait(
+          [=]() { scan_->startStringScan(pid, text, utf16, ci, /*regex=*/false); });
+    }
     return jsonErr(QStringLiteral("unknown scan sub"),
                    {{QStringLiteral("allowed"),
                      QStringList{QStringLiteral("exact"), QStringLiteral("next"),
-                                 QStringLiteral("aob"), QStringLiteral("status"),
-                                 QStringLiteral("hits"), QStringLiteral("clear")}}});
+                                 QStringLiteral("aob"), QStringLiteral("string"),
+                                 QStringLiteral("status"), QStringLiteral("hits"),
+                                 QStringLiteral("clear")}}});
   }
 
   if (op == QLatin1String("table")) {

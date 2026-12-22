@@ -46,7 +46,7 @@ Cursor Agent  ──stdio MCP──►  mcp/novuslab_mcp.py
 | `nl_memmap` | `map` | 内存映射 |
 | `nl_notes` | `notes` | 会话备注列表 |
 | `nl_note_set` | `note ADDR TEXT confirm=1` | 写/清备注（`clear=true`） |
-| `nl_scan` | `scan exact\|next\|aob\|status\|clear` | 扫内存；exact/next/aob 同步等完成（≤120s） |
+| `nl_scan` | `scan exact\|next\|aob\|string\|status\|clear` | 扫内存；`string utf8\|utf16 [ci] TEXT`；同步等完成（≤120s） |
 | `nl_table` | `table list\|add\|set\|freeze\|remove\|refresh` | 地址表；写要 confirm |
 
 `scan` width：0=byte 1=word 2=dword 3=qword 4=float 5=double。

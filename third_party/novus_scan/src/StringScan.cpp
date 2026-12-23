@@ -4,6 +4,7 @@
 #include <windows.h>
 
 #include <cctype>
+#include <cstdint>
 #include <cstring>
 #include <regex>
 #include <string>
@@ -58,7 +59,7 @@ std::vector<std::uint8_t> encodeNeedle(const std::string& text, StringEncoding e
     return needle;
   }
   std::vector<wchar_t> wide(static_cast<size_t>(wlen));
-  MultiByteToWideChar(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), wide.data(), wlen);
+  MultiByteToWideChar(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), &wide[0], wlen);
   needle.resize(static_cast<size_t>(wlen) * 2);
   std::memcpy(needle.data(), wide.data(), needle.size());
   return needle;
@@ -197,7 +198,7 @@ ExactDwordScanResult StringScanner::scan(const StringScanRequest& req) {
         }
         std::wstring wpat(static_cast<size_t>(wlen), L'\0');
         MultiByteToWideChar(CP_UTF8, 0, req.text.c_str(), static_cast<int>(req.text.size()),
-                            wpat.data(), wlen);
+                            &wpat[0], wlen);
         wre = std::wregex(wpat, flags);
       }
     } catch (const std::regex_error& e) {
@@ -225,7 +226,7 @@ ExactDwordScanResult StringScanner::scan(const StringScanRequest& req) {
       return out;
     }
     widePat.resize(static_cast<size_t>(wlen));
-    MultiByteToWideChar(CP_UTF8, 0, req.text.c_str(), static_cast<int>(req.text.size()), widePat.data(),
+    MultiByteToWideChar(CP_UTF8, 0, req.text.c_str(), static_cast<int>(req.text.size()), &widePat[0],
                         wlen);
   }
 
@@ -349,7 +350,15 @@ ExactDwordScanResult StringScanner::scan(const StringScanRequest& req) {
           } else {
             const SIZE_T step = unit;
             const SIZE_T limit = window.size() - minNeed + 1;
-            for (SIZE_T i = 0; i < limit; i += step) {
+            // UTF-16 must stay on even absolute addresses. An odd-sized carry from the
+            // previous chunk would otherwise walk only odd addrs and miss most Unicode hits.
+            SIZE_T iStart = 0;
+            if (unit == 2) {
+              const auto abs0 = reinterpret_cast<std::uintptr_t>(regionBase) + offset -
+                                static_cast<std::uintptr_t>(carrySize);
+              if ((abs0 & 1u) != 0u) iStart = 1;
+            }
+            for (SIZE_T i = iStart; i < limit; i += step) {
               bool hit = false;
               if (!useWild) {
                 if (i + needle.size() <= window.size()) {
@@ -369,8 +378,11 @@ ExactDwordScanResult StringScanner::scan(const StringScanRequest& req) {
               }
             }
           }
+          // Keep overlap even for UTF-16 so the next chunk's abs0 stays even-friendly.
           const std::size_t keep =
-              (useWild || useRegex) ? 512 : (needle.empty() ? 1 : needle.size() - 1);
+              (useWild || useRegex)
+                  ? 512
+                  : (needle.empty() ? unit : (needle.size() > unit ? needle.size() - unit : 0));
           if (window.size() > keep) {
             carry.assign(window.end() - static_cast<std::ptrdiff_t>(keep), window.end());
           } else {

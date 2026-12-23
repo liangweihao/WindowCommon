@@ -14,6 +14,7 @@ add_library(novus_scan STATIC
   src/AobScan.cpp
   src/StringScan.cpp
   src/ThinAa.cpp
+  src/ProcessTargets.cpp
 )
 target_include_directories(novus_scan PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/include"

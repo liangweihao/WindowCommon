@@ -27,10 +27,22 @@
 | R-1521 | MCP | `nl_scan` / 桥 `scan string utf8\|utf16 [ci] TEXT` → `startStringScan`（与页顶字符串扫同引擎） |
 | R-1522 | MCP | `novuslab_mcp.py` schema：`action=string` + `utf16` + `case_insensitive` |
 | R-1523 | MCP | [mcp-bridge.md](../../NovusLab/docs/mcp-bridge.md) 表项同步 |
+| R-1524 | SCAN | 【NovusDbg】进程范围：当前 / 含子进程 / 指定 PID + Process 列 |
+| R-1525 | MCP | LessonSnap `scan set scope\|pid` · `scan targets` · hits 带 pid/proc |
 | R-471 | SCAN | 结果「反选过滤」勾选 |
 
 **对照 · R-1521～1523（MCP 字符串扫）**：宿主【ForgeLab】页顶字符串扫 · 取块 `ScanWorkerClient::startStringScan` + `novus_scan::StringScanner` · 关系=复刻子集到 MCP（utf8/utf16/ci；正则未接线）· 仍欠宿主=regex/通配 MCP 面。  
-**旁注 ·【NovusDbg】内存搜索页**：`src/third_party/novus_scan` **vendor 拷贝**（钉版见该树 `VENDOR_SOURCE.txt`；与【ForgeLab】同引擎族，日常改 NovusDbg 不外指 WC）；`ExactDwordScanner` / `AobScanner` / `StringScanner`；Next 模式序对齐 `novus_scan::NextMode`。CMake：`cmake/novus-scan.cmake`（默认仓内路径）。编通后手测。
+**旁注 ·【NovusDbg】内存搜索页**：`src/third_party/novus_scan` **vendor 拷贝**（钉版见该树 `VENDOR_SOURCE.txt`；与【ForgeLab】同引擎族，日常改 NovusDbg 不外指 WC）；`ExactDwordScanner` / `AobScanner` / `StringScanner`；Next 模式序对齐 `novus_scan::NextMode`。CMake：`cmake/novus-scan.cmake`（默认仓内路径）。编通后手测。  
+**2026-12-23**：`StringScanner` UTF-16 跨 1MB 块 `carry` 奇偶错位会只命中首块 → 按绝对偶地址起步 + keep 按 `unit`；【NovusDbg】结果表补 **Copy Line**（整行 Address/Value/Module，Ctrl+C）对齐宿主 StdTable。  
+**对照 · R-1524～1525（进程范围 Scope A）**：宿主【ForgeLab】`ProcessAnchor` Toolhelp · 取块 `novus_scan::ProcessTargets` + Memory Search Scope / LessonSnap MCP · 关系=复刻子集（当前/子孙/指定 pid；未做 DLL 模块面）· 仍欠宿主=按模块名限扫。  
+**2026-12-23 手测坑**：【NovusDbg】附加 `C助手…portable`（父）时，UTF-8「当前授权码」在子进程 `ai-assistant-tauri`（如 `24BB2CB76C3`）→ Scope=**Current** 必 0；须 **Include children** 或 Specific 选子 PID。0 命中且有子进程时状态栏给 Tip（MemorySearchView）。  
+**同日**：ForgeLab 曾 2 命中时第二址 `…8853` 随后被清零 → 现引擎只 1 条是真相；Value 列勿因窗内后续非法 UTF-8 整段拒解再 fallback UTF-16（乱码）——改 valid-prefix + 禁 Utf8 命中 fallback。  
+**同日 · Scope A 跟视图**：子进程命中右键「Attach to this process & Follow Dump/Disasm」；或点 Follow 时确认 → `DetachOnAttach=1` + `attach .pid` → `initialized/paused` 后跟 Dump（【NovusDbg】MemorySearchView；有意差异：不杀父进程）。  
+**同日 · 扫表→Watch**：结果右键「加入监听」/`AddWatch addr, ascii|unicode|uint|float`（字符串按命中编码）；子进程命中同槽「附加并加入监听」。查看面 = CPU Dump → Watch 页（非独立「地址表」窗）。有意差异：【ForgeLab】地址表套件未整面移植。  
+**同日 · 动态刷新**：原 `dynamicTickSlot` 对 String/AOB 因 `valueSizeBytes()==0` 直接 return → 勾了「动态刷新」数值列也不跟；改为走 `displayValueForHit` 重读（子进程仍 `novus_scan::readBytes`）。注意：扫到的是标签文案时，改输入框不会动该址。  
+**同日 · 字符串再次扫描**：原 Next 仅 `valueType<=Double` 灰掉；现字符串首扫有结果后可「再次扫描」= 对先前命中做 Exact 复验（UTF-8/16 按 `strEnc`；子进程 `readBytes`）。AOB 仍仅首次。  
+**同日 · 模块列空址说明**：无 PE 命中时不再留空；`VirtualQueryEx` 标 `私有·堆/运行时` / `映射` / `映像(无模块名)` / `保留页` 等（列名 Module / Region）。有意差异：不是伪造模块名。  
+**同日 · 结果选中删除**：列表本就 ExtendedSelection；补「删除选中」按钮/右键/Del，以及全选（Ctrl+A）。只从表与 `mHits` 去掉，不写目标内存；清空仍用 Clear。
 
 | R-472 | SCAN | 显示 shown/total 计数 |
 | R-473 | SCAN | 与子串过滤叠加 |

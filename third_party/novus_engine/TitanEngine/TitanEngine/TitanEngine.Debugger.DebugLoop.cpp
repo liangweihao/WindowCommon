@@ -135,6 +135,7 @@ __declspec(dllexport) void TITCALL DebugLoop()
     {
         bool synchronizedStep = false;
         // Fix based on work by https://github.com/number201724
+        // Keep WaitForDebugEvent (not Ex): WaitForDebugEventEx can tear down the host on WebView2/Tauri.
         if(!WaitForDebugEvent(&DBGEvent, 100))
         {
             if(engineProcessIsNowDetached)
